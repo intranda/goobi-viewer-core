@@ -143,7 +143,8 @@ public final class SearchHelper {
     public static final String SEARCH_FILTER_ALL_FIELD = "ALL";
     public static final String TITLE_TERMS = "_TITLE_TERMS";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
-    public static final String BOOSTING_QUERY_TEMPLATE = "(+" + SolrConstants.PI + ":* +" + SolrConstants.TITLE + ":({0}))^20.0";
+    /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value. */
+    public static final String BOOSTING_QUERY_TEMPLATE = "(+" + SolrConstants.PI + ":* +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
     /** Standard Solr query for all records and anchors. */
     public static final String ALL_RECORDS_QUERY = "+(ISWORK:true ISANCHOR:true)";
@@ -2877,16 +2878,34 @@ public final class SearchHelper {
      *
      * @param termQuery term query used to construct the boost query
      * @return map of Solr query parameters including the boost query
+     * @should build boost query from configured fields and factor
+     * @should not add boost query for empty term query
      */
     public static Map<String, String> generateQueryParams(String termQuery) {
         Map<String, String> params = new HashMap<>();
         // Add a boost query to promote anchors and works to the top of the list (Extended DisMax query parser is required for this)
         params.put("defType", "edismax");
         params.put("uf", "* _query_");
-        String bq = StringUtils.isNotEmpty(termQuery) ? BOOSTING_QUERY_TEMPLATE.replace("{0}", ClientUtils.escapeQueryChars(termQuery)) : null;
-        if (bq != null) {
-            params.put("bq", bq);
-            logger.trace("bq: {}", bq);
+        if (StringUtils.isNotEmpty(termQuery) && DataManager.getInstance().getConfiguration().isSearchBoostingEnabled()) {
+            List<SearchBoostFieldConfiguration> boostFields = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+            float factor = DataManager.getInstance().getConfiguration().getSearchBoostFactor();
+            String escapedTermQuery = ClientUtils.escapeQueryChars(termQuery);
+            StringBuilder sbBoostQuery = new StringBuilder();
+            for (SearchBoostFieldConfiguration boostField : boostFields) {
+                if (sbBoostQuery.length() > 0) {
+                    sbBoostQuery.append(' ');
+                }
+                // Replace field and factor first, term query last, so escaped term content is never re-interpreted as a placeholder
+                sbBoostQuery.append(BOOSTING_QUERY_TEMPLATE
+                        .replace("{1}", boostField.getField())
+                        .replace("{2}", Float.toString(boostField.getWeight() * factor))
+                        .replace("{0}", escapedTermQuery));
+            }
+            if (sbBoostQuery.length() > 0) {
+                String bq = sbBoostQuery.toString();
+                params.put("bq", bq);
+                logger.trace("bq: {}", bq);
+            }
         }
 
         return params;

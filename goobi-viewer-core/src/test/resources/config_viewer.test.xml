@@ -464,6 +464,10 @@
                 <field>!BOOL_PRIORITIZE</field>
             </static>
 		</sorting>
+		<boosting enabled="true" factor="15.5">
+			<field weight="10">MD_TITLE</field>
+			<field weight="2">MD_AUTHOR</field>
+		</boosting>
 		<facets style="combined">
 			<template name="_DEFAULT">
 				<field type="hierarchical" initialElementNumber=" 4" priorityValues="collection2;collection1" descriptionKey="facet_description_dc" alwaysApplyToUnfilteredHits="true">DC</field>

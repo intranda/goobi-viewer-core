@@ -546,6 +546,17 @@
             </static>
         </sorting>
 
+        <!-- boosting: relevance boost applied to the Solr score via an edismax boost query (bq).
+             enabled: master switch (default true). If false, no boost query is applied.
+             factor:  overall multiplier applied to the combined boost query (replaces the former hardcoded ^20.0).
+             field:   a field to boost, with its relative weight ('weight' attribute, default 1). The effective boost
+                      per field is weight * factor. Higher values pull matching records further up the result list.
+                      The default targets MD_TITLE so boosting works out of the box; repoint to a dedicated,
+                      norm-free field such as MD_TITLE_BOOST after a reindex to avoid short-title bias. -->
+        <boosting enabled="true" factor="20.0">
+            <field weight="1">MD_TITLE</field>
+        </boosting>
+
         <!-- facets: Contains a list of fields that are available for faceting in a search result list -->
         <!-- The <facets> element may have a 'style' attribute which selects the sidebar display mode: -->
         <!-- 'widgets' (default): each facet field is rendered as an individual widget box -->

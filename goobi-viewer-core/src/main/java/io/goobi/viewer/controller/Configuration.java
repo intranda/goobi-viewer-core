@@ -100,6 +100,7 @@ import io.goobi.viewer.model.metadata.MetadataView.MetadataViewLocation;
 import io.goobi.viewer.model.misc.EmailRecipient;
 import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.search.SearchResultGroup;
@@ -150,6 +151,7 @@ public class Configuration extends AbstractConfiguration {
     private static final String XML_PATH_ATTRIBUTE_URL = "[@url]";
 
     private static final String XML_PATH_SEARCH_ADVANCED_SEARCHFIELDS_TEMPLATE = "search.advanced.searchFields.template";
+    private static final String XML_PATH_SEARCH_BOOSTING_FIELD = "search.boosting.field";
     private static final String XML_PATH_SEARCH_SORTING_FIELD = "search.sorting.field";
     private static final String XML_PATH_TOC_TITLEBARLABEL_TEMPLATE = "toc.titleBarLabel.template";
     private static final String XML_PATH_USER_AUTH_PROVIDERS_PROVIDER = "user.authenticationProviders.provider(";
@@ -4089,6 +4091,52 @@ public class Configuration extends AbstractConfiguration {
      */
     public boolean isSortingEnabled() {
         return getLocalBoolean("search.sorting[@enabled]", true);
+    }
+
+    /**
+     * isSearchBoostingEnabled.
+     *
+     * @should return correct value
+     * @return true if the relevance boost query should be applied to searches; false otherwise
+     */
+    public boolean isSearchBoostingEnabled() {
+        return getLocalBoolean("search.boosting[@enabled]", true);
+    }
+
+    /**
+     * getSearchBoostFactor.
+     *
+     * @should return correct value
+     * @return the overall multiplier applied to the combined boost query (replaces the former hardcoded factor)
+     */
+    public float getSearchBoostFactor() {
+        return getLocalFloat("search.boosting[@factor]", 20.0f);
+    }
+
+    /**
+     * getSearchBoostFields.
+     *
+     * @should return all configured elements
+     * @return list of configured {@link SearchBoostFieldConfiguration}s, each pairing a Solr field with its relative weight
+     */
+    public List<SearchBoostFieldConfiguration> getSearchBoostFields() {
+        List<HierarchicalConfiguration<ImmutableNode>> fields = getLocalConfigurationsAt(XML_PATH_SEARCH_BOOSTING_FIELD);
+        if (fields == null || fields.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<SearchBoostFieldConfiguration> ret = new ArrayList<>(fields.size());
+        for (HierarchicalConfiguration<ImmutableNode> fieldConfig : fields) {
+            String field = fieldConfig.getString(".");
+            if (StringUtils.isEmpty(field)) {
+                logger.warn("No search boost field name defined, skipping.");
+                continue;
+            }
+            float weight = fieldConfig.getFloat("[@weight]", 1.0f);
+            ret.add(new SearchBoostFieldConfiguration(field, weight));
+        }
+
+        return ret;
     }
 
     /**

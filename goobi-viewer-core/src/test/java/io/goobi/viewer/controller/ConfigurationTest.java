@@ -76,6 +76,7 @@ import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchResultGroup;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchSortingOption;
 import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus;
@@ -1537,6 +1538,38 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void isSortingEnabled_shouldReturnCorrectValue() {
         assertEquals(false, DataManager.getInstance().getConfiguration().isSortingEnabled());
+    }
+
+    /**
+     * @see Configuration#isSearchBoostingEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchBoostingEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchBoostingEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFactor()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchBoostFactor_shouldReturnCorrectValue() {
+        assertEquals(15.5f, DataManager.getInstance().getConfiguration().getSearchBoostFactor(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFields()
+     * @verifies return all configured elements
+     */
+    @Test
+    void getSearchBoostFields_shouldReturnAllConfiguredElements() {
+        List<SearchBoostFieldConfiguration> result = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(10f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("MD_AUTHOR", result.get(1).getField());
+        assertEquals(2f, result.get(1).getWeight(), 0.0001f);
     }
 
     /**

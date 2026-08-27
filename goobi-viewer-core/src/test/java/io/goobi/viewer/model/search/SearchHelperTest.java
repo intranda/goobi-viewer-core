@@ -2373,4 +2373,29 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         searchTerms.put(SolrConstants.DEFAULT, new HashSet<>());
         Assertions.assertFalse(SearchHelper.hasTextSearchTerm(searchTerms));
     }
+
+    /**
+     * @see SearchHelper#generateQueryParams(String)
+     * @verifies build boost query from configured fields and factor
+     */
+    @Test
+    void generateQueryParams_shouldBuildBoostQueryFromConfiguredFieldsAndFactor() {
+        // config_viewer.test.xml: boosting enabled, factor 15.5, MD_TITLE^10, MD_AUTHOR^2
+        Map<String, String> params = SearchHelper.generateQueryParams("foo bar");
+        Assertions.assertEquals("edismax", params.get("defType"));
+        Assertions.assertEquals("* _query_", params.get("uf"));
+        // ClientUtils.escapeQueryChars escapes whitespace in the term query, as in the original implementation
+        Assertions.assertEquals("(+PI:* +MD_TITLE:(foo\\ bar))^155.0 (+PI:* +MD_AUTHOR:(foo\\ bar))^31.0", params.get("bq"));
+    }
+
+    /**
+     * @see SearchHelper#generateQueryParams(String)
+     * @verifies not add boost query for empty term query
+     */
+    @Test
+    void generateQueryParams_shouldNotAddBoostQueryForEmptyTermQuery() {
+        Map<String, String> params = SearchHelper.generateQueryParams("");
+        Assertions.assertEquals("edismax", params.get("defType"));
+        Assertions.assertFalse(params.containsKey("bq"));
+    }
 }
