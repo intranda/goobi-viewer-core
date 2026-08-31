@@ -26,17 +26,23 @@ package io.goobi.viewer.model.search;
  */
 public class SearchBoostFieldConfiguration {
 
+    /** Default query-independent restriction clause; matches every record (anchors and works alike). */
+    public static final String DEFAULT_CONDITION = "PI:*";
+
     private final String field;
     private final float weight;
+    private final String condition;
 
     /**
      *
      * @param field Solr field name to boost
      * @param weight relative weight of this field
+     * @param condition query-independent restriction clause deciding which records the boost applies to (e.g. ISANCHOR:true)
      */
-    public SearchBoostFieldConfiguration(String field, float weight) {
+    public SearchBoostFieldConfiguration(String field, float weight, String condition) {
         this.field = field;
         this.weight = weight;
+        this.condition = condition;
     }
 
     /**
@@ -51,5 +57,12 @@ public class SearchBoostFieldConfiguration {
      */
     public float getWeight() {
         return weight;
+    }
+
+    /**
+     * @return the query-independent restriction clause deciding which records the boost applies to
+     */
+    public String getCondition() {
+        return condition;
     }
 }

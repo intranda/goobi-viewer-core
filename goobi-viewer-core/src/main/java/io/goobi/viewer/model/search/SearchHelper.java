@@ -143,8 +143,8 @@ public final class SearchHelper {
     public static final String SEARCH_FILTER_ALL_FIELD = "ALL";
     public static final String TITLE_TERMS = "_TITLE_TERMS";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
-    /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value. */
-    public static final String BOOSTING_QUERY_TEMPLATE = "(+" + SolrConstants.PI + ":* +{1}:({0}))^{2}";
+    /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
+    public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
     /** Standard Solr query for all records and anchors. */
     public static final String ALL_RECORDS_QUERY = "+(ISWORK:true ISANCHOR:true)";
@@ -2895,8 +2895,9 @@ public final class SearchHelper {
                 if (sbBoostQuery.length() > 0) {
                     sbBoostQuery.append(' ');
                 }
-                // Replace field and factor first, term query last, so escaped term content is never re-interpreted as a placeholder
+                // Replace condition, field and factor first, term query last, so escaped term content is never re-interpreted as a placeholder
                 sbBoostQuery.append(BOOSTING_QUERY_TEMPLATE
+                        .replace("{3}", boostField.getCondition())
                         .replace("{1}", boostField.getField())
                         .replace("{2}", Float.toString(boostField.getWeight() * factor))
                         .replace("{0}", escapedTermQuery));

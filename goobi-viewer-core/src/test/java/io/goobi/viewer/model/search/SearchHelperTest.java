@@ -2384,8 +2384,9 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Map<String, String> params = SearchHelper.generateQueryParams("foo bar");
         Assertions.assertEquals("edismax", params.get("defType"));
         Assertions.assertEquals("* _query_", params.get("uf"));
-        // ClientUtils.escapeQueryChars escapes whitespace in the term query, as in the original implementation
-        Assertions.assertEquals("(+PI:* +MD_TITLE:(foo\\ bar))^155.0 (+PI:* +MD_AUTHOR:(foo\\ bar))^31.0", params.get("bq"));
+        // ClientUtils.escapeQueryChars escapes whitespace in the term query, as in the original implementation.
+        // MD_AUTHOR carries a condition="ISANCHOR:true" in config_viewer.test.xml; MD_TITLE uses the default PI:* condition.
+        Assertions.assertEquals("(+PI:* +MD_TITLE:(foo\\ bar))^155.0 (+ISANCHOR:true +MD_AUTHOR:(foo\\ bar))^31.0", params.get("bq"));
     }
 
     /**

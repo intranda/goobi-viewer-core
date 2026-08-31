@@ -466,7 +466,7 @@
 		</sorting>
 		<boosting enabled="true" factor="15.5">
 			<field weight="10">MD_TITLE</field>
-			<field weight="2">MD_AUTHOR</field>
+			<field weight="2" condition="ISANCHOR:true">MD_AUTHOR</field>
 		</boosting>
 		<facets style="combined">
 			<template name="_DEFAULT">

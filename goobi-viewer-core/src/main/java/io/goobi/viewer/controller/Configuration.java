@@ -4133,7 +4133,8 @@ public class Configuration extends AbstractConfiguration {
                 continue;
             }
             float weight = fieldConfig.getFloat("[@weight]", 1.0f);
-            ret.add(new SearchBoostFieldConfiguration(field, weight));
+            String condition = fieldConfig.getString("[@condition]", SearchBoostFieldConfiguration.DEFAULT_CONDITION);
+            ret.add(new SearchBoostFieldConfiguration(field, weight, condition));
         }
 
         return ret;

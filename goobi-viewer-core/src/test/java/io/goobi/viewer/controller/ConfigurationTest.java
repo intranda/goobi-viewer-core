@@ -1568,8 +1568,10 @@ class ConfigurationTest extends AbstractTest {
         assertEquals(2, result.size());
         assertEquals("MD_TITLE", result.get(0).getField());
         assertEquals(10f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
         assertEquals("MD_AUTHOR", result.get(1).getField());
         assertEquals(2f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("ISANCHOR:true", result.get(1).getCondition());
     }
 
     /**
