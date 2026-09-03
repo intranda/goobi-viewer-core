@@ -858,6 +858,26 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchHelper#boostifyField(String)
+     * @verifies convert MD field to BOOST field
+     */
+    @Test
+    void boostifyField_shouldConvertMdFieldToBoostField() {
+        Assertions.assertEquals("BOOST_TITLE", SearchHelper.boostifyField("MD_TITLE"));
+        Assertions.assertEquals("BOOST_TITLE", SearchHelper.boostifyField("MD_TITLE_UNTOKENIZED"));
+    }
+
+    /**
+     * @see SearchHelper#boostifyField(String)
+     * @verifies leave non MD field unchanged
+     */
+    @Test
+    void boostifyField_shouldLeaveNonMdFieldUnchanged() {
+        Assertions.assertEquals(SolrConstants.FULLTEXT, SearchHelper.boostifyField(SolrConstants.FULLTEXT));
+        Assertions.assertEquals("BOOST_TITLE", SearchHelper.boostifyField("BOOST_TITLE"));
+    }
+
+    /**
      * @verifies strip _UNTOKENIZED suffix from field name
      * @see SearchHelper#normalizeField(String)
      */
@@ -2397,8 +2417,9 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals("edismax", params.get("defType"));
         Assertions.assertEquals("* _query_", params.get("uf"));
         // ClientUtils.escapeQueryChars escapes whitespace in the term query, as in the original implementation.
+        // Configured MD_ fields are mapped to their norm-free BOOST_ twins via boostifyField.
         // MD_AUTHOR carries a condition="ISANCHOR:true" in config_viewer.test.xml; MD_TITLE uses the default PI:* condition.
-        Assertions.assertEquals("(+PI:* +MD_TITLE:(foo\\ bar))^155.0 (+ISANCHOR:true +MD_AUTHOR:(foo\\ bar))^31.0", params.get("bq"));
+        Assertions.assertEquals("(+PI:* +BOOST_TITLE:(foo\\ bar))^155.0 (+ISANCHOR:true +BOOST_AUTHOR:(foo\\ bar))^31.0", params.get("bq"));
     }
 
     /**

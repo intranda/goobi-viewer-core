@@ -554,14 +554,20 @@
                                              pull matching records further up the result list.
                       condition (default PI:*): a query-independent restriction deciding which records the boost
                                              applies to. PI:* matches every record; use e.g. ISANCHOR:true to give
-                                             the extra boost only to anchor records. Each field element expands to
-                                             the boost clause (+{condition} +{field}:({searchTerms}))^{weight*factor}.
-                      The default targets MD_TITLE so boosting works out of the box; repoint to a dedicated,
-                      norm-free field such as MD_TITLE_BOOST after a reindex to avoid short-title bias. -->
+                                             the extra boost only to anchor records, or DOCTYPE:GROUP to boost the
+                                             "series" head of a loose (GROUPID_*) hierarchy above its members.
+                      Each field element expands to the boost clause
+                      (+{condition} +{boostField}:({searchTerms}))^{weight*factor}. Configured MD_ fields are
+                      automatically mapped to their norm-free BOOST_ twin (MD_TITLE -> BOOST_TITLE), which Solr
+                      populates via copyField MD_* -> BOOST_*. NOTE: because of this mapping the boost only takes
+                      effect once the BOOST_* schema is deployed and the index has been rebuilt; before that the
+                      BOOST_ fields are empty and no boost is applied. Non-MD_ fields (e.g. FULLTEXT) pass through
+                      unchanged. -->
         <boosting enabled="true" factor="20.0">
             <field weight="1">MD_TITLE</field>
-            <!-- Example: additionally boost title matches on anchor records above ordinary works:
-            <field weight="1.5" condition="ISANCHOR:true">MD_TITLE</field> -->
+            <!-- Examples:
+            <field weight="1.5" condition="ISANCHOR:true">MD_TITLE</field>  boost anchor titles above works
+            <field weight="1.5" condition="DOCTYPE:GROUP">MD_TITLE</field>  boost series above series members -->
         </boosting>
 
         <!-- facets: Contains a list of fields that are available for faceting in a search result list -->

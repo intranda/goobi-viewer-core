@@ -2900,10 +2900,11 @@ public final class SearchHelper {
                 if (sbBoostQuery.length() > 0) {
                     sbBoostQuery.append(' ');
                 }
+                // Map a configured MD_ field to its norm-free BOOST_ twin (created via copyField); non-MD_ fields pass through unchanged.
                 // Replace condition, field and factor first, term query last, so escaped term content is never re-interpreted as a placeholder
                 sbBoostQuery.append(BOOSTING_QUERY_TEMPLATE
                         .replace("{3}", boostField.getCondition())
-                        .replace("{1}", boostField.getField())
+                        .replace("{1}", boostifyField(boostField.getField()))
                         .replace("{2}", Float.toString(boostField.getWeight() * factor))
                         .replace("{0}", escapedTermQuery));
             }
@@ -2980,6 +2981,18 @@ public final class SearchHelper {
      */
     public static String boolifyField(String fieldName) {
         return adaptField(fieldName, SolrConstants.PREFIX_BOOL);
+    }
+
+    /**
+     * boostifyField.
+     *
+     * @param fieldName Solr field name to convert to its norm-free boost field name
+     * @return field name with the BOOST_ prefix applied (e.g. MD_TITLE to BOOST_TITLE); non-MD_ fields are returned unchanged
+     * @should convert MD field to BOOST field
+     * @should leave non MD field unchanged
+     */
+    public static String boostifyField(String fieldName) {
+        return adaptField(fieldName, SolrConstants.PREFIX_BOOST);
     }
 
     /**
