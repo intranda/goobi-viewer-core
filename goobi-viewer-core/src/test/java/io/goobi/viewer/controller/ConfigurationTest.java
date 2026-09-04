@@ -1541,6 +1541,15 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getEmptySearchSortField()
+     * @verifies return correct value
+     */
+    @Test
+    void getEmptySearchSortField_shouldReturnCorrectValue() {
+        assertEquals("!SORT_DATEUPDATED", DataManager.getInstance().getConfiguration().getEmptySearchSortField());
+    }
+
+    /**
      * @see Configuration#isSearchBoostingEnabled()
      * @verifies return correct value
      */

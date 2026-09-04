@@ -630,6 +630,39 @@ public final class SearchHelper {
     }
 
     /**
+     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has
+     * not chosen an explicit sort (relevance), the relevance sort is degenerate (uniform score, then Lucene docid
+     * order), so this substitutes a meaningful default sort (e.g. newest-updated first) instead.
+     *
+     * @param allSortFields the assembled sort fields (static + user), as produced by {@code Search.getAllSortFields()}
+     * @param userSortFields the user-chosen sort fields only (empty or a lone RELEVANCE means "no explicit sort")
+     * @param hasTextSearchTerm whether the search carries textual/scoring terms
+     * @param emptySearchSort the configured fallback sort field ('!' prefix = descending); empty disables the fallback
+     * @return the effective sort fields to hand to the search index
+     * @should return unchanged when text search term present
+     * @should return unchanged when empty search sort not configured
+     * @should return unchanged when user chose explicit sort
+     * @should replace relevance with fallback sort when no text terms and no explicit sort
+     */
+    public static List<StringPair> applyEmptySearchSortFallback(List<StringPair> allSortFields, List<StringPair> userSortFields,
+            boolean hasTextSearchTerm, String emptySearchSort) {
+        if (hasTextSearchTerm || StringUtils.isEmpty(emptySearchSort)) {
+            return allSortFields;
+        }
+        boolean noExplicitSort = userSortFields == null || userSortFields.isEmpty()
+                || (userSortFields.size() == 1 && SolrConstants.SORT_RELEVANCE.equals(userSortFields.get(0).getOne()));
+        if (!noExplicitSort) {
+            return allSortFields;
+        }
+        List<StringPair> ret = new ArrayList<>(allSortFields);
+        // Drop the RELEVANCE no-op entries; they would otherwise leave the sort empty (docid order)
+        ret.removeIf(sortField -> SolrConstants.SORT_RELEVANCE.equals(sortField.getOne()));
+        boolean descending = emptySearchSort.charAt(0) == '!';
+        ret.add(new StringPair(descending ? emptySearchSort.substring(1) : emptySearchSort, descending ? "desc" : "asc"));
+        return ret;
+    }
+
+    /**
      * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document. In case the document is of
      * type 'UGC', return the type matching {@link io.goobi.viewer.solr.SolrConstants#UGCTYPE} instead
      *

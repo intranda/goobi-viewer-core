@@ -4094,6 +4094,18 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * getEmptySearchSortField.
+     *
+     * @should return correct value
+     * @return the sort field applied when a search has no scoring terms and no explicit user sort (browse/collection
+     *         listing), instead of the arbitrary relevance/docid order. A leading '!' denotes descending order; an empty
+     *         value disables the fallback. Defaults to newest-updated first ({@code !SORT_DATEUPDATED}).
+     */
+    public String getEmptySearchSortField() {
+        return getLocalString("search.sorting[@emptySearchSort]", "!" + SolrConstants.PREFIX_SORT + SolrConstants.DATEUPDATED);
+    }
+
+    /**
      * isSearchBoostingEnabled.
      *
      * @should return correct value

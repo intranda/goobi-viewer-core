@@ -2432,4 +2432,55 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals("edismax", params.get("defType"));
         Assertions.assertFalse(params.containsKey("bq"));
     }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies return unchanged when text search term present
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReturnUnchangedWhenTextSearchTermPresent() {
+        List<StringPair> sortFields = new ArrayList<>(List.of(new StringPair(SolrConstants.SORT_RELEVANCE, "asc")));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(sortFields, sortFields, true, "!SORT_DATEUPDATED");
+        Assertions.assertSame(sortFields, result);
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies return unchanged when empty search sort not configured
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReturnUnchangedWhenEmptySearchSortNotConfigured() {
+        List<StringPair> sortFields = new ArrayList<>(List.of(new StringPair(SolrConstants.SORT_RELEVANCE, "asc")));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(sortFields, sortFields, false, "");
+        Assertions.assertSame(sortFields, result);
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies return unchanged when user chose explicit sort
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReturnUnchangedWhenUserChoseExplicitSort() {
+        List<StringPair> sortFields = new ArrayList<>(List.of(new StringPair("SORT_TITLE", "asc")));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(sortFields, sortFields, false, "!SORT_DATEUPDATED");
+        Assertions.assertSame(sortFields, result);
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies replace relevance with fallback sort when no text terms and no explicit sort
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReplaceRelevanceWithFallbackSortWhenNoTextTermsAndNoExplicitSort() {
+        // static field prepended by getAllSortFields, then the RELEVANCE no-op
+        List<StringPair> all = new ArrayList<>(List.of(new StringPair("BOOL_PRIORITIZE", "desc"),
+                new StringPair(SolrConstants.SORT_RELEVANCE, "asc")));
+        List<StringPair> userSortFields = List.of(new StringPair(SolrConstants.SORT_RELEVANCE, "asc"));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(all, userSortFields, false, "!SORT_DATEUPDATED");
+        Assertions.assertEquals(2, result.size());
+        // static field preserved, RELEVANCE replaced by the descending fallback
+        Assertions.assertEquals("BOOL_PRIORITIZE", result.get(0).getOne());
+        Assertions.assertEquals("SORT_DATEUPDATED", result.get(1).getOne());
+        Assertions.assertEquals("desc", result.get(1).getTwo());
+    }
 }

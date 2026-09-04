@@ -446,7 +446,7 @@
             <filter>filter_CMS_TEXT_ALL</filter>
 		</filters>
 		<!-- @enabled: if false, the option to sort search hits is hidden (since 2.0) -->
-        <sorting enabled="false">
+        <sorting enabled="false" emptySearchSort="!SORT_DATEUPDATED">
             <!-- field: Fields used for sorting. Fields must be configured as 'multiValued="false"' in the Solr schema. Multiple (escaped) semicolon-separated
                 fields can be used for  hierarchical sorting (e.g. <luceneField>SORT_FIELD1\;SORT_FIELD2\;SORT_FIELD3</luceneField>). -->
             <field>RELEVANCE</field>

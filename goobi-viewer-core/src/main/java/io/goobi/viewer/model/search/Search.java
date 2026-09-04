@@ -611,7 +611,11 @@ public class Search implements Serializable {
             params.putAll(SearchHelper.getExpandQueryParams(useExpandQuery));
         }
 
-        List<StringPair> useSortFields = getAllSortFields();
+        // For browse/non-scoring searches with no explicit user sort, relevance is degenerate (docid order); apply the
+        // configured empty-search fallback sort (default: newest-updated first) instead.
+        List<StringPair> useSortFields = SearchHelper.applyEmptySearchSortFallback(getAllSortFields(), sortFields,
+                SearchHelper.hasTextSearchTerm(searchTerms),
+                DataManager.getInstance().getConfiguration().getEmptySearchSortField());
         List<SearchHit> foundHits = Collections.emptyList();
         // Actual hits for listing
         if (SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)) {

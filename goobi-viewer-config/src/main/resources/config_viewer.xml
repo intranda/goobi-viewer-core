@@ -529,7 +529,11 @@
         </filters>
 
         <!-- sorting/@enabled: if true, the option to sort search results is shown. Default is true. -->
-        <sorting enabled="true">
+        <!-- sorting/@emptySearchSort: sort applied when a search has no scoring terms and no explicit user sort
+             (browse/collection listing), instead of the arbitrary relevance/docid order in which new records land last.
+             A leading '!' means descending; an empty value disables the fallback. Must be a single-valued sortable field.
+             Default: newest-updated first (!SORT_DATEUPDATED). -->
+        <sorting enabled="true" emptySearchSort="!SORT_DATEUPDATED">
             <!-- field: Fields used for sorting. Fields must be configured as 'multiValued="false"' in the Solr schema. Multiple (escaped) semicolon-separated
                 fields can be used for hierarchical sorting (e.g. <field>SORT_FIELD1\;SORT_FIELD2\;SORT_FIELD3</field>). -->
             <field>RANDOM</field>
