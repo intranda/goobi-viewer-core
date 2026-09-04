@@ -27,11 +27,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.Configuration;
@@ -46,7 +46,7 @@ import io.goobi.viewer.controller.DataManager;
 @Tag("ranking-report")
 class RankingComparisonReport extends AbstractDatabaseAndSolrEnabledTest {
 
-    private static final Logger logger = LoggerFactory.getLogger(RankingComparisonReport.class);
+    private static final Logger logger = LogManager.getLogger(RankingComparisonReport.class);
     private static final int HITS_PER_PAGE = 50;
     private static final Path REPORT_PATH = Path.of("target", "ranking-report.txt");
 
