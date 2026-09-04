@@ -4141,6 +4141,31 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * Replaces the configured search boosting fields at runtime. Intended for tests and admin tooling, mirroring
+     * {@link #overrideValue(String, Object)} (which cannot build the nested field list with attributes).
+     *
+     * @param fields the boost field configurations to set; a null or empty list clears all configured boost fields
+     * @should override boost fields including condition
+     */
+    public void overrideBoostFields(List<SearchBoostFieldConfiguration> fields) {
+        for (XMLConfiguration config : new XMLConfiguration[] { getConfig(), getConfigLocal() }) {
+            config.clearTree(XML_PATH_SEARCH_BOOSTING_FIELD);
+            if (fields == null) {
+                continue;
+            }
+            for (SearchBoostFieldConfiguration field : fields) {
+                // (-1) creates a new <field> node with its text value; subsequent un-indexed attribute keys target that same node
+                config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "(-1)", field.getField());
+                config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@weight]", field.getWeight());
+                if (StringUtils.isNotEmpty(field.getCondition())
+                        && !SearchBoostFieldConfiguration.DEFAULT_CONDITION.equals(field.getCondition())) {
+                    config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@condition]", field.getCondition());
+                }
+            }
+        }
+    }
+
+    /**
      * getDefaultSortField.
      *
      * @param language language code for selecting language-specific sort fields

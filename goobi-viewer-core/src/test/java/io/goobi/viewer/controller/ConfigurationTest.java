@@ -1575,6 +1575,26 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#overrideBoostFields(List)
+     * @verifies override boost fields including condition
+     */
+    @Test
+    void overrideBoostFields_shouldOverrideBoostFieldsIncludingCondition() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        config.overrideBoostFields(List.of(
+                new SearchBoostFieldConfiguration("MD_TITLE", 5f, SearchBoostFieldConfiguration.DEFAULT_CONDITION),
+                new SearchBoostFieldConfiguration("MD_TITLE", 3f, "DOCTYPE:GROUP")));
+        List<SearchBoostFieldConfiguration> result = config.getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(5f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_TITLE", result.get(1).getField());
+        assertEquals(3f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("DOCTYPE:GROUP", result.get(1).getCondition());
+    }
+
+    /**
      * @see Configuration#getDefaultSortField()
      * @verifies return correct value
      */
