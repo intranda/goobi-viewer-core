@@ -2407,6 +2407,18 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchHelper#facetifyList(List)
+     * @verifies return modifiable list if source list is null
+     */
+    @Test
+    void facetifyList_shouldReturnModifiableListIfSourceListIsNull() {
+        List<String> result = SearchHelper.facetifyList(null);
+        Assertions.assertTrue(result.isEmpty());
+        result.add("FACET_TEST");
+        Assertions.assertEquals(1, result.size());
+    }
+
+    /**
      * @see SearchHelper#generateQueryParams(String)
      * @verifies build boost query from configured fields and factor
      */

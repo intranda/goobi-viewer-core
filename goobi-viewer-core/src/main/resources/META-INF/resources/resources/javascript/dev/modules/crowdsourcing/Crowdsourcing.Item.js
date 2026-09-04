@@ -1,4 +1,4 @@
-e/**
+e; /**
  * This file is part of the Goobi viewer - a content presentation and management
  * application for digitized objects.
  *
@@ -80,7 +80,7 @@ var Crowdsourcing = (function (crowdsourcing) {
         }
         this.initKeyboardEvents();
 
-        if(_debug)console.log("initialized crowdsourcing item ", this);
+        if (_debug) console.log('initialized crowdsourcing item ', this);
     };
 
     crowdsourcing.Item.prototype.initKeyboardEvents = function () {
@@ -106,13 +106,9 @@ var Crowdsourcing = (function (crowdsourcing) {
     };
 
     crowdsourcing.Item.prototype.initWebSocket = function () {
-        this.socket = new viewerJS.WebSocket(
-            window.location.host,
-            window.currentPath,
-            viewerJS.WebSocket.PATH_CAMPAIGN_SOCKET
-        );
+        this.socket = new viewerJS.WebSocket(window.location.host, window.currentPath, viewerJS.WebSocket.PATH_CAMPAIGN_SOCKET);
         this.socket.onMessage.subscribe((event) => {
-            if(_debug)console.log("received message ", event.data);
+            if (_debug) console.log('received message ', event.data);
             let data = JSON.parse(event.data);
             if (data.status) {
                 this.handleMessage(data);
@@ -121,7 +117,7 @@ var Crowdsourcing = (function (crowdsourcing) {
             }
         });
         this.onImageOpen((image) => {
-            if(_debug)console.log("Call websocket on image open " + this.currentCanvasIndex);
+            if (_debug) console.log('Call websocket on image open ' + this.currentCanvasIndex);
             let message = {
                 campaign: this.campaignId,
                 record: this.recordIdentifier,
@@ -168,8 +164,6 @@ var Crowdsourcing = (function (crowdsourcing) {
             }
         });
     };
-	
-
 
     crowdsourcing.Item.prototype.isPageAccessible = function (index) {
         if (!this.pageStatisticMode) {
@@ -286,10 +280,10 @@ var Crowdsourcing = (function (crowdsourcing) {
     };
 
     crowdsourcing.Item.prototype.initViewer = function (imageSource) {
-		if(_debug)console.log("init viewer ", imageSource)
+        if (_debug) console.log('init viewer ', imageSource);
         this.canvases = _getCanvasList(imageSource);
         this.currentCanvasIndex = Math.max(0, Math.min(this.currentCanvasIndex, this.canvases.length - 1));
-		if(_debug)console.log("found canvases ", this.canvases, ", beginning at index ", this.currentCanvasIndex)
+        if (_debug) console.log('found canvases ', this.canvases, ', beginning at index ', this.currentCanvasIndex);
         //build a simple page status map now that the canvas list is known
         if (!this.pageStatisticMode) {
             this.buildPageStatusMap();
@@ -300,7 +294,7 @@ var Crowdsourcing = (function (crowdsourcing) {
         if (index == undefined) {
             return;
         }
-        if(_debug)console.log("load image", this.dirty, requireConfirmation, index, this.currentCanvasIndex);
+        if (_debug) console.log('load image', this.dirty, requireConfirmation, index, this.currentCanvasIndex);
         if (this.pageStatisticMode && this.dirty && requireConfirmation && index != this.currentCanvasIndex) {
             viewerJS.notifications
                 .confirm(Crowdsourcing.translate('crowdsourcing__confirm_skip_page'))
@@ -490,7 +484,7 @@ var Crowdsourcing = (function (crowdsourcing) {
 
     crowdsourcing.Item.prototype.isReviewMode = function () {
         if (this.pageStatisticMode) {
-            if(_debug)console.log('statistic mode for page ' + this.currentCanvasIndex + ': '  + this.pageStatusMap.get(this.currentCanvasIndex));
+            if (_debug) console.log('statistic mode for page ' + this.currentCanvasIndex + ': ' + this.pageStatusMap.get(this.currentCanvasIndex));
             return this.pageStatusMap.get(this.currentCanvasIndex) == 'review';
         } else {
             return this.reviewMode;
@@ -544,17 +538,17 @@ var Crowdsourcing = (function (crowdsourcing) {
                 console.log('Unknown source type, cannot retrieve canvases', source);
         }
     }
-	
-	function _parsePageStatusMap(object) {
-			const rawMap = viewerJS.parseMap(object);
-	        const pageStatusMap = new Map();
-			
-			rawMap.keys().forEach(key => {
-				let status = rawMap.get(key);
-				pageStatusMap.set((parseInt(key)-1), status ? status.toLowerCase() : 'blank');
-			})
-			return pageStatusMap;
-	    };
+
+    function _parsePageStatusMap(object) {
+        const rawMap = viewerJS.parseMap(object);
+        const pageStatusMap = new Map();
+
+        rawMap.keys().forEach((key) => {
+            let status = rawMap.get(key);
+            pageStatusMap.set(parseInt(key) - 1, status ? status.toLowerCase() : 'blank');
+        });
+        return pageStatusMap;
+    }
 
     return crowdsourcing;
 })(Crowdsourcing);
