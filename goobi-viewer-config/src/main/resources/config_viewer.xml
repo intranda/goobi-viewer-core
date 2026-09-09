@@ -581,8 +581,12 @@
                       populates via copyField MD_* -> BOOST_*. NOTE: because of this mapping the boost only takes
                       effect once the BOOST_* schema is deployed and the index has been rebuilt; before that the
                       BOOST_ fields are empty and no boost is applied. Non-MD_ fields (e.g. FULLTEXT) pass through
-                      unchanged. -->
-        <boosting enabled="true" factor="20.0">
+                      unchanged.
+             groupCooccurrence (default true): in an advanced search, additionally boost records whose (AND) terms on
+                      specific MD_ fields all co-occur within a single metadata group (e.g. street + city in one address
+                      group), above records where the values are scattered across different sub-documents.
+             groupCooccurrenceWeight (default 100): additive weight of that group co-occurrence boost. -->
+        <boosting enabled="true" factor="20.0" groupCooccurrence="true" groupCooccurrenceWeight="100.0">
             <field weight="1">MD_TITLE</field>
             <!-- Examples:
             <field weight="1.5" condition="ISANCHOR:true">MD_TITLE</field>  boost anchor titles above works
