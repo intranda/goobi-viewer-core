@@ -2495,4 +2495,36 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals("SORT_DATEUPDATED", result.get(1).getOne());
         Assertions.assertEquals("desc", result.get(1).getTwo());
     }
+
+    private static SearchQueryItem andItem(String field, String value) {
+        SearchQueryItem item = new SearchQueryItem();
+        item.setField(field);
+        item.setValue(value);
+        item.setOperator(SearchQueryItem.SearchItemOperator.AND);
+        return item;
+    }
+
+    /**
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(List, float)
+     * @verifies build join boost query for multiple metadata group fields
+     */
+    @Test
+    void buildGroupCooccurrenceBoostQuery_shouldBuildJoinBoostQueryForMultipleMetadataGroupFields() {
+        List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"), andItem("MD_CITY", "Bern"));
+        String result = SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f);
+        Assertions.assertTrue(result.startsWith("{!join from=PI_TOPSTRUCT to=PI}(+DOCTYPE:METADATA"), result);
+        Assertions.assertTrue(result.contains("MD_STREET:"), result);
+        Assertions.assertTrue(result.contains("MD_CITY:"), result);
+        Assertions.assertTrue(result.endsWith(")^100.0"), result);
+    }
+
+    /**
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(List, float)
+     * @verifies return empty string for fewer than two metadata fields
+     */
+    @Test
+    void buildGroupCooccurrenceBoostQuery_shouldReturnEmptyStringForFewerThanTwoMetadataFields() {
+        List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"));
+        Assertions.assertEquals("", SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f));
+    }
 }

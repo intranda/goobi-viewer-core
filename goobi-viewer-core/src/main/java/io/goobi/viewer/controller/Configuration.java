@@ -4131,6 +4131,26 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * isSearchGroupCooccurrenceBoostEnabled.
+     *
+     * @should return correct value
+     * @return true if records whose advanced-search terms co-occur within a single metadata group should be boosted
+     */
+    public boolean isSearchGroupCooccurrenceBoostEnabled() {
+        return getLocalBoolean("search.boosting[@groupCooccurrence]", true);
+    }
+
+    /**
+     * getSearchGroupCooccurrenceBoostWeight.
+     *
+     * @should return correct value
+     * @return the additive weight applied to records whose advanced-search terms co-occur within a single metadata group
+     */
+    public float getSearchGroupCooccurrenceBoostWeight() {
+        return getLocalFloat("search.boosting[@groupCooccurrenceWeight]", 100.0f);
+    }
+
+    /**
      * getSearchBoostFields.
      *
      * @should return all configured elements

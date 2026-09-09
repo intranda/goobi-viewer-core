@@ -470,7 +470,7 @@
                 <field>!BOOL_PRIORITIZE</field>
             </static>
 		</sorting>
-		<boosting enabled="true" factor="15.5">
+		<boosting enabled="true" factor="15.5" groupCooccurrence="true" groupCooccurrenceWeight="100.0">
 			<field weight="10">MD_TITLE</field>
 			<field weight="2" condition="ISANCHOR:true">MD_AUTHOR</field>
 		</boosting>

@@ -1159,6 +1159,12 @@ public class SearchBean implements SearchInterface, Serializable {
         Search newSearch = new Search(activeSearchType, currentSearchFilter, getResultGroupsForSearchExecution());
         newSearch.setUserInput(searchString);
         newSearch.setQuery(searchStringInternal);
+        // Boost records whose advanced-search terms co-occur within a single metadata group
+        if (activeSearchType == SearchHelper.SEARCH_TYPE_ADVANCED
+                && DataManager.getInstance().getConfiguration().isSearchGroupCooccurrenceBoostEnabled()) {
+            newSearch.setGroupBoostQuery(SearchHelper.buildGroupCooccurrenceBoostQuery(advancedSearchQueryGroup.getQueryItems(),
+                    DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight()));
+        }
         newSearch.setPage(currentPage);
         newSearch.setSortString(searchSortingOption != null ? searchSortingOption.getSortString() : null);
         newSearch.setFacetString(facets.getActiveFacetString());

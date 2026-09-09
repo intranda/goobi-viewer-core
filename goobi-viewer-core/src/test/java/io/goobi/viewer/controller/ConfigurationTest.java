@@ -1646,6 +1646,24 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#isSearchGroupCooccurrenceBoostEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchGroupCooccurrenceBoostEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchGroupCooccurrenceBoostEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchGroupCooccurrenceBoostWeight()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchGroupCooccurrenceBoostWeight_shouldReturnCorrectValue() {
+        assertEquals(100.0f, DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight(), 0.0001f);
+    }
+
+    /**
      * @see Configuration#getSearchBoostFields()
      * @verifies return all configured elements
      */

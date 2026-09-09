@@ -658,7 +658,10 @@ public final class SearchHelper {
         // Drop the RELEVANCE no-op entries; they would otherwise leave the sort empty (docid order)
         ret.removeIf(sortField -> SolrConstants.SORT_RELEVANCE.equals(sortField.getOne()));
         boolean descending = emptySearchSort.charAt(0) == '!';
-        ret.add(new StringPair(descending ? emptySearchSort.substring(1) : emptySearchSort, descending ? "desc" : "asc"));
+        StringPair fallback = new StringPair(descending ? emptySearchSort.substring(1) : emptySearchSort, descending ? "desc" : "asc");
+        ret.add(fallback);
+        logger.debug("No scoring terms and no explicit sort; applying empty-search fallback sort: {} {}", fallback.getOne(),
+                fallback.getTwo());
         return ret;
     }
 
@@ -2949,6 +2952,54 @@ public final class SearchHelper {
         }
 
         return params;
+    }
+
+    /**
+     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata
+     * group. Grouped metadata is indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's
+     * subfields together (linked to the record via {@code PI_TOPSTRUCT}); a join over those docs therefore matches only
+     * records where one group doc satisfies all the combined field terms. Built from the required (AND) items on
+     * specific {@code MD_} fields, and only when at least two such items are present.
+     *
+     * @param items the advanced-search query items
+     * @param weight the additive boost weight
+     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two
+     *         qualifying items are present
+     * @should build join boost query for multiple metadata group fields
+     * @should return empty string for fewer than two metadata fields
+     */
+    public static String buildGroupCooccurrenceBoostQuery(List<SearchQueryItem> items, float weight) {
+        if (items == null) {
+            return "";
+        }
+        List<String> clauses = new ArrayList<>();
+        for (SearchQueryItem item : items) {
+            if (item.isHierarchical() || item.getOperator() != SearchQueryItem.SearchItemOperator.AND) {
+                continue;
+            }
+            String field = item.getField();
+            if (StringUtils.isEmpty(field) || !field.startsWith("MD_") || StringUtils.isBlank(item.getValue())) {
+                continue;
+            }
+            // Reuse the item's own query generation (aggregateHits=false to keep the raw MD_ field, no SUPER rollup)
+            String clause = item.generateQuery(new HashSet<>(), false, false);
+            if (StringUtils.isNotBlank(clause)) {
+                clauses.add(clause);
+            }
+        }
+        if (clauses.size() < 2) {
+            return "";
+        }
+        StringBuilder sbBoost = new StringBuilder(AGGREGATION_QUERY_PREFIX)
+                .append("(+")
+                .append(SolrConstants.DOCTYPE)
+                .append(':')
+                .append(SolrConstants.DocType.METADATA.name());
+        for (String clause : clauses) {
+            sbBoost.append(' ').append(clause);
+        }
+        sbBoost.append(")^").append(weight);
+        return sbBoost.toString();
     }
 
     /**
