@@ -41,16 +41,21 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.managedbeans.SearchBean;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.cms.collections.DynamicCollection;
+import io.goobi.viewer.model.cms.collections.DynamicCollectionTranslation;
 import io.goobi.viewer.solr.SolrConstants;
 
 class SearchFacetsTest extends AbstractDatabaseAndSolrEnabledTest {
@@ -124,6 +129,44 @@ class SearchFacetsTest extends AbstractDatabaseAndSolrEnabledTest {
         } finally {
             DataManager.getInstance().getDao().deleteDynamicCollection(dc);
         }
+    }
+
+    /**
+     * @see SearchFacets#parseFacetString(String,List,Map)
+     * @verifies use the dynamic collection label as label for query facets
+     */
+    @Test
+    void parseFacetString_shouldUseTheDynamicCollectionLabelAsLabelForQueryFacets() throws DAOException {
+        DynamicCollection dc = new DynamicCollection("dyncol_label_test");
+        dc.setSolrQuery("DOCSTRCT:monograph");
+        dc.addLabel(new DynamicCollectionTranslation(BeanUtils.getLocale().getLanguage(), "Fine Collection"));
+        DataManager.getInstance().getDao().addDynamicCollection(dc);
+        try {
+            List<IFacetItem> facetItems = new ArrayList<>();
+            SearchFacets.parseFacetString(SolrConstants.DC_DYNAMIC + ":dyncol_label_test;;", facetItems, null);
+            Assertions.assertEquals(1, facetItems.size());
+            Assertions.assertEquals("Fine Collection", facetItems.get(0).getLabel());
+            Assertions.assertEquals("Fine Collection", facetItems.get(0).getTranslatedLabel());
+        } finally {
+            DataManager.getInstance().getDao().deleteDynamicCollection(dc);
+        }
+    }
+
+    /**
+     * Collection listings link to the DC_DYNAMIC facet whether or not the facet is configured for display, so the pseudo field has to be resolved as
+     * a query facet in any case; passing it on to Solr as a real field would fail.
+     *
+     * @see SearchFacets#isFieldQueryFacet(String)
+     * @verifies return true for the dynamic collection field even if not configured as a facet
+     */
+    @Test
+    void isFieldQueryFacet_shouldReturnTrueForTheDynamicCollectionFieldEvenIfNotConfiguredAsAFacet() {
+        Configuration configuration = Mockito.mock(Configuration.class);
+        Mockito.when(configuration.isQueryFacetField(Mockito.anyString())).thenReturn(false);
+        DataManager.getInstance().injectConfiguration(configuration);
+
+        Assertions.assertTrue(SearchFacets.isFieldQueryFacet(SolrConstants.DC_DYNAMIC));
+        Assertions.assertFalse(SearchFacets.isFieldQueryFacet("MD_TITLE"));
     }
 
     /**

@@ -70,6 +70,7 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import jakarta.ws.rs.BadRequestException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -156,14 +157,23 @@ public class RecordsFilesImageResource extends ImageResource {
         }
     }
 
+    /**
+     * Renders the record's image file as a single-page PDF via the content server and streams it to the response.
+     *
+     * @return streaming output that writes the rendered pdf
+     * @throws ContentLibException if rendering fails
+     */
     @GET
     @Path(RECORDS_FILES_IMAGE_PDF)
     @Produces("application/pdf")
     @AccessConditionBinding
     @ContentServerPdfBinding
     @RecordFileDownloadBinding
-    @Operation(tags = { "records" }, summary = "Returns the image for the given filename as PDF")
-    @ApiResponse(responseCode = "200", description = "PDF document")
+    @Operation(tags = { "records" }, summary = "Returns the image for the given filename as PDF",
+            description = "Renders the source image as a single-page PDF document, not a paginated export of the entire record, and delivers it"
+                    + " as an attachment named \"{pi}_{basename}.pdf\", where {basename} is the source file name without its extension.")
+    @ApiResponse(responseCode = "200", description = "PDF document",
+            content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or filename")
     // 403 is returned as application/json when the record is not found in the index or access is restricted
     @ApiResponse(responseCode = "403", description = "Access denied or record not found in index")
@@ -205,17 +215,27 @@ public class RecordsFilesImageResource extends ImageResource {
         }
     }
 
+    /**
+     * Redirects to the canonical {@code info.json} url of this record image resource.
+     *
+     * @return a 303 redirect response
+     */
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
     @AccessConditionBinding
     @ContentServerImageInfoBinding
-    @Operation(tags = { "records", "iiif" }, summary = "IIIF image identifier for the given filename. Returns a IIIF 2.1.1 image information object")
-    @ApiResponse(responseCode = "200", description = "IIIF image information object")
-    @ApiResponse(responseCode = "403", description = "Access denied due to access conditions")
-    @ApiResponse(responseCode = "404", description = "Record or image not found")
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image identifier for the given filename. Returns a IIIF 2.1.1 image information object",
+            description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for the image file of the"
+                    + " record; the target URL is the resource's own base URL with \"/info.json\" appended. A filename segment that is a"
+                    + " page order number instead of a file name is redirected (HTTP 302) to the same operation with the file name resolved"
+                    + " from the index. The redirect itself is not access-checked; the record's access conditions are enforced on the"
+                    + " information document the caller is redirected to.")
+    @ApiResponse(responseCode = "302", description = "Redirect to the same operation with the page order number replaced by the file name")
+    @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
     // Requests with special characters in the PI may be rejected by the reverse proxy before
     // reaching the application, resulting in an HTML error page rather than JSON.
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or filename (may be returned as text/html by the reverse proxy)")
+    @ApiResponse(responseCode = "500", description = "The data repository of the record could not be resolved from the index")
     @Override
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
         return super.redirectToCanonicalImageInfo();
