@@ -34,6 +34,9 @@ public class ApiUrls extends AbstractApiUrlManager {
 
     public static final String API = "/api/v1";
 
+    /** Media type of JSON-LD documents such as IIIF image information. */
+    public static final String MEDIA_TYPE_APPLICATION_JSONLD = "application/ld+json";
+
     public static final String AUTH = "/auth";
     public static final String AUTH_HEADER = "/header";
     public static final String AUTH_OAUTH = "/oauth";
