@@ -61,7 +61,7 @@ class OpenApiSpecGeneratorTest {
 
     private static List<String> iiifImagePaths() {
         List<String> paths = new ArrayList<>();
-        for (String base : List.of("/records/{pi}/files/images/{filename}", "/images/external/{filename}")) {
+        for (String base : List.of("/records/{pi}/files/images/{filename}", "/images/external/{filename}", "/cms/media/files/{filename}")) {
             paths.addAll(List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}",
                     base + "/full.pdf", base + "/full.gif"));
         }

@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.v1.cms;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.UnsupportedEncodingException;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.imaging.IIIFUrlHandler;
@@ -123,5 +126,29 @@ class CMSMediaImageResourceTest extends AbstractRestApiTest {
         String resourceURI = resource.getResourceURI().toString();
         assertTrue(resourceURI.startsWith(apiUrl));
         assertTrue(resourceURI.contains(filenameEnc), resourceURI + " should contain " + filenameEnc);
+    }
+
+    /**
+     * @see CMSMediaImageResource#CMSMediaImageResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void cMSMediaImageResource_shouldNotExtendTheContentServerImageResource() {
+        assertFalse(ImageResource.class.isAssignableFrom(CMSMediaImageResource.class));
+    }
+
+    /**
+     * @see CMSMediaImageResource#redirectToCanonicalImageInfo()
+     * @verifies redirect to info json with status 303
+     */
+    @Test
+    void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() throws ContentLibException {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRequestURL()).thenReturn(new StringBuffer("https://viewer.goobi.io/api/v1/cms/media/files/lorelai.gif"));
+        CMSMediaImageResource resource = new CMSMediaImageResource(Mockito.mock(ContainerRequestContext.class), request,
+                Mockito.mock(HttpServletResponse.class), urls, "lorelai.gif", null);
+        Response redirect = resource.redirectToCanonicalImageInfo();
+        assertEquals(303, redirect.getStatus());
+        assertEquals("https://viewer.goobi.io/api/v1/cms/media/files/lorelai.gif/info.json", redirect.getLocation().toString());
     }
 }

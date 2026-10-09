@@ -3,7 +3,4 @@ GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP
 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf [CORSBinding, ContentServerPdfBinding] [application/pdf]
 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.json [CORSBinding, ContentServerImageInfoBinding] [application/ld+json, application/json]
 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.xml [CORSBinding, ContentServerImageInfoBinding] [application/xml]
-GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/status/ [CORSBinding] [application/json]
 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format} [CORSBinding, ContentServerImageBinding] [image/jpeg, image/png, image/tif]
-GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format}/{cacheCommand} [CORSBinding, ContentServerImageInfoBinding] [text/plain]
-GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{rest:./} [CORSBinding] [application/json]

@@ -187,9 +187,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV1_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        ImageResource resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/" + SIMPLE_FILE), response, urls,
+        var resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/" + SIMPLE_FILE), response, urls,
                 SIMPLE_FILE, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif",
                 "file:///{home}/cmsMediaFolder_value/00000001.tif",
                 "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif/info.json");
     }
@@ -199,9 +200,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV1_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        ImageResource resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/IMG+2020%2003.jpg"), response, urls,
+        var resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/IMG+2020%2003.jpg"), response, urls,
                 SPECIAL_FILE, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg",
                 "file:///{home}/cmsMediaFolder_value/IMG%202020%2003.jpg",
                 "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg/info.json");
     }
@@ -211,9 +213,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV2_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        ImageResource resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/" + SIMPLE_FILE), response, urlsV2,
+        var resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/" + SIMPLE_FILE), response, urlsV2,
                 SIMPLE_FILE, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif",
                 "file:///{home}/cmsMediaFolder_value/00000001.tif",
                 "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif/info.json");
     }
@@ -223,9 +226,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV2_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        ImageResource resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/IMG+2020%2003.jpg"), response, urlsV2,
+        var resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/IMG+2020%2003.jpg"), response, urlsV2,
                 SPECIAL_FILE, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg",
                 "file:///{home}/cmsMediaFolder_value/IMG%202020%2003.jpg",
                 "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg/info.json");
     }
