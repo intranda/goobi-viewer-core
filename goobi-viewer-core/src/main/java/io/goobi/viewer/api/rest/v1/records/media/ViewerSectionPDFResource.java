@@ -35,7 +35,7 @@ import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfig
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfInfoBinding;
+import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -171,7 +171,7 @@ public class ViewerSectionPDFResource {
     @GET
     @Path(ApiUrls.RECORDS_SECTIONS_PDF_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about PDF for section of record",
             description = "The size is the sum of the MDNUM_FILESIZE field across the Solr page documents of this division; neither the"
                     + " record nor the division is verified to exist, so an unknown identifier returns a zero size rather than an error.")

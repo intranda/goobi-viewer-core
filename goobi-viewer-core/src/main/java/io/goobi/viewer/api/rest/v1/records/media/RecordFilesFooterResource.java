@@ -34,7 +34,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedE
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetImageAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.FooterRequest;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerResource;
 import de.unigoettingen.sub.commons.util.PathConverter;

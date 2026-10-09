@@ -34,14 +34,14 @@ import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfInfoBinding;
+import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 
 /**
  * JAX-RS response filter that enriches PDF information responses with viewer-specific metadata.
  */
 @Provider
-@ContentServerPdfInfoBinding
+@PdfInfoBinding
 public class PdfInformationFilter implements ContainerResponseFilter {
 
     @SuppressWarnings("unused")
