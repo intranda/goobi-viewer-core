@@ -103,7 +103,7 @@ public class SolrSearchIndex implements java.io.Closeable {
     private Map<String, Long> dataRepositoryTimestamps = new HashMap<>();
 
     /** volatile: read unsynchronized by every query method, so a replacement must become visible without a lock. */
-    private volatile SolrClient client;
+    private volatile SolrClient client; //NOSONAR S3077: SolrClient is thread-safe; volatile only publishes the replaced reference
 
     private List<String> solrFields = null;
     /**
@@ -1390,6 +1390,29 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
 
         return false;
+    }
+
+    /**
+     * Checks whether the index answers an actual search query, rather than just the ping handler.
+     *
+     * <p>The query matches every indexed record and is therefore valid for any index; an empty index returns zero hits and still counts as
+     * a successful check, because only the ability to answer a query is being verified.
+     *
+     * @return true if the query was answered by the index; false otherwise
+     * @should return true if index online
+     */
+    public boolean checkSolrQueryResponse() {
+        if (client == null) {
+            return false;
+        }
+
+        try {
+            QueryResponse resp = search(SolrConstants.PI + ":*", 0, 1, null, null, Collections.singletonList(SolrConstants.PI), null, null);
+            return resp != null && resp.getResults() != null;
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.warn("Solr monitoring query failed: {}", SolrTools.extractExceptionMessageHtmlTitle(e.getMessage()));
+            return false;
+        }
     }
 
     /**
