@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -53,9 +54,10 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Response;
 
 /**
- * Pins the resource URI, the image URI and the info.json redirect location of all image resources that currently extend the ICS
+ * Pins the resource URI, the image URI and the info.json redirect location of all image resources, whether or not they extend the ICS
  * {@link ImageResource}. The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
  */
 class ImageResourceUriPinTest extends AbstractTest {
@@ -89,9 +91,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void recordsFilesImageResourceV1_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        ImageResource resource = new RecordsFilesImageResource(context, request("/api/v1", "/records/PPN123/files/images/" + SIMPLE_FILE),
-                response, "PPN123", SIMPLE_FILE, cacheManager);
-        assertPins(resource, "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
+        RecordsFilesImageResource resource = new RecordsFilesImageResource(context,
+                request("/api/v1", "/records/PPN123/files/images/" + SIMPLE_FILE), response, "PPN123", SIMPLE_FILE, cacheManager);
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
                 "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif/info.json");
     }
 
@@ -100,9 +103,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void recordsFilesImageResourceV1_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        ImageResource resource = new RecordsFilesImageResource(context,
+        RecordsFilesImageResource resource = new RecordsFilesImageResource(context,
                 request("/api/v1", "/records/PPN123/files/images/IMG+2020%2003.jpg"), response, "PPN123", SPECIAL_FILE, cacheManager);
-        assertPins(resource, "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
                 "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg/info.json");
     }
 
@@ -111,9 +115,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void recordsFilesImageResourceV2_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        ImageResource resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
+        var resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
                 request("/api/v2", "/records/PPN123/files/images/" + SIMPLE_FILE), response, urlsV2, "PPN123", SIMPLE_FILE, cacheManager);
-        assertPins(resource, "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
                 "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif/info.json");
     }
 
@@ -122,9 +127,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void recordsFilesImageResourceV2_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        ImageResource resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
+        var resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
                 request("/api/v2", "/records/PPN123/files/images/IMG+2020%2003.jpg"), response, urlsV2, "PPN123", SPECIAL_FILE, cacheManager);
-        assertPins(resource, "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
                 "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg/info.json");
     }
 
@@ -256,9 +262,13 @@ class ImageResourceUriPinTest extends AbstractTest {
     }
 
     private void assertPins(ImageResource resource, String resourceUri, String imageUri, String location) throws ContentLibException {
-        assertEquals(resourceUri, resource.getResourceURI().toString());
-        assertEquals(imageUri, normalizeHome(resource.getImageURI().toString()));
-        assertEquals(location, resource.redirectToCanonicalImageInfo().getLocation().toString());
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(), resourceUri, imageUri, location);
+    }
+
+    private void assertPins(URI actualResourceUri, URI actualImageUri, Response redirect, String resourceUri, String imageUri, String location) {
+        assertEquals(resourceUri, actualResourceUri.toString());
+        assertEquals(imageUri, normalizeHome(actualImageUri.toString()));
+        assertEquals(location, redirect.getLocation().toString());
     }
 
     private String normalizeHome(String uri) {

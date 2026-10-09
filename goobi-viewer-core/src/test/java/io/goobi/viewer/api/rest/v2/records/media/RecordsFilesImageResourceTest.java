@@ -22,12 +22,14 @@
 package io.goobi.viewer.api.rest.v2.records.media;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import jakarta.ws.rs.BadRequestException;
 
 import org.junit.jupiter.api.Test;
 
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.solr.SolrConstants.DocType;
@@ -66,5 +68,14 @@ class RecordsFilesImageResourceTest {
     void getRequiredPrivileges_shouldRequireGivenPrivilegesForPages() {
         String[] viewAndZoom = { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES };
         assertArrayEquals(viewAndZoom, RecordsFilesImageResource.getRequiredPrivileges(viewAndZoom).getPrivileges(DocType.PAGE));
+    }
+
+    /**
+     * @see RecordsFilesImageResource#RecordsFilesImageResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void recordsFilesImageResource_shouldNotExtendTheContentServerImageResource() {
+        assertFalse(ImageResource.class.isAssignableFrom(RecordsFilesImageResource.class));
     }
 }

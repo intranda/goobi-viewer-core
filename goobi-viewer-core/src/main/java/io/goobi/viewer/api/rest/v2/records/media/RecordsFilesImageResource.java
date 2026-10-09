@@ -21,13 +21,14 @@
  */
 package io.goobi.viewer.api.rest.v2.records.media;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_FILES_IMAGE;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_FILES_IMAGE_PDF;
 
-import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -44,19 +45,21 @@ import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Region;
-import io.goobi.viewer.api.rest.bindings.CORSBinding;
+import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
+import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.goobi.viewer.api.rest.v2.auth.AuthorizationFlowTools;
 import io.goobi.viewer.controller.DataManager;
@@ -68,7 +71,6 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import jakarta.ws.rs.BadRequestException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -76,6 +78,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -87,19 +90,37 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 
 /**
+ * Serves the image files of a record through the IIIF Image API, as single-page pdf and as original gif.
+ *
  * @author Florian Alpers
  */
 @Path(RECORDS_FILES_IMAGE)
 @ContentServerBinding
 @CORSBinding
-public class RecordsFilesImageResource extends ImageResource {
+public class RecordsFilesImageResource {
 
     private static final Logger logger = LogManager.getLogger(RecordsFilesImageResource.class);
 
-    private String pi;
-    private String filename;
+    private static final String DESCRIPTION_302 = "Redirect to the same operation with the page order number in the filename segment replaced by"
+            + " the file name";
+    private static final String DESCRIPTION_400 = "Invalid record identifier, filename or IIIF parameter";
+    private static final String DESCRIPTION_403 = "Access to the image is denied";
+    private static final String DESCRIPTION_404 = "Image or record not found";
+
+    private final ContainerRequestContext context;
+    private final HttpServletRequest request;
+    private final HttpServletResponse response;
+    private final ImageDeliverySupport support;
+
+    private final String pi;
+    private final String filename;
+    private URI imageURI;
+    private URI resourceURI;
+    private ContentLibException initializationException;
 
     /**
+     * Creates a new RecordsFilesImageResource instance.
+     *
      * @param context JAX-RS container request context
      * @param request incoming HTTP servlet request
      * @param response outgoing HTTP servlet response
@@ -107,20 +128,23 @@ public class RecordsFilesImageResource extends ImageResource {
      * @param pi persistent identifier of the record
      * @param filename filename of the image file
      * @param cacheManager content server cache manager
+     * @should not extend the content server image resource
      */
     public RecordsFilesImageResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Context ApiUrls urls, @Parameter(description = "Persistent identifier of the record") @PathParam("pi") String pi,
             @Parameter(description = "Filename of the image") @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
-        // Validate PI before passing to ImageResource which builds a file:// URI from the
-        // pi (as folder) and filename; illegal URI characters cause ContentLibException (HTTP 500).
-        super(context, request, response, requireValidPi(pi), filename, cacheManager);
+        // The PI becomes the folder of a file:// URI; illegal URI characters would otherwise end in HTTP 500
+        requireValidPi(pi);
+        this.context = context;
+        this.request = request;
+        this.response = response;
         this.pi = pi;
         this.filename = filename;
         request.setAttribute(FilterTools.ATTRIBUTE_PI, pi);
         request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, filename);
-        request.setAttribute(ImageResource.IIIF_VERSION, "3.0");
+        request.setAttribute(ImageDeliverySupport.IIIF_VERSION, "3.0");
         // Born-digital download resources require PRIV_DOWNLOAD_BORN_DIGITAL_FILES, pages PRIV_VIEW_IMAGES, independent of the file type
         request.setAttribute(AccessConditionRequestFilter.REQUIRED_PRIVILEGE, getRequiredPrivileges(IPrivilegeHolder.PRIV_VIEW_IMAGES));
 
@@ -135,7 +159,7 @@ public class RecordsFilesImageResource extends ImageResource {
             //image request
             String region = parts.get(0);
             String size = parts.get(1);
-            Optional<Integer> scaleWidth = getRequestedWidth(size);
+            Optional<Integer> scaleWidth = ImageDeliverySupport.requestedWidth(size);
             request.setAttribute("iiif-info", false);
             request.setAttribute("iiif-region", region);
             request.setAttribute("iiif-size", size);
@@ -152,6 +176,16 @@ public class RecordsFilesImageResource extends ImageResource {
             //image info request
             request.setAttribute("iiif-info", true);
         }
+
+        String directory = ImageLocator.decode(pi);
+        String file = ImageLocator.decode(filename);
+        try {
+            this.resourceURI = createResourceURI(directory, file);
+            this.imageURI = ImageLocator.resolveImageUri(directory, file);
+        } catch (IllegalRequestException e) {
+            this.initializationException = e;
+        }
+        this.support = new ImageDeliverySupport(request, response, context, cacheManager);
     }
 
     /**
@@ -175,8 +209,8 @@ public class RecordsFilesImageResource extends ImageResource {
     // Access-denied and error responses are returned as application/json even though the declared content type is application/pdf
     @ApiResponse(responseCode = "403", description = "Access denied or record not found in index")
     @ApiResponse(responseCode = "404", description = "Image or record not found")
-    @Override
     public StreamingOutput getPdf() throws ContentLibException {
+        throwInitializationException();
         String pi = request.getAttribute("pi").toString();
         String filename = request.getAttribute("filename").toString();
         logger.trace("getPdf: {}/{}", pi, filename);
@@ -195,13 +229,14 @@ public class RecordsFilesImageResource extends ImageResource {
 
         }
 
-        return super.getPdf();
+        return support.pdf(imageURI);
     }
 
     /**
      * Redirects to the canonical {@code info.json} url of this record image resource.
      *
      * @return a 303 redirect response
+     * @throws ContentLibException if the resource uri could not be built
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
@@ -217,58 +252,101 @@ public class RecordsFilesImageResource extends ImageResource {
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "500", description = "The data repository of the record could not be resolved from the index")
-    @Override
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        return super.redirectToCanonicalImageInfo();
+        throwInitializationException();
+        return support.redirectToInfo(resourceURI);
     }
 
-    @AccessConditionBinding
-    @Override
-    public void createResourceURI(HttpServletRequest request, String directory, String filename) throws IllegalRequestException {
-        try {
-            AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getCMSMediaImageApiManager(Version.v2);
-            if (urls == null) {
-                // No API manager exists while a legacy REST URL is configured
-                throw new IllegalRequestException("CMS media image API is not available for the configured REST API URL");
-            }
-            this.resourceURI = super.createResourceURI(URI.create(urls.getApiUrl()), directory, filename);
-            String toReplace = URLEncoder.encode("{pi}", "UTF-8");
-            this.resourceURI = URI.create(this.resourceURI.toString().replace(toReplace, directory));
-        } catch (UnsupportedEncodingException e) {
-            logger.trace(e.getMessage());
-        }
-    }
-
+    /**
+     * Streams the image file of the record unchanged, as an original gif.
+     *
+     * @return streaming output that copies the source file
+     * @throws ContentLibException if access is denied or the source file cannot be found or read
+     */
     @GET
     @Path("/full.gif")
     @Produces("image/gif")
     @AccessConditionBinding
     @ContentServerImageBinding
-    @Override
+    @Operation(tags = { "records", "iiif" }, summary = "Returns the image file for the given filename unchanged as gif",
+            description = "Delivers the source file of the record image byte for byte, without any IIIF transformation. Intended for animated"
+                    + " gif files, whose animation a IIIF image request would lose.")
+    @ApiResponse(responseCode = "200", description = "The unchanged image file",
+            content = @Content(mediaType = "image/gif", schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getGif() throws ContentLibException {
-        return super.getGif();
+        throwInitializationException();
+        return support.originalFile(imageURI);
     }
 
+    /**
+     * Renders the image transformation described by the IIIF path parameters.
+     *
+     * @param region IIIF region
+     * @param size IIIF size
+     * @param rotation IIIF rotation
+     * @param quality IIIF quality
+     * @param format image format
+     * @return a response streaming the image, or 304 if the client holds the current representation
+     * @throws ContentLibException if access is denied, a parameter is invalid or the image does not exist
+     */
     @GET
     @Path("/{region}/{size}/{rotation}/{quality}.{format}")
     @Produces({ "image/jpg", "image/png", "image/tif" })
     @AccessConditionBinding
     @ContentServerImageBinding
-    @Override
-    public Response getImage(@PathParam("region") String region, @PathParam("size") String size, @PathParam("rotation") String rotation,
-            @PathParam("quality") String quality, @PathParam("format") String format) throws ContentLibException {
-        return super.getImage(region, size, rotation, quality, format);
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image request for the image file of the given filename",
+            description = "Renders the requested region of the record image at the requested size, rotation and quality in the requested"
+                    + " format, following the IIIF Image API 3.0. If a maximum width for unzoomed images is configured, requests for a"
+                    + " region other than full or square, or for a larger width, additionally require the zoom privilege.")
+    @ApiResponse(responseCode = "200", description = "Image data in the requested format",
+            content = { @Content(mediaType = "image/jpeg", schema = @Schema(type = "string", format = "binary")),
+                    @Content(mediaType = "image/png", schema = @Schema(type = "string", format = "binary")),
+                    @Content(mediaType = "image/tif", schema = @Schema(type = "string", format = "binary")) })
+    @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
+    @ApiResponse(responseCode = "304", description = "The client already holds the current representation (If-None-Match)")
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public Response getImage(
+            @Parameter(description = "IIIF image region: full, square, x,y,w,h or pct:x,y,w,h") @PathParam("region") String region,
+            @Parameter(description = "IIIF image size, e.g. max, full, w,, ,h, pct:n, w,h or !w,h") @PathParam("size") String size,
+            @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
+            @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
+            @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
+        throwInitializationException();
+        return support.image(imageURI, new IiifImageParameters(region, size, rotation, quality, format));
     }
 
+    /**
+     * Returns the IIIF image information of the image, with authentication services if access to the image is not granted.
+     *
+     * @return IIIF image information
+     * @throws ContentLibException if access is denied or the image cannot be found or read
+     */
     @GET
     @Path("/info.json")
     @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
     @ContentServerImageInfoBinding
     @CORSBinding
-    @Override
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the image file of the given filename",
+            description = "Returns the IIIF Image API 3.0 information document of the record image: its dimensions, available sizes and"
+                    + " tiles. If the caller may not view the image, the document lists the authentication services to gain access.")
+    @ApiResponse(responseCode = "200", description = "IIIF Image API 3.0 image information",
+            content = { @Content(mediaType = MEDIA_TYPE_APPLICATION_JSONLD,
+                    schema = @Schema(type = "object", description = "IIIF Image API 3 image information (info.json)")),
+                    @Content(mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(type = "object", description = "IIIF Image API 3 image information (info.json)")) })
+    @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
         logger.trace("getInfoAsJson");
-        ImageInformation info = super.getInfoAsJson();
+        throwInitializationException();
+        ImageInformation info = support.imageInformation(imageURI, resourceURI);
         try {
             // Add auth services if access not granted
             if (!AccessConditionUtils.checkAccessPermissionForImage(request.getSession(), pi, filename, NetTools.getIpAddress(request)).isGranted()) {
@@ -287,10 +365,66 @@ public class RecordsFilesImageResource extends ImageResource {
     }
 
     /**
+     * Returns the IIIF image information of the image as xml.
+     *
+     * @return IIIF image information
+     * @throws ContentLibException if access is denied or the image cannot be found or read
+     */
+    @GET
+    @Path("/info.xml")
+    @Produces(MediaType.APPLICATION_XML)
+    @ContentServerImageInfoBinding
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the image file of the given filename as XML",
+            description = "Returns the IIIF Image API 2.1.1 information document of the record image as XML, with dimensions, available sizes"
+                    + " and tiles. Unlike info.json, the XML document does not list authentication services.")
+    @ApiResponse(responseCode = "200", description = "IIIF Image API 2.1.1 image information",
+            content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(implementation = ImageInformation.class)))
+    @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public ImageInformation getInfoAsXml() throws ContentLibException {
+        throwInitializationException();
+        return support.imageInformationForXml(imageURI, resourceURI);
+    }
+
+    /**
+     * Returns the source image uri resolved from the path parameters.
+     *
+     * @return the image uri, or null if it could not be resolved
+     */
+    public URI getImageURI() {
+        return imageURI;
+    }
+
+    /**
+     * Returns the public uri of this image resource.
+     *
+     * @return the resource uri, or null if it could not be built
+     */
+    public URI getResourceURI() {
+        return resourceURI;
+    }
+
+    private static URI createResourceURI(String directory, String filename) throws IllegalRequestException {
+        AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getCMSMediaImageApiManager(Version.v2);
+        if (urls == null) {
+            // No API manager exists while a legacy REST URL is configured
+            throw new IllegalRequestException("CMS media image API is not available for the configured REST API URL");
+        }
+        URI uri = ImageLocator.resourceUri(URI.create(urls.getApiUrl()), RECORDS_FILES_IMAGE, directory, filename);
+        String toReplace = URLEncoder.encode("{pi}", StandardCharsets.UTF_8);
+        return URI.create(uri.toString().replace(toReplace, directory));
+    }
+
+    private void throwInitializationException() throws ContentLibException {
+        if (initializationException != null) {
+            throw initializationException;
+        }
+    }
+
+    /**
      * Validates the PI and returns it unchanged. Throws {@link BadRequestException} (HTTP 400)
      * if the PI contains characters that are illegal in java.net.URI paths or Solr queries.
-     *
-     * <p>Declared static so it can be invoked inside the super() constructor call.
      *
      * @param pi persistent identifier to validate
      * @return the unchanged pi if valid

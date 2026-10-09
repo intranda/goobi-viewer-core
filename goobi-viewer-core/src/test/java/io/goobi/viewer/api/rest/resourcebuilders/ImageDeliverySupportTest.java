@@ -39,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.imageio.ImageIO;
 
@@ -353,5 +354,17 @@ class ImageDeliverySupportTest {
         ImageDeliverySupport support = new ImageDeliverySupport(request, context, null);
         assertTrue(support.parameters().isEmpty());
         assertEquals(303, support.redirectToInfo(URI.create("https://x/y/")).getStatus());
+    }
+
+    /**
+     * @see ImageDeliverySupport#requestedWidth(String)
+     * @verifies return the explicit width of a valid size and empty otherwise
+     */
+    @Test
+    void requestedWidth_shouldReturnTheExplicitWidthOfAValidSizeAndEmptyOtherwise() {
+        assertEquals(Optional.of(300), ImageDeliverySupport.requestedWidth("300,"));
+        assertEquals(Optional.of(5), ImageDeliverySupport.requestedWidth("!5,5"));
+        assertEquals(Optional.empty(), ImageDeliverySupport.requestedWidth("max"));
+        assertEquals(Optional.empty(), ImageDeliverySupport.requestedWidth("nonsense"));
     }
 }

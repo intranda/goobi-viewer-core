@@ -54,6 +54,17 @@ import io.swagger.v3.oas.models.tags.Tag;
 
 class OpenApiSpecGeneratorTest {
 
+    /** Endpoints of the IIIF image resources that the spec of each API version must document. */
+    private static final Map<String, List<String>> IIIF_IMAGE_PATHS = Map.of(
+            "v1", recordsFilesImagePaths(),
+            "v2", recordsFilesImagePaths());
+
+    private static List<String> recordsFilesImagePaths() {
+        String base = "/records/{pi}/files/images/{filename}";
+        return List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}",
+                base + "/full.pdf", base + "/full.gif");
+    }
+
     /**
      * @see OpenApiSpecGenerator#buildOpenApi(String)
      * @verifies generate non empty paths for v1
@@ -74,6 +85,24 @@ class OpenApiSpecGeneratorTest {
     void buildOpenApi_shouldGenerateNonEmptyPathsForV2() throws Exception {
         OpenAPI openApi = OpenApiSpecGenerator.buildOpenApi("v2");
         assertFalse(openApi.getPaths().isEmpty(), "v2 paths must not be empty");
+    }
+
+    /**
+     * @see OpenApiSpecGenerator#buildOpenApi(String)
+     * @verifies document the iiif image endpoints
+     */
+    @Test
+    void buildOpenApi_shouldDocumentTheIiifImageEndpoints() throws Exception {
+        List<String> missing = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : IIIF_IMAGE_PATHS.entrySet()) {
+            OpenAPI openApi = OpenApiSpecGenerator.buildOpenApi(entry.getKey());
+            for (String path : entry.getValue()) {
+                if (openApi.getPaths().get(path) == null || openApi.getPaths().get(path).getGet() == null) {
+                    missing.add(entry.getKey() + " GET " + path);
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(), "undocumented IIIF image endpoints: " + missing);
     }
 
     /**

@@ -71,6 +71,7 @@ public final class OpenApiSpecGenerator {
      * @should describe every operation for v2
      * @should declare a success or redirect response for every operation
      * @should set a description for every declared response
+     * @should document the iiif image endpoints
      */
     public static OpenAPI buildOpenApi(String version) throws OpenApiConfigurationException {
         switch (version) {

@@ -34,6 +34,7 @@ import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.service.ContentWriter;
@@ -338,6 +339,31 @@ public class ImageDeliverySupport {
             };
         } catch (IllegalPathSyntaxException e) {
             throw new IllegalRequestException(e);
+        }
+    }
+
+    /**
+     * Returns the explicit width the IIIF size parameter asks for.
+     *
+     * @param size IIIF size parameter
+     * @return the width, or empty if the size is invalid or does not name a width
+     * @should return the explicit width of a valid size and empty otherwise
+     */
+    public static Optional<Integer> requestedWidth(String size) {
+        Scale scale;
+        try {
+            scale = Scale.getScaleMethod(size);
+        } catch (IllegalRequestException | ServiceNotImplementedException e) {
+            return Optional.empty();
+        }
+        String width = scale.getWidth();
+        if (width == null || !width.matches("\\d+")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Integer.parseInt(width));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
         }
     }
 
