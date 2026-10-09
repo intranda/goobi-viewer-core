@@ -22,51 +22,130 @@
 package io.goobi.viewer.api.rest.v1.records.media;
 
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER_IIIF;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
+import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetAction;
+import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetImageAction;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.FooterRequest;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.FooterResource;
-import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerResource;
+import de.unigoettingen.sub.commons.util.PathConverter;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 
 /**
+ * Serves the watermark footer that is placed below record images.
+ *
+ * <p>The footer is the same for every image; the record identifier and filename in the path are not evaluated.
+ *
  * @author Florian Alpers
  */
 @Path(RECORDS_FILES_FOOTER)
 @ContentServerBinding
 @CORSBinding
-public class RecordFilesFooterResource extends FooterResource {
+public class RecordFilesFooterResource {
 
-    private static final Logger logger = LogManager.getLogger(RecordFilesFooterResource.class);
+    private final ContainerRequestContext context;
+    private final HttpServletRequest request;
+    private final ContentServerCacheManager cacheManager;
 
     /**
      * @param context JAX-RS container request context
      * @param request incoming HTTP servlet request
-     * @param response outgoing HTTP servlet response
-     * @param urls API URL manager for building resource URIs
      * @param pi persistent identifier of the record
      * @param filename filename of the image file
      * @param cacheManager content server cache manager
-     * @throws ContentLibException
      */
     public RecordFilesFooterResource(
-            @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
-            @Context AbstractApiUrlManager urls,
+            @Context ContainerRequestContext context, @Context HttpServletRequest request,
             @Parameter(description = "Persistent identifier of the record") @PathParam("pi") String pi,
             @Parameter(description = "Filename of the image") @PathParam("filename") String filename,
-            @Context ContentServerCacheManager cacheManager) throws ContentLibException {
-        super(request, cacheManager);
+            @Context ContentServerCacheManager cacheManager) {
+        this.context = context;
+        this.request = request;
+        this.cacheManager = cacheManager;
     }
 
+    /**
+     * Redirects to the {@code info.json} url of this footer resource.
+     *
+     * @return a 303 redirect response
+     * @throws ContentLibException if the redirect URI cannot be constructed
+     * @should redirect to the info json url of the footer resource
+     */
+    @GET
+    @Produces({ MediaType.APPLICATION_JSON, ContentServerResource.MEDIA_TYPE_APPLICATION_JSONLD })
+    public Response redirectToCanonicalImageInfo() throws ContentLibException {
+        return Response.seeOther(resolve("/info.json")).build();
+    }
+
+    /**
+     * Renders the watermark footer for an image of the given size.
+     *
+     * @param region IIIF region
+     * @param size IIIF size of the image the footer is placed below
+     * @param rotation IIIF rotation
+     * @param quality IIIF quality
+     * @param format output format
+     * @return streaming output that writes the rendered footer
+     * @throws IllegalRequestException if any of the parameters is invalid
+     * @throws ServiceNotImplementedException if the requested operation is not implemented
+     */
+    @GET
+    @Path(RECORDS_FILES_FOOTER_IIIF)
+    @Produces({ "image/jpg", "image/png", "image/tif" })
+    public StreamingOutput getImage(@PathParam("region") String region, @PathParam("size") String size, @PathParam("rotation") String rotation,
+            @PathParam("quality") String quality, @PathParam("format") String format)
+            throws IllegalRequestException, ServiceNotImplementedException {
+        FooterRequest footerRequest =
+                FooterRequest.fromIiifParameters(0L, region, size, rotation, quality, format, GetAction.parseParameters(request, context));
+        return output -> {
+            try {
+                new GetImageAction(cacheManager).writeFooter(footerRequest, output);
+            } catch (ContentLibException e) {
+                throw new WebApplicationException(e);
+            }
+        };
+    }
+
+    /**
+     * Redirects to the full footer image, filling in {@code full/full/0/} as IIIF defaults.
+     *
+     * @param quality IIIF quality
+     * @param format output format
+     * @return a 303 redirect response
+     * @throws ContentLibException if the redirect URI cannot be constructed
+     */
+    @GET
+    @Path("/{quality}.{format}")
+    @Produces({ "image/jpg", "image/png", "image/tif" })
+    public Response redirectToFullImage(@PathParam("quality") String quality, @PathParam("format") String format) throws ContentLibException {
+        return Response.seeOther(resolve("/full/full/0/" + quality + "." + format)).build();
+    }
+
+    private URI resolve(String suffix) throws ContentLibException {
+        try {
+            return PathConverter.toURI(PathConverter.toURI(request.getRequestURI()).toString() + suffix);
+        } catch (URISyntaxException e) {
+            throw new ContentLibException("Cannot create redirect url from " + request.getRequestURI());
+        }
+    }
 }
