@@ -1,0 +1,283 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+
+import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
+import de.unigoettingen.sub.commons.cache.NoCacheConfiguration;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.api.rest.v1.authentication.UserAvatarResource;
+import io.goobi.viewer.api.rest.v1.cms.CMSMediaImageResource;
+import io.goobi.viewer.api.rest.v1.media.ExternalImageResource;
+import io.goobi.viewer.api.rest.v1.media.TempMediaImageResource;
+import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
+import io.goobi.viewer.api.rest.v2.cms.CMSMediaImageResource3;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.container.ContainerRequestContext;
+
+/**
+ * Pins the resource URI, the image URI and the info.json redirect location of all image resources that currently extend the ICS
+ * {@link ImageResource}. The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
+ */
+class ImageResourceUriPinTest extends AbstractTest {
+
+    private static final String SIMPLE_FILE = "00000001.tif";
+    private static final String SPECIAL_FILE = "IMG+2020 03.jpg";
+    private static final String HTTP_URL = "https://example.org/images/image.jpg";
+    private static final String FILE_URL = "file:///data/images/IMG 2020 03.jpg";
+
+    @TempDir
+    Path viewerHome;
+
+    private final ContentServerCacheManager cacheManager = new ContentServerCacheManager(new NoCacheConfiguration());
+    private final ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
+    private final HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+    private final ApiUrls urls = new ApiUrls("");
+    private final io.goobi.viewer.api.rest.v2.ApiUrls urlsV2 = new io.goobi.viewer.api.rest.v2.ApiUrls("");
+
+    @BeforeEach
+    @Override
+    public void setUp() throws Exception {
+        super.setUp();
+        // CMS, temp and avatar files are resolved below the viewer home, which must not depend on the machine running the test
+        Configuration config = Mockito.spy(new Configuration(TEST_CONFIG_PATH));
+        Mockito.doReturn(viewerHome.toString()).when(config).getViewerHome();
+        DataManager.getInstance().injectConfiguration(config);
+    }
+
+    /**
+     * Pins the URIs of the v1 records image resource for a simple filename.
+     */
+    @Test
+    void recordsFilesImageResourceV1_shouldPinUrisForSimpleFilename() throws ContentLibException {
+        ImageResource resource = new RecordsFilesImageResource(context, request("/api/v1", "/records/PPN123/files/images/" + SIMPLE_FILE),
+                response, "PPN123", SIMPLE_FILE, cacheManager);
+        assertPins(resource, "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
+                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v1 records image resource for a filename with a plus sign and a space.
+     */
+    @Test
+    void recordsFilesImageResourceV1_shouldPinUrisForSpecialFilename() throws ContentLibException {
+        ImageResource resource = new RecordsFilesImageResource(context,
+                request("/api/v1", "/records/PPN123/files/images/IMG+2020%2003.jpg"), response, "PPN123", SPECIAL_FILE, cacheManager);
+        assertPins(resource, "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
+                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v2 records image resource for a simple filename.
+     */
+    @Test
+    void recordsFilesImageResourceV2_shouldPinUrisForSimpleFilename() throws ContentLibException {
+        ImageResource resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
+                request("/api/v2", "/records/PPN123/files/images/" + SIMPLE_FILE), response, urlsV2, "PPN123", SIMPLE_FILE, cacheManager);
+        assertPins(resource, "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
+                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v2 records image resource for a filename with a plus sign and a space.
+     */
+    @Test
+    void recordsFilesImageResourceV2_shouldPinUrisForSpecialFilename() throws ContentLibException {
+        ImageResource resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
+                request("/api/v2", "/records/PPN123/files/images/IMG+2020%2003.jpg"), response, urlsV2, "PPN123", SPECIAL_FILE, cacheManager);
+        assertPins(resource, "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
+                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v1 external image resource for an http URL. The resource URI lacks the filename.
+     */
+    @Test
+    void externalImageResourceV1_shouldPinUrisForHttpUrl() throws ContentLibException {
+        ImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(HTTP_URL)), response,
+                urls, HTTP_URL, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v1/images/external/", "https://example.org/images/image.jpg",
+                "https://viewer.example.org/viewer/api/v1/images/external/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v1 external image resource for a file URL containing spaces.
+     */
+    @Test
+    void externalImageResourceV1_shouldPinUrisForFileUrlWithSpaces() throws ContentLibException {
+        ImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(FILE_URL)), response,
+                urls, FILE_URL, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v1/images/external/", "file:///data/images/IMG%202020%2003.jpg",
+                "https://viewer.example.org/viewer/api/v1/images/external/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v2 external image resource for an http URL. The resource URI lacks the filename.
+     */
+    @Test
+    void externalImageResourceV2_shouldPinUrisForHttpUrl() throws ContentLibException {
+        ImageResource resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
+                request("/api/v2", "/images/external/" + encode(HTTP_URL)), response, urlsV2, HTTP_URL, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v2/images/external/", "https://example.org/images/image.jpg",
+                "https://viewer.example.org/viewer/api/v2/images/external/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v2 external image resource for a file URL containing spaces.
+     */
+    @Test
+    void externalImageResourceV2_shouldPinUrisForFileUrlWithSpaces() throws ContentLibException {
+        ImageResource resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
+                request("/api/v2", "/images/external/" + encode(FILE_URL)), response, urlsV2, FILE_URL, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v2/images/external/", "file:///data/images/IMG%202020%2003.jpg",
+                "https://viewer.example.org/viewer/api/v2/images/external/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v1 CMS media image resource for a simple filename.
+     */
+    @Test
+    void cmsMediaImageResourceV1_shouldPinUrisForSimpleFilename() throws ContentLibException {
+        ImageResource resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/" + SIMPLE_FILE), response, urls,
+                SIMPLE_FILE, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif",
+                "file:///{home}/cmsMediaFolder_value/00000001.tif",
+                "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v1 CMS media image resource for a filename with a plus sign and a space.
+     */
+    @Test
+    void cmsMediaImageResourceV1_shouldPinUrisForSpecialFilename() throws ContentLibException {
+        ImageResource resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/IMG+2020%2003.jpg"), response, urls,
+                SPECIAL_FILE, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg",
+                "file:///{home}/cmsMediaFolder_value/IMG%202020%2003.jpg",
+                "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v2 CMS media image resource for a simple filename.
+     */
+    @Test
+    void cmsMediaImageResourceV2_shouldPinUrisForSimpleFilename() throws ContentLibException {
+        ImageResource resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/" + SIMPLE_FILE), response, urlsV2,
+                SIMPLE_FILE, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif",
+                "file:///{home}/cmsMediaFolder_value/00000001.tif",
+                "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif/info.json");
+    }
+
+    /**
+     * Pins the URIs of the v2 CMS media image resource for a filename with a plus sign and a space.
+     */
+    @Test
+    void cmsMediaImageResourceV2_shouldPinUrisForSpecialFilename() throws ContentLibException {
+        ImageResource resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/IMG+2020%2003.jpg"), response, urlsV2,
+                SPECIAL_FILE, cacheManager);
+        assertPins(resource, "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg",
+                "file:///{home}/cmsMediaFolder_value/IMG%202020%2003.jpg",
+                "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg/info.json");
+    }
+
+    /**
+     * Pins the URIs of the temp media image resource for a simple filename.
+     */
+    @Test
+    void tempMediaImageResource_shouldPinUrisForSimpleFilename() throws ContentLibException {
+        ImageResource resource = new TempMediaImageResource(context, request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
+                "folder1", SIMPLE_FILE, cacheManager);
+        assertPins(resource, "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif",
+                "file:///{home}/temp_media/folder1/00000001.tif",
+                "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif/info.json");
+    }
+
+    /**
+     * Pins that the temp media image resource cannot be constructed for a filename with a space, because the unencoded space ends up in the
+     * resource URI.
+     */
+    @Test
+    void tempMediaImageResource_shouldRejectSpecialFilenameWithIllegalArgumentException() {
+        HttpServletRequest request = request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg");
+        assertThrows(IllegalArgumentException.class,
+                () -> new TempMediaImageResource(context, request, response, "folder1", SPECIAL_FILE, cacheManager));
+    }
+
+    /**
+     * Pins the URIs of the user avatar resource. The resource URI ends with a slash.
+     */
+    @Test
+    void userAvatarResource_shouldPinUris() throws ContentLibException, IOException, ViewerConfigurationException {
+        Path folder = Files.createDirectories(viewerHome.resolve("users/avatar"));
+        Files.createFile(folder.resolve("user_7.jpg"));
+        ImageResource resource = new UserAvatarResource(context, request("/api/v1", "/users/7/avatar"), response, 7L, cacheManager);
+        assertPins(resource, "http://localhost:8080/viewer/api/v1/users/7/avatar/", "file:///{home}/users/avatar/user_7.jpg",
+                "http://localhost:8080/viewer/api/v1/users/7/avatar/info.json");
+    }
+
+    private void assertPins(ImageResource resource, String resourceUri, String imageUri, String location) throws ContentLibException {
+        assertEquals(resourceUri, resource.getResourceURI().toString());
+        assertEquals(imageUri, normalizeHome(resource.getImageURI().toString()));
+        assertEquals(location, resource.redirectToCanonicalImageInfo().getLocation().toString());
+    }
+
+    private String normalizeHome(String uri) {
+        return uri.replace(viewerHome.toUri().toString(), "file:///{home}/");
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static HttpServletRequest request(String servletPath, String path) {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRequestURL()).thenReturn(new StringBuffer("https://viewer.example.org/viewer" + servletPath + path));
+        Mockito.when(request.getRequestURI()).thenReturn("/viewer" + servletPath + path);
+        Mockito.when(request.getScheme()).thenReturn("https");
+        Mockito.when(request.getServerName()).thenReturn("viewer.example.org");
+        Mockito.when(request.getServerPort()).thenReturn(443);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
+        Mockito.when(request.getServletPath()).thenReturn(servletPath);
+        return request;
+    }
+}

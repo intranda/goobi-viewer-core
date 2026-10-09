@@ -22,17 +22,49 @@
 package io.goobi.viewer.api.rest.v1.records.media;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.core.Response;
 
+import org.glassfish.jersey.client.ClientProperties;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 
-class RecordsFilesImageResourceTest {
+class RecordsFilesImageResourceTest extends AbstractRestApiTest {
+
+    @BeforeEach
+    @Override
+    public void setUp() throws Exception {
+        super.setUp();
+    }
+
+    @AfterEach
+    @Override
+    public void tearDown() throws Exception {
+        super.tearDown();
+    }
+
+    /**
+     * @see RecordsFilesImageResource#redirectToCanonicalImageInfo()
+     * @verifies redirect to info json with status 303
+     */
+    @Test
+    void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() {
+        String url = urls.path(ApiUrls.RECORDS_FILES_IMAGE).params("PPN615391702", "00000002.tif").build();
+        try (Response response = target(url).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
+            assertEquals(Response.Status.SEE_OTHER.getStatusCode(), response.getStatus());
+            assertEquals("https://viewer.goobi.io/api/v1/records/PPN615391702/files/images/00000002.tif/info.json", response.getLocation().toString());
+        }
+    }
 
     /**
      * @verifies reject illegal chars

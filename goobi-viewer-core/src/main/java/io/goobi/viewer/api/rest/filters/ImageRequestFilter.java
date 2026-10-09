@@ -79,6 +79,13 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         this.searchIndex = searchIndex;
     }
 
+    /**
+     * Redirects requests that reference a page order number to the request with the resolved filename and sets the image delivery parameters.
+     *
+     * @param request the container request context
+     * @throws IOException if the filename lookup fails
+     * @should abort with 302 and resolved filename when filename is a page number
+     */
     @Override
     public void filter(ContainerRequestContext request) throws IOException {
 

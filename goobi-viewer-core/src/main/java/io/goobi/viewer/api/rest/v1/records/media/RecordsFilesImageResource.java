@@ -216,6 +216,7 @@ public class RecordsFilesImageResource extends ImageResource {
      * Redirects to the canonical {@code info.json} url of this record image resource.
      *
      * @return a 303 redirect response
+     * @should redirect to info json with status 303
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
