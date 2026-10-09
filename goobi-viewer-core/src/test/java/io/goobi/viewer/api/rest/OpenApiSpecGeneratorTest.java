@@ -56,13 +56,16 @@ class OpenApiSpecGeneratorTest {
 
     /** Endpoints of the IIIF image resources that the spec of each API version must document. */
     private static final Map<String, List<String>> IIIF_IMAGE_PATHS = Map.of(
-            "v1", recordsFilesImagePaths(),
-            "v2", recordsFilesImagePaths());
+            "v1", iiifImagePaths(),
+            "v2", iiifImagePaths());
 
-    private static List<String> recordsFilesImagePaths() {
-        String base = "/records/{pi}/files/images/{filename}";
-        return List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}",
-                base + "/full.pdf", base + "/full.gif");
+    private static List<String> iiifImagePaths() {
+        List<String> paths = new ArrayList<>();
+        for (String base : List.of("/records/{pi}/files/images/{filename}", "/images/external/{filename}")) {
+            paths.addAll(List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}",
+                    base + "/full.pdf", base + "/full.gif"));
+        }
+        return paths;
     }
 
     /**

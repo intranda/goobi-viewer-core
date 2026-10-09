@@ -139,9 +139,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void externalImageResourceV1_shouldPinUrisForHttpUrl() throws ContentLibException {
-        ImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(HTTP_URL)), response,
-                urls, HTTP_URL, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v1/images/external/", "https://example.org/images/image.jpg",
+        ExternalImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(HTTP_URL)),
+                response, urls, HTTP_URL, cacheManager);
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v1/images/external/", "https://example.org/images/image.jpg",
                 "https://viewer.example.org/viewer/api/v1/images/external/info.json");
     }
 
@@ -150,9 +151,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void externalImageResourceV1_shouldPinUrisForFileUrlWithSpaces() throws ContentLibException {
-        ImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(FILE_URL)), response,
-                urls, FILE_URL, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v1/images/external/", "file:///data/images/IMG%202020%2003.jpg",
+        ExternalImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(FILE_URL)),
+                response, urls, FILE_URL, cacheManager);
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v1/images/external/", "file:///data/images/IMG%202020%2003.jpg",
                 "https://viewer.example.org/viewer/api/v1/images/external/info.json");
     }
 
@@ -161,9 +163,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void externalImageResourceV2_shouldPinUrisForHttpUrl() throws ContentLibException {
-        ImageResource resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
+        var resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
                 request("/api/v2", "/images/external/" + encode(HTTP_URL)), response, urlsV2, HTTP_URL, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v2/images/external/", "https://example.org/images/image.jpg",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v2/images/external/", "https://example.org/images/image.jpg",
                 "https://viewer.example.org/viewer/api/v2/images/external/info.json");
     }
 
@@ -172,9 +175,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void externalImageResourceV2_shouldPinUrisForFileUrlWithSpaces() throws ContentLibException {
-        ImageResource resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
+        var resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
                 request("/api/v2", "/images/external/" + encode(FILE_URL)), response, urlsV2, FILE_URL, cacheManager);
-        assertPins(resource, "https://viewer.example.org/viewer/api/v2/images/external/", "file:///data/images/IMG%202020%2003.jpg",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v2/images/external/", "file:///data/images/IMG%202020%2003.jpg",
                 "https://viewer.example.org/viewer/api/v2/images/external/info.json");
     }
 
