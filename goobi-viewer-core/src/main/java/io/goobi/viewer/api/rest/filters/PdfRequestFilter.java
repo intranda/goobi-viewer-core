@@ -186,10 +186,12 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      *
      * @param imageName potentially multi-value image name string separated by "$"
      * @return First image name
+     * @should return first name when multiple names are joined by dollar sign
+     * @should return name unchanged when it contains no dollar sign
      */
-    private static String getFirstImageName(String imageName) {
+    static String getFirstImageName(String imageName) {
         if (imageName.contains("$")) {
-            return imageName.split("$")[0];
+            return imageName.split("\\$")[0];
         }
         return imageName;
     }
