@@ -239,9 +239,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void tempMediaImageResource_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        ImageResource resource = new TempMediaImageResource(context, request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
+        TempMediaImageResource resource = new TempMediaImageResource(context, request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
                 "folder1", SIMPLE_FILE, cacheManager);
-        assertPins(resource, "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif",
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif",
                 "file:///{home}/temp_media/folder1/00000001.tif",
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif/info.json");
     }
@@ -264,13 +265,10 @@ class ImageResourceUriPinTest extends AbstractTest {
     void userAvatarResource_shouldPinUris() throws ContentLibException, IOException, ViewerConfigurationException {
         Path folder = Files.createDirectories(viewerHome.resolve("users/avatar"));
         Files.createFile(folder.resolve("user_7.jpg"));
-        ImageResource resource = new UserAvatarResource(context, request("/api/v1", "/users/7/avatar"), response, 7L, cacheManager);
-        assertPins(resource, "http://localhost:8080/viewer/api/v1/users/7/avatar/", "file:///{home}/users/avatar/user_7.jpg",
+        UserAvatarResource resource = new UserAvatarResource(context, request("/api/v1", "/users/7/avatar"), response, 7L, cacheManager);
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "http://localhost:8080/viewer/api/v1/users/7/avatar/", "file:///{home}/users/avatar/user_7.jpg",
                 "http://localhost:8080/viewer/api/v1/users/7/avatar/info.json");
-    }
-
-    private void assertPins(ImageResource resource, String resourceUri, String imageUri, String location) throws ContentLibException {
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(), resourceUri, imageUri, location);
     }
 
     private void assertPins(URI actualResourceUri, URI actualImageUri, Response redirect, String resourceUri, String imageUri, String location) {

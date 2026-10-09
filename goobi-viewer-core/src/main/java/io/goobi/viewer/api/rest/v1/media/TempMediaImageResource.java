@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.api.rest.v1.media;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.TEMP_MEDIA_FILES_FILE_IMAGE;
 
 import java.io.IOException;
@@ -44,20 +45,26 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.StreamingOutput;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
+import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.AdminLoggedInBinding;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
@@ -67,21 +74,49 @@ import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 /**
+ * Serves temporarily uploaded media images to administrators through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as
+ * original gif, and deletes uploaded files.
+ *
  * @author Florian Alpers
  */
 @jakarta.ws.rs.Path(TEMP_MEDIA_FILES_FILE_IMAGE)
 @CORSBinding
 @AdminLoggedInBinding
 @SecurityRequirement(name = UserLoggedInFilter.SECURITY_SCHEME_BEARER)
-public class TempMediaImageResource extends ImageResource {
+public class TempMediaImageResource {
 
     private static final Logger logger = LogManager.getLogger(TempMediaImageResource.class);
 
+    private static final String DESCRIPTION_400 = "Invalid filename or IIIF parameter";
+    private static final String DESCRIPTION_401 = "Not authenticated as administrator";
+    private static final String DESCRIPTION_403 =
+            "Always returned at present: temporary media has no record context for the PDF access check, so the PDF request filter denies"
+                    + " every request";
+    private static final String DESCRIPTION_404 = "Temporary image not found or expired";
+
+    private final ImageDeliverySupport support;
+
+    private URI imageURI;
+    private URI resourceURI;
+    private ContentLibException initializationException;
+
+    /**
+     * Creates a new TempMediaImageResource instance.
+     *
+     * @param context JAX-RS container request context
+     * @param request current HTTP servlet request
+     * @param response current HTTP servlet response
+     * @param folder name of the temp folder
+     * @param filename name of the image file within the folder
+     * @param cacheManager content server cache manager
+     * @should not extend the content server image resource
+     */
     public TempMediaImageResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Parameter(description = "Temp folder name",
@@ -89,9 +124,16 @@ public class TempMediaImageResource extends ImageResource {
             @Parameter(description = "Filename of the image",
                     schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
-        super(context, request, response, "", getMediaFileUrl(folder, filename).toString(), cacheManager);
+        try {
+            this.imageURI = ImageLocator.resolveImageUri("", ImageLocator.decode(getMediaFileUrl(folder, filename).toString()));
+        } catch (IllegalRequestException e) {
+            this.initializationException = e;
+        }
+        this.support = new ImageDeliverySupport(request, response, context, cacheManager);
         AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
-        request.setAttribute("filename", this.imageURI.toString());
+        if (this.imageURI != null) {
+            request.setAttribute("filename", this.imageURI.toString());
+        }
         String requestUrl = request.getRequestURI();
         String baseImageUrl = urls != null ? urls.path(ApiUrls.TEMP_MEDIA_FILES, ApiUrls.TEMP_MEDIA_FILES_FILE).params(folder, filename).build() : "";
         String imageRequestPath = requestUrl.replace(baseImageUrl, "");
@@ -112,7 +154,8 @@ public class TempMediaImageResource extends ImageResource {
     }
 
     /**
-     * 
+     * Returns the file uri of the given file within the temp media directory.
+     *
      * @param foldername name of the subfolder within the temp media directory
      * @param filename name of the file within the folder
      * @return {@link URI}
@@ -126,32 +169,178 @@ public class TempMediaImageResource extends ImageResource {
         return PathConverter.toURI(file);
     }
 
-    @Override
-    public void createResourceURI(HttpServletRequest request, String directory, String filename) throws IllegalRequestException {
-        //don't do anyhting. The resource url has already been set in constructor
-    }
-
     /**
      * Redirects to the canonical {@code info.json} url of this temporary image resource.
      *
      * @return a 303 redirect response
+     * @throws ContentLibException if the image uri could not be built
      */
-    @Override
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
     @ContentServerImageInfoBinding
     @Operation(tags = { "iiif" },
-            summary = "IIIF image identifier for the CMS image file of the given filename. Returns a IIIF 2.1.1 image information object",
+            summary = "IIIF image identifier for the temporary image file of the given filename. Returns a IIIF 2.1.1 image information object",
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for this temporarily uploaded"
                     + " image; the target URL is the resource's own base URL with \"/info.json\" appended. Like every operation of this"
                     + " resource, this requires a logged-in administrator.")
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
-    @ApiResponse(responseCode = "400", description = "Invalid filename (e.g. unsupported format)")
-    @ApiResponse(responseCode = "401", description = "Not authenticated")
-    @ApiResponse(responseCode = "403", description = "Not authorized (admin login required)")
-    @ApiResponse(responseCode = "404", description = "Temporary image not found or expired")
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
+    @ApiResponse(responseCode = "404", description = "Not returned by the redirect itself; the information document it points to answers 404 for a"
+            + " missing temporary image")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        return super.redirectToCanonicalImageInfo();
+        throwInitializationException();
+        return support.redirectToInfo(resourceURI);
+    }
+
+    /**
+     * Streams the temporary image file unchanged, as an original gif.
+     *
+     * @return streaming output that copies the source file
+     * @throws ContentLibException if the source file cannot be found or read
+     */
+    @GET
+    @jakarta.ws.rs.Path("/full.gif")
+    @Produces("image/gif")
+    @ContentServerImageBinding
+    @Operation(tags = { "iiif" }, summary = "Returns the temporary image file of the given filename unchanged as gif",
+            description = "Delivers the source file of the temporary image byte for byte, without any IIIF transformation. Intended for"
+                    + " animated gif files, whose animation a IIIF image request would lose. Requires a logged-in administrator.")
+    @ApiResponse(responseCode = "200", description = "The unchanged image file",
+            content = @Content(mediaType = "image/gif", schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public StreamingOutput getGif() throws ContentLibException {
+        throwInitializationException();
+        return support.originalFile(imageURI);
+    }
+
+    /**
+     * Renders the temporary image as a single-page PDF.
+     *
+     * @return streaming output that writes the rendered pdf
+     * @throws ContentLibException if the source file cannot be found or rendering fails
+     */
+    @GET
+    @jakarta.ws.rs.Path("/full.pdf")
+    @Produces("application/pdf")
+    @ContentServerPdfBinding
+    @Operation(tags = { "iiif" }, summary = "Returns the temporary image file of the given filename as PDF",
+            description = "Currently answers every request with 403 for an administrator: the PDF access check needs a record identifier,"
+                    + " which temporary media does not have, so the PDF request filter denies the request before a document is rendered."
+                    + " Requires a logged-in administrator.")
+    @ApiResponse(responseCode = "200", description = "PDF document (never returned at present, see the operation description)",
+            content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public StreamingOutput getPdf() throws ContentLibException {
+        throwInitializationException();
+        return support.pdf(imageURI);
+    }
+
+    /**
+     * Renders the image transformation described by the IIIF path parameters.
+     *
+     * @param region IIIF region
+     * @param size IIIF size
+     * @param rotation IIIF rotation
+     * @param quality IIIF quality
+     * @param format image format
+     * @return a response streaming the image, or 304 if the client holds the current representation
+     * @throws ContentLibException if a parameter is invalid or the image does not exist
+     */
+    @GET
+    @jakarta.ws.rs.Path("/{region}/{size}/{rotation}/{quality}.{format}")
+    @Produces({ "image/jpeg", "image/png", "image/tif" })
+    @ContentServerImageBinding
+    @Operation(tags = { "iiif" }, summary = "IIIF image request for the temporary image file of the given filename",
+            description = "Renders the requested region of the temporary image at the requested size, rotation and quality in the requested"
+                    + " format, following the IIIF Image API 2.1.1. Requires a logged-in administrator.")
+    @ApiResponse(responseCode = "200", description = "Image data in the requested format",
+            content = { @Content(mediaType = "image/jpeg", schema = @Schema(type = "string", format = "binary")),
+                    @Content(mediaType = "image/png", schema = @Schema(type = "string", format = "binary")),
+                    @Content(mediaType = "image/tif", schema = @Schema(type = "string", format = "binary")) })
+    @ApiResponse(responseCode = "304", description = "The client already holds the current representation (If-None-Match)")
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public Response getImage(
+            @Parameter(description = "IIIF image region: full, square, x,y,w,h or pct:x,y,w,h") @PathParam("region") String region,
+            @Parameter(description = "IIIF image size, e.g. max, full, w,, ,h, pct:n, w,h or !w,h") @PathParam("size") String size,
+            @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
+            @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
+            @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
+        throwInitializationException();
+        return support.image(imageURI, new IiifImageParameters(region, size, rotation, quality, format));
+    }
+
+    /**
+     * Returns the IIIF image information of the temporary image.
+     *
+     * @return IIIF image information
+     * @throws ContentLibException if the image cannot be found or read
+     */
+    @GET
+    @jakarta.ws.rs.Path("/info.json")
+    @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
+    @ContentServerImageInfoBinding
+    @CORSBinding
+    @Operation(tags = { "iiif" }, summary = "IIIF image information for the temporary image file of the given filename",
+            description = "Returns the IIIF Image API 2.1.1 information document of the temporary image: its dimensions, available sizes"
+                    + " and tiles. Requires a logged-in administrator.")
+    @ApiResponse(responseCode = "200", description = "IIIF Image API 2.1.1 image information",
+            content = { @Content(mediaType = MEDIA_TYPE_APPLICATION_JSONLD, schema = @Schema(implementation = ImageInformation.class)),
+                    @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageInformation.class)) })
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public ImageInformation getInfoAsJson() throws ContentLibException {
+        throwInitializationException();
+        return support.imageInformation(imageURI, resourceURI);
+    }
+
+    /**
+     * Returns the IIIF 2.1.1 image information of the temporary image as xml.
+     *
+     * @return IIIF image information
+     * @throws ContentLibException if the image cannot be found or read
+     */
+    @GET
+    @jakarta.ws.rs.Path("/info.xml")
+    @Produces(MediaType.APPLICATION_XML)
+    @ContentServerImageInfoBinding
+    @Operation(tags = { "iiif" }, summary = "IIIF image information for the temporary image file of the given filename as XML",
+            description = "Returns the IIIF Image API 2.1.1 information document of the temporary image as XML, with dimensions, available"
+                    + " sizes and tiles. Requires a logged-in administrator.")
+    @ApiResponse(responseCode = "200", description = "IIIF image information",
+            content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(implementation = ImageInformation.class)))
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public ImageInformation getInfoAsXml() throws ContentLibException {
+        throwInitializationException();
+        return support.imageInformationForXml(imageURI, resourceURI);
+    }
+
+    /**
+     * Returns the source image uri of the temporary file.
+     *
+     * @return the image uri, or null if it could not be resolved
+     */
+    public URI getImageURI() {
+        return imageURI;
+    }
+
+    /**
+     * Returns the public uri of this image resource.
+     *
+     * @return the resource uri
+     */
+    public URI getResourceURI() {
+        return resourceURI;
     }
 
     /**
@@ -196,6 +385,12 @@ public class TempMediaImageResource extends ImageResource {
         } catch (IOException e) {
             logger.error("Error deleting uploaded file {} in folder {}", filename, folder, e);
             return Response.status(Status.INTERNAL_SERVER_ERROR).entity(TempMediaFileResource.errorMessage("Unknown error")).build();
+        }
+    }
+
+    private void throwInitializationException() throws ContentLibException {
+        if (initializationException != null) {
+            throw initializationException;
         }
     }
 

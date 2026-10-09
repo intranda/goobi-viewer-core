@@ -29,6 +29,7 @@ import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.Test;
 
+import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 
 /**
@@ -50,5 +51,14 @@ class UserAvatarResourceTest extends AbstractRestApiTest {
                 .get()) {
             assertEquals(404, response.getStatus(), "Should return status 404");
         }
+    }
+
+    /**
+     * @see UserAvatarResource#UserAvatarResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void userAvatarResource_shouldNotExtendTheContentServerImageResource() {
+        assertFalse(ImageResource.class.isAssignableFrom(UserAvatarResource.class));
     }
 }

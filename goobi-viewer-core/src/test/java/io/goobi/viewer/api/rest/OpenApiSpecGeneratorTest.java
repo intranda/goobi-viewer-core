@@ -56,12 +56,15 @@ class OpenApiSpecGeneratorTest {
 
     /** Endpoints of the IIIF image resources that the spec of each API version must document. */
     private static final Map<String, List<String>> IIIF_IMAGE_PATHS = Map.of(
-            "v1", iiifImagePaths(),
+            "v1", iiifImagePaths("/temp/files/{folder}/{filename}", "/users/{userId}/avatar"),
             "v2", iiifImagePaths());
 
-    private static List<String> iiifImagePaths() {
+    private static List<String> iiifImagePaths(String... additionalBases) {
+        List<String> bases = new ArrayList<>(
+                List.of("/records/{pi}/files/images/{filename}", "/images/external/{filename}", "/cms/media/files/{filename}"));
+        bases.addAll(List.of(additionalBases));
         List<String> paths = new ArrayList<>();
-        for (String base : List.of("/records/{pi}/files/images/{filename}", "/images/external/{filename}", "/cms/media/files/{filename}")) {
+        for (String base : bases) {
             paths.addAll(List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}",
                     base + "/full.pdf", base + "/full.gif"));
         }
@@ -596,7 +599,7 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * The five operations whose decisive prerequisite is a user or admin identity: four carrying a logged-in binding
+     * The ten operations whose decisive prerequisite is a user or admin identity: nine carrying a logged-in binding
      * plus {@code DELETE /annotations/annotation_{id}}, which enforces it programmatically. The endpoints reading the
      * bearer only to identify an optional user — bookmarks, annotations reads, {@code GET /users/current}, avatars —
      * are absent on purpose: they answer anonymous callers with less content instead of rejecting them.
@@ -606,6 +609,11 @@ class OpenApiSpecGeneratorTest {
             "GET /collections/{field}/{collection}/archive/download",
             "GET /logs/{logfile}",
             "GET /temp/files/{folder}/{filename}",
+            "GET /temp/files/{folder}/{filename}/info.json",
+            "GET /temp/files/{folder}/{filename}/info.xml",
+            "GET /temp/files/{folder}/{filename}/{region}/{size}/{rotation}/{quality}.{format}",
+            "GET /temp/files/{folder}/{filename}/full.pdf",
+            "GET /temp/files/{folder}/{filename}/full.gif",
             "DELETE /annotations/annotation_{id}");
 
     /**
