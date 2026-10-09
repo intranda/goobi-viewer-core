@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v1.cms;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.UnsupportedEncodingException;
@@ -40,7 +39,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.imaging.IIIFUrlHandler;
@@ -134,7 +132,7 @@ class CMSMediaImageResourceTest extends AbstractRestApiTest {
      */
     @Test
     void cMSMediaImageResource_shouldNotExtendTheContentServerImageResource() {
-        assertFalse(ImageResource.class.isAssignableFrom(CMSMediaImageResource.class));
+        assertEquals(Object.class, CMSMediaImageResource.class.getSuperclass());
     }
 
     /**

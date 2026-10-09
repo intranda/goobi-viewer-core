@@ -69,10 +69,10 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.CSRFGuarded;
@@ -237,7 +237,7 @@ public class UserAvatarResource {
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "users" }, summary = "IIIF image identifier for an uploaded user avatar image. Returns a IIIF 2.1.1 image information object",
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for this user's avatar image;"
                     + " the target URL is the resource's own base URL with \"/info.json\" appended.")
@@ -261,7 +261,7 @@ public class UserAvatarResource {
     @GET
     @jakarta.ws.rs.Path("/full.gif")
     @Produces("image/gif")
-    @ContentServerImageBinding
+    @ImageBinding
     @Operation(tags = { "users" }, summary = "Returns the avatar image file of the given user unchanged as gif",
             description = "Delivers the source file of the user's avatar byte for byte, without any IIIF transformation. Intended for"
                     + " animated gif files, whose animation a IIIF image request would lose.")
@@ -283,7 +283,7 @@ public class UserAvatarResource {
     @GET
     @jakarta.ws.rs.Path("/full.pdf")
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @Operation(tags = { "users" }, summary = "Returns the avatar image file of the given user as PDF",
             description = "Currently answers every request with 403: the PDF access check needs a record identifier, which avatar images do"
                     + " not have, so the PDF request filter denies the request before a document is rendered.")
@@ -313,7 +313,7 @@ public class UserAvatarResource {
     @GET
     @jakarta.ws.rs.Path("/{region}/{size}/{rotation}/{quality}.{format}")
     @Produces({ "image/jpeg", "image/png", "image/tif" })
-    @ContentServerImageBinding
+    @ImageBinding
     @Operation(tags = { "users" }, summary = "IIIF image request for the avatar image of the given user",
             description = "Renders the requested region of the user's avatar image at the requested size, rotation and quality in the"
                     + " requested format, following the IIIF Image API 2.1.1.")
@@ -343,7 +343,7 @@ public class UserAvatarResource {
     @GET
     @jakarta.ws.rs.Path("/info.json")
     @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @CORSBinding
     @Operation(tags = { "users" }, summary = "IIIF image information for the avatar image of the given user",
             description = "Returns the IIIF Image API 2.1.1 information document of the user's avatar image: its dimensions, available"
@@ -367,7 +367,7 @@ public class UserAvatarResource {
     @GET
     @jakarta.ws.rs.Path("/info.xml")
     @Produces(MediaType.APPLICATION_XML)
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "users" }, summary = "IIIF image information for the avatar image of the given user as XML",
             description = "Returns the IIIF Image API 2.1.1 information document of the user's avatar image as XML, with dimensions,"
                     + " available sizes and tiles.")

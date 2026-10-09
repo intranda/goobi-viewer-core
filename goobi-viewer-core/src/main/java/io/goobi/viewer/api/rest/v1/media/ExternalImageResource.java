@@ -45,10 +45,10 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Region;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
@@ -84,7 +84,7 @@ import jakarta.ws.rs.core.StreamingOutput;
  * @author Florian Alpers
  */
 @Path(EXTERNAL_IMAGES)
-@ContentServerBinding
+@ContentBinding
 @AccessConditionBinding
 @CORSBinding
 public class ExternalImageResource {
@@ -219,7 +219,7 @@ public class ExternalImageResource {
     @GET
     @Path(RECORDS_FILES_IMAGE_PDF)
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @Operation(tags = { "records" }, summary = "Returns the image for the given filename as PDF",
             description = "This operation currently fails with an internal error for every request; no PDF document is returned, because the"
                     + " record identifier needed to name the document is not available for externally hosted images.")
@@ -261,7 +261,7 @@ public class ExternalImageResource {
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image identifier for the given filename. Returns a IIIF 2.1.1 image information object",
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for the externally hosted"
                     + " image; the target URL is the resource's own base URL with \"/info.json\" appended. The redirect itself is not"
@@ -286,7 +286,7 @@ public class ExternalImageResource {
     @GET
     @Path("/full.gif")
     @Produces("image/gif")
-    @ContentServerImageBinding
+    @ImageBinding
     @Operation(tags = { "records", "iiif" }, summary = "Returns the image file for the given filename unchanged as gif",
             description = "Delivers the source file of the externally hosted image byte for byte, without any IIIF transformation. Intended for"
                     + " animated gif files, whose animation a IIIF image request would lose.")
@@ -314,7 +314,7 @@ public class ExternalImageResource {
     @GET
     @Path("/{region}/{size}/{rotation}/{quality}.{format}")
     @Produces({ "image/jpeg", "image/png", "image/tif" })
-    @ContentServerImageBinding
+    @ImageBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image request for the external image of the given filename",
             description = "Renders the requested region of the externally hosted image at the requested size, rotation and quality in the"
                     + " requested format, following the IIIF Image API 2.1.1. If a maximum width for unzoomed images is configured,"
@@ -347,7 +347,7 @@ public class ExternalImageResource {
     @GET
     @Path("/info.json")
     @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @CORSBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the external image of the given filename",
             description = "Returns the IIIF Image API 2.1.1 information document of the externally hosted image: its dimensions,"
@@ -372,7 +372,7 @@ public class ExternalImageResource {
     @GET
     @Path("/info.xml")
     @Produces(MediaType.APPLICATION_XML)
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the external image of the given filename as XML",
             description = "Returns the IIIF Image API 2.1.1 information document of the externally hosted image as XML, with dimensions,"
                     + " available sizes and tiles. File URLs and other images that are not publicly accessible are denied.")

@@ -22,14 +22,13 @@
 package io.goobi.viewer.api.rest.v2.records.media;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import jakarta.ws.rs.BadRequestException;
 
 import org.junit.jupiter.api.Test;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.solr.SolrConstants.DocType;
@@ -76,6 +75,6 @@ class RecordsFilesImageResourceTest {
      */
     @Test
     void recordsFilesImageResource_shouldNotExtendTheContentServerImageResource() {
-        assertFalse(ImageResource.class.isAssignableFrom(RecordsFilesImageResource.class));
+        assertEquals(Object.class, RecordsFilesImageResource.class.getSuperclass());
     }
 }

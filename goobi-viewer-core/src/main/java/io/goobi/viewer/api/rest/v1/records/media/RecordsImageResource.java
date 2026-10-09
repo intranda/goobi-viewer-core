@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.api.rest.v1.records.media;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_IMAGE;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_IMAGE_IIIF;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_IMAGE_INFO;
@@ -49,7 +50,6 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerResource;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
@@ -103,7 +103,7 @@ public class RecordsImageResource {
      */
     @GET
     @Path(RECORDS_IMAGE)
-    @Produces({ MediaType.APPLICATION_JSON, ContentServerResource.MEDIA_TYPE_APPLICATION_JSONLD })
+    @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
     @Operation(
             summary = "IIIF image identifier for the representative image of the process given by the identifier."
                     + " Returns a IIIF 2.1.1 image information object",
@@ -124,7 +124,7 @@ public class RecordsImageResource {
     @Hidden
     @GET
     @Path(RECORDS_IMAGE_INFO)
-    @Produces({ MediaType.APPLICATION_JSON, ContentServerResource.MEDIA_TYPE_APPLICATION_JSONLD })
+    @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
     @Operation(summary = "Get IIIF image information for the representative image of a record", tags = { "records", "images", "iiif" })
     @ApiResponse(responseCode = "200", description = "IIIF image information object",
             content = @Content(mediaType = MediaType.APPLICATION_JSON))

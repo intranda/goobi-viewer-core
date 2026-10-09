@@ -21,6 +21,8 @@
  */
 package io.goobi.viewer.api.rest.filters;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
+
 import java.io.IOException;
 
 import org.apache.commons.lang3.StringUtils;
@@ -28,7 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.intranda.api.iiif.image.v3.ImageInformation3;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
@@ -41,10 +43,9 @@ import jakarta.ws.rs.ext.Provider;
  * @author Florian Alpers
  */
 @Provider
-@ContentServerBinding
+@ContentBinding
 public class ImageApiResponseFilter implements ContainerResponseFilter {
 
-    private static final String MEDIA_TYPE_APPLICATION_JSONLD = "application/ld+json";
     private static final String JSON_LD_PROFILE_LINK_HEADER_IIIF2 = "<http://iiif.io/api/image/2/level2.json>;rel=\"profile\"";
     private static final String JSON_LD_PROFILE_LINK_HEADER_IIIF3 = "<http://iiif.io/api/image/3/level2.json>;rel=\"profile\"";
     private static final String IIIF3_INFO_CONTENT_TYPE = "application/ld+json;profile=\"http://iiif.io/api/image/3/context.json\"";

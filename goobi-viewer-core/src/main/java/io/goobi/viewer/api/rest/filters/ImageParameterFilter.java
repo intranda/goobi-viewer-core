@@ -41,8 +41,8 @@ import org.apache.commons.text.StringTokenizer;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
+import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringConstants;
@@ -55,7 +55,7 @@ import io.goobi.viewer.exceptions.PresentationException;
  * Parameters passed to this filter must be named {@code param:} followed by the name of the corresponding ContentServer request parameter.
  */
 @Provider
-@ContentServerBinding
+@ContentBinding
 public class ImageParameterFilter implements ContainerRequestFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageParameterFilter.class);

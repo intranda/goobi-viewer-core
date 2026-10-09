@@ -35,7 +35,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.v2.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 
@@ -84,7 +83,7 @@ class CMSMediaImageResourceTest extends AbstractRestApiTest {
      */
     @Test
     void cMSMediaImageResource3_shouldNotExtendTheContentServerImageResource() {
-        assertFalse(ImageResource.class.isAssignableFrom(CMSMediaImageResource3.class));
+        assertEquals(Object.class, CMSMediaImageResource3.class.getSuperclass());
     }
 
     /**

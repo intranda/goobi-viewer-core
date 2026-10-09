@@ -21,11 +21,9 @@
  */
 package io.goobi.viewer.api.rest.v1.media;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
-
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 
 class TempMediaImageResourceTest {
 
@@ -35,6 +33,6 @@ class TempMediaImageResourceTest {
      */
     @Test
     void tempMediaImageResource_shouldNotExtendTheContentServerImageResource() {
-        assertFalse(ImageResource.class.isAssignableFrom(TempMediaImageResource.class));
+        assertEquals(Object.class, TempMediaImageResource.class.getSuperclass());
     }
 }

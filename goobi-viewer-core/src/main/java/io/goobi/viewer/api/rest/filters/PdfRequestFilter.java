@@ -40,8 +40,8 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
+import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
@@ -73,7 +73,7 @@ import jakarta.ws.rs.ext.Provider;
  * configured download quota for the record has been reached.
  */
 @Provider
-@ContentServerPdfBinding
+@PdfBinding
 public class PdfRequestFilter implements ContainerRequestFilter {
 
     private static final Logger logger = LogManager.getLogger(PdfRequestFilter.class);

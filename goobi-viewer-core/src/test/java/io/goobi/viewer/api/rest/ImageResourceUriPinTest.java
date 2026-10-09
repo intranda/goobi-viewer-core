@@ -39,7 +39,6 @@ import org.mockito.Mockito;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.cache.NoCacheConfiguration;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.api.rest.v1.authentication.UserAvatarResource;
@@ -57,8 +56,8 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 
 /**
- * Pins the resource URI, the image URI and the info.json redirect location of all image resources, whether or not they extend the ICS
- * {@link ImageResource}. The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
+ * Pins the resource URI, the image URI and the info.json redirect location of all image resources, independent of any base class.
+ * The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
  */
 class ImageResourceUriPinTest extends AbstractTest {
 

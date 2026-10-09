@@ -23,7 +23,6 @@ package io.goobi.viewer.api.rest.v1.media;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
@@ -31,7 +30,6 @@ import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -104,7 +102,7 @@ class ExternalImageResourceTest {
      */
     @Test
     void externalImageResource_shouldNotExtendTheContentServerImageResource() {
-        assertFalse(ImageResource.class.isAssignableFrom(ExternalImageResource.class));
+        assertEquals(Object.class, ExternalImageResource.class.getSuperclass());
     }
 
     /**

@@ -30,8 +30,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
+import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -57,7 +57,7 @@ import jakarta.ws.rs.ext.Provider;
  * </ol>
  */
 @Provider
-@ContentServerImageBinding
+@ImageBinding
 @Priority(FilterTools.PRIORITY_REDIRECT)
 public class ImageRequestFilter implements ContainerRequestFilter {
 

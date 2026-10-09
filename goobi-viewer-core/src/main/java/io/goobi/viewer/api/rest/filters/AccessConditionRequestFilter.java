@@ -29,9 +29,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
+import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
@@ -99,7 +99,7 @@ public class AccessConditionRequestFilter implements ContainerRequestFilter {
                 }
             }
         } catch (ServiceNotAllowedException e) {
-            servletRequest.setAttribute(ImageResource.REQUEST_ATTRIBUTE_ERROR, e);
+            servletRequest.setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
         } catch (ViewerConfigurationException e) {
             Response response = Response.status(Status.INTERNAL_SERVER_ERROR)
                     .type(responseMediaType)

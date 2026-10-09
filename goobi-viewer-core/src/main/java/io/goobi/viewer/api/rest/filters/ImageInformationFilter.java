@@ -43,7 +43,7 @@ import de.intranda.api.iiif.image.ImageTile;
 import de.intranda.api.iiif.image.v3.ImageInformation3;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
@@ -73,7 +73,7 @@ import jakarta.ws.rs.ext.Provider;
  * Filter for IIIF Image info.json requests. Sets the tile sizes, image sizes and maximum sizes configured in config_viewer.xml
  */
 @Provider
-@ContentServerImageInfoBinding
+@ImageInfoBinding
 public class ImageInformationFilter implements ContainerResponseFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageInformationFilter.class);

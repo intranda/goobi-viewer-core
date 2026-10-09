@@ -38,9 +38,9 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
@@ -153,7 +153,7 @@ public class CMSMediaImageResource {
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "iiif" },
             summary = "IIIF image identifier for the CMS image file of the given filename. Returns a IIIF 2.1.1 image information object",
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for this CMS media image; the"
@@ -175,7 +175,7 @@ public class CMSMediaImageResource {
     @GET
     @jakarta.ws.rs.Path("/full.gif")
     @Produces("image/gif")
-    @ContentServerImageBinding
+    @ImageBinding
     @Operation(tags = { "iiif" }, summary = "Returns the CMS image file of the given filename unchanged as gif",
             description = "Delivers the source file of the CMS media image byte for byte, without any IIIF transformation. Intended for"
                     + " animated gif files, whose animation a IIIF image request would lose.")
@@ -197,7 +197,7 @@ public class CMSMediaImageResource {
     @GET
     @jakarta.ws.rs.Path("/full.pdf")
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @Operation(tags = { "iiif" }, summary = "Returns the CMS image file of the given filename as PDF",
             description = "Currently answers every request with 403: the PDF access check needs a record identifier, which CMS media does"
                     + " not have, so the PDF request filter denies the request before a document is rendered.")
@@ -225,7 +225,7 @@ public class CMSMediaImageResource {
     @GET
     @jakarta.ws.rs.Path("/{region}/{size}/{rotation}/{quality}.{format}")
     @Produces({ "image/jpeg", "image/png", "image/tif" })
-    @ContentServerImageBinding
+    @ImageBinding
     @Operation(tags = { "iiif" }, summary = "IIIF image request for the CMS image file of the given filename",
             description = "Renders the requested region of the CMS media image at the requested size, rotation and quality in the requested"
                     + " format, following the IIIF Image API 2.1.1.")
@@ -255,7 +255,7 @@ public class CMSMediaImageResource {
     @GET
     @jakarta.ws.rs.Path("/info.json")
     @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @CORSBinding
     @Operation(tags = { "iiif" }, summary = "IIIF image information for the CMS image file of the given filename",
             description = "Returns the IIIF Image API 2.1.1 information document of the CMS media image: its dimensions, available sizes"
@@ -279,7 +279,7 @@ public class CMSMediaImageResource {
     @GET
     @jakarta.ws.rs.Path("/info.xml")
     @Produces(MediaType.APPLICATION_XML)
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "iiif" }, summary = "IIIF image information for the CMS image file of the given filename as XML",
             description = "Returns the IIIF Image API 2.1.1 information document of the CMS media image as XML, with dimensions, available"
                     + " sizes and tiles.")

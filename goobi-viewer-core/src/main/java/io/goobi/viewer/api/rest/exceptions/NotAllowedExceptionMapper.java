@@ -31,7 +31,7 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
+import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 
 /**

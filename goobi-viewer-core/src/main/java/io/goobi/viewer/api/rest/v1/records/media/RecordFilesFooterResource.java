@@ -21,22 +21,23 @@
  */
 package io.goobi.viewer.api.rest.v1.records.media;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER_IIIF;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Map;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetImageAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.FooterRequest;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerResource;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,7 +60,7 @@ import jakarta.ws.rs.core.StreamingOutput;
  * @author Florian Alpers
  */
 @Path(RECORDS_FILES_FOOTER)
-@ContentServerBinding
+@ContentBinding
 @CORSBinding
 public class RecordFilesFooterResource {
 
@@ -92,7 +93,7 @@ public class RecordFilesFooterResource {
      * @should redirect to the info json url of the footer resource
      */
     @GET
-    @Produces({ MediaType.APPLICATION_JSON, ContentServerResource.MEDIA_TYPE_APPLICATION_JSONLD })
+    @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
         return Response.seeOther(resolve("/info.json")).build();
     }
@@ -115,8 +116,8 @@ public class RecordFilesFooterResource {
     public StreamingOutput getImage(@PathParam("region") String region, @PathParam("size") String size, @PathParam("rotation") String rotation,
             @PathParam("quality") String quality, @PathParam("format") String format)
             throws IllegalRequestException, ServiceNotImplementedException {
-        FooterRequest footerRequest =
-                FooterRequest.fromIiifParameters(0L, region, size, rotation, quality, format, GetAction.parseParameters(request, context));
+        Map<String, String> parameters = new ImageDeliverySupport(request, context, cacheManager).parameters();
+        FooterRequest footerRequest = FooterRequest.fromIiifParameters(0L, region, size, rotation, quality, format, parameters);
         return output -> {
             try {
                 new GetImageAction(cacheManager).writeFooter(footerRequest, output);
