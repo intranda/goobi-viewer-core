@@ -54,6 +54,8 @@ import io.swagger.v3.oas.models.tags.Tag;
 
 class OpenApiSpecGeneratorTest {
 
+    private static final String EXTERNAL_IMAGES_BASE = "/images/external/{filename}";
+
     /** Endpoints of the IIIF image resources that the spec of each API version must document. */
     private static final Map<String, List<String>> IIIF_IMAGE_PATHS = Map.of(
             "v1", iiifImagePaths("/temp/files/{folder}/{filename}", "/users/{userId}/avatar"),
@@ -61,12 +63,14 @@ class OpenApiSpecGeneratorTest {
 
     private static List<String> iiifImagePaths(String... additionalBases) {
         List<String> bases = new ArrayList<>(
-                List.of("/records/{pi}/files/images/{filename}", "/images/external/{filename}", "/cms/media/files/{filename}"));
+                List.of("/records/{pi}/files/images/{filename}", EXTERNAL_IMAGES_BASE, "/cms/media/files/{filename}"));
         bases.addAll(List.of(additionalBases));
         List<String> paths = new ArrayList<>();
         for (String base : bases) {
-            paths.addAll(List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}",
-                    base + "/full.pdf", base + "/full.gif"));
+            paths.addAll(List.of(base, base + "/info.json", base + "/info.xml", base + "/{region}/{size}/{rotation}/{quality}.{format}"));
+            if (!EXTERNAL_IMAGES_BASE.equals(base)) {
+                paths.addAll(List.of(base + "/full.pdf", base + "/full.gif"));
+            }
         }
         return paths;
     }
@@ -109,6 +113,19 @@ class OpenApiSpecGeneratorTest {
             }
         }
         assertTrue(missing.isEmpty(), "undocumented IIIF image endpoints: " + missing);
+    }
+
+    /**
+     * @see OpenApiSpecGenerator#buildOpenApi(String)
+     * @verifies not document full gif and full pdf for external images
+     */
+    @Test
+    void buildOpenApi_shouldNotDocumentFullGifAndFullPdfForExternalImages() throws Exception {
+        for (String version : List.of("v1", "v2")) {
+            OpenAPI openApi = OpenApiSpecGenerator.buildOpenApi(version);
+            assertFalse(openApi.getPaths().containsKey(EXTERNAL_IMAGES_BASE + "/full.gif"), version + " must not document external full.gif");
+            assertFalse(openApi.getPaths().containsKey(EXTERNAL_IMAGES_BASE + "/full.pdf"), version + " must not document external full.pdf");
+        }
     }
 
     /**

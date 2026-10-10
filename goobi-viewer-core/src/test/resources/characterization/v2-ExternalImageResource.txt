@@ -1,6 +1,4 @@
 GET /images/external/{filename} [AccessConditionBinding, CORSBinding, ContentBinding, ImageInfoBinding] [application/json, application/ld+json]
-GET /images/external/{filename}/full.gif [AccessConditionBinding, CORSBinding, ContentBinding, ImageBinding] [image/gif]
-GET /images/external/{filename}/full.pdf [AccessConditionBinding, CORSBinding, ContentBinding, PdfBinding] [application/pdf]
 GET /images/external/{filename}/info.json [AccessConditionBinding, CORSBinding, ContentBinding, ImageInfoBinding] [application/ld+json, application/json]
 GET /images/external/{filename}/info.xml [AccessConditionBinding, CORSBinding, ContentBinding, ImageInfoBinding] [application/xml]
 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} [AccessConditionBinding, CORSBinding, ContentBinding, ImageBinding] [image/jpeg, image/png, image/tif]

@@ -72,6 +72,7 @@ public final class OpenApiSpecGenerator {
      * @should declare a success or redirect response for every operation
      * @should set a description for every declared response
      * @should document the iiif image endpoints
+     * @should not document full gif and full pdf for external images
      */
     public static OpenAPI buildOpenApi(String version) throws OpenApiConfigurationException {
         switch (version) {
