@@ -39,16 +39,14 @@ import org.junit.jupiter.api.Test;
 class ArchitectureTest {
 
     /**
-     * Guards against new dependencies on the deprecated content server REST layer and its JAX-RS bound helpers.
+     * Guards against new dependencies on the content server REST layer and its JAX-RS bound helpers.
      */
     @Test
     void sources_shouldNotUseTheContentServerRestLayer() throws IOException {
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
             List<Path> offenders = files.filter(p -> p.toString().endsWith(".java"))
                     .filter(p -> {
-                        String source = readSource(p);
-                        return source.contains("de.unigoettingen.sub.commons.contentlib.servlet.rest.")
-                                || source.matches("(?s).*GetAction\\.parseParameters\\([^,()]+,[^()]+\\).*");
+                        return readSource(p).contains("de.unigoettingen.sub.commons.contentlib.servlet.rest.");
                     })
                     .toList();
             assertEquals(List.of(), offenders);

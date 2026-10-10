@@ -232,7 +232,7 @@ public class ImageDeliverySupport {
         Optional<URI> location = service.contentLocation(Optional.ofNullable(imageRequest.getImageSource()).orElse(imageUri), parameters);
 
         // the date is read once: with the current-time fallback, a second read could produce a different entity tag
-        long date = service.getCachedDate(imageRequest, service.getCache(imageRequest));
+        long date = service.entityDate(imageRequest);
         boolean notModified = request != null && EntityTags.matches(request.getHeader(HEADER_IF_NONE_MATCH), date);
         ResponseBuilder builder;
         if (notModified) {
