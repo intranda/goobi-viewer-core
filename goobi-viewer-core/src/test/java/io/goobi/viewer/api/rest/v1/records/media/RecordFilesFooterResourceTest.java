@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v1.records.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.glassfish.jersey.client.ClientProperties;
 import org.junit.jupiter.api.Test;
@@ -35,17 +34,30 @@ class RecordFilesFooterResourceTest extends AbstractRestApiTest {
     private static final String FOOTER_URL = "/records/-/files/footer/-";
 
     /**
-     * @see RecordFilesFooterResource#redirectToCanonicalImageInfo()
-     * @verifies redirect to the info json url of the footer resource
+     * @see RecordFilesFooterResource
+     * @verifies not serve the footer base path
      */
     @Test
-    void redirectToCanonicalImageInfo_shouldRedirectToTheInfoJsonUrlOfTheFooterResource() {
+    void recordFilesFooterResource_shouldNotServeTheFooterBasePath() {
         try (Response response = target(FOOTER_URL)
                 .property(ClientProperties.FOLLOW_REDIRECTS, false)
                 .request()
                 .get()) {
-            assertEquals(303, response.getStatus());
-            assertTrue(response.getHeaderString("Location").endsWith(FOOTER_URL + "/info.json"), response.getHeaderString("Location"));
+            assertEquals(404, response.getStatus());
+        }
+    }
+
+    /**
+     * @see RecordFilesFooterResource
+     * @verifies not serve the quality and format path
+     */
+    @Test
+    void recordFilesFooterResource_shouldNotServeTheQualityAndFormatPath() {
+        try (Response response = target(FOOTER_URL + "/default.jpg")
+                .property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .get()) {
+            assertEquals(404, response.getStatus());
         }
     }
 }

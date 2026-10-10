@@ -39,8 +39,8 @@ class CORSHeaderFilterTest extends AbstractRestApiTest {
      */
     @Test
     void filter_shouldAddTheConfiguredCorsHeaderToResponsesOfEndpointsMarkedWithCORSBinding() {
-        // The footer resource is marked with CORSBinding and answers without index or file access
-        try (Response response = target("/records/-/files/footer/-")
+        // The footer resource is marked with CORSBinding and rejects the invalid region before any index or file access
+        try (Response response = target("/records/-/files/footer/-/invalid/full/0/default.jpg")
                 .property(ClientProperties.FOLLOW_REDIRECTS, false)
                 .request()
                 .get()) {

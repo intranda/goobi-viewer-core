@@ -21,12 +21,9 @@
  */
 package io.goobi.viewer.api.rest.v1.records.media;
 
-import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER_IIIF;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.Map;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
@@ -38,7 +35,6 @@ import de.unigoettingen.sub.commons.contentlib.servlet.model.FooterRequest;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ContentBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
-import de.unigoettingen.sub.commons.util.PathConverter;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.GET;
@@ -48,8 +44,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 
 /**
@@ -86,19 +80,6 @@ public class RecordFilesFooterResource {
     }
 
     /**
-     * Redirects to the {@code info.json} url of this footer resource.
-     *
-     * @return a 303 redirect response
-     * @throws ContentLibException if the redirect URI cannot be constructed
-     * @should redirect to the info json url of the footer resource
-     */
-    @GET
-    @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
-    public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        return Response.seeOther(resolve("/info.json")).build();
-    }
-
-    /**
      * Renders the watermark footer for an image of the given size.
      *
      * @param region IIIF region
@@ -125,28 +106,5 @@ public class RecordFilesFooterResource {
                 throw new WebApplicationException(e);
             }
         };
-    }
-
-    /**
-     * Redirects to the full footer image, filling in {@code full/full/0/} as IIIF defaults.
-     *
-     * @param quality IIIF quality
-     * @param format output format
-     * @return a 303 redirect response
-     * @throws ContentLibException if the redirect URI cannot be constructed
-     */
-    @GET
-    @Path("/{quality}.{format}")
-    @Produces({ "image/jpg", "image/png", "image/tif" })
-    public Response redirectToFullImage(@PathParam("quality") String quality, @PathParam("format") String format) throws ContentLibException {
-        return Response.seeOther(resolve("/full/full/0/" + quality + "." + format)).build();
-    }
-
-    private URI resolve(String suffix) throws ContentLibException {
-        try {
-            return PathConverter.toURI(PathConverter.toURI(request.getRequestURI()).toString() + suffix);
-        } catch (URISyntaxException e) {
-            throw new ContentLibException("Cannot create redirect url from " + request.getRequestURI());
-        }
     }
 }
