@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 
@@ -37,6 +39,9 @@ import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 
 /**
@@ -65,14 +70,37 @@ class ContentBeanTest extends AbstractDatabaseEnabledTest {
         super.tearDown();
     }
 
-    //Needs annotations in test system
+    /** Record without crowdsourcing module UGC documents in the test index, so only the (mocked) annotations are displayed. */
+    private static final String PI_WITHOUT_UGC = "PI_WITHOUT_UGC";
+
+    @SuppressWarnings("unchecked")
+    private static SolrAnnotationLister<CrowdsourcingAnnotation> listerMock() {
+        return mock(SolrAnnotationLister.class);
+    }
+
+    private static CrowdsourcingAnnotation annotation(String pi, String id, PublicationStatus status) {
+        CrowdsourcingAnnotation anno = new CrowdsourcingAnnotation();
+        anno.setAnnotationId(id);
+        anno.setTargetPI(pi);
+        anno.setTargetPageOrder(1);
+        anno.setBody("{\"type\":\"TextualBody\",\"value\":\"text " + id + "\"}");
+        anno.setPublicationStatus(status);
+        return anno;
+    }
+
     /**
      * @verifies load all annotations
      * @see ContentBean#getUserGeneratedContentsForDisplay
      */
     @Test
     void getUserGeneratedContentsForDisplay_shouldLoadAllAnnotations() throws PresentationException, IndexUnreachableException, DAOException {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        when(published.getAnnotationsForWork(PI))
+                .thenReturn(List.of(annotation(PI, "a1", PublicationStatus.PUBLISHED), annotation(PI, "a2", PublicationStatus.PUBLISHED)));
         ContentBean bean = new ContentBean();
+        bean.setCampaignAnnotationLister(lister);
         List<DisplayUserGeneratedContent> ugcList = bean.getUserGeneratedContentsForDisplay(PI);
         assertEquals(2, ugcList.size());
     }
@@ -86,6 +114,29 @@ class ContentBeanTest extends AbstractDatabaseEnabledTest {
         ContentBean bean = new ContentBean();
         List<DisplayUserGeneratedContent> ugcList = bean.getUserGeneratedContentsForDisplay(PI);
         assertThrows(UnsupportedOperationException.class, () -> ugcList.add(null));
+    }
+
+    /**
+     * @see ContentBean#loadUserGeneratedContentsForDisplay(String, jakarta.servlet.http.HttpServletRequest)
+     * @verifies not show unpublished
+     */
+    @Test
+    void loadUserGeneratedContentsForDisplay_shouldNotShowUnpublished() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        CrowdsourcingAnnotation pub = annotation(PI_WITHOUT_UGC, "a1", PublicationStatus.PUBLISHED);
+        CrowdsourcingAnnotation review = annotation(PI_WITHOUT_UGC, "a2", PublicationStatus.REVIEW);
+        // the unrestricted lister would also return the annotation in review
+        when(lister.getAnnotationsForWork(PI_WITHOUT_UGC)).thenReturn(List.of(pub, review));
+        when(published.getAnnotationsForWork(PI_WITHOUT_UGC)).thenReturn(List.of(pub));
+        ContentBean bean = new ContentBean();
+        bean.setCampaignAnnotationLister(lister);
+
+        bean.loadUserGeneratedContentsForDisplay(PI_WITHOUT_UGC, null);
+
+        List<DisplayUserGeneratedContent> ugcList = bean.getUserGeneratedContentsForDisplay(PI_WITHOUT_UGC);
+        assertEquals(List.of("a1"), ugcList.stream().map(DisplayUserGeneratedContent::getId).toList());
     }
 
     /**

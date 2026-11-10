@@ -354,6 +354,8 @@ public class AdminBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @should remove user comments and campaign statistic entries when deleteContent flag is true
      * @should reassign comments and statistics to different user when deleteContent flag is false
+     * @should keep user if comments cannot be deleted
+     * @should keep user if comments cannot be listed
      */
     public String deleteUserAction(User user, boolean deleteContributions) throws DAOException {
         if (user == null) {
@@ -373,7 +375,10 @@ public class AdminBean implements Serializable {
         logger.debug("Deleting user: {} (delete contributions: {})", user.getDisplayName(), deleteContributions);
         if (deleteContributions) {
             // Delete all public content created by this user
-            UserTools.deleteUserPublicContributions(user);
+            if (!UserTools.deleteUserPublicContributions(user)) {
+                Messages.error(StringConstants.MSG_ADMIN_DELETE_FAILURE);
+                return "";
+            }
         } else if (!UserTools.anonymizeUserPublicContributions(user)) {
             // Move all public content to an anonymous user
             Messages.error(StringConstants.MSG_ADMIN_DELETE_FAILURE);

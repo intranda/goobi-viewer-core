@@ -23,6 +23,7 @@ package io.goobi.viewer.model.iiif.presentation.v2.builder;
 
 import java.awt.Dimension;
 import java.io.IOException;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Collections;
 import java.util.List;
@@ -34,13 +35,16 @@ import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 
+import de.intranda.api.annotation.IAnnotation;
 import de.intranda.api.iiif.presentation.IPresentationModelElement;
 import de.intranda.api.iiif.presentation.enums.AnnotationType;
 import de.intranda.api.iiif.presentation.v2.AnnotationList;
@@ -52,6 +56,9 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.PagePermissions;
 import io.goobi.viewer.model.viewer.MimeType;
@@ -174,6 +181,53 @@ class SequenceBuilderTest extends AbstractDatabaseAndSolrEnabledTest {
         Canvas2 canvas = sequenceBuilder.generateCanvas("PI_01", page);
         assertEquals(1200, canvas.getWidth());
         assertEquals(800, canvas.getHeight());
+    }
+
+
+    private static Comment comment(String id, int page, PublicationStatus status) {
+        Comment comment = new Comment();
+        comment.setAnnotationId(id);
+        comment.setTargetPI(PI);
+        comment.setTargetPageOrder(page);
+        comment.setText("text " + id);
+        comment.setPublicationStatus(status);
+        return comment;
+    }
+
+    /**
+     * @see SequenceBuilder#addComments(Map, String, boolean)
+     * @verifies only add published comments
+     */
+    @Test
+    void addComments_shouldOnlyAddPublishedComments() throws Exception {
+        @SuppressWarnings("unchecked")
+        SolrAnnotationLister<Comment> lister = mock(SolrAnnotationLister.class);
+        @SuppressWarnings("unchecked")
+        SolrAnnotationLister<Comment> published = mock(SolrAnnotationLister.class);
+        when(lister.publishedOnly()).thenReturn(published);
+        // the unrestricted lister would also return comments in review, on page 1 and on page 2
+        when(lister.getPagesWithAnnotations(PI)).thenReturn(List.of(1, 2));
+        when(lister.getAnnotationsForTarget(PI, 1))
+                .thenReturn(List.of(comment("c1", 1, PublicationStatus.PUBLISHED), comment("c2", 1, PublicationStatus.REVIEW)));
+        when(lister.getAnnotationsForTarget(PI, 2)).thenReturn(List.of(comment("c3", 2, PublicationStatus.REVIEW)));
+        when(published.getPagesWithAnnotations(PI)).thenReturn(List.of(1));
+        when(published.getAnnotationsForTarget(PI, 1)).thenReturn(List.of(comment("c1", 1, PublicationStatus.PUBLISHED)));
+
+        ApiUrls urls = new ApiUrls("https://viewer.goobi.io/rest/");
+        SequenceBuilder sequenceBuilder = new SequenceBuilder(urls);
+        sequenceBuilder.setCommentLister(lister);
+        Canvas2 canvas1 = new Canvas2(URI.create("https://viewer.goobi.io/rest/records/" + PI + "/pages/1/canvas/"));
+        canvas1.setWidth(100);
+        canvas1.setHeight(100);
+        Canvas2 canvas2 = new Canvas2(URI.create("https://viewer.goobi.io/rest/records/" + PI + "/pages/2/canvas/"));
+        canvas2.setWidth(100);
+        canvas2.setHeight(100);
+
+        List<AnnotationList> lists = sequenceBuilder.addComments(Map.of(1, canvas1, 2, canvas2), PI, true);
+
+        assertEquals(1, lists.size());
+        List<String> ids = lists.get(0).getResources().stream().map(IAnnotation::getId).map(URI::toString).toList();
+        assertEquals(List.of(urls.path(ApiUrls.ANNOTATIONS, ApiUrls.ANNOTATIONS_COMMENT).params("c1").build()), ids);
     }
 
 }

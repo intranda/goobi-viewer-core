@@ -37,14 +37,10 @@ import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.controller.DateTools;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 
 /**
  * @author Florian Alpers
  */
-@Entity
-@Table(name = "annotations_comments")
 public class Comment extends PersistentAnnotation implements Comparable<Comment>, Serializable {
 
     private static final long serialVersionUID = 1482656593761912187L;

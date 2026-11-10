@@ -142,7 +142,7 @@
                                         <h:selectBooleanCheckbox
                                             id="selectOne"
                                             data-group="exportSelection"
-                                            value="#{annotationBean.exportSelection[annotation.id]}"
+                                            value="#{annotationBean.exportSelection[annotation.annotationId]}"
                                             styleClass="admin__fancy-checkbox">
                                             <f:passThroughAttribute
                                                 name="data-group-select"
@@ -161,13 +161,13 @@
                                         style="flex-direction: column"
                                         role="gridcell">
                                         <div
-                                            id="annotation_body_#{annotation.id}"
+                                            id="annotation_body_#{annotation.annotationId}"
                                             class="annotation__body__content_wrapper">
                                             #{contentBean.cleanUpValue(annotation.body.toString())}
                                         </div>
                                         <annotationBody
-                                            annotationid="#{annotation.id}"
-                                            contentid="annotation_body_#{annotation.id}" />
+                                            annotationid="#{annotation.annotationId}"
+                                            contentid="annotation_body_#{annotation.annotationId}" />
 
                                         <!-- ACTIONS -->
                                         <div>

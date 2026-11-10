@@ -30,8 +30,6 @@ import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.json.JSONObject;
 
 import de.intranda.api.annotation.wa.TypedResource;
@@ -40,12 +38,11 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.GeoCoordinateConverter;
 import io.goobi.viewer.controller.model.FeatureSetConfiguration;
 import io.goobi.viewer.controller.model.LabeledValue;
-import io.goobi.viewer.dao.IDAO;
-import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.managedbeans.ContentBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
-import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent.ContentType;
 import io.goobi.viewer.model.maps.coordinates.CoordinateReaderProvider;
@@ -63,21 +60,19 @@ import io.goobi.viewer.model.viewer.StructElement;
  */
 public class RecordGeoMap {
 
-    private static final Logger logger = LogManager.getLogger(RecordGeoMap.class);
-
     private final StructElement mainStruct;
     private final GeoMap geoMap;
-    private final IDAO dao;
+    /** Lister for campaign annotations; only published annotations are read from it. */
+    private final SolrAnnotationLister<CrowdsourcingAnnotation> annotationLister;
     private final List<FeatureSetConfiguration> featureSetConfigs;
 
     /**
      * Create a new geomap with features from the given StructElement and related documents.
      *
      * @param struct top-level structure element of the record
-     * @throws DAOException if a database error occurs while loading geo map configuration
      */
-    public RecordGeoMap(StructElement struct) throws DAOException {
-        this(struct, DataManager.getInstance().getDao(),
+    public RecordGeoMap(StructElement struct) {
+        this(struct, SolrAnnotationLister.campaignAnnotations(),
                 DataManager.getInstance().getConfiguration().getRecordGeomapFeatureSetConfigs(struct.getDocStructType()));
     }
 
@@ -85,11 +80,12 @@ public class RecordGeoMap {
      * Create a new geomap with features from the given StructElement and related documents.
      * 
      * @param struct top-level structure element of the record
-     * @param dao data access object for annotation queries
+     * @param annotationLister lister for campaign annotations; only published annotations are read from it
      * @param featureSetConfigs feature set configurations for the geo map
      */
-    public RecordGeoMap(StructElement struct, IDAO dao, List<FeatureSetConfiguration> featureSetConfigs) {
-        this.dao = dao;
+    public RecordGeoMap(StructElement struct, SolrAnnotationLister<CrowdsourcingAnnotation> annotationLister,
+            List<FeatureSetConfiguration> featureSetConfigs) {
+        this.annotationLister = annotationLister;
         this.mainStruct = struct;
         this.featureSetConfigs = featureSetConfigs;
         this.geoMap = createMap();
@@ -99,7 +95,7 @@ public class RecordGeoMap {
      * Empty geomap without features.
      */
     public RecordGeoMap() {
-        this.dao = null;
+        this.annotationLister = null;
         this.mainStruct = null;
         this.featureSetConfigs = new ArrayList<>();
         this.geoMap = new GeoMap();
@@ -228,30 +224,25 @@ public class RecordGeoMap {
         featureSet.setName(new TranslatedText(ViewerResourceBundle.getTranslations("annotations", true)));
         featureSet.setMarker(config.getMarker());
         geoMap.addFeatureSet(featureSet);
-        try {
-            List<String> features = new ArrayList<>();
-            List<DisplayUserGeneratedContent> annos = dao
-                    .getAnnotationsForWork(pi)
-                    .stream()
-                    .filter(a -> PublicationStatus.PUBLISHED.equals(a.getPublicationStatus()))
-                    .filter(a -> StringUtils.isNotBlank(a.getBody()))
-                    .map(DisplayUserGeneratedContent::new)
-                    .filter(a -> ContentType.GEOLOCATION.equals(a.getType()))
-                    .filter(a -> ContentBean.isAccessible(a, BeanUtils.getRequest()))
-                    .toList();
-            CoordinateReaderProvider coordinateReaderProvider = new CoordinateReaderProvider();
-            for (DisplayUserGeneratedContent anno : annos) {
-                if (anno.getAnnotationBody() instanceof TypedResource tr) {
-                    GeoMapFeature feature = new GeoMapFeature(coordinateReaderProvider.getReader(tr.toString()).read(tr.toString()));
-                    feature.setPageNo(anno.getPage());
-                    feature.setDocumentId(anno.getId().toString());
-                    features.add(feature.getJsonObject().toString());
-                }
+        List<String> features = new ArrayList<>();
+        List<DisplayUserGeneratedContent> annos = annotationLister.publishedOnly()
+                .getAnnotationsForWork(pi)
+                .stream()
+                .filter(a -> StringUtils.isNotBlank(a.getBody()))
+                .map(DisplayUserGeneratedContent::new)
+                .filter(a -> ContentType.GEOLOCATION.equals(a.getType()))
+                .filter(a -> ContentBean.isAccessible(a, BeanUtils.getRequest()))
+                .toList();
+        CoordinateReaderProvider coordinateReaderProvider = new CoordinateReaderProvider();
+        for (DisplayUserGeneratedContent anno : annos) {
+            if (anno.getAnnotationBody() instanceof TypedResource tr) {
+                GeoMapFeature feature = new GeoMapFeature(coordinateReaderProvider.getReader(tr.toString()).read(tr.toString()));
+                feature.setPageNo(anno.getPage());
+                feature.setDocumentId(anno.getId());
+                features.add(feature.getJsonObject().toString());
             }
-            featureSet.setFeatures(features);
-        } catch (DAOException e) {
-            logger.error("Error loading anntations for geomap of record {}: {}", pi, e.toString());
         }
+        featureSet.setFeatures(features);
     }
 
     private static TranslatedText createLabel(StructElement docStruct) {

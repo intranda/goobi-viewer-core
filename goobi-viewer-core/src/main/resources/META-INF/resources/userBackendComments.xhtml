@@ -101,13 +101,13 @@
                                             role="cell">
                                             <!-- DO NOT RENAME THE ID -->
                                             <div
-                                                id="annotation_body_#{comment.id}"
+                                                id="annotation_body_#{comment.annotationId}"
                                                 class="annotation__body__content_wrapper">
                                                 #{contentBean.cleanUpValue(comment.body.toString())}
                                             </div>
                                             <annotationBody
-                                                annotationid="#{comment.id}"
-                                                contentid="annotation_body_#{comment.id}"
+                                                annotationid="#{comment.annotationId}"
+                                                contentid="annotation_body_#{comment.annotationId}"
                                                 role="presentation" />
                                         </div>
 

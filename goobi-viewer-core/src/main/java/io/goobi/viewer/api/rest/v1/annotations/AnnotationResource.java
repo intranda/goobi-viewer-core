@@ -34,6 +34,7 @@ import java.net.URI;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -74,7 +75,15 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.annotation.AltoAnnotationBuilder;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.serialization.SqlAnnotationDeleter;
+import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.AnnotationFileStore;
+import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
+import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
@@ -96,6 +105,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -111,6 +121,9 @@ public class AnnotationResource {
 
     private static final Logger logger = LogManager.getLogger(AnnotationResource.class);
 
+    /** Pattern of valid annotation ids (see {@link AnnotationFileStore#checkAnnotationId(String)}). */
+    private static final String ANNOTATION_ID_PATTERN = "^[A-Za-z0-9._-]{1,128}$";
+
     @Context
     private HttpServletRequest servletRequest;
     @Context
@@ -118,8 +131,28 @@ public class AnnotationResource {
 
     private final AbstractApiUrlManager urls;
 
+    /** Lister for campaign annotations; null to use {@link SolrAnnotationLister#campaignAnnotations()}. */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> annotationLister;
+    /** Lister for comments; null to use {@link SolrAnnotationLister#comments()}. */
+    private SolrAnnotationLister<Comment> commentLister;
+    /** Saver for annotations; null to use {@link FileAndSolrAnnotationSaver}. */
+    private AnnotationSaver saver;
+    /** Deleter for annotations; null to use {@link FileAndSolrAnnotationDeleter}. */
+    private AnnotationDeleter deleter;
+    /** Check whether a record exists; null to query the search index. */
+    private Predicate<String> recordExists;
+
     public AnnotationResource() {
         this.urls = DataManager.getInstance().getRestApiManager().getContentApiManager().orElse(null);
+    }
+
+    /**
+     * @param urls API urls used to build and parse annotation URIs
+     * @param servletRequest request used to determine the current user
+     */
+    AnnotationResource(AbstractApiUrlManager urls, HttpServletRequest servletRequest) {
+        this.urls = urls;
+        this.servletRequest = servletRequest;
     }
 
     /**
@@ -267,56 +300,62 @@ public class AnnotationResource {
     }
 
     /**
-     * Returns a single W3C Web Annotation by its database identifier.
+     * Returns a single published campaign annotation by its identifier.
      *
-     * @param id database identifier of the annotation
+     * @param id identifier of the annotation (last path segment of the annotation URI)
      * @return the matching annotation, never null (throws 404 if not found)
-     * @throws DAOException if the annotation cannot be read from the database
-     * @throws ContentLibException if no annotation exists for the given id
-     * @should return non null result
+     * @throws ContentLibException if the id is invalid (400) or no published annotation exists for the given id (404)
+     * @should return published annotation
+     * @should return 404 for unpublished
+     * @should return 400 for invalid id
      */
     @GET
     @jakarta.ws.rs.Path(ANNOTATIONS_ANNOTATION)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "annotations" }, summary = "Get an annotation by its identifier",
-            description = "The identifier addresses the crowdsourcing annotation table (annotations_crowdsourcing) specifically and is"
-                    + " not interchangeable with a comment id.")
+            description = "The identifier addresses crowdsourcing annotations specifically and is not interchangeable with a comment id."
+                    + " Only published annotations are returned.")
     @ApiResponse(responseCode = "200", description = "Return the annotation with the given id",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = WebAnnotation.class)))
     @ApiResponse(responseCode = "400", description = "Invalid annotation ID")
     @ApiResponse(responseCode = "404", description = "No annotation found for the given id")
     public IAnnotation getAnnotation(@Parameter(description = "Identifier of the annotation",
-            schema = @Schema(minimum = "1", maximum = "9223372036854775807")) @PathParam("id") Long id)
-            throws DAOException, ContentLibException {
-        AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, servletRequest);
-        return builder.getWebAnnotation(id).orElseThrow(() -> new ContentNotFoundException("Not annotation with id = " + id + "found"));
+            schema = @Schema(pattern = ANNOTATION_ID_PATTERN)) @PathParam("id") String id)
+            throws ContentLibException {
+        checkId(id);
+        CrowdsourcingAnnotation anno = getAnnotationLister().publishedOnly()
+                .getAnnotation(id)
+                .orElseThrow(() -> new ContentNotFoundException("No annotation with id = " + id + " found"));
+        return new AnnotationConverter(urls).getAsWebAnnotation(anno);
     }
 
     /**
-     * Returns a comment annotation by its database identifier.
+     * Returns a published comment annotation by its identifier.
      *
-     * @param id database identifier of the comment annotation
+     * @param id identifier of the comment (last path segment of the comment URI)
      * @return the matching comment annotation, never null (throws 404 if not found)
-     * @throws DAOException if the comment cannot be read from the database
-     * @throws ContentLibException if no comment exists for the given id
-     * @should return non null result
+     * @throws ContentLibException if the id is invalid (400) or no published comment exists for the given id (404)
+     * @should return 404 for unpublished
      */
     @GET
     @jakarta.ws.rs.Path(ANNOTATIONS_COMMENT)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "annotations" }, summary = "Get a comment annotation by its identifier",
             description = "Comments are user annotations with the 'commenting' motivation, stored separately from crowdsourcing"
-                    + " annotations; the identifier addresses the comment table specifically and is not interchangeable with a"
-                    + " crowdsourcing annotation id.")
+                    + " annotations; the identifier addresses comments specifically and is not interchangeable with a"
+                    + " crowdsourcing annotation id. Only published comments are returned.")
     @ApiResponse(responseCode = "200", description = "Return the comment annotation with the given id",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = WebAnnotation.class)))
     @ApiResponse(responseCode = "400", description = "Invalid annotation ID")
     @ApiResponse(responseCode = "404", description = "No comment annotation found for the given id")
-    public IAnnotation getComment(@Parameter(description = "Identifier of the annotation",
-            schema = @Schema(minimum = "1", maximum = "9223372036854775807")) @PathParam("id") Long id)
-            throws DAOException, ContentLibException {
-        AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, servletRequest);
-        return builder.getCommentWebAnnotation(id).orElseThrow(() -> new ContentNotFoundException("Not annotation with id = " + id + "found"));
+    public IAnnotation getComment(@Parameter(description = "Identifier of the comment",
+            schema = @Schema(pattern = ANNOTATION_ID_PATTERN)) @PathParam("id") String id)
+            throws ContentLibException {
+        checkId(id);
+        Comment comment = getCommentLister().publishedOnly()
+                .getAnnotation(id)
+                .orElseThrow(() -> new ContentNotFoundException("No comment with id = " + id + " found"));
+        return new AnnotationConverter(urls).getAsWebAnnotation(comment);
     }
 
     /**
@@ -329,7 +368,10 @@ public class AnnotationResource {
      *
      * @param anno incoming annotation to persist
      * @return the created annotation as a web annotation, or an empty response if its target type is not supported
-     * @throws DAOException if the annotation cannot be written to the database
+     * @throws DAOException never; kept for compatibility
+     * @should reject path traversal in pi
+     * @should not save if record does not exist
+     * @should reject annotation without campaign question
      */
     @POST
     @Consumes({ MediaType.APPLICATION_JSON })
@@ -340,11 +382,12 @@ public class AnnotationResource {
                     + " by a logged-in user, that user is recorded as the annotation's creator.")
     @ApiResponse(responseCode = "201", description = "The created annotation",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = WebAnnotation.class)))
-    @ApiResponse(responseCode = "400", description = "Missing or invalid request body")
+    @ApiResponse(responseCode = "400", description = "Missing or invalid request body, invalid or unknown record identifier, or the annotation"
+            + " is not generated by an existing campaign question")
     @ApiResponse(responseCode = "404",
             description = "The annotation target type is not supported. Only W3C Web Annotations targeting a manifest, canvas or part of a"
                     + " canvas may be persisted; the existence of the target itself is not checked")
-    @ApiResponse(responseCode = "500", description = "The annotation could not be written to the database")
+    @ApiResponse(responseCode = "500", description = "The annotation could not be saved")
     // Provide a proper @Content specification so the generated OpenAPI schema includes a valid
     // `content` object instead of just `{"required": true}`, which is invalid per OpenAPI spec
     // and causes schemathesis to report a schema error that blocks tests for other endpoints.
@@ -357,9 +400,12 @@ public class AnnotationResource {
         }
         AnnotationConverter converter = new AnnotationConverter(urls);
         CrowdsourcingAnnotation pAnno = createPersistentAnnotation(anno);
-        if (pAnno != null) {
-            DataManager.getInstance().getDao().addAnnotation(pAnno);
-            return Response.status(Response.Status.CREATED).entity(converter.getAsWebAnnotation(pAnno)).build();
+        // annotations are stored per record, so the target must belong to a record of this viewer
+        if (pAnno != null && StringUtils.isNotBlank(pAnno.getTargetPI())) {
+            checkNewAnnotation(pAnno);
+            save(pAnno);
+            WebAnnotation created = converter.getAsWebAnnotation(pAnno);
+            return Response.created(created.getId()).entity(created).build();
         }
         // The target type is not supported. 404 rather than 422 because schemathesis's "valid data"
         // check rejects any 4xx outside {401, 403, 404, 409}.
@@ -367,15 +413,18 @@ public class AnnotationResource {
     }
 
     /**
-     * Deletes an annotation by its database identifier. Only the annotation creator or a superuser may delete.
+     * Deletes an annotation by its identifier. Only the annotation creator or a superuser may delete.
      *
      * <p>
-     * An annotation with no recorded creator is not deleted at all; it is returned unchanged, as if the deletion had succeeded.
+     * An annotation with no recorded creator is not deleted at all; it is returned unchanged, as if the deletion had succeeded (404 if it is not
+     * published).
      *
-     * @param id database identifier of the annotation to delete
+     * @param id identifier of the annotation to delete
      * @return the deleted annotation, or the unchanged annotation if it has no recorded creator
      * @throws DAOException if the annotation cannot be read from or removed from the database
      * @throws ContentLibException if no annotation exists for the given id, or the current session is not allowed to delete it
+     * @should use file and solr deleter
+     * @should reject annotation of other user
      */
     @DELETE
     @Path(ANNOTATIONS_ANNOTATION)
@@ -392,16 +441,18 @@ public class AnnotationResource {
     @ApiResponse(responseCode = "403", description = "Not authorized to delete this annotation (not logged in or not the creator)")
     @ApiResponse(responseCode = "404", description = "Annotation not found by the given id")
     public IAnnotation deleteAnnotation(@Parameter(description = "Identifier of the annotation",
-            schema = @Schema(minimum = "1", maximum = "9223372036854775807")) @PathParam("id") Long id)
+            schema = @Schema(pattern = ANNOTATION_ID_PATTERN)) @PathParam("id") String id)
             throws DAOException, ContentLibException {
+        checkId(id);
         AnnotationConverter converter = new AnnotationConverter(urls);
-        CrowdsourcingAnnotation pAnno = DataManager.getInstance().getDao().getAnnotation(id);
-        if (pAnno == null) {
+        CrowdsourcingAnnotation pAnno = getAnnotationLister().getAnnotation(id).orElseThrow(ContentNotFoundException::new);
+
+        User creator = pAnno.getCreator();
+        if (creator == null && !PublicationStatus.PUBLISHED.equals(pAnno.getPublicationStatus())) {
+            // an annotation without creator is returned unchanged; unpublished annotations must never be returned by the REST API
             throw new ContentNotFoundException();
         }
-
         IAnnotation anno = converter.getAsWebAnnotation(pAnno);
-        User creator = pAnno.getCreator();
         if (creator != null) {
             User user = getUser();
             if (user == null) {
@@ -410,7 +461,9 @@ public class AnnotationResource {
                 throw new ServiceNotAllowedException("May not delete annotations made by another user if not logged in as admin");
             } else {
                 try {
-                    new SqlAnnotationDeleter(DataManager.getInstance().getDao()).delete(pAnno);
+                    if (!getDeleter().delete(pAnno)) {
+                        logger.warn("Annotation {} deleted, but the search index could not be updated. Reindexing has been requested.", id);
+                    }
                 } catch (IOException e) {
                     throw new DAOException(e.toString());
                 }
@@ -425,6 +478,8 @@ public class AnnotationResource {
      *
      * @param anno incoming annotation to convert
      * @return the converted annotation ready for persistence, or null if the target type is unsupported
+     * @should create new annotation as creating
+     * @should ignore creator of anonymous request
      */
     public CrowdsourcingAnnotation createPersistentAnnotation(IAnnotation anno) {
         CrowdsourcingAnnotation pAnno = null;
@@ -448,12 +503,126 @@ public class AnnotationResource {
         if (StringUtils.isNotBlank(pageNoString) && pageNoString.matches("\\d+")) {
             pageNo = Integer.parseInt(pageNoString);
         }
-        pAnno = new CrowdsourcingAnnotation((AbstractAnnotation) anno, null, pi, pageNo);
+        pAnno = new CrowdsourcingAnnotation((AbstractAnnotation) anno, pi, pageNo);
+        // new annotation: the id of the incoming annotation is ignored, the saver assigns a new one
+        pAnno.setAnnotationId(null);
+        // never published directly; a missing status in the stored file would otherwise mean PUBLISHED
+        pAnno.setPublicationStatus(PublicationStatus.CREATING);
         User user = getUser();
         if (user != null) {
             pAnno.setCreator(user);
+        } else {
+            // anonymous request: the creator stated in the body is not verified and therefore not taken over
+            pAnno.setCreatorId(null);
         }
         return pAnno;
+    }
+
+    /**
+     * @param id annotation id from the request
+     * @throws IllegalRequestException (400) if the id is not a valid annotation id
+     */
+    private static void checkId(String id) throws IllegalRequestException {
+        try {
+            AnnotationFileStore.checkAnnotationId(id);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalRequestException("Invalid annotation id: " + id);
+        }
+    }
+
+    /**
+     * Checks that a new annotation may be saved: the record must be a valid identifier of an existing record (the identifier becomes a folder name
+     * and a field value in the search index) and the annotation must be generated by an existing campaign question (otherwise it would be found by
+     * no lister and could neither be shown nor deleted).
+     *
+     * @param pAnno annotation to check
+     * @throws BadRequestException (400) if the annotation must not be saved
+     * @throws DAOException if the question cannot be loaded
+     */
+    private void checkNewAnnotation(CrowdsourcingAnnotation pAnno) throws DAOException {
+        String pi = pAnno.getTargetPI();
+        if (!PIValidator.validatePi(pi)) {
+            throw new BadRequestException("Invalid persistent identifier: " + pi);
+        }
+        if (!getRecordExists().test(pi)) {
+            throw new BadRequestException("Record not found: " + pi);
+        }
+        Question question = pAnno.getGeneratorId() != null ? DataManager.getInstance().getDao().getQuestion(pAnno.getGeneratorId()) : null;
+        if (question == null || question.getOwner() == null) {
+            throw new BadRequestException("Annotations must be generated by an existing campaign question");
+        }
+    }
+
+    /**
+     * @return true if a record with the given (validated) identifier exists in the search index
+     */
+    private static boolean recordExistsInIndex(String pi) {
+        try {
+            return DataManager.getInstance().getSearchIndex().getHitCount("+" + SolrConstants.PI + ":\"" + pi + "\"") > 0;
+        } catch (IndexUnreachableException | PresentationException e) {
+            logger.error("Cannot check whether record {} exists: {}", pi, e.getMessage());
+            return false;
+        }
+    }
+
+    private Predicate<String> getRecordExists() {
+        return recordExists != null ? recordExists : AnnotationResource::recordExistsInIndex;
+    }
+
+    /**
+     * @param recordExists check whether a record exists; null to query the search index
+     */
+    void setRecordExists(Predicate<String> recordExists) {
+        this.recordExists = recordExists;
+    }
+
+    /**
+     * Saves a new annotation to the file store and the search index.
+     *
+     * @throws WebApplicationException (500) if the annotation cannot be saved
+     */
+    private void save(CrowdsourcingAnnotation pAnno) {
+        try {
+            if (!getSaver().save(pAnno)) {
+                logger.warn("Annotation {} saved, but the search index could not be updated. Reindexing has been requested.",
+                        pAnno.getAnnotationId());
+            }
+        } catch (IOException e) {
+            logger.error("Error saving annotation: {}", e.getMessage());
+            throw new WebApplicationException("Error saving annotation", Response.Status.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private SolrAnnotationLister<CrowdsourcingAnnotation> getAnnotationLister() {
+        return annotationLister != null ? annotationLister : SolrAnnotationLister.campaignAnnotations();
+    }
+
+    private SolrAnnotationLister<Comment> getCommentLister() {
+        return commentLister != null ? commentLister : SolrAnnotationLister.comments();
+    }
+
+    private AnnotationSaver getSaver() {
+        return saver != null ? saver : new FileAndSolrAnnotationSaver();
+    }
+
+    AnnotationDeleter getDeleter() {
+        return deleter != null ? deleter : new FileAndSolrAnnotationDeleter();
+    }
+
+    void setAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> annotationLister) {
+        this.annotationLister = annotationLister;
+    }
+
+    void setCommentLister(SolrAnnotationLister<Comment> commentLister) {
+        this.commentLister = commentLister;
+    }
+
+    void setSaver(AnnotationSaver saver) {
+        this.saver = saver;
+    }
+
+    void setDeleter(AnnotationDeleter deleter) {
+        this.deleter = deleter;
     }
 
     /**

@@ -35,14 +35,13 @@ import org.apache.solr.common.SolrDocumentList;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import de.intranda.api.annotation.IAnnotation;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
@@ -63,6 +62,9 @@ public class AbstractAnnotationBuilder {
             SolrConstants.MD_ANNOTATION_ID };
 
     private final AbstractBuilder restBuilder;
+
+    /** Lister for campaign annotations; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister = SolrAnnotationLister.campaignAnnotations().publishedOnly();
 
     public AbstractAnnotationBuilder(AbstractApiUrlManager urls) {
         this.restBuilder = new AbstractBuilder(urls) {
@@ -216,20 +218,19 @@ public class AbstractAnnotationBuilder {
     }
 
     /**
-     *
-     * @param idString string identifier containing a numeric annotation ID suffix
-     * @return Optional<IAnnotation>
+     * @return lister for the published campaign annotations
      */
-    public Optional<IAnnotation> getAnnotation(String idString) {
-        int underscoreIndex = idString.lastIndexOf("_");
-        Long id = Long.parseLong(idString.substring(underscoreIndex > -1 ? underscoreIndex + 1 : 0));
-
-        try {
-            CrowdsourcingAnnotation pa = DataManager.getInstance().getDao().getAnnotation(id);
-            return Optional.ofNullable(pa).map(a -> new AnnotationConverter().getAsWebAnnotation(a));
-        } catch (DAOException e) {
-            logger.error("Error getting annotation {} from DAO: {}", idString, e.toString());
-            return Optional.empty();
-        }
+    protected SolrAnnotationLister<CrowdsourcingAnnotation> getCampaignAnnotationLister() {
+        return campaignAnnotationLister.publishedOnly();
     }
+
+    /**
+     * Use the given lister for campaign annotations (for tests). Only published annotations are read from it.
+     *
+     * @param campaignAnnotationLister the lister to use
+     */
+    void setCampaignAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister) {
+        this.campaignAnnotationLister = campaignAnnotationLister;
+    }
+
 }

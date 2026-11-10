@@ -487,7 +487,7 @@ class OpenApiSpecGeneratorTest {
     /**
      * An operation demanding credentials has to document what happens without them. 403 counts as well as 401: some
      * endpoints reject anonymous callers non-committally rather than inviting a retry with credentials, for instance
-     * {@code DELETE /annotations/annotation_{id}}, whose ServiceNotAllowedException maps to 403.
+     * {@code DELETE /annotations/annotation/{id}}, whose ServiceNotAllowedException maps to 403.
      *
      * @see OpenApiSpecGenerator#buildOpenApi(String)
      * @verifies declare a rejection response for every operation with a security requirement
@@ -568,7 +568,7 @@ class OpenApiSpecGeneratorTest {
 
     /**
      * The five operations whose decisive prerequisite is a user or admin identity: four carrying a logged-in binding
-     * plus {@code DELETE /annotations/annotation_{id}}, which enforces it programmatically. The endpoints reading the
+     * plus {@code DELETE /annotations/annotation/{id}}, which enforces it programmatically. The endpoints reading the
      * bearer only to identify an optional user — bookmarks, annotations reads, {@code GET /users/current}, avatars —
      * are absent on purpose: they answer anonymous callers with less content instead of rejecting them.
      */
@@ -577,7 +577,7 @@ class OpenApiSpecGeneratorTest {
             "GET /collections/{field}/{collection}/archive/download",
             "GET /logs/{logfile}",
             "GET /temp/files/{folder}/{filename}",
-            "DELETE /annotations/annotation_{id}");
+            "DELETE /annotations/annotation/{id}");
 
     /**
      * @see OpenApiSpecGenerator#buildOpenApi(String)

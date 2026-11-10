@@ -21,15 +21,9 @@
  */
 package io.goobi.viewer.model.annotation;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -41,96 +35,66 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.intranda.api.annotation.AbstractAnnotation;
 import de.intranda.api.annotation.ITypedResource;
 import de.intranda.api.annotation.oa.TextualResource;
-import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
-import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.security.user.User;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Inheritance;
-import jakarta.persistence.InheritanceType;
-import jakarta.persistence.Transient;
 
 /**
  * @author Florian Alpers
  */
-@Entity
-@Inheritance(strategy = InheritanceType.TABLE_PER_CLASS)
 public abstract class PersistentAnnotation {
     private static final Logger logger = LogManager.getLogger(PersistentAnnotation.class);
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "annotation_id")
-    private Long id;
-
-    @Column(name = "date_created")
     private LocalDateTime dateCreated;
 
-    @Column(name = "date_modified")
     private LocalDateTime dateModified;
 
-    @Column(name = "motivation")
     private String motivation;
 
     /**
      * This is the id of the {@link User} who created the annotation. If it is null, either the annotation wasn't created by a logged in user, or this
      * information is withheld for privacy reasons
      */
-    @Column(name = "creator_id")
     private Long creatorId;
-
-    /**
-     * This is the id of the {@link User} who reviewed the annotation. May be null if this annotation wasn't reviewed (yet)
-     */
-    @Column(name = "reviewer_id")
-    private Long reviewerId;
 
     /**
      * This is the id of the {@link Question} this annotation was created with. If it is null, the annotation was generated outside the campaign
      * framework
      */
-    @Column(name = "generator_id")
     private Long generatorId;
 
     /**
      * JSON representation of the annotation body as String.
      */
-    @Column(name = "body", columnDefinition = "LONGTEXT")
     private String body;
 
     /**
      * JSON representation of the annotation target as String.
      */
-    @Column(name = "target", columnDefinition = "LONGTEXT")
     private String target;
 
-    @Column(name = "target_pi")
     private String targetPI;
 
-    @Column(name = "target_page")
     private Integer targetPageOrder;
 
-    @Column(name = "access_condition", nullable = true)
     private String accessCondition;
 
-    @Column(name = "publication_status")
-    @Enumerated(EnumType.STRING)
     private PublicationStatus publicationStatus = PublicationStatus.CREATING;
 
-    @Transient
     private User creator = null;
+
+    /**
+     * Identifier of the annotation in the file store and the search index (last path segment of the annotation URI).
+     */
+    private String annotationId;
+
+    /**
+     * Version stamp ({@code modified}, or {@code created} if never modified) of the annotation as it was loaded. Used to detect concurrent
+     * modifications when saving. Null for new annotations or if no check is wanted.
+     */
+    private LocalDateTime loadedVersion;
 
     /**
      * Empty constructor.
@@ -144,7 +108,6 @@ public abstract class PersistentAnnotation {
      * @param source annotation to copy all fields from
      */
     protected PersistentAnnotation(PersistentAnnotation source) {
-        this.id = source.id;
         this.accessCondition = source.accessCondition;
         this.body = source.body;
         this.creatorId = source.creatorId;
@@ -152,26 +115,25 @@ public abstract class PersistentAnnotation {
         this.dateModified = source.dateModified;
         this.generatorId = source.getGeneratorId();
         this.motivation = source.motivation;
-        this.reviewerId = source.reviewerId;
         this.target = source.target;
         this.targetPI = source.targetPI;
         this.targetPageOrder = source.targetPageOrder;
         this.publicationStatus = source.publicationStatus;
+        this.annotationId = source.annotationId;
+        this.loadedVersion = source.loadedVersion;
     }
 
     /**
      * Creates a new PersistentAnnotation from a WebAnnotation.
      *
      * @param source a {@link de.intranda.api.annotation.wa.WebAnnotation} object.
-     * @param id database ID to assign to this annotation
      * @param targetPI persistent identifier of the target record
      * @param targetPage physical page order of the target page
      */
-    protected PersistentAnnotation(AbstractAnnotation source, Long id, String targetPI, Integer targetPage) {
+    protected PersistentAnnotation(AbstractAnnotation source, String targetPI, Integer targetPage) {
         this.dateCreated = source.getCreated();
         this.dateModified = source.getModified();
         this.motivation = source.getMotivation();
-        this.id = id;
         this.creatorId = null;
         this.generatorId = null;
         this.accessCondition = source.getRights();
@@ -212,22 +174,31 @@ public abstract class PersistentAnnotation {
     }
 
     /**
-     * Getter for the field <code>id</code>.
-     *
-     * @return the database primary key of this annotation
-     * @should persist annotation
+     * @return the identifier of this annotation in the file store and the search index; null if not yet saved
      */
-    public Long getId() {
-        return id;
+    public String getAnnotationId() {
+        return annotationId;
     }
 
     /**
-     * Setter for the field <code>id</code>.
-     *
-     * @param id the database ID to set
+     * @param annotationId the identifier of this annotation in the file store and the search index
      */
-    public void setId(Long id) {
-        this.id = id;
+    public void setAnnotationId(String annotationId) {
+        this.annotationId = annotationId;
+    }
+
+    /**
+     * @return the version stamp of this annotation as it was loaded; null if unknown
+     */
+    public LocalDateTime getLoadedVersion() {
+        return loadedVersion;
+    }
+
+    /**
+     * @param loadedVersion the version stamp of this annotation as it was loaded
+     */
+    public void setLoadedVersion(LocalDateTime loadedVersion) {
+        this.loadedVersion = loadedVersion;
     }
 
     /**
@@ -300,30 +271,6 @@ public abstract class PersistentAnnotation {
     }
 
     /**
-     * getReviewer.
-     *
-     * @return the user assigned to review this annotation, or null if no reviewer is set
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public User getReviewer() throws DAOException {
-        if (reviewerId != null) {
-            return DataManager.getInstance().getDao().getUser(reviewerId);
-        }
-        return null;
-    }
-
-    /**
-     * setReviewer.
-     *
-     * @param reviewer the user assigned to review this annotation; also updates {@code reviewerId}
-     */
-    public void setReviewer(User reviewer) {
-        if (reviewer != null) {
-            this.reviewerId = reviewer.getId();
-        }
-    }
-
-    /**
      * getGenerator.
      *
      * @return the crowdsourcing question that generated this annotation, or null if none
@@ -361,24 +308,6 @@ public abstract class PersistentAnnotation {
      */
     public void setCreatorId(Long creatorId) {
         this.creatorId = creatorId;
-    }
-
-    /**
-     * Getter for the field <code>reviewerId</code>.
-     *
-     * @return the database ID of the user assigned to review this annotation
-     */
-    public Long getReviewerId() {
-        return reviewerId;
-    }
-
-    /**
-     * Setter for the field <code>reviewerId</code>.
-     *
-     * @param reviewerId the database ID of the user assigned to review this annotation
-     */
-    public void setReviewerId(Long reviewerId) {
-        this.reviewerId = reviewerId;
     }
 
     /**
@@ -491,60 +420,6 @@ public abstract class PersistentAnnotation {
     }
 
     /**
-     * Deletes exported JSON annotations from a related record's data folder. Should be called when deleting this annotation.
-     *
-     * @return Number of deleted files
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     */
-    public int deleteExportedTextFiles() throws ViewerConfigurationException {
-        if (DataManager.getInstance().getConfiguration().getAnnotationFolder() == null) {
-            throw new ViewerConfigurationException("annotationFolder is not configured");
-        }
-
-        int count = 0;
-        try {
-            Set<Path> filesToDelete = new HashSet<>();
-            Path annotationFolder = DataFileTools.getDataFolder(targetPI, DataManager.getInstance().getConfiguration().getAnnotationFolder());
-            logger.debug("Annotation folder path: {}", annotationFolder.toAbsolutePath().toString());
-            if (!Files.isDirectory(annotationFolder)) {
-                logger.debug("Annotation folder not found - nothing to delete");
-                return 0;
-            }
-
-            Path file = Paths.get(annotationFolder.toAbsolutePath().toString(), targetPI + "_" + id + ".json");
-            if (Files.isRegularFile(file)) {
-                filesToDelete.add(file);
-            }
-
-            if (!filesToDelete.isEmpty()) {
-                for (Path p : filesToDelete) {
-                    try {
-                        Files.delete(p);
-                        count++;
-                        logger.info("Annotation file deleted: {}", p.getFileName().toString());
-                    } catch (IOException e) {
-                        logger.error(e.getMessage());
-                    }
-                }
-            }
-
-            // Delete folder if empty
-            try {
-                if (FileTools.isFolderEmpty(annotationFolder)) {
-                    Files.delete(annotationFolder);
-                    logger.info("Empty annotation folder deleted: {}", annotationFolder.toAbsolutePath());
-                }
-            } catch (IOException e) {
-                logger.error(e.getMessage());
-            }
-        } catch (IndexUnreachableException | PresentationException e) {
-            logger.error(e.getMessage(), e);
-        }
-
-        return count;
-    }
-
-    /**
      * getContentString.
      *
      * @return Just the string value of the body document
@@ -608,7 +483,6 @@ public abstract class PersistentAnnotation {
         sb.append("\n\t").append("Target:").append(getTarget());
         sb.append("\n\t").append("GeneratorId:").append(getGeneratorId());
         sb.append("\n\t").append("CreatorId:").append(getCreatorId());
-        sb.append("\n\t").append("ReviewerId:").append(getReviewerId());
 
         return sb.toString();
 

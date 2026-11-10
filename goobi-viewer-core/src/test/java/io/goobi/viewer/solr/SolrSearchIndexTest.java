@@ -72,7 +72,10 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
         DataManager.getInstance().getConfiguration().overrideValue("urls.solr", "https://locahost:1234/solr");
         assertEquals("https://locahost:1234/solr", DataManager.getInstance().getConfiguration().getSolrUrl());
         try {
-            assertFalse(DataManager.getInstance().getSearchIndex().isSolrIndexOnline());
+            // Own index with a plain client: the shared test index is wrapped in a ReadOnlySolrClient, which checkReloadNeeded() does not replace
+            SolrSearchIndex index = new SolrSearchIndex(SolrSearchIndex.getNewSolrClient(solrUrl));
+            index.checkReloadNeeded();
+            assertFalse(index.isSolrIndexOnline());
         } finally {
             DataManager.getInstance().getConfiguration().overrideValue("urls.solr", solrUrl);
         }

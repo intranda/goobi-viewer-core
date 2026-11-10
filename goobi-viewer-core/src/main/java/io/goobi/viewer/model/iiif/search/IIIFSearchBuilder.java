@@ -56,6 +56,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.iiif.presentation.v2.builder.OpenAnnotationBuilder;
 import io.goobi.viewer.model.iiif.search.model.AnnotationResultList;
 import io.goobi.viewer.model.iiif.search.model.SearchTermList;
@@ -93,6 +94,8 @@ public class IIIFSearchBuilder {
     private int hitsPerPage = 20;
     private AbstractApiUrlManager urls;
     private final HttpServletRequest request;
+    /** Lister for comments; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
+    private SolrAnnotationLister<Comment> commentLister = SolrAnnotationLister.comments().publishedOnly();
 
     /**
      * Initializes the builder with all required parameters.
@@ -376,19 +379,16 @@ public class IIIFSearchBuilder {
         AnnotationResultList results = new AnnotationResultList();
         String queryRegex = AbstractSearchParser.getQueryRegex(query);
 
-        try {
-            List<Comment> comments = DataManager.getInstance().getDao().getCommentsForWork(pi);
-            comments = comments.stream()
-                    .filter(c -> c.getContentString().matches(AbstractSearchParser.getContainedWordRegex(queryRegex)))
-                    .toList();
-            if (firstHitIndex < comments.size()) {
-                comments = comments.subList(firstHitIndex, Math.min(firstHitIndex + hitsPerPage, comments.size()));
-                for (Comment comment : comments) {
-                    results.add(converter.convertCommentToHit(queryRegex, pi, comment));
-                }
+        List<Comment> comments = commentLister.publishedOnly()
+                .getAnnotationsForWork(pi)
+                .stream()
+                .filter(c -> c.getContentString().matches(AbstractSearchParser.getContainedWordRegex(queryRegex)))
+                .toList();
+        if (firstHitIndex < comments.size()) {
+            comments = comments.subList(firstHitIndex, Math.min(firstHitIndex + hitsPerPage, comments.size()));
+            for (Comment comment : comments) {
+                results.add(converter.convertCommentToHit(queryRegex, pi, comment));
             }
-        } catch (DAOException e) {
-            logger.error(e.toString(), e);
         }
         return results;
     }
@@ -404,16 +404,13 @@ public class IIIFSearchBuilder {
         SearchTermList terms = new SearchTermList();
         String queryRegex = AbstractSearchParser.getAutoSuggestRegex(query);
 
-        try {
-            List<Comment> comments = DataManager.getInstance().getDao().getCommentsForWork(pi);
-            comments = comments.stream()
-                    .filter(c -> c.getContentString().matches(AbstractSearchParser.getContainedWordRegex(Pattern.quote(queryRegex))))
-                    .toList();
-            for (Comment comment : comments) {
-                terms.addAll(converter.getSearchTerms(queryRegex, comment.getContentString(), getMotivation()));
-            }
-        } catch (DAOException e) {
-            logger.error(e.toString(), e);
+        List<Comment> comments = commentLister.publishedOnly()
+                .getAnnotationsForWork(pi)
+                .stream()
+                .filter(c -> c.getContentString().matches(AbstractSearchParser.getContainedWordRegex(Pattern.quote(queryRegex))))
+                .toList();
+        for (Comment comment : comments) {
+            terms.addAll(converter.getSearchTerms(queryRegex, comment.getContentString(), getMotivation()));
         }
         return terms;
     }
@@ -738,5 +735,14 @@ public class IIIFSearchBuilder {
             path = path.query("page", page);
         }
         return URI.create(path.build());
+    }
+
+    /**
+     * Use the given lister for comments (for tests). Only published comments are read from it.
+     *
+     * @param commentLister the lister to use
+     */
+    void setCommentLister(SolrAnnotationLister<Comment> commentLister) {
+        this.commentLister = commentLister;
     }
 }

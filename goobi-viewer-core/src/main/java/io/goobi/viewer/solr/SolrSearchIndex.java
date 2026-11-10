@@ -61,6 +61,7 @@ import org.apache.solr.client.solrj.response.json.NestableJsonFacet;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.SolrException;
+import org.apache.solr.common.SolrInputDocument;
 import org.apache.solr.common.luke.FieldFlag;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -1558,4 +1559,45 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
     }
 
+    /**
+     * Adds or replaces the given documents in the index and makes them searchable immediately (soft commit).
+     *
+     * @param docs Documents to write; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     */
+    public void writeDocuments(Collection<SolrInputDocument> docs) throws IndexUnreachableException {
+        if (docs == null || docs.isEmpty()) {
+            return;
+        }
+        try {
+            client.add(docs);
+            client.commit(true, true, true);
+        } catch (SolrServerException | IOException | SolrException e) {
+            throw unreachable("Failed to write documents to the index: ", e);
+        }
+    }
+
+    /**
+     * Deletes the documents with the given IDDOC values and makes the change searchable immediately (soft commit).
+     *
+     * @param iddocs IDDOC values of the documents to delete; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     */
+    public void deleteDocuments(Collection<String> iddocs) throws IndexUnreachableException {
+        if (iddocs == null || iddocs.isEmpty()) {
+            return;
+        }
+        try {
+            client.deleteById(new ArrayList<>(iddocs));
+            client.commit(true, true, true);
+        } catch (SolrServerException | IOException | SolrException e) {
+            throw unreachable("Failed to delete documents from the index: ", e);
+        }
+    }
+
+    private static IndexUnreachableException unreachable(String message, Exception cause) {
+        IndexUnreachableException e = new IndexUnreachableException(message + cause.getMessage());
+        e.initCause(cause);
+        return e;
+    }
 }

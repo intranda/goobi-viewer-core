@@ -548,10 +548,10 @@ public abstract class AbstractBuilder {
     /**
      * getCommentAnnotationURI.
      *
-     * @param id database ID of the comment annotation
+     * @param id identifier of the comment annotation
      * @return the REST API URI for the comment annotation with the given ID
      */
-    public URI getCommentAnnotationURI(long id) {
+    public URI getCommentAnnotationURI(String id) {
         String urlString = this.urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(id).build();
 
         return URI.create(urlString);

@@ -24,10 +24,10 @@ package io.goobi.viewer.managedbeans;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.Serializable;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -52,7 +52,9 @@ import io.goobi.viewer.managedbeans.tabledata.TableDataSource;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.export.AnnotationSheetWriter;
-import io.goobi.viewer.model.annotation.serialization.SqlAnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.misc.SelectionManager;
@@ -75,7 +77,12 @@ public class AnnotationBean implements Serializable {
 
     private TableDataProvider<CrowdsourcingAnnotation> lazyModelAnnotations;
 
-    private SelectionManager<Long> exportSelection = new SelectionManager<>();
+    private SelectionManager<String> exportSelection = new SelectionManager<>();
+
+    /** Lister for campaign annotations; null to use {@link SolrAnnotationLister#campaignAnnotations()}. */
+    private transient SolrAnnotationLister<CrowdsourcingAnnotation> lister;
+    /** Deleter for annotations; null to use {@link FileAndSolrAnnotationDeleter}. */
+    private transient AnnotationDeleter deleter;
 
     private String ownerCampaignId = "";
 
@@ -91,23 +98,18 @@ public class AnnotationBean implements Serializable {
                 @Override
                 public List<CrowdsourcingAnnotation> getEntries(int first, int pageSize, final String sortField, final SortOrder sortOrder,
                         Map<String, String> filters) {
-                    try {
-                        String useSortField = sortField;
-                        SortOrder useSortOrder = sortOrder;
-                        if (StringUtils.isBlank(useSortField)) {
-                            useSortField = "id";
-                            useSortOrder = SortOrder.DESCENDING;
-                        }
-                        filters.putAll(getFilters());
-                        List<CrowdsourcingAnnotation> ret =
-                                DataManager.getInstance().getDao().getAnnotations(first, pageSize, useSortField, useSortOrder.asBoolean(), filters);
-                        exportSelection = new SelectionManager<>(ret.stream().map(CrowdsourcingAnnotation::getId).collect(Collectors.toList()));
-                        return ret;
-                    } catch (DAOException e) {
-                        logger.error("Could not initialize lazy model: {}", e.getMessage());
+                    String useSortField = sortField;
+                    SortOrder useSortOrder = sortOrder;
+                    if (StringUtils.isBlank(useSortField)) {
+                        // annotation ids are UUIDs, so sort by creation date to show the newest annotations first
+                        useSortField = "dateCreated";
+                        useSortOrder = SortOrder.DESCENDING;
                     }
-
-                    return Collections.emptyList();
+                    filters.putAll(getFilters());
+                    List<CrowdsourcingAnnotation> ret = getLister().getAnnotations(first, pageSize, useSortField, useSortOrder.asBoolean(), filters, null);
+                    exportSelection =
+                            new SelectionManager<>(ret.stream().map(CrowdsourcingAnnotation::getAnnotationId).collect(Collectors.toList()));
+                    return ret;
                 }
 
                 /**
@@ -128,12 +130,8 @@ public class AnnotationBean implements Serializable {
                 @Override
                 public long getTotalNumberOfRecords(Map<String, String> filters) {
                     if (!numCreatedPages.isPresent()) {
-                        try {
-                            filters.putAll(getFilters());
-                            numCreatedPages = Optional.ofNullable(DataManager.getInstance().getDao().getAnnotationCount(filters));
-                        } catch (DAOException e) {
-                            logger.error("Unable to retrieve total number of campaigns", e);
-                        }
+                        filters.putAll(getFilters());
+                        numCreatedPages = Optional.of(getLister().getAnnotationCount(filters, null, null));
                     }
                     return numCreatedPages.orElse(0L);
                 }
@@ -182,7 +180,7 @@ public class AnnotationBean implements Serializable {
     }
 
     
-    public SelectionManager<Long> getExportSelection() {
+    public SelectionManager<String> getExportSelection() {
         return exportSelection;
     }
 
@@ -199,10 +197,13 @@ public class AnnotationBean implements Serializable {
         }
 
         try {
-            new SqlAnnotationDeleter().delete(annotation);
-            Messages.info("admin__crowdsoucing_annotation_deleteSuccess");
+            if (getDeleter().delete(annotation)) {
+                Messages.info("admin__crowdsoucing_annotation_deleteSuccess");
+            } else {
+                Messages.info("annotations__saved_index_pending");
+            }
             crowdsourcingBean.getLazyModelCampaigns().update();
-        } catch (DAOException | IOException e) {
+        } catch (IOException e) {
             logger.error(e.getMessage());
             Messages.error(e.getMessage());
         }
@@ -247,7 +248,7 @@ public class AnnotationBean implements Serializable {
     }
 
     public void downloadAllAnnotations() throws IOException, DAOException {
-        downloadAnnotations(DataManager.getInstance().getDao().getAllAnnotations(null, false));
+        downloadAnnotations(getLister().getAllAnnotations());
     }
 
     /**
@@ -289,8 +290,35 @@ public class AnnotationBean implements Serializable {
         fc.responseComplete();
     }
 
-    public Optional<CrowdsourcingAnnotation> getAnnotationById(Long id) {
-        return this.lazyModelAnnotations.getPaginatorList().stream().filter(anno -> id.equals(anno.getId())).findFirst();
+    /**
+     * @param id annotation id
+     * @return the annotation with the given id on the current page of the annotation list
+     * @should find annotation of current page by annotation id
+     */
+    public Optional<CrowdsourcingAnnotation> getAnnotationById(String id) {
+        return this.lazyModelAnnotations.getPaginatorList().stream().filter(anno -> Objects.equals(id, anno.getAnnotationId())).findFirst();
+    }
+
+    private SolrAnnotationLister<CrowdsourcingAnnotation> getLister() {
+        return lister != null ? lister : SolrAnnotationLister.campaignAnnotations();
+    }
+
+    private AnnotationDeleter getDeleter() {
+        return deleter != null ? deleter : new FileAndSolrAnnotationDeleter();
+    }
+
+    /**
+     * @param lister lister for campaign annotations; null for {@link SolrAnnotationLister#campaignAnnotations()}
+     */
+    void setLister(SolrAnnotationLister<CrowdsourcingAnnotation> lister) {
+        this.lister = lister;
+    }
+
+    /**
+     * @param deleter deleter for annotations; null for {@link FileAndSolrAnnotationDeleter}
+     */
+    void setDeleter(AnnotationDeleter deleter) {
+        this.deleter = deleter;
     }
 
 }

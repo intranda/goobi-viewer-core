@@ -23,28 +23,14 @@ package io.goobi.viewer.model.annotation.serialization;
 
 import java.io.IOException;
 
-import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.PersistentAnnotation;
-
 /**
- * @author Florian Alpers
+ * Thrown when an annotation is saved although it was changed by someone else since it was loaded. Nothing is saved in that case.
  */
-public class SolrAndSqlAnnotationDeleter implements AnnotationDeleter {
+public class AnnotationConflictException extends IOException {
 
-    private final SolrAnnotationDeleter solrDeleter;
-    private final SqlAnnotationDeleter sqlDeleter;
+    private static final long serialVersionUID = -2693720716412093553L;
 
-    public SolrAndSqlAnnotationDeleter() throws IndexUnreachableException, DAOException {
-        solrDeleter = new SolrAnnotationDeleter();
-        sqlDeleter = new SqlAnnotationDeleter();
+    public AnnotationConflictException(String message) {
+        super(message);
     }
-
-    @Override
-    public void delete(PersistentAnnotation annotation) throws IOException {
-        sqlDeleter.delete(annotation);
-        solrDeleter.delete(annotation);
-    }
-
 }

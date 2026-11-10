@@ -103,8 +103,8 @@ public class OpenAnnotationBuilder extends AbstractAnnotationBuilder {
     }
 
     /**
-     * Gets all annotations for the given PI from the DAO, sorted by page number. The annotations are stored as DOCTYPE:UGC in the SOLR and are
-     * converted to OpenAnnotations here
+     * Gets all published campaign annotations for the given PI, sorted by page number. The annotations are read from the ANNOTATION documents of
+     * the search index and converted to OpenAnnotations here
      *
      * @param pi The persistent identifier of the work to query
      * @param urlOnlyTarget if true, use URI-only annotation targets
@@ -115,7 +115,7 @@ public class OpenAnnotationBuilder extends AbstractAnnotationBuilder {
      */
     public Map<Integer, List<OpenAnnotation>> getCrowdsourcingAnnotations(String pi, boolean urlOnlyTarget, HttpServletRequest request)
             throws DAOException {
-        List<CrowdsourcingAnnotation> pAnnos = DataManager.getInstance().getDao().getAnnotationsForWork(pi);
+        List<CrowdsourcingAnnotation> pAnnos = getCampaignAnnotationLister().getAnnotationsForWork(pi);
         Map<Integer, List<OpenAnnotation>> annoMap = new HashMap<>();
         if (pAnnos != null) {
             for (CrowdsourcingAnnotation pAnno : pAnnos) {

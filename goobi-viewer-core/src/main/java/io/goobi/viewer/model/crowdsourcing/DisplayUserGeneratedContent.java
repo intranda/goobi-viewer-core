@@ -100,7 +100,7 @@ public class DisplayUserGeneratedContent {
     /** Constant <code>format</code>. */
     public static final NumberFormat FORMAT = new DecimalFormat("00000000");
 
-    private Long id;
+    private String id;
 
     private ContentType type;
 
@@ -133,7 +133,7 @@ public class DisplayUserGeneratedContent {
     }
 
     public DisplayUserGeneratedContent(PersistentAnnotation a) {
-        this.id = a.getId();
+        this.id = a.getAnnotationId();
         this.annotationBody = getAsResource(a.getBody());
         this.type = getTypeFromBody(this.annotationBody);
         this.accessCondition = a.getAccessCondition();
@@ -173,18 +173,18 @@ public class DisplayUserGeneratedContent {
     /**
      * Getter for the field <code>id</code>.
      *
-     * @return the database primary key of this user-generated content entry, or null if not persisted
+     * @return the identifier of the annotation shown by this entry; null for UGC documents of the crowdsourcing module
      */
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
     /**
      * Setter for the field <code>id</code>.
      *
-     * @param id database primary key to set
+     * @param id identifier of the annotation shown by this entry
      */
-    public void setId(Long id) {
+    public void setId(String id) {
         this.id = id;
     }
 

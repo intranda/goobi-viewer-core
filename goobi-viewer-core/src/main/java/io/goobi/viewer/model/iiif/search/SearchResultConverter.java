@@ -570,10 +570,13 @@ public class SearchResultConverter {
      * @return {@link IAnnotation}
      */
     private IAnnotation createAnnotation(String pi, Comment comment) {
-        OpenAnnotation anno = new OpenAnnotation(getCommentAnnotationURI(comment.getId().toString()));
+        OpenAnnotation anno = new OpenAnnotation(getCommentAnnotationURI(comment.getAnnotationId()));
         anno.setMotivation(Motivation.COMMENTING);
-        IResource canvas = createSimpleCanvasResource(pi, comment.getTargetPageOrder());
-        anno.setTarget(canvas);
+        if (comment.getTargetPageOrder() != null) {
+            anno.setTarget(createSimpleCanvasResource(pi, comment.getTargetPageOrder()));
+        } else {
+            anno.setTarget(new SimpleResource(getPresentationBuilder().getManifestURI(pi)));
+        }
         TextualResource body = new TextualResource(comment.getContentString());
         anno.setBody(body);
         return anno;

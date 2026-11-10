@@ -83,14 +83,14 @@ class SearchResultConverterTest extends AbstractSolrEnabledTest {
     @Test
     void convertCommentToHit_shouldReturnNonNullResult() {
         Comment comment = new Comment(pi, pageNo, null, text, null, null);
-        comment.setId(1l);
+        comment.setAnnotationId("c1");
 
         String query = "in";
         String queryRegex = AbstractSearchParser.getQueryRegex(query);
 
         SearchHit hit = converter.convertCommentToHit(queryRegex, pi, comment);
 
-        String url = urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(comment.getId()).query("format", "oa").toString();
+        String url = urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(comment.getAnnotationId()).query("format", "oa").toString();
 
         Assertions.assertNotNull(hit);
         Assertions.assertEquals(url, hit.getAnnotations().get(0).getId().toString());

@@ -48,7 +48,6 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.messages.Messages;
-import io.goobi.viewer.model.annotation.serialization.AnnotationIndexAugmenter;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.modules.interfaces.IndexAugmenter;
 import io.goobi.viewer.solr.SolrConstants;
@@ -152,7 +151,7 @@ public final class IndexerTools {
      * @throws io.goobi.viewer.exceptions.RecordNotFoundException if any.
      */
     public static synchronized boolean reIndexRecord(String pi) throws DAOException, RecordNotFoundException {
-        return reIndexRecord(pi, getAllAugmenters(pi, null));
+        return reIndexRecord(pi, getAllAugmenters());
     }
 
     /**
@@ -207,7 +206,7 @@ public final class IndexerTools {
                 new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_ALTO_CROWDSOURCING);
         File annotationsDir =
                 new File(DataManager.getInstance().getConfiguration().getHotfolder(),
-                        pi + AnnotationIndexAugmenter.SUFFIX_ANNOTATIONS);
+                        pi + SUFFIX_USER_GENERATED_CONTENT);
         File cmsDir = new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_CMS);
 
         String namingScheme = findNamingScheme(pi, "xml", fulltextDir, altoDir, annotationsDir, cmsDir);
@@ -258,33 +257,14 @@ public final class IndexerTools {
      */
     public static synchronized boolean reIndexPage(String pi, int page)
             throws DAOException, PresentationException, IndexUnreachableException, IOException {
-        return reIndexPage(pi, page, getAllAugmenters(pi, page));
+        return reIndexPage(pi, page, getAllAugmenters());
     }
 
     /**
-     * @param pi record identifier
-     * @param page page order number, or null for record-level augmenters only
-     * @return Collection<? extends IndexAugmenter>
-     * @throws DAOException
+     * @return Collection<? extends IndexAugmenter> of all registered modules
      */
-    @SuppressWarnings({ "unchecked", "rawtypes" })
-    private static Collection<? extends IndexAugmenter> getAllAugmenters(String pi, Integer page) throws DAOException {
-        List<IndexAugmenter> augmenters = new ArrayList<>();
-        augmenters.addAll(DataManager.getInstance().getModules());
-
-        //Don't index crowdsourcing campaign annotations. At least some (authority data) cause an exception when indexing
-        //        List annos = DataManager.getInstance().getDao().getAnnotationsForTarget(pi, page);
-        //        IndexAugmenter annoAugmenter = new AnnotationIndexAugmenter(annos);
-        //        augmenters.add(annoAugmenter);
-
-        if (page != null) {
-            // Only add comments if a page number is given, or else NPE
-            List comments = DataManager.getInstance().getDao().getCommentsForPage(pi, page);
-            IndexAugmenter commentAugmenter = new AnnotationIndexAugmenter(comments);
-            augmenters.add(commentAugmenter);
-        }
-
-        return augmenters;
+    private static Collection<? extends IndexAugmenter> getAllAugmenters() {
+        return new ArrayList<>(DataManager.getInstance().getModules());
     }
 
     /**

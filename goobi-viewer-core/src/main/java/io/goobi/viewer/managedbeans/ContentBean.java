@@ -49,7 +49,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent.ContentType;
 import io.goobi.viewer.model.security.AccessConditionUtils;
@@ -80,6 +80,9 @@ public class ContentBean implements Serializable {
      * since volatile alone is insufficient for compound check-then-act operations.
      */
     private final AtomicReference<List<DisplayUserGeneratedContent>> userGeneratedContentsForDisplay = new AtomicReference<>();
+
+    /** Lister for campaign annotations; null to use {@link SolrAnnotationLister#campaignAnnotations()}. Only published annotations are read. */
+    private transient SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister;
 
     /**
      * Empty Constructor.
@@ -165,10 +168,10 @@ public class ContentBean implements Serializable {
             logger.trace("pi is empty, cannot load");
             return;
         }
-        List<CrowdsourcingAnnotation> allAnnotationsForRecord = DataManager.getInstance().getDao().getAnnotationsForWork(pi);
+        // Published campaign annotations plus the UGC documents of the crowdsourcing module (DOCTYPE:UGC, no duplicates)
+        List<CrowdsourcingAnnotation> allAnnotationsForRecord = getPublishedAnnotationLister().getAnnotationsForWork(pi);
 
         List<DisplayUserGeneratedContent> allContent = allAnnotationsForRecord.stream()
-                .filter(a -> a.getPublicationStatus().equals(PublicationStatus.PUBLISHED))
                 .filter(a -> StringUtils.isNotBlank(a.getBody()))
                 .map(DisplayUserGeneratedContent::new)
                 .collect(Collectors.toList());
@@ -292,5 +295,23 @@ public class ContentBean implements Serializable {
         return getUserGeneratedContentsForDisplay(persistentIdentifier)
                 .stream()
                 .anyMatch(ugc -> ContentType.GEOLOCATION.equals(ugc.getType()));
+    }
+
+    /**
+     * @return lister for the published campaign annotations
+     */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> getPublishedAnnotationLister() {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister =
+                campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.campaignAnnotations();
+        return lister.publishedOnly();
+    }
+
+    /**
+     * Use the given lister for campaign annotations (for tests). Only published annotations are read from it.
+     *
+     * @param campaignAnnotationLister the lister to use; null for the default
+     */
+    void setCampaignAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister) {
+        this.campaignAnnotationLister = campaignAnnotationLister;
     }
 }

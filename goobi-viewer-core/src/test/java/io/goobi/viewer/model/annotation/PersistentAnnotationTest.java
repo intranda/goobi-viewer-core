@@ -27,8 +27,6 @@ import java.awt.Rectangle;
 import java.io.IOException;
 import java.net.URI;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -53,10 +51,6 @@ import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.resourcebuilders.AnnotationsResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.DateTools;
-import io.goobi.viewer.dao.IDAO;
-import io.goobi.viewer.dao.impl.JPADAO;
-import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.crowdsourcing.questions.QuestionType;
@@ -126,7 +120,7 @@ class PersistentAnnotationTest extends AbstractDatabaseEnabledTest {
         annotation.setBody(body);
         annotation.setTarget(target);
 
-        daoAnno = new CrowdsourcingAnnotation(annotation, null, "7", 10);
+        daoAnno = new CrowdsourcingAnnotation(annotation, "7", 10);
     }
 
     /**
@@ -136,21 +130,6 @@ class PersistentAnnotationTest extends AbstractDatabaseEnabledTest {
     @AfterEach
     public void tearDown() throws Exception {
         super.tearDown();
-    }
-
-    /**
-     * @see PersistentAnnotation#getId()
-     * @verifies persist annotation
-     */
-    @Test
-    void getId_shouldPersistAnnotation() throws Exception {
-        // Verify that after persisting, getId() returns a non-null database ID
-        DataManager.getInstance().getDao().addAnnotation(daoAnno);
-        Assertions.assertNotNull(daoAnno.getId());
-
-        CrowdsourcingAnnotation loaded = DataManager.getInstance().getDao().getAnnotation(daoAnno.getId());
-        Assertions.assertNotNull(loaded);
-        Assertions.assertEquals(daoAnno.getId(), loaded.getId());
     }
 
     /**
@@ -175,61 +154,6 @@ class PersistentAnnotationTest extends AbstractDatabaseEnabledTest {
         IResource retrievedTarget = converter.getTargetAsResource(daoAnno);
         Assertions.assertEquals(target, retrievedTarget);
 
-    }
-
-    /**
-     * @verifies persist annotation and preserve body and target
-     */
-    @Test
-    void addAnnotation_shouldPersistAnnotationAndPreserveBodyAndTarget() throws DAOException, JsonParseException, JsonMappingException, IOException {
-
-        JPADAO dao = (JPADAO) DataManager.getInstance().getDao();
-
-        long existingAnnotations = getAnnotations(dao).size();
-
-        dao.addAnnotation(daoAnno);
-
-        List<CrowdsourcingAnnotation> list = getAnnotations(dao);
-        Assertions.assertEquals(existingAnnotations + 1, list.size());
-
-        CrowdsourcingAnnotation retrieved = list.get(list.size() - 1);
-        Assertions.assertEquals(body, converter.getBodyAsResource(retrieved));
-        Assertions.assertEquals(target, converter.getTargetAsResource(retrieved));
-
-    }
-
-    /**
-     * @param em
-     * @return
-     * @throws DAOException
-     */
-    private static List<CrowdsourcingAnnotation> getAnnotations(IDAO dao) throws DAOException {
-        return dao.getAllAnnotations(null, false);
-    }
-
-    /**
-     * @verifies persist annotation and preserve fields after save and reload
-     */
-    @Test
-    void addAnnotation_shouldPersistAnnotationAndPreserveFieldsAfterSaveAndReload() throws DAOException {
-        boolean added = DataManager.getInstance().getDao().addAnnotation(daoAnno) != null;
-        Assertions.assertTrue(added);
-        //        URI uri = URI.create(Long.toString(daoAnno.getId()));
-        CrowdsourcingAnnotation fromDAO = DataManager.getInstance().getDao().getAnnotation(daoAnno.getId());
-        WebAnnotation webAnno = converter.getAsWebAnnotation(daoAnno);
-        WebAnnotation fromDAOWebAnno = converter.getAsWebAnnotation(daoAnno);
-        Assertions.assertEquals(webAnno.getBody(), fromDAOWebAnno.getBody());
-        Assertions.assertEquals(webAnno.getTarget(), fromDAOWebAnno.getTarget());
-        Assertions.assertEquals(webAnno, fromDAOWebAnno);
-
-        LocalDateTime changed = DateTools.now().truncatedTo(ChronoUnit.MILLIS);
-        fromDAO.setDateModified(changed);
-        Assertions.assertNotNull(DataManager.getInstance().getDao().updateAnnotation(fromDAO));
-
-        CrowdsourcingAnnotation fromDAO2 = DataManager.getInstance().getDao().getAnnotation(daoAnno.getId());
-        // Compare date strings instead of LocalDateTime due to differences in milisecond precision between JVMs
-        Assertions.assertEquals(DateTools.FORMATTERISO8601DATETIMEMS.format(fromDAO.getDateModified()),
-                DateTools.FORMATTERISO8601DATETIMEMS.format(fromDAO2.getDateModified()));
     }
 
     /**
@@ -272,12 +196,12 @@ class PersistentAnnotationTest extends AbstractDatabaseEnabledTest {
     @Test
     void hashCode_shouldReturnSameHashCodeForEqualInstancesWithDifferentIds() {
         CrowdsourcingAnnotation one = new CrowdsourcingAnnotation();
-        one.setId(1L);
+        one.setAnnotationId("a");
         one.setBody("{\"value\": \"foo\"}");
         one.setTargetPI("PI_1");
 
         CrowdsourcingAnnotation other = new CrowdsourcingAnnotation();
-        other.setId(2L);
+        other.setAnnotationId("b");
         other.setBody("{\"value\": \"foo\"}");
         other.setTargetPI("PI_1");
 

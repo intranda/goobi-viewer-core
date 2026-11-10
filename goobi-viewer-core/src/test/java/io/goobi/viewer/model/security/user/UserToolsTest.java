@@ -21,17 +21,136 @@
  */
 package io.goobi.viewer.model.security.user;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.IOException;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.model.annotation.PersistentAnnotation;
+import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.campaigns.CampaignRecordStatistic;
 
 class UserToolsTest extends AbstractDatabaseEnabledTest {
+
+    private SolrAnnotationLister<Comment> commentLister;
+    private AnnotationSaver commentSaver;
+    private AnnotationDeleter commentDeleter;
+
+    @SuppressWarnings("unchecked")
+    @BeforeEach
+    void setUpCommentMocks() throws Exception {
+        commentLister = mock(SolrAnnotationLister.class);
+        commentSaver = mock(AnnotationSaver.class);
+        commentDeleter = mock(AnnotationDeleter.class);
+        when(commentSaver.save(any())).thenReturn(true);
+        when(commentDeleter.delete(any())).thenReturn(true);
+        UserTools.setCommentLister(commentLister);
+        UserTools.setCommentSaver(commentSaver);
+        UserTools.setCommentDeleter(commentDeleter);
+    }
+
+    @AfterEach
+    void resetCommentMocks() {
+        UserTools.setCommentLister(null);
+        UserTools.setCommentSaver(null);
+        UserTools.setCommentDeleter(null);
+    }
+
+    private static Comment createComment(User owner, String annotationId) {
+        Comment comment = new Comment("PI_1", 1, owner, "text", null, PublicationStatus.PUBLISHED);
+        comment.setAnnotationId(annotationId);
+        return comment;
+    }
+
+    /**
+     * @verifies delete comments via deleter
+     */
+    @Test
+    void deleteUserPublicContributions_shouldDeleteCommentsViaDeleter() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        Assertions.assertNotNull(user);
+        Comment c1 = createComment(user, "c1");
+        Comment c2 = createComment(user, "c2");
+        when(commentLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(c1, c2));
+
+        Assertions.assertTrue(UserTools.deleteUserPublicContributions(user));
+
+        verify(commentDeleter).delete(c1, c2);
+    }
+
+    /**
+     * @verifies return false if comments cannot be deleted
+     */
+    @Test
+    void deleteUserPublicContributions_shouldReturnFalseIfCommentsCannotBeDeleted() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        when(commentLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(createComment(user, "c1")));
+        when(commentDeleter.delete(any())).thenThrow(new IOException("disk full"));
+
+        Assertions.assertFalse(UserTools.deleteUserPublicContributions(user));
+    }
+
+    /**
+     * @verifies return false if comments cannot be listed
+     */
+    @Test
+    void deleteUserPublicContributions_shouldReturnFalseIfCommentsCannotBeListed() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        when(commentLister.getAllAnnotationsForUserStrict(user.getId())).thenThrow(new IndexUnreachableException("down"));
+
+        Assertions.assertFalse(UserTools.deleteUserPublicContributions(user));
+        verify(commentDeleter, never()).delete(any());
+    }
+
+    /**
+     * @verifies return false if comments cannot be listed
+     */
+    @Test
+    void anonymizeUserPublicContributions_shouldReturnFalseIfCommentsCannotBeListed() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        when(commentLister.getAllAnnotationsForUserStrict(user.getId())).thenThrow(new IndexUnreachableException("down"));
+
+        Assertions.assertFalse(UserTools.anonymizeUserPublicContributions(user));
+        verify(commentSaver, never()).save(any());
+    }
+
+    /**
+     * @verifies rewrite comment creator
+     */
+    @Test
+    void anonymizeUserPublicContributions_shouldRewriteCommentCreator() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        Assertions.assertNotNull(user);
+        Comment c1 = createComment(user, "c1");
+        when(commentLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(c1));
+
+        Assertions.assertTrue(UserTools.anonymizeUserPublicContributions(user));
+
+        ArgumentCaptor<PersistentAnnotation> captor = ArgumentCaptor.forClass(PersistentAnnotation.class);
+        verify(commentSaver).save(captor.capture());
+        Comment saved = (Comment) captor.getValue();
+        Assertions.assertEquals("c1", saved.getAnnotationId());
+        Assertions.assertNotNull(saved.getCreatorId());
+        Assertions.assertNotEquals(user.getId(), saved.getCreatorId());
+        Assertions.assertEquals(UserTools.checkAndCreateAnonymousUser().getId(), saved.getCreatorId());
+    }
 
     /**
      * @verifies delete all bookmark lists owned by user
@@ -86,9 +205,6 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
         Assertions.assertNotNull(user);
         UserTools.deleteUserPublicContributions(user);
 
-        // Comments
-        Assertions.assertNull(DataManager.getInstance().getDao().getComment(2));
-
         // Campaign statistics
         List<CampaignRecordStatistic> statistics = DataManager.getInstance().getDao().getCampaignStatisticsForRecord("PI_1", null);
         Assertions.assertEquals(1, statistics.size());
@@ -104,11 +220,6 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
         User user = DataManager.getInstance().getDao().getUser(2);
         Assertions.assertNotNull(user);
         Assertions.assertTrue(UserTools.anonymizeUserPublicContributions(user));
-
-        // Comments
-        Comment comment = DataManager.getInstance().getDao().getComment(2);
-        Assertions.assertNotNull(comment);
-        Assertions.assertNotEquals(user, comment.getCreator());
 
         // Campaign statistics
         List<CampaignRecordStatistic> statistics = DataManager.getInstance().getDao().getCampaignStatisticsForRecord("PI_1", null);

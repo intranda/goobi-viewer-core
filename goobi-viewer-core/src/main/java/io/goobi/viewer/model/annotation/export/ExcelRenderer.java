@@ -128,7 +128,7 @@ public class ExcelRenderer {
         XSSFRow row = sheet.createRow(rowCounter);
         row.setRowStyle(getDataCellStyle(sheet.getWorkbook()));
         XSSFCell idCell = row.createCell(0, CellType.STRING);
-        idCell.setCellValue(annotation.getId().toString());
+        idCell.setCellValue(annotation.getAnnotationId());
         XSSFCell recordCell = row.createCell(1, CellType.STRING);
         recordCell.setCellValue(annotation.getTargetPI());
         XSSFCell pageCell = row.createCell(2, CellType.STRING);

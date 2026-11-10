@@ -41,6 +41,7 @@ import io.goobi.viewer.exceptions.AjaxResponseException;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
@@ -48,9 +49,11 @@ import io.goobi.viewer.model.annotation.comments.CommentGroup;
 import io.goobi.viewer.model.annotation.comments.CommentManager;
 import io.goobi.viewer.model.annotation.notification.CommentMailNotificator;
 import io.goobi.viewer.model.annotation.notification.JsfMessagesNotificator;
-import io.goobi.viewer.model.annotation.serialization.SolrAndSqlAnnotationSaver;
-import io.goobi.viewer.model.annotation.serialization.SqlAnnotationDeleter;
-import io.goobi.viewer.model.annotation.serialization.SqlCommentLister;
+import io.goobi.viewer.model.annotation.serialization.AnnotationConflictException;
+import io.goobi.viewer.model.annotation.serialization.AnnotationFileStore;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 
@@ -65,6 +68,8 @@ public class CommentBean implements Serializable {
 
     
     private static final String REQUIRES_COMMENT_RIGHTS = "REQUIRES_COMMENT_RIGHTS";
+    private static final String MSG_SAVED_INDEX_PENDING = "annotations__saved_index_pending";
+    private static final String MSG_SAVE_CONFLICT = "annotations__save_conflict";
     private static final long serialVersionUID = -3653100353345867739L;
 
     private final CommentManager commentManager;
@@ -87,9 +92,9 @@ public class CommentBean implements Serializable {
      */
     public CommentBean() throws IndexUnreachableException, DAOException {
         commentManager = new CommentManager(
-                new SolrAndSqlAnnotationSaver(),
-                new SqlAnnotationDeleter(),
-                new SqlCommentLister(),
+                new FileAndSolrAnnotationSaver(),
+                new FileAndSolrAnnotationDeleter(),
+                SolrAnnotationLister.comments(),
                 new CommentMailNotificator(),
                 new JsfMessagesNotificator());
     }
@@ -103,8 +108,11 @@ public class CommentBean implements Serializable {
      */
     public void createComment(String text, boolean restricted) throws AjaxResponseException {
         try {
-            this.commentManager.createComment(text, userBean.getUser(), activeDocumentBean.getViewManager().getPi(),
+            boolean indexUpToDate = this.commentManager.createComment(text, userBean.getUser(), activeDocumentBean.getViewManager().getPi(),
                     activeDocumentBean.getViewManager().getCurrentImageOrder(), getLicense(restricted), getInitialPublicationStatus());
+            if (!indexUpToDate) {
+                Messages.info(MSG_SAVED_INDEX_PENDING);
+            }
         } catch (IndexUnreachableException e) {
             throw new AjaxResponseException(e.toString());
         }
@@ -119,10 +127,11 @@ public class CommentBean implements Serializable {
         String idString = Faces.getRequestParameter("id");
         String text = Faces.getRequestParameter("text");
         try {
-            Long id = Long.parseLong(idString);
-            Comment comment = this.commentManager.getAnnotation(id).orElseThrow(() -> new DAOException("No comment found with id " + id));
+            AnnotationFileStore.checkAnnotationId(idString);
+            Comment comment =
+                    this.commentManager.getAnnotation(idString).orElseThrow(() -> new DAOException("No comment found with id " + idString));
             editComment(comment, text, comment.getAccessCondition() == null || SolrConstants.OPEN_ACCESS_VALUE.equals(comment.getAccessCondition()));
-        } catch (NumberFormatException e) {
+        } catch (IllegalArgumentException e) {
             throw new AjaxResponseException("Cannot load comment with id " + idString);
         } catch (DAOException | IndexUnreachableException e) {
             throw new AjaxResponseException("Error updating comment: " + e.getMessage());
@@ -147,7 +156,13 @@ public class CommentBean implements Serializable {
         User currentUser = userBean.getUser();
         User commentOwner = original.getCreatorIfPresent().orElse(null);
         if (currentUser.equals(commentOwner) || isMayEditCommentsForRecord(original.getTargetPI())) {
-            this.commentManager.editComment(original, text, userBean.getUser(), getInitialPublicationStatus());
+            try {
+                if (!this.commentManager.editComment(original, text, userBean.getUser(), getInitialPublicationStatus())) {
+                    Messages.info(MSG_SAVED_INDEX_PENDING);
+                }
+            } catch (AnnotationConflictException e) {
+                Messages.error(MSG_SAVE_CONFLICT);
+            }
         }
     }
 
@@ -160,10 +175,11 @@ public class CommentBean implements Serializable {
     public void deleteComment() throws PresentationException, IndexUnreachableException {
         String idString = Faces.getRequestParameter("id");
         try {
-            Long id = Long.parseLong(idString);
-            Comment comment = this.commentManager.getAnnotation(id).orElseThrow(() -> new DAOException("No comment found with id " + id));
+            AnnotationFileStore.checkAnnotationId(idString);
+            Comment comment =
+                    this.commentManager.getAnnotation(idString).orElseThrow(() -> new DAOException("No comment found with id " + idString));
             deleteComment(comment);
-        } catch (NumberFormatException e) {
+        } catch (IllegalArgumentException e) {
             throw new AjaxResponseException("Cannot load comment with id " + idString);
         } catch (DAOException e) {
             throw new AjaxResponseException("Error deleting comment: " + e.getMessage());
@@ -186,7 +202,9 @@ public class CommentBean implements Serializable {
         User currentUser = userBean.getUser();
         User commentOwner = annotation.getCreatorIfPresent().orElse(null);
         if (currentUser.equals(commentOwner) || isMayDeleteCommentsForRecord(annotation.getTargetPI())) {
-            this.commentManager.deleteComment(annotation);
+            if (!this.commentManager.deleteComment(annotation)) {
+                Messages.info(MSG_SAVED_INDEX_PENDING);
+            }
         }
     }
 

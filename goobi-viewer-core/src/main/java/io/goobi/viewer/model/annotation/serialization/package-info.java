@@ -1,5 +1,5 @@
 /**
  * Strategy interfaces and implementations for persisting, deleting, and listing annotations
- * across different storage backends including the SQL database and the Solr search index.
+ * as JSON files in the data repository and as documents in the Solr search index.
  */
 package io.goobi.viewer.model.annotation.serialization;
