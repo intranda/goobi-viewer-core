@@ -62,11 +62,7 @@
                 borderColor: styles['borderTopColor'],
                 fillColor: styles['background-color'],
             });
-            let activeStyles = viewerJS.helper.getCss('page-area focus', [
-                'borderTopColor',
-                'borderTopWidth',
-                'background-color',
-            ]);
+            let activeStyles = viewerJS.helper.getCss('page-area focus', ['borderTopColor', 'borderTopWidth', 'background-color']);
             ({
                 borderWidth: parseInt(activeStyles['borderTopWidth']),
                 borderColor: activeStyles['borderTopColor'],
@@ -122,7 +118,7 @@
             window.history.replaceState(null, '', url.toString());
         }
 
-        drawActiveAreas(activeAreas, imageView) { 
+        drawActiveAreas(activeAreas, imageView) {
             let areasOnCanvas = [];
             activeAreas.forEach((activeArea, index) => {
                 const area = this.drawArea(activeArea, index, imageView);
@@ -161,9 +157,9 @@
         }
 
         drawArea(area, shapeIndex, image, clickToLeave) {
-    		let imageRect = ImageView.CoordinateConversion.convertToOpenSeadragonObject(area.coords);
-    		let areaSourceId = image.getTileSourceFromOrder(area.pageNo)?.id;
-    		let rect = image.viewer.getViewportCoordinates(imageRect, areaSourceId);
+            let imageRect = ImageView.CoordinateConversion.convertToOpenSeadragonObject(area.coords);
+            let areaSourceId = image.getTileSourceFromOrder(area.pageNo)?.id;
+            let rect = image.viewer.getViewportCoordinates(imageRect, areaSourceId);
             let $area = $('#pageAreaFrame_' + area.logId + '_' + shapeIndex);
             let $label = $('#pageAreaLabel_' + area.logId + '_' + shapeIndex);
             let overlayId = area.logId + '_' + shapeIndex;
@@ -184,7 +180,7 @@
                 () => $(area.tooltip.element).addClass('hover'),
                 () => $(area.tooltip.element).removeClass('hover')
             );
-    		return area;
+            return area;
         }
     }
 
@@ -218,7 +214,7 @@
                 rotateRight: '.rotate-right',
                 reset: '.reset',
                 zoomSlider: '.zoom-slider',
-    			downloadContent: '.download-canvas-content' 
+                downloadContent: '.download-canvas-content',
             },
         },
         datasets: {
@@ -226,9 +222,10 @@
                 viewMode: 'imageViewMode',
                 showNavigator: 'imageShowNavigator',
                 allowZoom: 'allowZoom',
-    			maxZoom: 'maxZoom',
-    			allowDownloadContent: "allowDownload",
-    			downloadFilename: "downloadFilename"
+                maxZoom: 'maxZoom',
+                allowDownloadContent: 'allowDownload',
+                downloadFilename: 'downloadFilename',
+                labelViewer: 'labelViewer',
             },
             data: {
                 footerHeight: 'height',
@@ -247,19 +244,20 @@
                 this.currentPageNo = document.querySelector(_config.elementSelectors.data.page).textContent;
                 this.pageType = document.querySelector(_config.elementSelectors.data.pageType).textContent;
                 this.viewMode = imageElement.dataset[_config.datasets.image.viewMode];
+                this.viewerLabel = imageElement.dataset[_config.datasets.image.labelViewer];
 
                 this.topMarginElement = document.querySelector(_config.elementSelectors.data.topMarginElement)?.textContent;
-                this.leftMarginElement = document.querySelector(
-                    _config.elementSelectors.data.leftMarginElement
-                )?.textContent;
-                this.rightMarginElement = document.querySelector(
-                    _config.elementSelectors.data.rightMarginElement
-                )?.textContent;
-    			
-    			//download canvas content
-    			if(imageElement.dataset[_config.datasets.image.allowDownloadContent] === 'true') {				
-    				this.downloadButton = _initCanvasDownload(imageElement, document.querySelector(_config.elementSelectors.controls.downloadContent), imageElement.dataset[_config.datasets.image.downloadFilename]);
-    			}
+                this.leftMarginElement = document.querySelector(_config.elementSelectors.data.leftMarginElement)?.textContent;
+                this.rightMarginElement = document.querySelector(_config.elementSelectors.data.rightMarginElement)?.textContent;
+
+                //download canvas content
+                if (imageElement.dataset[_config.datasets.image.allowDownloadContent] === 'true') {
+                    this.downloadButton = _initCanvasDownload(
+                        imageElement,
+                        document.querySelector(_config.elementSelectors.controls.downloadContent),
+                        imageElement.dataset[_config.datasets.image.downloadFilename]
+                    );
+                }
 
                 const imageViewConfig = createZoomableImageConfig(imageElement);
                 this.viewer = new ImageView.Image(imageViewConfig);
@@ -272,9 +270,7 @@
 
                 this.tileSources = createTileSource();
 
-                this.tileSourceIdToOrder = Object.fromEntries(
-                    Object.entries(this.tileSources).map(([order, obj]) => [viewerJS.iiif.getId(obj), order])
-                );
+                this.tileSourceIdToOrder = Object.fromEntries(Object.entries(this.tileSources).map(([order, obj]) => [viewerJS.iiif.getId(obj), order]));
 
                 if (this.viewMode == 'sequence') {
                     this.sequence = new ImageView.Sequence(this.viewer, this.zoom);
@@ -292,7 +288,7 @@
                                 showTooltip: element.dataset[_config.datasets.data.showTooltip],
                                 highlightClassName: 'focus',
                                 highlightOnHover: true,
-                            }); 
+                            });
                             this.overlayGroups.push(overlays);
                         } catch (e) {
                             console.error('Error parsing coords string ', coordsString, e);
@@ -314,9 +310,7 @@
                 const viewerRight = this.viewer.element.offsetLeft + this.viewer.element.offsetWidth;
                 const sidebarRightLeft = document.querySelector(this.rightMarginElement)?.offsetLeft;
                 const margins = {
-                    left:
-                        (document.querySelector(this.leftMarginElement)?.offsetWidth ?? 0) +
-                        (document.querySelector(this.leftMarginElement)?.offsetLeft ?? 0),
+                    left: (document.querySelector(this.leftMarginElement)?.offsetWidth ?? 0) + (document.querySelector(this.leftMarginElement)?.offsetLeft ?? 0),
                     right: sidebarRightLeft ? viewerRight - sidebarRightLeft : 0,
                     top: document.querySelector(this.topMarginElement)?.offsetHeight ?? 0,
                 };
@@ -326,12 +320,19 @@
 
         load() {
             if (this.viewer) {
-                return this.viewer.load(Object.values(this.tileSources), this.getCurrentTileSourceIndex()).then((image) => {
-                    this.sequence?.initialize(this.getCurrentTileSourceId());
-                    this.overlayGroups.forEach((group) => group.show());
-                    this.initWindowResize();
-                    return this;
-                });
+                return this.viewer.load(Object.values(this.tileSources), this.getCurrentTileSourceIndex()).then(
+                    (image) => {
+                        this.sequence?.initialize(this.getCurrentTileSourceId());
+                        this.overlayGroups.forEach((group) => group.show());
+                        this.initWindowResize();
+                        this.exposeCanvas();
+                        return this;
+                    },
+                    (error) => {
+                        this.exposeCanvas();
+                        throw error;
+                    }
+                );
             } else {
                 return new Promise((resolve, reject) => {
                     reject('no image found');
@@ -347,6 +348,19 @@
          */
         setCurrentImage(id) {
             this.sequence?.setCurrentImage(id, true, false);
+        }
+
+        /**
+         * Gives the focusable OpenSeadragon canvas a role and a name. It handles its own keys
+         * (arrows pan, +/- zoom), so screen readers have to pass them through. Runs also when
+         * the image fails to load, because the empty canvas stays focusable.
+         */
+        exposeCanvas() {
+            const canvas = this.viewer?.openseadragon?.canvas;
+            if (canvas && this.viewerLabel) {
+                canvas.setAttribute('role', 'application');
+                canvas.setAttribute('aria-label', this.viewerLabel);
+            }
         }
 
         initWindowResize() {
@@ -395,17 +409,16 @@
     }
 
     function _initCanvasDownload(imageContainer, button, filename) {
-    	if(imageContainer && button) {
-    		button.addEventListener("click", () => {
-    			const canvas = imageContainer.querySelector("canvas");
-    			const link = document.createElement('a');
-    		    link.download = filename;
-    		    link.href = canvas.toDataURL("image/jpeg");
-    		    link.click();
-    		    link.remove();
-    		});
-    				
-    	}
+        if (imageContainer && button) {
+            button.addEventListener('click', () => {
+                const canvas = imageContainer.querySelector('canvas');
+                const link = document.createElement('a');
+                link.download = filename;
+                link.href = canvas.toDataURL('image/jpeg');
+                link.click();
+                link.remove();
+            });
+        }
     }
 
     function _drawPageAreas(image) {
@@ -460,12 +473,8 @@
         if (document.querySelector(_config.elementSelectors.controls.zoomSlider)) {
             zoom.setSlider(_config.elementSelectors.controls.zoomSlider, 3);
         }
-        document
-            .querySelectorAll(_config.elementSelectors.controls.rotateLeft)
-            .forEach((button) => button.addEventListener('click', (e) => rotation.rotateLeft()));
-        document
-            .querySelectorAll(_config.elementSelectors.controls.rotateRight)
-            .forEach((button) => button.addEventListener('click', (e) => rotation.rotateRight()));
+        document.querySelectorAll(_config.elementSelectors.controls.rotateLeft).forEach((button) => button.addEventListener('click', (e) => rotation.rotateLeft()));
+        document.querySelectorAll(_config.elementSelectors.controls.rotateRight).forEach((button) => button.addEventListener('click', (e) => rotation.rotateRight()));
         document.querySelectorAll(_config.elementSelectors.controls.reset).forEach((button) =>
             button.addEventListener('click', (e) => {
                 rotation.rotateTo(0);
@@ -479,42 +488,38 @@
             element: imageElement,
             fittingMode: getFittingMode(document.querySelector(_config.elementSelectors.data.pageType)?.textContent),
             margins: {
-                bottom: Number(
-                    document.querySelector(_config.elementSelectors.data.footer)?.dataset[
-                        _config.datasets.data.footerHeight
-                    ]
-                ),
+                bottom: Number(document.querySelector(_config.elementSelectors.data.footer)?.dataset[_config.datasets.data.footerHeight]),
             },
             zoom: {
                 enabled: imageElement.dataset[_config.datasets.image.allowZoom] !== 'false',
-    			max: parseInt(imageElement.dataset[_config.datasets.image.maxZoom]),
+                max: parseInt(imageElement.dataset[_config.datasets.image.maxZoom]),
             },
             sequence: getSequenceSettings(imageElement.dataset[_config.datasets.image.viewMode]),
             navigator: {
                 enabled: imageElement.dataset[_config.datasets.image.showNavigator] === 'true',
-    			position: "BOTTOM_RIGHT"
+                position: 'BOTTOM_RIGHT',
             },
         };
     }
 
     function getSequenceSettings(viewMode) {
         let columns;
-    	switch ((viewMode || '').toLowerCase()) {
+        switch ((viewMode || '').toLowerCase()) {
             case 'double':
                 columns = 2;
-    			break;
+                break;
             case 'sequence':
             case 'single':
             default:
-               columns = 1;
+                columns = 1;
         }
-    	return {
-    		columns: columns,
-    		useWindowing: true,
-    		windowSize: _sequenceWindowSize,
-    		windowExpandThreshold: _expandThreshold,
-    		windowExpandSize: _expandBatchSize
-    	}
+        return {
+            columns: columns,
+            useWindowing: true,
+            windowSize: _sequenceWindowSize,
+            windowExpandThreshold: _expandThreshold,
+            windowExpandSize: _expandBatchSize,
+        };
     }
 
     function getFittingMode(pageType) {
@@ -551,7 +556,6 @@
      * @module viewerJS.shareImageFragment
      */
 
-
     class ShareImageFragment {
         constructor(image) {
             this.active = false;
@@ -560,6 +564,7 @@
         }
 
         init(image) {
+            const $ = globalThis.jQuery;
             this.image = image;
             this.$fragmentSelectButton = $('.share-image-region a');
             this.$links = $('.share-image-area__links');
@@ -568,24 +573,20 @@
             this.$links.hide();
 
             //fullscreen controls
-            let $panels = $('.fullscreen__view-sidebar-accordeon-panel h3');
-            $panels.on('click', (e) => {
-                let $panel = $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel h3');
-                this.toggleImageShare($panel);
+            const panelTitle = '.fullscreen__view-sidebar-accordeon-panel-title';
+            $(panelTitle).on('click', (e) => {
+                this.toggleImageShare($(e.target).closest(panelTitle));
             });
             $(".share-image-area [data-popover='close']").on('click', (e) => {
                 this.endFragmentSelect();
-                $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel').find('h3').click();
-                $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel').find('h3').focus();
+                const $panel = $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel');
+                $panel.find(panelTitle).click();
+                $panel.find('.fullscreen__view-sidebar-accordeon-panel-toggle').focus();
             });
 
             // init area select
             try {
-                let styles = viewerJS.helper.getCss('image-fragment', [
-                    'borderTopColor',
-                    'borderTopWidth',
-                    'background-color',
-                ]);
+                let styles = viewerJS.helper.getCss('image-fragment', ['borderTopColor', 'borderTopWidth', 'background-color']);
                 var fragmentSelectConfig = {
                     removeOldAreas: true,
                     drawCondition: (event) => this.active && this.fragmentSelect?.currentOverlay == undefined,
@@ -601,7 +602,7 @@
             } catch (error) {
                 console.error('Error initializing area select: ', error);
             }
-            this.toggleImageShare($('.share-image-area h3'));
+            this.toggleImageShare($('.share-image-area .fullscreen__view-sidebar-accordeon-panel-title'));
             this.$fragmentSelectButton.on('shown.bs.popover', () => this.startFragmentSelect());
             this.$fragmentSelectButton.on('hidden.bs.popover', () => this.endFragmentSelect());
         }
@@ -614,8 +615,7 @@
             if (this.fragmentSelect) {
                 this.fragmentSelect.finishedHook.subscribe((area) => {
                     var areaString = this.getAreaString(area);
-                    var pageUrl =
-                        window.location.origin + window.location.pathname + window.location.search + '#xywh=' + areaString;
+                    var pageUrl = window.location.origin + window.location.pathname + window.location.search + '#xywh=' + areaString;
                     var imageUrl = this.getRegionUrl(area);
                     $('[data-fragment-link="page"]').attr('data-copy-share-image', pageUrl);
                     $('[data-fragment-link="iiif"]').attr('data-copy-share-image', imageUrl);
@@ -628,14 +628,7 @@
 
         getAreaString(area) {
             if (area && area.x != undefined && area.y != undefined && area.width != undefined && area.height != undefined) {
-                var areaString =
-                    area.x.toFixed(0) +
-                    ',' +
-                    area.y.toFixed(0) +
-                    ',' +
-                    area.width.toFixed(0) +
-                    ',' +
-                    area.height.toFixed(0);
+                var areaString = area.x.toFixed(0) + ',' + area.y.toFixed(0) + ',' + area.width.toFixed(0) + ',' + area.height.toFixed(0);
                 return areaString;
             } else {
                 return 'full';
@@ -716,10 +709,7 @@
         }
 
         toggleImageShare($panel) {
-            if (
-                $panel.closest('.fullscreen__view-sidebar-accordeon-panel').hasClass('share-image-area') &&
-                $panel.hasClass('in')
-            ) {
+            if ($panel.closest('.fullscreen__view-sidebar-accordeon-panel').hasClass('share-image-area') && $panel.hasClass('in')) {
                 this.startFragmentSelect();
             }
         }
@@ -742,8 +732,7 @@
             this.container = document.querySelector(this.config.container);
             // console.log('init voyager3d', this);
             if (this.isVisible()) {
-                this.loaded = this.initView().then(() => {
-                });
+                this.loaded = this.initView().then(() => {});
             }
         }
 
@@ -2152,7 +2141,6 @@
 
     /** Central keydown dispatcher for the immersive view. */
 
-
     /** Overlays/panels/popovers that own the arrow and zoom keys while open. */
     const OVERLAY_OPEN_SELECTOR =
         '#immersiveGridOverlay:not([hidden]), #immersiveShortcuts:not([hidden]), #immersivePageDropdown:not([hidden]), .immersive__panel-left.is-open, .popover.show';
@@ -2409,7 +2397,6 @@
     }
 
     /** Left rail panel wiring: open/close, keyboard toggles, resize, TOC + metadata folds. */
-
 
     /**
      * Wires the rail buttons to their left panels (open/close with ARIA + inert
@@ -2705,9 +2692,7 @@
     function createFocusTrap(container) {
         return function trapFocus(e) {
             if (e.key !== 'Tab') return;
-            const f = Array.from(container.querySelectorAll(FOCUSABLE_QUERY)).filter(
-                (n) => !n.hidden && !n.disabled && n.offsetParent !== null
-            );
+            const f = Array.from(container.querySelectorAll(FOCUSABLE_QUERY)).filter((n) => !n.hidden && !n.disabled && n.offsetParent !== null);
             if (!f.length) return;
             const first = f[0];
             const last = f[f.length - 1];
@@ -2722,7 +2707,6 @@
     }
 
     /** Keyboard-shortcuts help modal with platform-specific modifier keycaps. */
-
 
     /**
      * Keyboard-shortcuts help modal: opened via the rail button or the `?` key,
@@ -2810,7 +2794,6 @@
     }
 
     /** Fulltext panel wiring: combined block/line/word text with image hover linking. */
-
 
     /**
      * Wires the fulltext panel: loads the nested OCR levels for the visible page,
@@ -3022,7 +3005,6 @@
     }
 
     /** Search panel wiring: in-work IIIF content search with hit list and highlights. */
-
 
     /**
      * Wires the in-place IIIF content search: result list in the left panel,
@@ -3325,7 +3307,6 @@
     }
 
     /** Thumbnail overview overlay: lazy riot grid with modal focus handling. */
-
 
     /**
      * Mounts the thumbnail grid overlay lazily (riot `thumbnails` tag) with modal
@@ -3780,7 +3761,6 @@
 
     /** Immersive view bootstrap: engine construction plus the UI wiring modules. */
 
-
     /** Hides the stage loading indicator at the latest after this, even without a painted tile. */
     const STAGE_LOADER_TIMEOUT_MS = 8000;
 
@@ -3884,5 +3864,4 @@
             initImmersiveViewer(immersiveRoot);
         }
     });
-
 })();

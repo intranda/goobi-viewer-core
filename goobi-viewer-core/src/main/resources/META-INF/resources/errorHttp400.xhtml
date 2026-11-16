@@ -6,7 +6,7 @@
     template="/resources/themes/#{navigationHelper.theme}/templateBlank.html">
     <ui:param
         name="pageTitle"
-        value="Ooops 400..." />
+        value="#{msg.errHttp400Title} (400) - #{adminThemesBean.getThemeLabel(configurationBean.name)}" />
 
     <ui:define name="metadata">
         <f:metadata>
@@ -28,9 +28,12 @@
                         <img
                             src="#{request.contextPath}#{navigationHelper.getResource('images/goobi-error.gif')}"
                             class="view-error__image"
-                            alt="Goobi Error" />
+                            alt="" />
                     </div>
-                    <div class="view-error__headline">
+                    <div
+                        class="view-error__headline"
+                        role="heading"
+                        aria-level="1">
                         <span class="view-error__code">400.</span>
                         <h:outputText value=" " />
                         <span class="view-error__title">

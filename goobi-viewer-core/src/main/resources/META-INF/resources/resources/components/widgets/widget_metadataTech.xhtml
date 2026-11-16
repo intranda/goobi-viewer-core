@@ -17,10 +17,16 @@
                 id="widgetMetadataTech"
                 class="widget widget-metadata widget-metadata-tech">
                 <div
-                    class="widget__topbar widget-metadata-tech__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'metadata-tech') ? 'in' : ''}"
-                    tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? '0' : ''}"
-                    role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? 'button' : ''}">
-                    <h2 class="widget__title widget-metadata__title widget-metadata-tech__title">#{msg.metadataTech}</h2>
+                    class="widget__topbar widget-metadata-tech__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'metadata-tech') ? 'in' : ''}">
+                    <h2 class="widget__title widget-metadata__title widget-metadata-tech__title">
+                        <span
+                            class="widget__title-toggle"
+                            role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? 'button' : ''}"
+                            tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? '0' : ''}"
+                            aria-expanded="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'metadata-tech') ? !configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'metadata-tech') : ''}">
+                            #{msg.metadataTech}
+                        </span>
+                    </h2>
                     <div class="widget__topbar-icons-container">
                         <div class="ajax_loader ajax_loader__image_update ajax_loader__sidebar -hidden">
                             <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />

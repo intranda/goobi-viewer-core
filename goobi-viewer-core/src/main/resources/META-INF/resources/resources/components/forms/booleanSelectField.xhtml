@@ -45,7 +45,7 @@
     <composite:implementation>
         <div class="form-group form-row">
             <div class="col-2 control-label admin__form-label">
-                <label for="#{cc.attrs.clientId}_input">
+                <label id="#{cc.attrs.clientId}_label">
                     #{cc.attrs.label}:
                     <ui:fragment rendered="#{cc.attrs.required}">
                         <span class="admin__label-required-field">(#{msg.form__required_field})</span>
@@ -66,6 +66,7 @@
                 </div>
                 <viewerComponent:toggleSwitch
                     name="#{cc.attrs.clientId}_input"
+                    labelledBy="#{cc.attrs.clientId}_label"
                     value="#{cc.attrs.value}"
                     valueLeft="#{cc.attrs.leftValue}"
                     valueRight="#{cc.attrs.rightValue}"

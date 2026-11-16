@@ -36,11 +36,13 @@
                     name="role"
                     value="search" />
                 <div class="form-group">
-                    <label
-                        class="sr-only"
-                        for="searchField">
-                        #{msg.search}
-                    </label>
+                    <c:if test="#{not cc.attrs.autocomplete}">
+                        <label
+                            class="sr-only"
+                            for="#{cc.clientId}:searchField">
+                            #{msg.search}
+                        </label>
+                    </c:if>
                     <div class="input-group">
                         <c:choose>
                             <c:when test="#{cc.attrs.autocomplete}">
@@ -52,6 +54,7 @@
                             </c:when>
                             <c:otherwise>
                                 <h:inputText
+                                    id="searchField"
                                     styleClass="form-control -no-outline"
                                     value="#{searchBean.invisibleSearchString}">
                                     <f:passThroughAttribute
@@ -69,13 +72,13 @@
                             <div class="input-group-addon">
                                 <button
                                     class="btn widget-searchfield__submit"
-                                    aria-label="#{msg.search}"
                                     jsf:action="#{searchBean.searchSimple()}">
                                     <f:setPropertyActionListener
                                         for="actionEvent"
                                         target="#{searchBean.activeSearchType}"
                                         value="0" />
                                     <util:icon icon="search" />
+                                    <span class="widget-searchfield__submit-label">#{msg.search}</span>
                                 </button>
                             </div>
                         </ui:fragment>

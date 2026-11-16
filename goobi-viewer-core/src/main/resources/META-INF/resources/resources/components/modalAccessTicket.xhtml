@@ -26,7 +26,7 @@
                             type="button"
                             class="fancy-close"
                             data-dismiss="modal"
-                            aria-label="Close">
+                            aria-label="#{msg.overlay__close}">
                             <span aria-hidden="true">x</span>
                         </button>
                     </div>
@@ -220,17 +220,27 @@
                                     </ui:fragment>
                                     <div class="access-ticket-modal__required-checkbox-wrapper">
                                         <div class="form-row">
-                                            <p class="col-12 feedback-modal__accept-terms-text">
+                                            <p
+                                                id="#{cc.clientId}__acceptTermsText"
+                                                class="col-12 feedback-modal__accept-terms-text">
                                                 <h:outputText
                                                     escape="false"
                                                     value="#{msg.feedbackAcceptingTerms}" />
                                             </p>
                                             <div
-                                                id="sendContactFormAcceptTerms"
+                                                id="#{cc.clientId}__acceptTerms"
                                                 class="col-12 col-sm-3 feedback-modal__accept-terms-label">
-                                                <label class="mr-3 mb-0">#{msg.admin__terms_of_use__accept}:</label>
+                                                <label
+                                                    id="#{cc.clientId}__acceptTermsLabel"
+                                                    class="mr-3 mb-0">
+                                                    #{msg.admin__terms_of_use__accept}:
+                                                </label>
                                             </div>
-                                            <div class="col-12 col-md-9 mt-3 mt-sm-0 feedback-modal__accept-terms-radios admin__radio-switch">
+                                            <div
+                                                class="col-12 col-md-9 mt-3 mt-sm-0 feedback-modal__accept-terms-radios admin__radio-switch"
+                                                role="radiogroup"
+                                                aria-labelledby="#{cc.clientId}__acceptTermsLabel"
+                                                aria-describedby="#{cc.clientId}__acceptTermsText">
                                                 <h:selectOneRadio
                                                     group="requiredAccessTicketTerms"
                                                     value="false"

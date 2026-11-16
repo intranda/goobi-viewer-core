@@ -38,39 +38,64 @@ describe('triggerClick', () => {
 });
 
 describe('checkSidebar', () => {
-    test('does nothing when the sidebar element is missing', () => {
-        document.body.innerHTML = '<a id="skip-to-sidebar" style="display:none">Skip</a>';
-        expect(() => a11y.checkSidebar()).not.toThrow();
-        expect(document.getElementById('skip-to-sidebar').style.display).toBe('none');
-    });
+    const skipLink = () => document.getElementById('skip-to-sidebar');
+    const renderTarget = () => {
+        document.getElementById('sidebar').getClientRects = () => [{}];
+    };
 
     test('does nothing when the skip link is missing', () => {
         document.body.innerHTML = '<div id="sidebarGroup"><span>x</span></div>';
         expect(() => a11y.checkSidebar()).not.toThrow();
     });
 
-    test('shows the skip link when the sidebar has children', () => {
-        document.body.innerHTML = `
-            <div id="sidebarGroup"><div>content</div></div>
-            <a id="skip-to-sidebar" style="display:none">Skip</a>`;
+    test('hides the skip link when its target is missing', () => {
+        document.body.innerHTML = '<a id="skip-to-sidebar" href="#sidebar">Skip</a>';
         a11y.checkSidebar();
-        expect(document.getElementById('skip-to-sidebar').style.display).toBe('');
+        expect(skipLink().style.display).toBe('none');
     });
 
-    test('shows the skip link when the sidebar has only text content', () => {
+    test('shows the skip link when the sidebar group has children and the target is rendered', () => {
         document.body.innerHTML = `
-            <div id="sidebarGroup">just text</div>
-            <a id="skip-to-sidebar" style="display:none">Skip</a>`;
+            <aside id="sidebar"><div id="sidebarGroup"><div>content</div></div></aside>
+            <a id="skip-to-sidebar" href="#sidebar" style="display:none">Skip</a>`;
+        renderTarget();
         a11y.checkSidebar();
-        expect(document.getElementById('skip-to-sidebar').style.display).toBe('');
+        expect(skipLink().style.display).toBe('');
     });
 
-    test('hides the skip link when the sidebar is empty', () => {
+    test('shows the skip link when the sidebar group has only text content', () => {
         document.body.innerHTML = `
-            <div id="sidebarGroup"></div>
-            <a id="skip-to-sidebar">Skip</a>`;
+            <aside id="sidebar"><div id="sidebarGroup">just text</div></aside>
+            <a id="skip-to-sidebar" href="#sidebar" style="display:none">Skip</a>`;
+        renderTarget();
         a11y.checkSidebar();
-        expect(document.getElementById('skip-to-sidebar').style.display).toBe('none');
+        expect(skipLink().style.display).toBe('');
+    });
+
+    test('hides the skip link when the sidebar group is empty', () => {
+        document.body.innerHTML = `
+            <aside id="sidebar"><div id="sidebarGroup"></div></aside>
+            <a id="skip-to-sidebar" href="#sidebar">Skip</a>`;
+        renderTarget();
+        a11y.checkSidebar();
+        expect(skipLink().style.display).toBe('none');
+    });
+
+    test('hides the skip link when the page has no sidebar group and the sidebar is not rendered', () => {
+        document.body.innerHTML = `
+            <aside id="sidebar"><div class="sidebar__inner"></div></aside>
+            <a id="skip-to-sidebar" href="#sidebar">Skip</a>`;
+        a11y.checkSidebar();
+        expect(skipLink().style.display).toBe('none');
+    });
+
+    test('shows the skip link on pages without a sidebar group when the sidebar is rendered', () => {
+        document.body.innerHTML = `
+            <aside id="sidebar"><div class="sidebar__inner"><div>facets</div></div></aside>
+            <a id="skip-to-sidebar" href="#sidebar" style="display:none">Skip</a>`;
+        renderTarget();
+        a11y.checkSidebar();
+        expect(skipLink().style.display).toBe('');
     });
 });
 
@@ -118,6 +143,24 @@ describe('findPseudoBtns', () => {
         expect(b1.click).toHaveBeenCalled();
     });
 
+    test('also handles pseudo buttons added after the initialisation', () => {
+        a11y.findPseudoBtns();
+        document.body.innerHTML = '<span role="button" id="late">Spät</span>';
+        const late = document.getElementById('late');
+        late.click = jest.fn();
+        late.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+        expect(late.click).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not take over keys of controls inside a pseudo button', () => {
+        a11y.findPseudoBtns();
+        document.body.innerHTML = '<div role="button" id="outer"><input id="inner" /></div>';
+        const outer = document.getElementById('outer');
+        outer.click = jest.fn();
+        document.getElementById('inner').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(outer.click).not.toHaveBeenCalled();
+    });
+
     test('leaves elements without role="button" alone', () => {
         document.body.innerHTML = '<span id="plain">x</span>';
         const plain = document.getElementById('plain');
@@ -127,5 +170,267 @@ describe('findPseudoBtns', () => {
 
         plain.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         expect(plain.click).not.toHaveBeenCalled();
+    });
+});
+
+describe('confirmSelectChanges', () => {
+    let onChange;
+
+    beforeAll(() => {
+        a11y.confirmSelectChanges();
+    });
+
+    const setup = (confirm = true) => {
+        document.body.innerHTML = `
+            <select id="s" ${confirm ? 'data-change-on-confirm' : ''}>
+                <option value="a">A</option><option value="b">B</option><option value="c">C</option>
+            </select>`;
+        const select = document.getElementById('s');
+        onChange = jest.fn();
+        select.addEventListener('change', onChange);
+        select.focus();
+        select.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        return select;
+    };
+
+    const arrowChange = (select, value) => {
+        select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    test('applies a mouse selection at once', () => {
+        const select = setup();
+        select.value = 'b';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    test('holds an arrow key change back until Enter', () => {
+        const select = setup();
+        arrowChange(select, 'b');
+        expect(onChange).not.toHaveBeenCalled();
+        select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(select.value).toBe('b');
+    });
+
+    test('restores the applied value when the select loses focus', () => {
+        const select = setup();
+        arrowChange(select, 'c');
+        select.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        expect(select.value).toBe('a');
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    test('restores the applied value on Escape', () => {
+        const select = setup();
+        arrowChange(select, 'b');
+        select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(select.value).toBe('a');
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    test('takes a mouse selection as the applied value', () => {
+        const select = setup();
+        select.value = 'b';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        arrowChange(select, 'c');
+        select.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        expect(select.value).toBe('b');
+    });
+
+    test('leaves selects without the attribute alone', () => {
+        const select = setup(false);
+        arrowChange(select, 'b');
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('restoreFocusAfterAjax', () => {
+    const stream = () => {
+        const listeners = [];
+        return { subscribe: (fn) => listeners.push(fn), next: () => listeners.forEach((fn) => fn()) };
+    };
+
+    const setup = () => {
+        const ajax = { begin: stream(), success: stream() };
+        a11y.restoreFocusAfterAjax(ajax);
+        document.body.innerHTML = '<form id="form"><button id="toggle">Toggle</button><input id="other" /></form>';
+        return ajax;
+    };
+
+    const rerender = () => {
+        document.getElementById('form').innerHTML = '<button id="toggle">Toggle</button><input id="other" />';
+    };
+
+    test('focuses the re-rendered element when the focus fell back to the body', () => {
+        const ajax = setup();
+        document.getElementById('toggle').focus();
+        ajax.begin.next();
+        rerender();
+        expect(document.activeElement).toBe(document.body);
+        ajax.success.next();
+        expect(document.activeElement).toBe(document.getElementById('toggle'));
+    });
+
+    test('keeps a focus the response moved somewhere else', () => {
+        const ajax = setup();
+        document.getElementById('toggle').focus();
+        ajax.begin.next();
+        document.getElementById('other').focus();
+        ajax.success.next();
+        expect(document.activeElement.id).toBe('other');
+    });
+
+    test('does nothing when the element is gone after the response', () => {
+        const ajax = setup();
+        document.getElementById('toggle').focus();
+        ajax.begin.next();
+        document.getElementById('form').innerHTML = '';
+        expect(() => ajax.success.next()).not.toThrow();
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    test('does nothing without the ajax event streams', () => {
+        expect(() => a11y.restoreFocusAfterAjax({})).not.toThrow();
+    });
+});
+
+describe('dialog errors after a page reload', () => {
+    const fixture = (formAttrs) => `
+        <div class="messages"><ul id="messages"><li class="alert alert-danger"> Falsches Passwort </li></ul></div>
+        <button data-target="#loginDialog">Anmelden</button>
+        <div class="modal" id="loginDialog">
+            <form id="loginForm" ${formAttrs}>
+                <div id="loginError" data-form-errors="true" hidden></div>
+                <input class="field" id="user" type="text" />
+                <input class="field" id="pass" type="password" />
+            </form>
+        </div>`;
+
+    const storeSubmit = (time = Date.now()) => sessionStorage.setItem('goobiViewerDialogSubmit', JSON.stringify({ form: 'loginForm', time }));
+
+    beforeAll(() => {
+        a11y.rememberDialogSubmits();
+    });
+
+    function showModalStub() {
+        this.trigger('shown.bs.modal');
+        return this;
+    }
+
+    beforeEach(() => {
+        sessionStorage.clear();
+        $.fn.modal = jest.fn(showModalStub);
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    const showErrors = () => {
+        const shown = a11y.showErrorsInDialog();
+        jest.runAllTimers();
+        return shown;
+    };
+
+    test('remembers the submit of an opted-in dialog form only', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true"');
+        document.getElementById('loginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        expect(JSON.parse(sessionStorage.getItem('goobiViewerDialogSubmit')).form).toBe('loginForm');
+
+        sessionStorage.clear();
+        document.body.innerHTML = fixture('');
+        document.getElementById('loginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        expect(sessionStorage.getItem('goobiViewerDialogSubmit')).toBeNull();
+    });
+
+    test('moves the error into the dialog, marks the fields and focuses the named field', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true" data-error-focus="#pass" data-error-fields=".field"');
+        storeSubmit();
+        expect(showErrors()).toBe(true);
+        const box = document.getElementById('loginError');
+        expect(box.hidden).toBe(false);
+        expect(box.textContent).toBe('Falsches Passwort');
+        expect(document.querySelectorAll('#messages li')).toHaveLength(0);
+        expect(document.getElementById('pass').getAttribute('aria-invalid')).toBe('true');
+        expect(document.getElementById('user').getAttribute('aria-describedby')).toBe('loginError');
+        expect($.fn.modal).toHaveBeenCalledWith('show');
+        expect(document.activeElement.id).toBe('pass');
+        expect(sessionStorage.getItem('goobiViewerDialogSubmit')).toBeNull();
+    });
+
+    test('focuses the message when no field is named, and resets everything when the dialog closes', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true" data-error-fields=".field"');
+        document.getElementById('pass').setAttribute('aria-describedby', 'passHelp');
+        const trigger = document.querySelector('[data-target="#loginDialog"]');
+        trigger.getClientRects = () => [{}];
+        storeSubmit();
+        showErrors();
+        expect(document.activeElement.id).toBe('loginError');
+        expect(document.getElementById('pass').getAttribute('aria-describedby')).toBe('passHelp loginError');
+        $('#loginDialog').trigger('hidden.bs.modal');
+        expect(document.getElementById('loginError').hidden).toBe(true);
+        expect(document.getElementById('pass').hasAttribute('aria-invalid')).toBe(false);
+        expect(document.getElementById('pass').getAttribute('aria-describedby')).toBe('passHelp');
+        expect(document.getElementById('user').hasAttribute('aria-describedby')).toBe(false);
+        expect(document.activeElement).toBe(trigger);
+    });
+
+    test('does not repeat a message the form already shows next to a field', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true"');
+        document.getElementById('loginForm').insertAdjacentHTML('beforeend', '<span>Falsches Passwort</span>');
+        storeSubmit();
+        expect(showErrors()).toBe(true);
+        expect(document.getElementById('loginError').hidden).toBe(true);
+        expect(document.querySelectorAll('#messages li')).toHaveLength(0);
+        expect(document.activeElement.id).toBe('user');
+    });
+
+    test('leaves the messages alone without a recent dialog submit', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true"');
+        expect(showErrors()).toBe(false);
+        storeSubmit(Date.now() - 120000);
+        expect(showErrors()).toBe(false);
+        expect(document.querySelectorAll('#messages li')).toHaveLength(1);
+        expect($.fn.modal).not.toHaveBeenCalled();
+    });
+
+    test('does nothing when the page has no error messages', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true"');
+        document.getElementById('messages').innerHTML = '';
+        storeSubmit();
+        expect(a11y.showErrorsInDialog()).toBe(false);
+        expect(document.getElementById('loginError').hidden).toBe(true);
+    });
+});
+
+describe('announce', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test('writes the message into one shared status region', () => {
+        a11y.announce('In Zwischenablage kopiert');
+        jest.runAllTimers();
+        a11y.announce('Noch einmal');
+        jest.runAllTimers();
+        const regions = document.querySelectorAll('#viewerAnnouncer');
+        expect(regions).toHaveLength(1);
+        expect(regions[0].getAttribute('role')).toBe('status');
+        expect(regions[0].textContent).toBe('Noch einmal');
+    });
+
+    test('ignores empty messages', () => {
+        a11y.announce('');
+        jest.runAllTimers();
+        expect(document.getElementById('viewerAnnouncer')).toBeNull();
     });
 });

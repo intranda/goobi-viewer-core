@@ -3,7 +3,7 @@
 	<div class="timematrix__subarea">
         <!-- LOADER -->
 		<span class="timematrix__loader" ref="loader">
-			<img if="{loading}" src="{opts.contextPath}resources/images/infinity_loader.svg" class="img-fluid" alt="Timematrix Loader" />
+			<img if="{loading}" src="{opts.contextPath}resources/images/infinity_loader.svg" class="img-fluid" alt="" />
 		</span> 
 	</div>
 
@@ -13,9 +13,9 @@
 				<div class="timematrix__period">
 					<span>{translate("timematrix__timePeriod")}:</span>&#xA0;
 
-					<input tabindex="0" aria-label="{translate('aria_label__timeline_period_start')}" class="timematrix__selectionRangeInput" ref="inputStartYear" value="{this.startYear}" maxlength="4" />
+					<input tabindex="-1" readonly aria-label="{translate('aria_label__timeline_period_start')}" class="timematrix__selectionRangeInput" ref="inputStartYear" value="{this.startYear}" maxlength="4" />
 					&#xA0;<span>-</span>&#xA0; <!-- The spaces created are inserted outside of the span using hexa-code, since the spaces typed in the span caused different spacing in the different themes and the entities in the span had no effect -->
-					<input tabindex="0" aria-label="{translate('aria_label__timeline_period_end')}" class="timematrix__selectionRangeInput" ref="inputEndYear" value="{this.endYear}" maxlength="4" />
+					<input tabindex="-1" readonly aria-label="{translate('aria_label__timeline_period_end')}" class="timematrix__selectionRangeInput" ref="inputEndYear" value="{this.endYear}" maxlength="4" />
 
 				</div>
 				<div class="timematrix__hitsForm">
@@ -198,17 +198,38 @@
 	                this.startYear = parseInt( ui.values[ 0 ] );
 	                $( this.refs.inputEndYear ).val( ui.values[ 1 ] ).change();
 	                this.endYear = parseInt( ui.values[ 1 ] );
+	                this.setHandleValues( $slider, ui.values );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();
                     this.storeValues();
 	            }
 	        } );
-	        
+
+	        const handleLabels = [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ];
+	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
+	            handle.setAttribute( 'role', 'slider' );
+	            handle.setAttribute( 'aria-label', handleLabels[ index ] );
+	            handle.setAttribute( 'aria-valuemin', minYear );
+	            handle.setAttribute( 'aria-valuemax', maxYear );
+	        } );
+	        this.setHandleValues( $slider, [ startYear, endYear ] );
+
 	        // set active slider handle to top19 so key events use this handle
 	        $slider.find( ".ui-slider-handle" ).on( 'mousedown', function() {
 	            $( '.ui-slider-handle' ).removeClass( 'top' );
 	            $( this ).addClass( 'top' );
+	        } );
+	    }
+
+	    /**
+	     * Mirrors the range values onto the slider handles for assistive technology.
+	     * @param {jQuery} $slider the range slider
+	     * @param {number[]} values start and end year
+	     */
+	    setHandleValues( $slider, values ) {
+	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
+	            handle.setAttribute( 'aria-valuenow', values[ index ] );
 	        } );
 	    }
 

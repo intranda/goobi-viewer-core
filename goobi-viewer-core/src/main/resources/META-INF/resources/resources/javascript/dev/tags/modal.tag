@@ -2,14 +2,14 @@
 
 	<div class="modal fade {modalClass}" id="{modalId}" tabindex="-1" ref="modal"
 		role="dialog"
-		aria-labelledby="{modalTitle}"
+		aria-labelledby="{titleId}"
 		aria-hidden="true">
 		<div class="modal-dialog modal-dialog-centered" role="document">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h1 class="modal-title">{modalTitle}</h1>
+					<h1 class="modal-title" id="{titleId}">{modalTitle}</h1>
 					<button class="fancy-close" data-dismiss="modal"
-						aria-label="Close">
+						aria-label="{closeLabel}">
 						<span aria-hidden="true">x</span>
 					</button> 
 				</div>
@@ -32,6 +32,8 @@
     this.modalClass = this.opts.styleclass ? this.opts.styleclass : "";
     this.modalId = this.opts.modalid;
     this.modalTitle = this.opts.title;
+    this.titleId = `${this.modalId}-title`;
+    this.closeLabel = this.opts.closelabel || 'Close';
 	
 	this.on("mount", () => {
 	   

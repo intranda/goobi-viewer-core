@@ -26,6 +26,41 @@ var viewerJS = (function (viewer) {
 
     // Default variables
     var _debug = false;
+    let _pseudoButtonsBound = false;
+    const _dialogSubmitKey = 'goobiViewerDialogSubmit';
+    const _dialogSubmitMaxAge = 60000;
+
+    /**
+     * Stores a value in the session storage of the tab; browsers that block the storage are ignored.
+     *
+     * @param {string} key the storage key
+     * @param {string} value the value to store
+     * @returns {boolean} true when the value was stored
+     */
+    const _storeInSession = (key, value) => {
+        try {
+            sessionStorage.setItem(key, value);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
+    /**
+     * Reads a JSON value from the session storage of the tab and removes it.
+     *
+     * @param {string} key the storage key
+     * @returns {object|null} the parsed value, or null when it is missing or unreadable
+     */
+    const _takeFromSession = (key) => {
+        try {
+            const value = JSON.parse(sessionStorage.getItem(key));
+            sessionStorage.removeItem(key);
+            return value;
+        } catch {
+            return null;
+        }
+    };
 
     viewer.accessibility = {
         // Detect if a user uses the tab key to navigate
@@ -69,8 +104,16 @@ var viewerJS = (function (viewer) {
         // Find elements (role="button")
         // Assign an event listener + fire triggerClick()
         findPseudoBtns: function () {
-            const interactiveEls = document.querySelectorAll('[role="button"]');
-            interactiveEls.forEach((el) => el.addEventListener('keydown', this.triggerClick));
+            if (_pseudoButtonsBound) {
+                return;
+            }
+            _pseudoButtonsBound = true;
+            document.addEventListener('keydown', (e) => {
+                const button = e.target.closest?.('[role="button"]');
+                if (button && button === e.target && !e.defaultPrevented) {
+                    this.triggerClick.call(button, e);
+                }
+            });
         },
 
         // Trigger a click when pressing the space bar or Enter on a Pseudo button
@@ -81,18 +124,251 @@ var viewerJS = (function (viewer) {
             }
         },
 
-        // ###########################
-        // WHAT: Show/hide "skip to sidebar" link depending on sidebar content
-        // CONDITION: Only display if #sidebarGroup contains any child elements or text
-        // WHY: Avoid rendering a useless skip link if sidebar is empty
+        /**
+         * Shows the "skip to sidebar" link only when it leads somewhere: the sidebar group, where a page has one, must
+         * hold content, and the link target must be rendered. Pages without sidebar content hide the sidebar by CSS.
+         */
         checkSidebar: function () {
             const sidebar = document.getElementById('sidebarGroup');
             const skipLink = document.getElementById('skip-to-sidebar');
+            if (!skipLink) {
+                return;
+            }
+            const href = skipLink.getAttribute('href') || '#sidebar';
+            const target = href.startsWith('#') ? document.getElementById(href.slice(1)) : null;
+            const groupFilled = !sidebar || sidebar.children.length > 0 || sidebar.textContent.trim().length > 0;
+            const targetShown = Boolean(target) && target.getClientRects().length > 0;
+            skipLink.style.display = groupFilled && targetShown ? '' : 'none';
+        },
 
-            if (!sidebar || !skipLink) return;
+        /**
+         * Applies keyboard changes of select[data-change-on-confirm] only on Enter. Arrow and letter keys
+         * on a closed select fire change at once on Windows, and these selects reload the page on change.
+         * Mouse selections and confirmations in the opened list still apply at once; leaving the select
+         * or pressing Escape restores the applied value.
+         */
+        confirmSelectChanges() {
+            const selector = 'select[data-change-on-confirm]';
+            let keySelect = null;
 
-            if (sidebar.children?.length > 0 || sidebar.textContent?.trim()?.length > 0) skipLink.style.display = '';
-            else skipLink.style.display = 'none';
+            const restore = (select) => {
+                delete select.dataset.changePending;
+                if (select.dataset.appliedValue !== undefined) {
+                    select.value = select.dataset.appliedValue;
+                }
+            };
+
+            const apply = (select) => {
+                delete select.dataset.changePending;
+                select.dataset.changeApplying = 'true';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                delete select.dataset.changeApplying;
+                select.dataset.appliedValue = select.value;
+            };
+
+            document.addEventListener('focusin', (e) => {
+                const select = e.target.closest?.(selector);
+                if (select && !select.dataset.changePending) {
+                    select.dataset.appliedValue = select.value;
+                }
+            });
+
+            document.addEventListener(
+                'keydown',
+                (e) => {
+                    const select = e.target.closest?.(selector);
+                    if (!select) {
+                        return;
+                    }
+                    if (select.dataset.appliedValue === undefined) {
+                        select.dataset.appliedValue = select.value;
+                    }
+                    if (e.key === 'Enter') {
+                        keySelect = null;
+                        if (select.dataset.changePending) {
+                            e.preventDefault();
+                            apply(select);
+                        }
+                    } else if (e.key === 'Escape' && select.dataset.changePending) {
+                        restore(select);
+                    } else if (/^(Arrow|Page)|^(Home|End)$/.test(e.key) || e.key.length === 1) {
+                        keySelect = select;
+                        setTimeout(() => {
+                            if (keySelect === select) {
+                                keySelect = null;
+                            }
+                        }, 150);
+                    }
+                },
+                true
+            );
+
+            document.addEventListener(
+                'change',
+                (e) => {
+                    const select = e.target;
+                    if (!select.matches?.(selector) || select.dataset.changeApplying) {
+                        return;
+                    }
+                    if (select === keySelect) {
+                        e.stopImmediatePropagation();
+                        select.dataset.changePending = 'true';
+                    } else {
+                        select.dataset.appliedValue = select.value;
+                    }
+                },
+                true
+            );
+
+            document.addEventListener('focusout', (e) => {
+                const select = e.target;
+                if (select.matches?.(selector) && select.dataset.changePending) {
+                    restore(select);
+                }
+            });
+        },
+
+        /**
+         * Puts the focus back on the element that had it before a JSF ajax request when the response
+         * replaced that element and the focus fell back to the page body.
+         *
+         * @param {object} [ajax] the jsfAjax event streams with begin and success, defaults to viewer.jsfAjax
+         */
+        restoreFocusAfterAjax(ajax = viewer.jsfAjax) {
+            if (!ajax?.begin || !ajax?.success) {
+                return;
+            }
+            let focusedId = null;
+
+            ajax.begin.subscribe(() => {
+                focusedId = document.activeElement?.id || null;
+            });
+
+            ajax.success.subscribe(() => {
+                const focusLost = !document.activeElement || document.activeElement === document.body;
+                const target = focusedId ? document.getElementById(focusedId) : null;
+                focusedId = null;
+                if (focusLost && target) {
+                    target.focus({ preventScroll: true });
+                }
+            });
+        },
+
+        /**
+         * Remembers which dialog form was sent, so that its error messages can be shown in the dialog after the page reload.
+         * Forms opt in with data-reopen-on-error and contain an empty [data-form-errors] container.
+         */
+        rememberDialogSubmits() {
+            document.addEventListener(
+                'submit',
+                (e) => {
+                    const form = e.target.closest?.('form[data-reopen-on-error]');
+                    if (form?.id && form.closest('.modal')) {
+                        _storeInSession(_dialogSubmitKey, JSON.stringify({ form: form.id, time: Date.now() }));
+                    }
+                },
+                true
+            );
+        },
+
+        /**
+         * After a page reload caused by a dialog form, moves the error messages of the page into that form, re-opens the dialog
+         * and focuses the field named in data-error-focus, else the message. Fields matching data-error-fields are marked invalid.
+         *
+         * @returns {boolean} true when the messages were shown in a dialog
+         */
+        showErrorsInDialog() {
+            const submit = _takeFromSession(_dialogSubmitKey);
+            if (!submit || Date.now() - submit.time > _dialogSubmitMaxAge) {
+                return false;
+            }
+
+            const form = document.getElementById(submit.form);
+            const dialog = form?.closest('.modal');
+            const box = form?.querySelector('[data-form-errors]');
+            const errors = [...document.querySelectorAll('.messages #messages > .alert-danger')].filter((item) => item.textContent.trim());
+            if (!dialog || !box || errors.length === 0) {
+                return false;
+            }
+
+            const formText = form.textContent;
+            const boxText = errors
+                .map((item) => item.textContent.trim())
+                .filter((text) => !formText.includes(text))
+                .join(' ');
+            errors.forEach((item) => item.remove());
+            box.textContent = boxText;
+            box.hidden = !boxText;
+
+            const fields = form.dataset.errorFields ? [...form.querySelectorAll(form.dataset.errorFields)] : [];
+            const describedBy = new Map(fields.map((field) => [field, field.getAttribute('aria-describedby')]));
+            fields.forEach((field) => {
+                field.setAttribute('aria-invalid', 'true');
+                field.setAttribute('aria-describedby', [describedBy.get(field), box.id].filter(Boolean).join(' '));
+            });
+
+            let target = form.dataset.errorFocus ? form.querySelector(form.dataset.errorFocus) : null;
+            if (!target && !box.hidden) {
+                box.tabIndex = -1;
+                target = box;
+            }
+            target = target || form.querySelector('input:not([type=hidden]), select, textarea');
+
+            const $dialog = $(dialog);
+            $dialog.one('hidden.bs.modal', () => {
+                box.hidden = true;
+                fields.forEach((field) => {
+                    field.removeAttribute('aria-invalid');
+                    if (describedBy.get(field)) {
+                        field.setAttribute('aria-describedby', describedBy.get(field));
+                    } else {
+                        field.removeAttribute('aria-describedby');
+                    }
+                });
+                [...document.querySelectorAll('[data-target]')].find((el) => el.getAttribute('data-target') === `#${dialog.id}` && el.getClientRects().length > 0)?.focus();
+            });
+            if ($dialog.is(':visible')) {
+                target?.focus();
+            } else {
+                setTimeout(() => {
+                    $dialog.one('shown.bs.modal', () => target?.focus()).modal('show');
+                }, 0);
+            }
+            return true;
+        },
+
+        /**
+         * Returns the shared, visually hidden status region that announces short messages, creating it on first use.
+         *
+         * @returns {HTMLElement} the live region
+         */
+        getAnnouncer() {
+            let region = document.getElementById('viewerAnnouncer');
+            if (!region) {
+                region = document.createElement('div');
+                region.id = 'viewerAnnouncer';
+                region.className = 'sr-only';
+                region.setAttribute('role', 'status');
+                region.setAttribute('aria-atomic', 'true');
+                document.body.appendChild(region);
+            }
+            return region;
+        },
+
+        /**
+         * Reads a short status message to screen reader users, e.g. after copying to the clipboard.
+         *
+         * @param {string} message the text to announce
+         */
+        announce(message) {
+            if (!message) {
+                return;
+            }
+            const region = this.getAnnouncer();
+            region.textContent = '';
+            setTimeout(() => {
+                region.textContent = message;
+            }, 100);
         },
 
         // ###########################
@@ -103,6 +379,10 @@ var viewerJS = (function (viewer) {
             this.jumpToFooter();
             this.findPseudoBtns();
             this.checkSidebar();
+            this.confirmSelectChanges();
+            this.restoreFocusAfterAjax();
+            this.getAnnouncer();
+            this.rememberDialogSubmits();
         },
     };
 

@@ -37,23 +37,29 @@
             class="modal fade download-modal"
             id="#{cc.attrs.modalId}"
             tabindex="-1"
+            role="dialog"
+            aria-labelledby="#{cc.attrs.modalId}__heading #{cc.attrs.modalId}__title"
             aria-hidden="true">
             <div class="modal-dialog">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h1 class="modal-title">#{cc.attrs.title}</h1>
+                        <h1
+                            id="#{cc.attrs.modalId}__title"
+                            class="modal-title">
+                            #{cc.attrs.title}
+                        </h1>
                         <button
                             type="button"
                             class="fancy-close"
                             data-dismiss="modal"
-                            aria-label="Close">
+                            aria-label="#{msg.overlay__close}">
                             <span aria-hidden="true">x</span>
                         </button>
                     </div>
                     <div class="modal-body">
                         <!-- PDF-DOWNLOAD DESCRIPTION -->
                         <div>
-                            <h2>#{msg.downloadHeading}</h2>
+                            <h2 id="#{cc.attrs.modalId}__heading">#{msg.downloadHeading}</h2>
                             <dl class="row">
                                 <dt class="col-sm-3">#{msg.downloadInfoTitle}:</dt>
                                 <dd class="col-sm-9">#{cc.attrs.title}</dd>
@@ -82,7 +88,8 @@
                             <!-- E-MAIL -->
                             <div class="form-group form-row">
                                 <label
-                                    for="#{cc.attrs.modalId}__download-modal__email"
+                                    id="#{cc.attrs.modalId}__labelEmail"
+                                    for="#{cc.clientId}:#{cc.attrs.modalId}__download-modal__email"
                                     class="col-lg-3 control-label">
                                     #{msg.email}
                                 </label>
@@ -96,7 +103,8 @@
                                         pt:data-require-input-text="emailRequired"
                                         pt:data-target="emailValidatorCheck"
                                         pt:data-reference="download-modal__email"
-                                        pt:aria-labelledby="download-modal__labelEmail"
+                                        pt:aria-labelledby="#{cc.attrs.modalId}__labelEmail"
+                                        pt:autocomplete="email"
                                         pt:type="email"
                                         allowEmptyString="true">
                                         <f:validator
@@ -113,16 +121,26 @@
                                         <h:outputText escape="false" />
                                     </p>
                                     <div
-                                        id="downloadAcceptTerms"
+                                        id="#{cc.attrs.modalId}__acceptTerms"
                                         data-reference="downloadAcceptTerms"
                                         class="form-group form-row col-12">
-                                        <p class="mb-4">
+                                        <p
+                                            id="#{cc.attrs.modalId}__acceptTermsText"
+                                            class="mb-4">
                                             <h:outputText
                                                 value="#{msg.feedbackAcceptingTerms}"
                                                 escape="false" />
                                         </p>
-                                        <label class="col-lg-3 control-label">#{msg.admin__terms_of_use__accept}:</label>
-                                        <div class="col-12 col-lg-9 admin__radio-switch">
+                                        <label
+                                            id="#{cc.attrs.modalId}__acceptTermsLabel"
+                                            class="col-lg-3 control-label">
+                                            #{msg.admin__terms_of_use__accept}:
+                                        </label>
+                                        <div
+                                            class="col-12 col-lg-9 admin__radio-switch"
+                                            role="radiogroup"
+                                            aria-labelledby="#{cc.attrs.modalId}__acceptTermsLabel"
+                                            aria-describedby="#{cc.attrs.modalId}__acceptTermsText">
                                             <h:selectOneRadio
                                                 group="downloadTerms"
                                                 value="false"

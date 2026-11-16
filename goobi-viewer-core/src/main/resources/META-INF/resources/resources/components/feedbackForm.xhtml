@@ -3,6 +3,7 @@
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
     xmlns:h="http://xmlns.jcp.org/jsf/html"
     xmlns:f="http://xmlns.jcp.org/jsf/core"
+    xmlns:pt="http://xmlns.jcp.org/jsf/passthrough"
     xmlns:composite="http://xmlns.jcp.org/jsf/composite">
     <composite:interface>
         <composite:attribute
@@ -231,7 +232,11 @@
                             #{msg.user__security_question}:
                         </label>
                         <div class="col-12 col-12 col-lg-9 composite-control pt-0">
-                            <span class="control-label d-block pb-1">#{msg[cc.attrs.bean.captchaBean.securityQuestion.questionKey]}:</span>
+                            <span
+                                id="feedbackSecurityQuestionText"
+                                class="control-label d-block pb-1">
+                                #{msg[cc.attrs.bean.captchaBean.securityQuestion.questionKey]}:
+                            </span>
                             <h:messages
                                 for="feedbackSecurityQuestion"
                                 styleClass="m-0 p-0 pb-1 list-unstyled"
@@ -241,17 +246,11 @@
                             <h:inputText
                                 id="feedbackSecurityQuestion"
                                 styleClass="form-control"
-                                autocomplete="off"
                                 value="#{cc.attrs.bean.captchaBean.securityAnswer}"
                                 required="true"
-                                requiredMessage="#{msg.user__security_question_required_msg}">
-                                <f:passThroughAttribute
-                                    name="aria-labelledby"
-                                    value="feedbackSecurityQuestion" />
-                                <f:passThroughAttribute
-                                    name="autocomplete"
-                                    value="new-password" />
-                            </h:inputText>
+                                requiredMessage="#{msg.user__security_question_required_msg}"
+                                pt:aria-labelledby="feedbackSecurityQuestion feedbackSecurityQuestionText"
+                                pt:autocomplete="new-password" />
                         </div>
                     </div>
                 </ui:fragment>

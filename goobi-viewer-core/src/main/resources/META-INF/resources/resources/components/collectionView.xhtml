@@ -84,7 +84,8 @@
                                             <div class="collection__description-toggle">
                                                 <button
                                                     jsf:styleClass="btn btn-link"
-                                                    title="#{msg[browseDcElement.label]}">
+                                                    title="#{msg[browseDcElement.label]}: #{msg.description}"
+                                                    aria-expanded="#{browseDcElement.showDescription}">
                                                     <h:panelGroup rendered="#{not browseDcElement.showDescription}">
                                                         <util:icon icon="chevron-down" />
                                                     </h:panelGroup>
