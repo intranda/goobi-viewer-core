@@ -23,6 +23,7 @@ package io.goobi.viewer.managedbeans;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,6 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -487,5 +489,90 @@ class SeoBeanTest extends AbstractTest {
         SeoBean bean = bean("/search.xhtml", 200);
         assertEquals("Goobi viewer", bean.getSiteName());
         assertNull(bean.getOgImage());
+    }
+
+    private StructElement jsonLdRecord() throws Exception {
+        StructElement top = element(Map.of());
+        top.setPi("PPN123");
+        top.setImageNumber(1);
+        PhysicalElement page = page("image/tiff", "00000001.tif");
+        when(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_IMAGES)).thenReturn(AccessPermission.granted());
+        when(navigationHelper.getApplicationUrl()).thenReturn("https://example.org/viewer/");
+        return loadRecord(top, page);
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies be null on non record pages
+     */
+    @Test
+    void getJsonLd_shouldBeNullOnNonRecordPages() throws Exception {
+        jsonLdRecord();
+        assertNull(bean("/login.xhtml", 200).getJsonLd());
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies be null on error page after record
+     */
+    @Test
+    void getJsonLd_shouldBeNullOnErrorPageAfterRecord() throws Exception {
+        jsonLdRecord();
+        assertNull(bean("/error.xhtml", 200).getJsonLd());
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies be null if access ticket required
+     */
+    @Test
+    void getJsonLd_shouldBeNullIfAccessTicketRequired() throws Exception {
+        jsonLdRecord();
+        when(viewManager.isRecordAccessTicketRequired()).thenReturn(true);
+        assertNull(bean("/viewObject.xhtml", 200).getJsonLd());
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies omit image if access denied
+     */
+    @Test
+    void getJsonLd_shouldOmitImageIfAccessDenied() throws Exception {
+        jsonLdRecord();
+        PhysicalElement denied = page("image/tiff", "00000001.tif");
+        when(denied.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_IMAGES)).thenReturn(AccessPermission.denied());
+        when(viewManager.getCurrentPage()).thenReturn(denied);
+        String json = bean("/viewObject.xhtml", 200).getJsonLd();
+        assertNotNull(json);
+        assertFalse(json.contains("\"image\""));
+        assertFalse(json.contains(IMAGE_URL));
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies write absolute urls
+     */
+    @Test
+    void getJsonLd_shouldWriteAbsoluteUrls() throws Exception {
+        jsonLdRecord();
+        String json = bean("/viewObject.xhtml", 200).getJsonLd();
+        assertNotNull(json);
+        JSONObject parsed = new JSONObject(json);
+        assertTrue(parsed.getString("url").startsWith("https://example.org/viewer/"), parsed.getString("url"));
+        assertFalse(parsed.getString("url").contains("//object"));
+        assertEquals(IMAGE_URL, parsed.getString("image"));
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies join relative url with application url without double slash
+     */
+    @Test
+    void getJsonLd_shouldJoinRelativeUrlWithApplicationUrlWithoutDoubleSlash() throws Exception {
+        jsonLdRecord();
+        when(navigationHelper.getApplicationUrl()).thenReturn("https://example.org/viewer");
+        String url = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd()).getString("url");
+        assertTrue(url.startsWith("https://example.org/viewer/"), url);
+        assertFalse(url.substring("https://".length()).contains("//"), url);
     }
 }

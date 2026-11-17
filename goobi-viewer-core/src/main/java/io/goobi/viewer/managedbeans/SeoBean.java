@@ -44,6 +44,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.seo.DateNormalizer;
 import io.goobi.viewer.model.seo.DescriptionResolver;
 import io.goobi.viewer.model.seo.DescriptionSentenceBuilder;
+import io.goobi.viewer.model.seo.JsonLdBuilder;
+import io.goobi.viewer.model.seo.JsonLdContext;
 import io.goobi.viewer.model.seo.MetadataRoleResolver;
 import io.goobi.viewer.model.seo.PageDescription;
 import io.goobi.viewer.model.seo.SeoPageKind;
@@ -106,6 +108,8 @@ public class SeoBean {
     private String ogTitle;
     private boolean ogImageComputed;
     private String ogImage;
+    private boolean jsonLdComputed;
+    private String jsonLd;
     private String siteName;
     private boolean themeLoaded;
     private ThemeConfiguration theme;
@@ -286,6 +290,49 @@ public class SeoBean {
      */
     public boolean isRenderJsonLd() {
         return getPageKind() == SeoPageKind.RECORD && !isAccessTicketRequired();
+    }
+
+    /**
+     * Returns the schema.org JSON-LD of the loaded record for embedding in a script block.
+     *
+     * @return JSON with escaped angle brackets and ampersands; null if the block is not rendered or the serialization fails
+     * @should be null on non record pages
+     * @should be null on error page after record
+     * @should be null if access ticket required
+     * @should omit image if access denied
+     * @should write absolute urls
+     * @should join relative url with application url without double slash
+     */
+    public String getJsonLd() {
+        if (!jsonLdComputed) {
+            jsonLdComputed = true;
+            jsonLd = resolveJsonLd();
+        }
+        return jsonLd;
+    }
+
+    private String resolveJsonLd() {
+        if (!isRenderJsonLd()) {
+            return null;
+        }
+        ViewManager viewManager = getRecordViewManager();
+        StructElement top = viewManager == null ? null : viewManager.getTopStructElement();
+        if (top == null) {
+            return null;
+        }
+        Optional<StructElement> anchor = getAnchor();
+        JsonLdContext context = new JsonLdContext(toAbsoluteUrl(top.getUrl()), getOgImage(), getSiteName(),
+                anchor.map(a -> toAbsoluteUrl(a.getUrl())).orElse(null));
+        MetadataRoleResolver roles = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        return new JsonLdBuilder(roles, new DateNormalizer(roles)).build(top, anchor, context, getRequestInfo().locale());
+    }
+
+    private String toAbsoluteUrl(String url) {
+        if (StringUtils.isBlank(url) || url.startsWith("http://") || url.startsWith("https://")) {
+            return url;
+        }
+        String base = navigationHelper.getApplicationUrl();
+        return (base.endsWith("/") ? base : base + "/") + (url.startsWith("/") ? url.substring(1) : url);
     }
 
     private PageDescription resolveDescription() {
