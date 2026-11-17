@@ -3,9 +3,11 @@
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
     <!-- META TAGS -->
     <meta charset="utf-8" />
-    <meta
-        name="description"
-        content="" />
+    <ui:fragment rendered="#{not empty seoBean.description}">
+        <meta
+            name="description"
+            content="#{seoBean.description}" />
+    </ui:fragment>
     <meta
         name="generator"
         content="Goobi viewer" />
