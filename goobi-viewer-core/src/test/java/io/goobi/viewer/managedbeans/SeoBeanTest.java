@@ -138,7 +138,7 @@ class SeoBeanTest extends AbstractTest {
         return page;
     }
 
-    private void loadCmsPage() {
+    private CMSPage loadCmsPage() {
         CMSPage cmsPage = mock(CMSPage.class);
         when(cmsPage.getRelatedPI()).thenReturn("PPN123");
         when(cmsPage.getId()).thenReturn(1L);
@@ -146,6 +146,8 @@ class SeoBeanTest extends AbstractTest {
         when(cmsPage.isPublished()).thenReturn(true);
         when(cmsPage.getComponents()).thenReturn(List.of());
         when(cmsBean.getCurrentPage()).thenReturn(cmsPage);
+        when(cmsBean.isUserHasAccess(cmsPage)).thenReturn(true);
+        return cmsPage;
     }
 
     private void setLogo(String url) {
@@ -401,14 +403,41 @@ class SeoBeanTest extends AbstractTest {
 
     /**
      * @see SeoBean#getTwitterCard()
-     * @verifies keep player for video
+     * @verifies keep player for video with permitted thumbnail
      */
     @Test
-    void getTwitterCard_shouldKeepPlayerForVideo() throws Exception {
+    void getTwitterCard_shouldKeepPlayerForVideoWithPermittedThumbnail() throws Exception {
+        PhysicalElement page = page("video/mp4", "00000001.mp4");
+        when(page.getThumbnailUrl()).thenReturn("https://example.org/thumb.jpg");
+        when(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)).thenReturn(AccessPermission.granted());
+        loadRecord(element(Map.of()), page);
+        assertEquals("player", bean("/viewObject.xhtml", 200).getTwitterCard());
+    }
+
+    /**
+     * @see SeoBean#getTwitterCard()
+     * @verifies be summary for video without permitted thumbnail
+     */
+    @Test
+    void getTwitterCard_shouldBeSummaryForVideoWithoutPermittedThumbnail() throws Exception {
         PhysicalElement page = page("video/mp4", "00000001.mp4");
         when(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)).thenReturn(AccessPermission.denied());
         loadRecord(element(Map.of()), page);
-        assertEquals("player", bean("/viewObject.xhtml", 200).getTwitterCard());
+        assertEquals("summary", bean("/viewObject.xhtml", 200).getTwitterCard());
+    }
+
+    /**
+     * @see SeoBean#getTwitterCard()
+     * @verifies be summary for video if access ticket required
+     */
+    @Test
+    void getTwitterCard_shouldBeSummaryForVideoIfAccessTicketRequired() throws Exception {
+        PhysicalElement page = page("video/mp4", "00000001.mp4");
+        when(page.getThumbnailUrl()).thenReturn("https://example.org/thumb.jpg");
+        when(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)).thenReturn(AccessPermission.granted());
+        loadRecord(element(Map.of()), page);
+        when(viewManager.isRecordAccessTicketRequired()).thenReturn(true);
+        assertEquals("summary", bean("/viewObject.xhtml", 200).getTwitterCard());
     }
 
     /**
@@ -453,6 +482,39 @@ class SeoBeanTest extends AbstractTest {
         SeoBean bean = bean("/cmsPage.xhtml", 200);
         assertEquals(SeoPageKind.CMS_WITH_WORK, bean.getPageKind());
         assertEquals(SITE_DESCRIPTION, bean.getDescription());
+    }
+
+    /**
+     * @see SeoBean#getDescription()
+     * @verifies use site description for cms page without access
+     */
+    @Test
+    void getDescription_shouldUseSiteDescriptionForCmsPageWithoutAccess() throws Exception {
+        CMSPage cmsPage = loadCmsPage();
+        when(cmsBean.isUserHasAccess(cmsPage)).thenReturn(false);
+        loadRecord(element(Map.of("MD_INFORMATION", List.of("Description of the linked work"))), null);
+        when(cmsBean.isRelatedWorkLoaded()).thenReturn(true);
+        SeoBean bean = bean("/cmsPage.xhtml", 200);
+        assertEquals(SeoPageKind.CMS_WITH_WORK, bean.getPageKind());
+        assertEquals(SITE_DESCRIPTION, bean.getDescription());
+        assertEquals(SITE_NAME, bean.getOgTitle());
+        verify(cmsPage, never()).getComponents();
+        verify(cmsPage, never()).getTitle(Locale.ENGLISH);
+    }
+
+    /**
+     * @see SeoBean#getOgTitle()
+     * @verifies use site name for unpublished cms page
+     */
+    @Test
+    void getOgTitle_shouldUseSiteNameForUnpublishedCmsPage() throws Exception {
+        CMSPage cmsPage = loadCmsPage();
+        when(cmsPage.isPublished()).thenReturn(false);
+        SeoBean bean = bean("/cmsPage.xhtml", 200);
+        assertEquals(SeoPageKind.CMS, bean.getPageKind());
+        assertEquals(SITE_NAME, bean.getOgTitle());
+        assertEquals(SITE_DESCRIPTION, bean.getDescription());
+        verify(cmsPage, never()).getTitle(Locale.ENGLISH);
     }
 
     /**

@@ -102,6 +102,8 @@ public class SeoBean {
     private RequestInfo requestInfo;
     private SeoPageKind pageKind;
     private Boolean accessTicketRequired;
+    private Boolean cmsPageVisible;
+    private MetadataRoleResolver roleResolver;
     private boolean descriptionComputed;
     private String description;
     private boolean ogTitleComputed;
@@ -169,6 +171,7 @@ public class SeoBean {
      * @should use view manager anchor
      * @should use linked work for cms page with work
      * @should skip work chain for cms page with access ticket
+     * @should use site description for cms page without access
      */
     public String getDescription() {
         if (!descriptionComputed) {
@@ -182,11 +185,12 @@ public class SeoBean {
     /**
      * Returns the title for the og:title and twitter:title tags.
      *
-     * @return label of the current structure element on record pages, the CMS page title on CMS pages, the translated page type name or the
-     *         website name on other pages; null on error pages
+     * @return label of the current structure element on record pages, the title of published CMS pages the requesting user may access, the
+     *         translated page type name or the website name on other pages; null on error pages
      * @should not use record title on login after record
      * @should use site name for unknown page type
      * @should use translated page type name for known view
+     * @should use site name for unpublished cms page
      */
     public String getOgTitle() {
         if (!ogTitleComputed) {
@@ -254,9 +258,12 @@ public class SeoBean {
     /**
      * Returns the value of the twitter:card tag.
      *
-     * @return player for video records, summary_large_image if there is an image, summary otherwise; null on error pages
+     * @return player for video records with an image and without access ticket, summary_large_image if there is an image, summary otherwise;
+     *         null on error pages
      * @should be summary without image
-     * @should keep player for video
+     * @should keep player for video with permitted thumbnail
+     * @should be summary for video without permitted thumbnail
+     * @should be summary for video if access ticket required
      */
     public String getTwitterCard() {
         SeoPageKind kind = getPageKind();
@@ -265,7 +272,7 @@ public class SeoBean {
         }
         if (kind == SeoPageKind.RECORD) {
             PhysicalElement page = getRecordViewManager().getCurrentPage();
-            if (page != null && page.getMediaType().isVideo()) {
+            if (page != null && page.getMediaType().isVideo() && !isAccessTicketRequired() && getOgImage() != null) {
                 return CARD_PLAYER;
             }
         }
@@ -323,7 +330,7 @@ public class SeoBean {
         Optional<StructElement> anchor = getAnchor();
         JsonLdContext context = new JsonLdContext(toAbsoluteUrl(top.getUrl()), getOgImage(), getSiteName(),
                 anchor.map(a -> toAbsoluteUrl(a.getUrl())).orElse(null));
-        MetadataRoleResolver roles = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        MetadataRoleResolver roles = getRoleResolver();
         return new JsonLdBuilder(roles, new DateNormalizer(roles)).build(top, anchor, context, getRequestInfo().locale());
     }
 
@@ -342,6 +349,9 @@ public class SeoBean {
         }
         Locale locale = getRequestInfo().locale();
         DescriptionResolver resolver = resolverFactory.apply(locale);
+        if ((kind == SeoPageKind.CMS || kind == SeoPageKind.CMS_WITH_WORK) && !isCmsPageVisible()) {
+            return resolver.forSiteOnly();
+        }
         return switch (kind) {
             case RECORD -> getUnrestrictedWork().map(top -> resolver.forRecord(top, getAnchor(), locale)).orElseGet(resolver::forSiteOnly);
             case CMS -> resolver.forCmsPage(cmsBean.getCurrentPage(), Optional.empty(), Optional.empty(), locale);
@@ -357,7 +367,7 @@ public class SeoBean {
         return switch (getPageKind()) {
             case ERROR -> null;
             case RECORD -> getRecordTitle();
-            case CMS, CMS_WITH_WORK -> getCmsTitle();
+            case CMS, CMS_WITH_WORK -> isCmsPageVisible() ? getCmsTitle() : getSiteName();
             default -> getPageTypeTitle();
         };
     }
@@ -486,6 +496,18 @@ public class SeoBean {
         return accessTicketRequired;
     }
 
+    /**
+     * Checks whether the current CMS page is published and accessible to the requesting user; admin backend access is deliberately ignored,
+     * because the meta tags are read by crawlers and link previews and must not reveal pages ordinary visitors cannot see.
+     */
+    private boolean isCmsPageVisible() {
+        if (cmsPageVisible == null) {
+            CMSPage page = cmsBean.getCurrentPage();
+            cmsPageVisible = page != null && page.isPublished() && cmsBean.isUserHasAccess(page);
+        }
+        return cmsPageVisible;
+    }
+
     private boolean isRelatedWorkLoaded() {
         try {
             return activeDocumentBean.isRecordLoaded() && cmsBean.isRelatedWorkLoaded();
@@ -502,8 +524,15 @@ public class SeoBean {
         return requestInfo;
     }
 
+    private MetadataRoleResolver getRoleResolver() {
+        if (roleResolver == null) {
+            roleResolver = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        }
+        return roleResolver;
+    }
+
     private DescriptionResolver createDescriptionResolver(Locale locale) {
-        MetadataRoleResolver roles = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        MetadataRoleResolver roles = getRoleResolver();
         DescriptionSentenceBuilder sentenceBuilder =
                 new DescriptionSentenceBuilder(roles, new DateNormalizer(roles), DescriptionSentenceBuilder.bundleTranslator(), this::getSiteName);
         return new DescriptionResolver(roles, sentenceBuilder, SiteDescription.forLocale(locale), ViewerResourceBundle::getDefaultLocale);
