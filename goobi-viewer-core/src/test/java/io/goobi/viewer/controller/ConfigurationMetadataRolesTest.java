@@ -85,6 +85,16 @@ class ConfigurationMetadataRolesTest {
     }
 
     /**
+     * @see Configuration#getMetadataRoleFields(MetadataRole)
+     * @verifies accept catalogue roles
+     */
+    @Test
+    void getMetadataRoleFields_shouldAcceptCatalogueRoles() {
+        assertEquals(List.of("MD_PUBLISHER"), config.getMetadataRoleFields(MetadataRole.PUBLISHER));
+        assertTrue(config.isMetadataRoleOverridden(MetadataRole.PUBLISHER));
+    }
+
+    /**
      * @see Configuration#isMetadataRoleOverridden(MetadataRole)
      * @verifies return false for empty role element
      */

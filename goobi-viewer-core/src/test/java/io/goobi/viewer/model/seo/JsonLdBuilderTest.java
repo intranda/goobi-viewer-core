@@ -50,6 +50,7 @@ class JsonLdBuilderTest {
             case CREATOR -> List.of("MD_CREATOR");
             case DATE -> List.of("MD_YEARPUBLISH");
             case DESCRIPTION -> List.of("MD_ABSTRACT");
+            default -> List.of();
         }, role -> false, () -> Locale.ENGLISH);
         return new JsonLdBuilder(roles, new DateNormalizer(roles));
     }

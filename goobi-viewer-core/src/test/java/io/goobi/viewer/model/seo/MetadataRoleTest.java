@@ -40,6 +40,9 @@ class MetadataRoleTest {
         assertEquals(List.of("MD_INFORMATION", "MD_ABSTRACT", "MD_CONTENTDESCRIPTION", "MD_DESCRIPTION", "MD_SCOPECONTENT",
                 "MD_RECORDDESCRIPTION"), MetadataRole.DESCRIPTION.getDefaultFields());
         assertEquals(List.of("MD_CREATOR", "MD_AUTHOR"), MetadataRole.CREATOR.getDefaultFields());
+        assertEquals(List.of("MD_PI_DOI", "MD_PI_DOI_URL"), MetadataRole.DOI.getDefaultFields());
+        assertEquals(List.of("MD_ACCESSLICENSE", "MD_USEANDREPRODUCTIONLICENSE"), MetadataRole.LICENSE.getDefaultFields());
+        assertEquals(List.of("MD_PLACEPUBLISH"), MetadataRole.PLACE.getDefaultFields());
     }
 
     /**
@@ -48,7 +51,6 @@ class MetadataRoleTest {
      */
     @Test
     void getByConfigName_shouldReturnEmptyForUnknownName() {
-        assertTrue(MetadataRole.getByConfigName("publisher").isEmpty());
         assertTrue(MetadataRole.getByConfigName("foo").isEmpty());
         assertTrue(MetadataRole.getByConfigName(null).isEmpty());
     }
@@ -60,6 +62,8 @@ class MetadataRoleTest {
     @Test
     void getByConfigName_shouldReturnRoleForKnownName() {
         assertEquals(Optional.of(MetadataRole.DESCRIPTION), MetadataRole.getByConfigName("description"));
+        assertEquals(Optional.of(MetadataRole.PUBLISHER), MetadataRole.getByConfigName("publisher"));
+        assertEquals(Optional.of(MetadataRole.DOI), MetadataRole.getByConfigName("doi"));
     }
 
     /**

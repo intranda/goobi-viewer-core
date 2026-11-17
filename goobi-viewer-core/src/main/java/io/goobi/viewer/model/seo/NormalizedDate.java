@@ -57,6 +57,35 @@ public record NormalizedDate(int startYear, Integer startMonth, Integer startDay
     }
 
     /**
+     * Returns the date in ISO 8601 form, with ranges written as an interval.
+     *
+     * @return {@code YYYY-MM-DD}, {@code YYYY-MM}, {@code YYYY} or {@code YYYY/YYYY} for ranges
+     * @should write range with slash
+     * @should keep month precision
+     */
+    public String toIso() {
+        if (isRange()) {
+            return String.format("%04d/%04d", startYear, endYear);
+        }
+        return toSchemaOrg();
+    }
+
+    /**
+     * Returns the date in the form expected by Highwire Press tags.
+     *
+     * @return {@code YYYY/MM/DD} for day precision; {@code YYYY} otherwise, for ranges the start year only
+     * @should write full date with slashes
+     * @should write year for month precision
+     * @should write start year for range
+     */
+    public String toHighwire() {
+        if (!isRange() && startMonth != null && startDay != null) {
+            return String.format("%04d/%02d/%02d", startYear, startMonth, startDay);
+        }
+        return String.format("%04d", startYear);
+    }
+
+    /**
      * Returns the date in the form shown to humans.
      *
      * @return {@code YYYY} or {@code YYYY–YYYY} for ranges

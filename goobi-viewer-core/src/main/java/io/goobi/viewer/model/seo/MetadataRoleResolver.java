@@ -138,6 +138,27 @@ public class MetadataRoleResolver {
     }
 
     /**
+     * Returns the first value of the given role that satisfies a condition.
+     *
+     * @param element element to read the fields from
+     * @param role role to resolve
+     * @param locale current language
+     * @param accept condition a value has to meet
+     * @return first valid value over the role's fields in list order that satisfies the condition, if any
+     * @should skip values rejected by predicate
+     * @should skip restricted values with predicate
+     */
+    public Optional<String> getFirstValue(StructElementStub element, MetadataRole role, Locale locale, Predicate<String> accept) {
+        for (String field : fields.apply(role)) {
+            Optional<String> match = resolveField(element, field, locale).values().stream().filter(accept).findFirst();
+            if (match.isPresent()) {
+                return match;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Returns the name of the field that supplies the first value of the given role.
      *
      * @param element element to read the fields from

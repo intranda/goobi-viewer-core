@@ -4297,6 +4297,7 @@ public class Configuration extends AbstractConfiguration {
      * @should return override replacing defaults
      * @should return defaults if not overridden
      * @should ignore unknown role and empty list
+     * @should accept catalogue roles
      * @should reflect override value
      */
     public List<String> getMetadataRoleFields(MetadataRole role) {

@@ -21,11 +21,17 @@
  */
 package io.goobi.viewer.model.seo;
 
+import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.HtmlParser;
+import io.goobi.viewer.controller.LicenseDescription;
+import io.goobi.viewer.model.metadata.MetadataTools;
+import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 
 /**
  * Prepares plain text values for SEO output.
@@ -34,6 +40,11 @@ public final class SeoValueFormatter {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final String ELLIPSIS = "…";
+    private static final String DOI_RESOLVER = "https://doi.org/";
+    private static final Pattern DOI_PREFIX = Pattern.compile("^(?:https?://(?:dx\\.)?doi\\.org/|doi:)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DOI = Pattern.compile("^10\\.\\d{4,9}/\\S+$");
+    private static final Pattern ISO2 = Pattern.compile("^[a-z]{2}$");
+    private static final Pattern HTTP_URL = Pattern.compile("^https?://.+", Pattern.CASE_INSENSITIVE);
 
     private SeoValueFormatter() {
     }
@@ -72,5 +83,83 @@ public final class SeoValueFormatter {
             cut = cut.substring(0, space);
         }
         return StringUtils.stripEnd(cut, " ,;:.-") + ELLIPSIS;
+    }
+
+    /**
+     * Reduces a DOI given as bare DOI, resolver URL or {@code doi:} value to the bare DOI.
+     *
+     * @param value value to convert
+     * @return bare DOI; empty if the value is not a DOI
+     * @should strip resolver prefix
+     * @should return empty for non doi
+     */
+    public static Optional<String> toBareDoi(String value) {
+        if (value == null) {
+            return Optional.empty();
+        }
+        String bare = DOI_PREFIX.matcher(value.trim()).replaceFirst("");
+        return DOI.matcher(bare).matches() ? Optional.of(bare) : Optional.empty();
+    }
+
+    /**
+     * Converts a DOI to its resolver URL.
+     *
+     * @param value DOI as bare DOI, resolver URL or {@code doi:} value
+     * @return {@code https://doi.org/} followed by the bare DOI; empty if the value is not a DOI
+     * @should add resolver prefix
+     */
+    public static Optional<String> toDoiUrl(String value) {
+        return toBareDoi(value).map(doi -> DOI_RESOLVER + doi);
+    }
+
+    /**
+     * Converts a language name or code to a two-letter ISO 639-1 code.
+     *
+     * @param value language name or code
+     * @return two-letter lower-case code; empty if the value cannot be converted
+     * @should convert three letter code
+     * @should return empty for unknown value
+     */
+    public static Optional<String> toIso2Language(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        String converted = MetadataTools.convertLanguageToIso2(value.trim());
+        if (converted == null) {
+            return Optional.empty();
+        }
+        String lower = converted.toLowerCase(Locale.ROOT);
+        return ISO2.matcher(lower).matches() ? Optional.of(lower) : Optional.empty();
+    }
+
+    /**
+     * Resolves a licence value to a licence URL.
+     *
+     * @param value URL or licence label
+     * @param config configuration providing the copyright widget licences and the licence descriptions
+     * @return the value itself if it is an http(s) URL; otherwise the URL configured for the value; empty if there is none
+     * @should keep url value
+     * @should use copyright widget url
+     * @should map license label to url
+     * @should return empty for unmapped text
+     */
+    public static Optional<String> toLicenseUrl(String value, Configuration config) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = value.trim();
+        if (HTTP_URL.matcher(trimmed).matches()) {
+            return Optional.of(trimmed);
+        }
+        CopyrightIndicatorLicense widget = config.getCopyrightIndicatorLicenseForValue(trimmed);
+        if (widget != null && StringUtils.isNotBlank(widget.getUrl())) {
+            return Optional.of(widget.getUrl());
+        }
+        return config.getLicenseDescriptions()
+                .stream()
+                .filter(license -> trimmed.equals(license.getLabel()))
+                .map(LicenseDescription::getUrl)
+                .filter(StringUtils::isNotBlank)
+                .findFirst();
     }
 }

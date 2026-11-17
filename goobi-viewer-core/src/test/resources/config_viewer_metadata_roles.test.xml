@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- Goobi viewer configuration file (for unit tests) -->
-<!-- Config with metadataRoles overrides, an unknown role, a stage 2 role and an empty role -->
+<!-- Config with metadataRoles overrides, an unknown role, a role overridden with its default field and an empty role -->
 
 <config>
     <configFolder>src/test/resources/nonexistent/</configFolder>

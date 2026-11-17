@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +45,7 @@ class MetadataRoleResolverTest {
             case CREATOR -> List.of("MD_CREATOR", "MD_AUTHOR");
             case TITLE -> List.of("MD_TITLE");
             case DATE -> List.of("MD_YEARPUBLISH");
+            default -> List.of();
         }, role -> false, () -> defaultLocale);
     }
 
@@ -110,6 +112,32 @@ class MetadataRoleResolverTest {
         StructElementStub el = element(Map.of("MD_ABSTRACT_LANG_DE", List.of("deutsch"), "MD_ABSTRACT_LANG_EN", List.of("english")));
         assertEquals(List.of("english"),
                 resolver(Locale.ENGLISH, "MD_ABSTRACT").getValues(el, MetadataRole.DESCRIPTION, Locale.FRENCH));
+    }
+
+    /**
+     * @see MetadataRoleResolver#getFirstValue(StructElementStub, MetadataRole, Locale, Predicate)
+     * @verifies skip values rejected by predicate
+     */
+    @Test
+    void getFirstValue_shouldSkipValuesRejectedByPredicate() {
+        StructElementStub el = element(Map.of("MD_PI_DOI", List.of("keine DOI"), "MD_PI_DOI_URL", List.of("https://doi.org/10.1234/x")));
+        assertEquals(Optional.of("https://doi.org/10.1234/x"),
+                doiResolver().getFirstValue(el, MetadataRole.DOI, Locale.ENGLISH, v -> SeoValueFormatter.toBareDoi(v).isPresent()));
+    }
+
+    /**
+     * @see MetadataRoleResolver#getFirstValue(StructElementStub, MetadataRole, Locale, Predicate)
+     * @verifies skip restricted values with predicate
+     */
+    @Test
+    void getFirstValue_shouldSkipRestrictedValuesWithPredicate() {
+        StructElementStub el = element(
+                Map.of("MD_PI_DOI", List.of(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED), "MD_PI_DOI_URL", List.of("10.1234/y")));
+        assertEquals(Optional.of("10.1234/y"), doiResolver().getFirstValue(el, MetadataRole.DOI, Locale.ENGLISH, v -> true));
+    }
+
+    private static MetadataRoleResolver doiResolver() {
+        return new MetadataRoleResolver(role -> List.of("MD_PI_DOI", "MD_PI_DOI_URL"), role -> false, () -> Locale.ENGLISH);
     }
 
     /**

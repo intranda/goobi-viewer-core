@@ -23,10 +23,20 @@ package io.goobi.viewer.model.seo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-class SeoValueFormatterTest {
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.LicenseDescription;
+import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
+
+class SeoValueFormatterTest extends AbstractTest {
 
     /**
      * @see SeoValueFormatter#truncate(String, int)
@@ -66,5 +76,99 @@ class SeoValueFormatterTest {
     @Test
     void toPlainText_shouldRemoveBrTagsAndCollapseWhitespace() {
         assertEquals("one two three", SeoValueFormatter.toPlainText("<p>one<br/>two\n\n  <b>three</b></p>"));
+    }
+
+    /**
+     * @see SeoValueFormatter#toBareDoi(String)
+     * @verifies strip resolver prefix
+     */
+    @Test
+    void toBareDoi_shouldStripResolverPrefix() {
+        assertEquals(Optional.of("10.1234/x"), SeoValueFormatter.toBareDoi("https://doi.org/10.1234/x"));
+        assertEquals(Optional.of("10.1234/x"), SeoValueFormatter.toBareDoi(" DOI:10.1234/x "));
+        assertEquals(Optional.of("10.1234/x"), SeoValueFormatter.toBareDoi("http://dx.doi.org/10.1234/x"));
+    }
+
+    /**
+     * @see SeoValueFormatter#toBareDoi(String)
+     * @verifies return empty for non doi
+     */
+    @Test
+    void toBareDoi_shouldReturnEmptyForNonDoi() {
+        assertTrue(SeoValueFormatter.toBareDoi("keine DOI").isEmpty());
+    }
+
+    /**
+     * @see SeoValueFormatter#toDoiUrl(String)
+     * @verifies add resolver prefix
+     */
+    @Test
+    void toDoiUrl_shouldAddResolverPrefix() {
+        assertEquals(Optional.of("https://doi.org/10.1234/x"), SeoValueFormatter.toDoiUrl("10.1234/x"));
+    }
+
+    /**
+     * @see SeoValueFormatter#toIso2Language(String)
+     * @verifies convert three letter code
+     */
+    @Test
+    void toIso2Language_shouldConvertThreeLetterCode() {
+        assertEquals(Optional.of("de"), SeoValueFormatter.toIso2Language("ger"));
+    }
+
+    /**
+     * @see SeoValueFormatter#toIso2Language(String)
+     * @verifies return empty for unknown value
+     */
+    @Test
+    void toIso2Language_shouldReturnEmptyForUnknownValue() {
+        assertTrue(SeoValueFormatter.toIso2Language("Deutsch; Englisch").isEmpty());
+    }
+
+    /**
+     * @see SeoValueFormatter#toLicenseUrl(String, Configuration)
+     * @verifies keep url value
+     */
+    @Test
+    void toLicenseUrl_shouldKeepUrlValue() {
+        assertEquals(Optional.of("https://creativecommons.org/licenses/by/4.0/"),
+                SeoValueFormatter.toLicenseUrl("https://creativecommons.org/licenses/by/4.0/", mock(Configuration.class)));
+    }
+
+    /**
+     * @see SeoValueFormatter#toLicenseUrl(String, Configuration)
+     * @verifies use copyright widget url
+     */
+    @Test
+    void toLicenseUrl_shouldUseCopyrightWidgetUrl() {
+        Configuration config = mock(Configuration.class);
+        when(config.getCopyrightIndicatorLicenseForValue("CC BY")).thenReturn(
+                new CopyrightIndicatorLicense("CC BY", "desc", List.of(), "https://example.org/by"));
+        assertEquals(Optional.of("https://example.org/by"), SeoValueFormatter.toLicenseUrl("CC BY", config));
+    }
+
+    /**
+     * @see SeoValueFormatter#toLicenseUrl(String, Configuration)
+     * @verifies map license label to url
+     */
+    @Test
+    void toLicenseUrl_shouldMapLicenseLabelToUrl() {
+        Configuration config = mock(Configuration.class);
+        LicenseDescription license = new LicenseDescription("https://example.org/pdm");
+        license.setLabel("Public Domain");
+        when(config.getLicenseDescriptions()).thenReturn(List.of(license));
+        assertEquals(Optional.of("https://example.org/pdm"), SeoValueFormatter.toLicenseUrl("Public Domain", config));
+    }
+
+    /**
+     * @see SeoValueFormatter#toLicenseUrl(String, Configuration)
+     * @verifies return empty for unmapped text
+     */
+    @Test
+    void toLicenseUrl_shouldReturnEmptyForUnmappedText() {
+        Configuration config = mock(Configuration.class);
+        when(config.getLicenseDescriptions()).thenReturn(List.of());
+        assertTrue(SeoValueFormatter.toLicenseUrl("Alle Rechte vorbehalten", config).isEmpty());
+        assertTrue(SeoValueFormatter.toLicenseUrl("  ", config).isEmpty());
     }
 }
