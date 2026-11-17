@@ -42,7 +42,7 @@ public class DescriptionSentenceBuilder {
     static final String ET_AL_KEY = "seo__sentence_et_al";
     private static final String ET_AL_DEFAULT = "et al.";
     private static final int MAX_CREATORS = 2;
-    private static final String UNTRANSLATED_MARKER = "zzz";
+    static final String UNTRANSLATED_MARKER = "zzz";
 
     private final MetadataRoleResolver resolver;
     private final DateNormalizer dateNormalizer;
