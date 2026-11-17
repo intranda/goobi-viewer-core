@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,6 +74,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.managedbeans.ActiveDocumentBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -180,6 +182,10 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     private String altoText;
     /** ALTO file charset (determined when loading). */
     private String altoCharset;
+    /** Sanitized HTML rendering of the ALTO full-text — cached, as JSF evaluates the getter several times per render. */
+    private String altoFulltextHtml;
+    /** Locale the cached HTML was rendered for; the annotation author names in it are translated. */
+    private Locale altoFulltextHtmlLocale;
     /** Format of the loaded word coordinates XML document. */
     private CoordsFormat wordCoordsFormat = CoordsFormat.UNCHECKED;
     /** Data repository name for the record to which this page belongs. */
@@ -993,22 +999,28 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         }
         if (StringUtils.isNotEmpty(altoText)) {
             wordCoordsFormat = CoordsFormat.ALTO;
-            String text = ALTOTools.getFulltext(altoText, altoCharset, false);
-            if (StringUtils.isNotEmpty(text)) {
-                // Sanitize the ALTO-produced HTML (which carries NamedEntityEnricher button
-                // markup) through the dedicated allowlist that permits only the <button> tag
-                // and its known attribute set. No <mark> here because Solr-highlight placeholder
-                // substitution (SearchHelper.replaceHighlightingPlaceholders) only runs on the
-                // snippet path (BrowseElement.fulltext), not on page-level fulltext rendering.
-                // Log a warning when the sanitizer had to remove markup, matching the previous
-                // regex-based behavior.
-                String cleanText = HtmlSanitizer.cleanFulltextWithNamedEntities(text);
-                if (cleanText.length() < text.length()) {
-                    text = cleanText;
-                    logger.warn("Disallowed markup found and removed from full-text in {}, page {}", pi, getOrder());
+            Locale locale = BeanUtils.getLocale();
+            if (altoFulltextHtml == null || !Objects.equals(altoFulltextHtmlLocale, locale)) {
+                String text = ALTOTools.getFulltextHtml(altoText, altoCharset, locale);
+                if (StringUtils.isNotEmpty(text)) {
+                    // Sanitize the ALTO-produced HTML (which carries NamedEntityEnricher button
+                    // markup) through the dedicated allowlist that permits the <button> tag and the
+                    // structural layout markup (div/aside/p/span/br) with their known attribute
+                    // sets. No <mark> here because Solr-highlight placeholder substitution
+                    // (SearchHelper.replaceHighlightingPlaceholders) only runs on the snippet path
+                    // (BrowseElement.fulltext), not on page-level fulltext rendering. Log a warning
+                    // when the sanitizer had to remove markup, matching the previous regex-based
+                    // behavior.
+                    String cleanText = HtmlSanitizer.cleanFulltextWithNamedEntities(text);
+                    if (cleanText.length() < text.length()) {
+                        text = cleanText;
+                        logger.warn("Disallowed markup found and removed from full-text in {}, page {}", pi, getOrder());
+                    }
                 }
+                altoFulltextHtml = text;
+                altoFulltextHtmlLocale = locale;
             }
-            return text;
+            return altoFulltextHtml;
         }
         wordCoordsFormat = CoordsFormat.NONE;
         if (fullText == null) {
@@ -1254,7 +1266,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public String getImageToPdfUrl() throws IndexUnreachableException {
-        return BeanUtils.getImageDeliveryBean().getPdf().getPdfUrl(BeanUtils.getActiveDocumentBean().getCurrentElement(), this);
+        // ActiveDocumentBean is null outside of JSF if the request has no session
+        ActiveDocumentBean adb = BeanUtils.getActiveDocumentBean();
+        return BeanUtils.getImageDeliveryBean().getPdf().getPdfUrl(adb != null ? adb.getCurrentElement() : null, this);
     }
 
     /**

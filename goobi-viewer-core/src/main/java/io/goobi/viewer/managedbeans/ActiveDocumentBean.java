@@ -1645,12 +1645,50 @@ public class ActiveDocumentBean implements Serializable {
      *
      * @return the absolute URL to the fullscreen image view for the current page
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws PresentationException
      * @should not throw NPE when getCurrentPage returns null in double page mode
      * @should not throw NPE when current page is null
+     * @should not throw NPE when viewManager is null
      */
-    public String getFullscreenImageUrl() throws IndexUnreachableException {
+    public String getFullscreenImageUrl() throws IndexUnreachableException, PresentationException {
         // Capture vm once so that a concurrent reset() cannot null the volatile field mid-method.
         // Also capture getCurrentPage() once to avoid TOCTOU between the null check and isDoubleImage().
+        ViewManager vm = this.viewManager;
+        PageType preferredPageType = isRedirectToImmersiveView(vm) ? PageType.viewImmersive : PageType.viewFullscreen;
+
+        if (vm != null && vm.isDoublePageMode()) {
+            PhysicalElement currentPage = vm.getCurrentPage();
+            if (currentPage != null && !currentPage.isDoubleImage()) {
+                Optional<PhysicalElement> currentLeftPage = vm.getCurrentLeftPage();
+                Optional<PhysicalElement> currentRightPage = vm.getCurrentRightPage();
+                if (currentLeftPage.isPresent() && currentRightPage.isPresent()) {
+                    return getPageUrl(preferredPageType.getName(), currentLeftPage.get().getOrder() + "-" + currentRightPage.get().getOrder());
+                }
+            }
+        }
+
+        return getPageUrl(preferredPageType.getName(), imageToShow);
+    }
+
+    private static boolean isRedirectToImmersiveView(ViewManager vm) throws IndexUnreachableException, PresentationException {
+        String immersiveViewCondition = DataManager.getInstance().getConfiguration().getUseImmersiveViewForFullscreenCondition();
+        if ("all".equalsIgnoreCase(immersiveViewCondition)) {
+            return true;
+        } else if ("alto".equalsIgnoreCase(immersiveViewCondition)) {
+            StructElement top = vm != null ? vm.getTopStructElement() : null;
+            return top != null && top.isLayoutTagAvailable();
+        } else {
+            return false;
+        }
+    }
+
+    /**
+     * getImmersiveUrl.
+     *
+     * @return the absolute URL to the immersive view for the current page
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public String getImmersiveUrl() throws IndexUnreachableException {
         ViewManager vm = this.viewManager;
         if (vm != null && vm.isDoublePageMode()) {
             PhysicalElement currentPage = vm.getCurrentPage();
@@ -1658,12 +1696,12 @@ public class ActiveDocumentBean implements Serializable {
                 Optional<PhysicalElement> currentLeftPage = vm.getCurrentLeftPage();
                 Optional<PhysicalElement> currentRightPage = vm.getCurrentRightPage();
                 if (currentLeftPage.isPresent() && currentRightPage.isPresent()) {
-                    return getPageUrl(PageType.viewFullscreen.getName(), currentLeftPage.get().getOrder() + "-" + currentRightPage.get().getOrder());
+                    return getPageUrl(PageType.viewImmersive.getName(), currentLeftPage.get().getOrder() + "-" + currentRightPage.get().getOrder());
                 }
             }
         }
 
-        return getPageUrl(PageType.viewFullscreen.getName(), imageToShow);
+        return getPageUrl(PageType.viewImmersive.getName(), imageToShow);
     }
 
     /**

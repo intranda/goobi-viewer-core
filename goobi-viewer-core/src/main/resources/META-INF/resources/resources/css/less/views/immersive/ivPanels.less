@@ -22,7 +22,7 @@
         padding: 16px 12px 12px;
         background-color: var(--bg-surface);
         box-shadow: var(--shadow-elevated);
-        transition: transform 0.25s ease;
+        transition: transform @immersive-transition;
     }
 
     &__panel-left {
@@ -81,6 +81,14 @@
         &:hover::after {
             background-color: var(--fg-brand);
         }
+
+        &:focus-visible {
+            .mx-immersive-focus-ring();
+
+            &::after {
+                background-color: var(--fg-brand);
+            }
+        }
     }
 
     &.-panel-open &__panel-resize-handle {
@@ -96,11 +104,7 @@
     }
 
     /* FULLSCREEN PANEL WIDTH */
-    &__viewer:fullscreen:not(.is-double-page) {
-        --_immersive-panel-width: @immersive-panel-width-fullscreen;
-    }
-
-    &__viewer:-webkit-full-screen:not(.is-double-page) {
+    &--fullscreen &__viewer:not(.is-double-page) {
         --_immersive-panel-width: @immersive-panel-width-fullscreen;
     }
 }

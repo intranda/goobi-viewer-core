@@ -14,7 +14,7 @@
             display: flex;
             align-items: stretch;
             overflow: hidden;
-            border: 1px solid var(--border-default);
+            border: 1px solid var(--border-input);
             border-radius: var(--radius-container);
             background: transparent;
             transition: border-color @immersive-transition;
@@ -123,9 +123,57 @@
 
     &__results-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
         margin-bottom: 8px;
+    }
+
+    &__results-filter {
+        display: flex;
+        gap: 14px;
+        margin-right: auto;
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    &__results-filter-btn {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 5px;
+        padding: 4px 0;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: var(--fg-muted);
+        font-family: inherit;
+        font-size: var(--font-size-caption);
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+            color @immersive-transition,
+            border-color @immersive-transition;
+
+        &:hover {
+            color: var(--fg-default);
+        }
+
+        &:focus-visible {
+            .mx-immersive-focus-ring();
+        }
+
+        &.-active {
+            border-bottom-color: var(--border-brand);
+            color: var(--fg-default);
+        }
+    }
+
+    &__results-filter-count {
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
     }
 
     &__results-count {
@@ -133,7 +181,7 @@
         font-weight: 600;
         letter-spacing: 0.04em;
         font-variant-numeric: tabular-nums;
-        opacity: 0.65;
+        color: var(--fg-muted);
     }
 
     &__results-nav {
@@ -205,6 +253,13 @@
         line-height: 1.45;
     }
 
+    &__results-body {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
     &__results-snippet {
         .mx-line-clamp(2);
         line-height: 1.45;
@@ -214,6 +269,15 @@
         background: transparent;
         color: var(--fg-brand);
         font-weight: 600;
+    }
+
+    &__results-tag {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--fg-muted);
+        font-size: var(--font-size-caption);
+        line-height: 1.45;
     }
 
     &__results-empty {

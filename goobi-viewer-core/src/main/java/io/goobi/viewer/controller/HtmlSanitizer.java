@@ -283,13 +283,15 @@ public final class HtmlSanitizer {
     }
 
     /**
-     * Sanitize page-level fulltext output produced by the ALTO reading pipeline (see
-     * {@link io.goobi.viewer.controller.ALTOTools#getFulltext(String, String, boolean)} and the
-     * {@code NamedEntityEnricher} it pipes through). Allows only the {@code <button>} tag with
+     * Sanitize page-level fulltext output produced by the ALTO display pipeline (see
+     * {@link io.goobi.viewer.controller.ALTOTools#getFulltextHtml(String, String, java.util.Locale)} and the
+     * {@code AltoHtmlBuilder}/{@code NamedEntityEnricher} it pipes through). Allows only the {@code <button>} tag with
      * the exact attribute set that {@code NamedEntityEnricher.CONTENT_TEMPLATE} emits:
      * {@code class}, {@code type}, and the four
      * {@code data-entity-id|data-entity-type|data-entity-authority-data-uri|data-entity-authority-data-search}
-     * attributes. No {@code href}, no other URL-bearing attribute, no other tag.
+     * attributes, plus the structural layout markup emitted by {@code AltoHtmlBuilder}
+     * ({@code div}, {@code aside}, {@code p}, {@code span}, {@code br} with {@code class},
+     * {@code data-author} and {@code title}). No {@code href} and no other URL-bearing attribute.
      *
      * <p>
      * Used for the ALTO branch of {@code PhysicalElement.getFullText()}. The plain-fulltext
@@ -298,16 +300,17 @@ public final class HtmlSanitizer {
      * </p>
      *
      * @param input raw fulltext HTML from the ALTO pipeline; may be {@code null}
-     * @return sanitized HTML containing only allowlisted {@code <button>} markup; {@code null}
-     *         if input was {@code null}
+     * @return sanitized HTML containing only allowlisted markup; {@code null} if input was {@code null}
      * @should return null when input is null
      * @should return empty string when input is empty
      * @should preserve full NamedEntityEnricher button markup
+     * @should preserve alto layout markup
      * @should strip script tags
      * @should strip onclick attribute on button
      * @should strip mark tag
      * @should strip anchor tag
      * @should strip unknown data attribute on button
+     * @should strip style attribute on span
      * @should preserve plain text content alongside button
      */
     public static String cleanFulltextWithNamedEntities(String input) {
@@ -320,7 +323,7 @@ public final class HtmlSanitizer {
         // Empty base URI: no URL-bearing attribute is allowed (data-entity-authority-data-uri
         // and data-entity-authority-data-search are data-* attributes, not URL attributes as
         // far as Jsoup's protocol filter is concerned). prettyPrint(false) keeps the
-        // structural whitespace produced by AltoTextReader (page/block/line separators) intact.
+        // structural whitespace produced by the ALTO HTML builder (page/block/line separators) intact.
         return Jsoup.clean(input, "", buildFulltextWithNamedEntitiesSafelist(),
                 new Document.OutputSettings().prettyPrint(false));
     }
@@ -485,21 +488,28 @@ public final class HtmlSanitizer {
      * per call (defensive copy) — see rationale on {@link #buildRichTextSafelist()}.
      *
      * <p>
-     * Deny-by-default. Only {@code <button>} survives, and only with the six attributes
-     * emitted by {@code NamedEntityEnricher.CONTENT_TEMPLATE}. Any other attribute
-     * ({@code formaction}, {@code onclick}, unknown {@code data-*}, …) is dropped.
+     * Deny-by-default. {@code <button>} survives with only the six attributes emitted by
+     * {@code NamedEntityEnricher.CONTENT_TEMPLATE}. In addition the structural markup produced by
+     * {@code AltoHtmlBuilder} / {@code LayoutTagEnricher} is permitted: {@code <div>}, {@code <aside>}, {@code <p>},
+     * {@code <span>} and {@code <br>} with a {@code class} (and {@code data-author} on the annotation wrappers) — none
+     * of which are URL-bearing attributes. Any other attribute ({@code formaction}, {@code onclick},
+     * {@code style}, unknown {@code data-*}, …) is dropped.
      * </p>
      */
     private static Safelist buildFulltextWithNamedEntitiesSafelist() {
         return new Safelist()
-                .addTags("button")
+                .addTags("button", "div", "aside", "p", "span", "br")
                 .addAttributes("button",
                         "class",
                         "type",
                         "data-entity-id",
                         "data-entity-type",
                         "data-entity-authority-data-uri",
-                        "data-entity-authority-data-search");
+                        "data-entity-authority-data-search")
+                .addAttributes("div", "class")
+                .addAttributes("aside", "class")
+                .addAttributes("p", "class", "data-author", "title")
+                .addAttributes("span", "class");
     }
 
     /**

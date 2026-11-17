@@ -37,7 +37,11 @@
     <ui:define name="content-immersive">
         <!-- RECORD -->
         <ui:fragment rendered="#{!activeDocumentBean.viewManager.recordAccessTicketRequired}">
-            <ui:include src="/resources/includes/immersive/iv_layout.xhtml" />
+            <ui:include src="/resources/includes/immersive/iv_layout.xhtml">
+                <ui:param
+                    name="embedded"
+                    value="#{false}" />
+            </ui:include>
         </ui:fragment>
 
         <!-- ACCESS TICKET -->

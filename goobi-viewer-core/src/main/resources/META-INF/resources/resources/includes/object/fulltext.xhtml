@@ -7,45 +7,90 @@
         id="fulltext-box"
         class="view-fulltext__box">
         <ui:fragment rendered="#{activeDocumentBean.viewManager.getFulltextMimeType(navigationHelper.localeString) == 'text/plain'}">
-            <pre>
-                <!-- SINGLE PAGE -->
-                <ui:fragment rendered="#{!activeDocumentBean.viewManager.doublePageMode}">
-                    <h:outputText
-                        rendered="#{activeDocumentBean.viewManager.currentPage.fullText != null}"
-                        value="#{activeDocumentBean.viewManager.currentPage.fullText}"
-                        escape="false" />
-                    <h:outputText
-                        value="#{msg.noFulltextAvailable}"
-                        rendered="#{activeDocumentBean.viewManager.currentPage.fullText == null}" />
-                </ui:fragment>
-                <!-- DOUBLE PAGE -->
-                <ui:fragment rendered="#{activeDocumentBean.viewManager.doublePageMode}">
-                    <!-- LEFT PAGE -->
-                    <ui:fragment rendered="#{activeDocumentBean.viewManager.currentLeftPage != null}">
+            <!-- ALTO -->
+            <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.altoAvailable}">
+                <div class="view-fulltext__alto">
+                    <!-- SINGLE PAGE -->
+                    <ui:fragment rendered="#{!activeDocumentBean.viewManager.doublePageMode}">
                         <h:outputText
-                            rendered="#{activeDocumentBean.viewManager.currentLeftPage.fullText != null}"
-                            value="#{activeDocumentBean.viewManager.currentLeftPage.fullText}"
+                            rendered="#{activeDocumentBean.viewManager.currentPage.fullText != null}"
+                            value="#{activeDocumentBean.viewManager.currentPage.fullText}"
                             escape="false" />
                         <h:outputText
                             value="#{msg.noFulltextAvailable}"
-                            rendered="#{activeDocumentBean.viewManager.currentLeftPage.fullText == null}" />
+                            rendered="#{activeDocumentBean.viewManager.currentPage.fullText == null}" />
                     </ui:fragment>
-                    <!-- SEPARATOR -->
-                    <ui:fragment rendered="#{activeDocumentBean.viewManager.currentLeftPage != null and activeDocumentBean.viewManager.currentRightPage != null}">
-                        <hr />
+                    <!-- DOUBLE PAGE -->
+                    <ui:fragment rendered="#{activeDocumentBean.viewManager.doublePageMode}">
+                        <!-- LEFT PAGE -->
+                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentLeftPage != null}">
+                            <h:outputText
+                                rendered="#{activeDocumentBean.viewManager.currentLeftPage.fullText != null}"
+                                value="#{activeDocumentBean.viewManager.currentLeftPage.fullText}"
+                                escape="false" />
+                            <h:outputText
+                                value="#{msg.noFulltextAvailable}"
+                                rendered="#{activeDocumentBean.viewManager.currentLeftPage.fullText == null}" />
+                        </ui:fragment>
+                        <!-- SEPARATOR -->
+                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentLeftPage != null and activeDocumentBean.viewManager.currentRightPage != null}">
+                            <hr />
+                        </ui:fragment>
+                        <!-- RIGHT PAGE -->
+                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentRightPage != null}">
+                            <h:outputText
+                                rendered="#{activeDocumentBean.viewManager.currentRightPage.fullText != null}"
+                                value="#{activeDocumentBean.viewManager.currentRightPage.fullText}"
+                                escape="false" />
+                            <h:outputText
+                                value="#{msg.noFulltextAvailable}"
+                                rendered="#{activeDocumentBean.viewManager.currentRightPage.fullText == null}" />
+                        </ui:fragment>
                     </ui:fragment>
-                    <!-- RIGHT PAGE -->
-                    <ui:fragment rendered="#{activeDocumentBean.viewManager.currentRightPage != null}">
+                </div>
+            </ui:fragment>
+            <!-- PLAIN TEXT -->
+            <ui:fragment rendered="#{!activeDocumentBean.viewManager.currentPage.altoAvailable}">
+                <pre>
+                    <!-- SINGLE PAGE -->
+                    <ui:fragment rendered="#{!activeDocumentBean.viewManager.doublePageMode}">
                         <h:outputText
-                            rendered="#{activeDocumentBean.viewManager.currentRightPage.fullText != null}"
-                            value="#{activeDocumentBean.viewManager.currentRightPage.fullText}"
+                            rendered="#{activeDocumentBean.viewManager.currentPage.fullText != null}"
+                            value="#{activeDocumentBean.viewManager.currentPage.fullText}"
                             escape="false" />
                         <h:outputText
                             value="#{msg.noFulltextAvailable}"
-                            rendered="#{activeDocumentBean.viewManager.currentRightPage.fullText == null}" />
+                            rendered="#{activeDocumentBean.viewManager.currentPage.fullText == null}" />
                     </ui:fragment>
-                </ui:fragment>
-            </pre>
+                    <!-- DOUBLE PAGE -->
+                    <ui:fragment rendered="#{activeDocumentBean.viewManager.doublePageMode}">
+                        <!-- LEFT PAGE -->
+                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentLeftPage != null}">
+                            <h:outputText
+                                rendered="#{activeDocumentBean.viewManager.currentLeftPage.fullText != null}"
+                                value="#{activeDocumentBean.viewManager.currentLeftPage.fullText}"
+                                escape="false" />
+                            <h:outputText
+                                value="#{msg.noFulltextAvailable}"
+                                rendered="#{activeDocumentBean.viewManager.currentLeftPage.fullText == null}" />
+                        </ui:fragment>
+                        <!-- SEPARATOR -->
+                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentLeftPage != null and activeDocumentBean.viewManager.currentRightPage != null}">
+                            <hr />
+                        </ui:fragment>
+                        <!-- RIGHT PAGE -->
+                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentRightPage != null}">
+                            <h:outputText
+                                rendered="#{activeDocumentBean.viewManager.currentRightPage.fullText != null}"
+                                value="#{activeDocumentBean.viewManager.currentRightPage.fullText}"
+                                escape="false" />
+                            <h:outputText
+                                value="#{msg.noFulltextAvailable}"
+                                rendered="#{activeDocumentBean.viewManager.currentRightPage.fullText == null}" />
+                        </ui:fragment>
+                    </ui:fragment>
+                </pre>
+            </ui:fragment>
         </ui:fragment>
 
         <ui:fragment rendered="#{activeDocumentBean.viewManager.getFulltextMimeType(navigationHelper.localeString) != 'text/plain'}">

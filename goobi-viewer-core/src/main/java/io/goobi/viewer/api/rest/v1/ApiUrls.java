@@ -80,6 +80,8 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String RECORDS_MANIFEST_SEARCH = "/manifest/search";
     public static final String RECORDS_LAYER = "/layers/{name}";
     public static final String RECORDS_NER_TAGS = "/ner/tags";
+    public static final String RECORDS_LAYOUT_TAGS = "/layout/tags";
+    public static final String RECORDS_LAYOUT_TAGS_INDEX = "/layout/tags/index";
     public static final String RECORDS_PLAINTEXT = "/plaintext";
     public static final String RECORDS_PLAINTEXT_ZIP = "/plaintext.zip";
     public static final String RECORDS_ALTO = "/alto";
@@ -117,6 +119,7 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String RECORDS_PAGES_COMMENTS = "/{pageNo}/comments";
     public static final String RECORDS_PAGES_COMMENTS_COMMENT = "/{pageNo}/comments/{id}";
     public static final String RECORDS_PAGES_TEXT = "/{pageNo}/text";
+    public static final String RECORDS_PAGES_LAYOUT = "/{pageNo}/text/layout";
 
     public static final String RECORDS_FILES = "/records/{pi}/files";
     public static final String RECORDS_FILES_PLAINTEXT = "/plaintext/{filename}";
