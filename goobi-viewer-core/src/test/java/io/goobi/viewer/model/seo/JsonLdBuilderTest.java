@@ -24,8 +24,10 @@ package io.goobi.viewer.model.seo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +46,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 class JsonLdBuilderTest extends AbstractTest {
 
     private static final JsonLdContext CTX = new JsonLdContext("https://example.org/object/PPN1/1/", "https://example.org/img.jpg",
-            "Example Library", "https://example.org/toc/PPN0/1/");
+            "Example Library", "https://example.org/toc/PPN0/1/", null);
 
     private static JsonLdBuilder builder() {
         MetadataRoleResolver roles = new MetadataRoleResolver(role -> switch (role) {
@@ -211,7 +214,7 @@ class JsonLdBuilderTest extends AbstractTest {
     @Test
     void build_shouldOmitImageIfContextHasNone() {
         JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"))), Optional.empty(),
-                new JsonLdContext(CTX.url(), null, CTX.siteName(), null));
+                new JsonLdContext(CTX.url(), null, CTX.siteName(), null, null));
         assertFalse(json.has("image"));
     }
 
@@ -245,8 +248,9 @@ class JsonLdBuilderTest extends AbstractTest {
      */
     @Test
     void build_shouldWriteCatalogueProperties() {
-        JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"), "MD_LANGUAGE", List.of("ger"), "URN", List.of("urn:nbn:de:example-1"),
-                "MD_PUBLISHER", List.of("Musterverlag"), "MD_PLACEPUBLISH", List.of("Musterstadt"), "MD_ISBN", List.of("978-3-16-148410-0"))));
+        JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"), "MD_LANGUAGE", List.of("ger"),
+                "URN", List.of("urn:nbn:de:example-1"), "MD_PUBLISHER", List.of("Musterverlag"), "MD_PLACEPUBLISH", List.of("Musterstadt"),
+                "MD_ISBN", List.of("978-3-16-148410-0"))));
         assertEquals("de", json.getString("inLanguage"));
         assertEquals("urn:nbn:de:example-1", json.getString("identifier"));
         assertEquals("Organization", json.getJSONObject("publisher").getString("@type"));
@@ -361,5 +365,146 @@ class JsonLdBuilderTest extends AbstractTest {
         assertFalse(result.contains(">"));
         assertFalse(result.contains("&"));
         assertEquals(publisher, new JSONObject(result).getJSONObject("publisher").getString("name"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies omit restricted anchor issn from is part of
+     */
+    @Test
+    void build_shouldOmitRestrictedAnchorIssnFromIsPartOf() {
+        JSONObject json = build(element("PeriodicalVolume", Map.of("MD_TITLE", List.of("Vol"))), Optional.of(element("Periodical",
+                Map.of("MD_TITLE", List.of("Anchor"), "MD_ISSN", List.of(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED)))), CTX);
+        JSONObject part = json.getJSONObject("isPartOf");
+        assertEquals("Anchor", part.getString("name"));
+        assertFalse(part.has("issn"));
+        assertFalse(json.toString().contains(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies link archive component to archive parent
+     */
+    @Test
+    void build_shouldLinkArchiveComponentToArchiveParent() {
+        JsonLdContext ctx = new JsonLdContext(CTX.url(), CTX.imageUrl(), CTX.siteName(), CTX.anchorUrl(),
+                new ArchiveLink("Series 1", "https://example.org/archives/A1/?selected=s1#selected"));
+        JSONObject json = build(element("File", Map.of("MD_TITLE", List.of("T"), "EAD_NODE_ID", List.of("n1"))),
+                Optional.of(element("Periodical", Map.of("MD_TITLE", List.of("Anchor")))), ctx);
+        assertEquals("ArchiveComponent", json.getString("@type"));
+        JSONObject part = json.getJSONObject("isPartOf");
+        assertEquals("ArchiveComponent", part.getString("@type"));
+        assertEquals("Series 1", part.getString("name"));
+        assertEquals("https://example.org/archives/A1/?selected=s1#selected", part.getString("url"));
+        assertEquals(Set.of("@type", "name", "url"), part.keySet());
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies keep anchor as part of for other types
+     */
+    @Test
+    void build_shouldKeepAnchorAsPartOfForOtherTypes() {
+        JsonLdContext ctx = new JsonLdContext(CTX.url(), CTX.imageUrl(), CTX.siteName(), CTX.anchorUrl(),
+                new ArchiveLink("Series 1", "https://example.org/archives/A1/?selected=s1#selected"));
+        JSONObject json = build(element("PeriodicalVolume", Map.of("MD_TITLE", List.of("Vol"), "EAD_NODE_ID", List.of("n1"))),
+                Optional.of(element("Periodical", Map.of("MD_TITLE", List.of("Anchor")))), ctx);
+        assertEquals("PublicationVolume", json.getString("@type"));
+        JSONObject part = json.getJSONObject("isPartOf");
+        assertEquals("Periodical", part.getString("@type"));
+        assertEquals(CTX.anchorUrl(), part.getString("url"));
+        JSONObject withoutParent = build(element("File", Map.of("MD_TITLE", List.of("T"), "EAD_NODE_ID", List.of("n1"))));
+        assertFalse(withoutParent.has("isPartOf"));
+    }
+
+    /**
+     * @see JsonLdBuilder#buildBreadcrumbList(List)
+     * @verifies number items from one
+     */
+    @Test
+    void buildBreadcrumbList_shouldNumberItemsFromOne() {
+        String result = JsonLdBuilder.buildBreadcrumbList(List.of(new BreadcrumbItem("Home", "https://example.org/viewer/"),
+                new BreadcrumbItem("Anchor", "https://example.org/viewer/toc/PPN0/1/"),
+                new BreadcrumbItem("Vol", "https://example.org/viewer/object/PPN1/1/")));
+        assertNotNull(result);
+        JSONObject json = new JSONObject(result);
+        assertEquals("https://schema.org", json.getString("@context"));
+        assertEquals("BreadcrumbList", json.getString("@type"));
+        JSONArray elements = json.getJSONArray("itemListElement");
+        assertEquals(3, elements.length());
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < elements.length(); i++) {
+            JSONObject item = elements.getJSONObject(i);
+            assertEquals("ListItem", item.getString("@type"));
+            assertEquals(i + 1, item.getInt("position"));
+            names.add(item.getString("name"));
+        }
+        assertEquals(List.of("Home", "Anchor", "Vol"), names);
+        assertEquals("https://example.org/viewer/object/PPN1/1/", elements.getJSONObject(2).getString("item"));
+    }
+
+    /**
+     * @see JsonLdBuilder#buildBreadcrumbList(List)
+     * @verifies skip items without url
+     */
+    @Test
+    void buildBreadcrumbList_shouldSkipItemsWithoutUrl() {
+        String result = JsonLdBuilder.buildBreadcrumbList(List.of(new BreadcrumbItem("Home", "https://example.org/viewer/"),
+                new BreadcrumbItem("No link", ""), new BreadcrumbItem("", "https://example.org/viewer/nameless/"),
+                new BreadcrumbItem("Vol", "https://example.org/viewer/object/PPN1/1/")));
+        assertNotNull(result);
+        JSONArray elements = new JSONObject(result).getJSONArray("itemListElement");
+        assertEquals(2, elements.length());
+        assertEquals("Vol", elements.getJSONObject(1).getString("name"));
+        assertEquals(2, elements.getJSONObject(1).getInt("position"));
+    }
+
+    /**
+     * @see JsonLdBuilder#buildBreadcrumbList(List)
+     * @verifies return null for single item
+     */
+    @Test
+    void buildBreadcrumbList_shouldReturnNullForSingleItem() {
+        assertNull(JsonLdBuilder.buildBreadcrumbList(List.of(new BreadcrumbItem("Home", "https://example.org/viewer/"))));
+        assertNull(JsonLdBuilder.buildBreadcrumbList(List.of(new BreadcrumbItem("Home", "https://example.org/viewer/"),
+                new BreadcrumbItem("Vol", null))));
+        assertNull(JsonLdBuilder.buildBreadcrumbList(List.of()));
+    }
+
+    /**
+     * @see JsonLdBuilder#buildBreadcrumbList(List)
+     * @verifies escape script breaking characters
+     */
+    @Test
+    void buildBreadcrumbList_shouldEscapeScriptBreakingCharacters() {
+        String collection = "</script><!-- A & B";
+        String result = JsonLdBuilder.buildBreadcrumbList(List.of(new BreadcrumbItem("Home", "https://example.org/viewer/"),
+                new BreadcrumbItem(collection, "https://example.org/viewer/search/-/-/1/-/DC%3Aa/")));
+        assertNotNull(result);
+        assertFalse(result.contains("<"));
+        assertFalse(result.contains(">"));
+        assertFalse(result.contains("&"));
+        assertEquals(collection, new JSONObject(result).getJSONArray("itemListElement").getJSONObject(1).getString("name"));
+    }
+
+    /**
+     * @see JsonLdBuilder#isArchiveComponent(io.goobi.viewer.model.viewer.StructElementStub)
+     * @verifies be true for unmapped docstruct with ead node id
+     */
+    @Test
+    void isArchiveComponent_shouldBeTrueForUnmappedDocstructWithEadNodeId() {
+        assertTrue(JsonLdBuilder.isArchiveComponent(element("File", Map.of("EAD_NODE_ID", List.of("n1")))));
+    }
+
+    /**
+     * @see JsonLdBuilder#isArchiveComponent(io.goobi.viewer.model.viewer.StructElementStub)
+     * @verifies be false for mapped docstruct or without ead node id
+     */
+    @Test
+    void isArchiveComponent_shouldBeFalseForMappedDocstructOrWithoutEadNodeId() {
+        assertFalse(JsonLdBuilder.isArchiveComponent(element("Monograph", Map.of("EAD_NODE_ID", List.of("n1")))));
+        assertFalse(JsonLdBuilder.isArchiveComponent(element("File", Map.of())));
+        assertFalse(JsonLdBuilder.isArchiveComponent(element("File",
+                Map.of("EAD_NODE_ID", List.of(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED)))));
     }
 }

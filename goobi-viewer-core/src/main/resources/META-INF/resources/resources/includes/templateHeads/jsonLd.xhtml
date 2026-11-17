@@ -9,4 +9,11 @@
                 escape="false" />
         </script>
     </ui:fragment>
+    <ui:fragment rendered="#{seoBean.renderJsonLd and not empty seoBean.breadcrumbJsonLd}">
+        <script type="application/ld+json">
+            <h:outputText
+                value="#{seoBean.breadcrumbJsonLd}"
+                escape="false" />
+        </script>
+    </ui:fragment>
 </ui:composition>

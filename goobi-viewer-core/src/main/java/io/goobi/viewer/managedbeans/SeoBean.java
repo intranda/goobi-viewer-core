@@ -22,6 +22,7 @@
 package io.goobi.viewer.managedbeans;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -33,15 +34,20 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
+import io.goobi.viewer.model.archives.ArchiveEntry;
 import io.goobi.viewer.model.cms.SimpleMediaHolder;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.seo.ArchiveLink;
+import io.goobi.viewer.model.seo.BreadcrumbItem;
 import io.goobi.viewer.model.seo.DateNormalizer;
 import io.goobi.viewer.model.seo.DescriptionResolver;
 import io.goobi.viewer.model.seo.DescriptionSentenceBuilder;
@@ -54,6 +60,8 @@ import io.goobi.viewer.model.seo.SeoPageKindDetector;
 import io.goobi.viewer.model.seo.SeoValueFormatter;
 import io.goobi.viewer.model.seo.SiteDescription;
 import io.goobi.viewer.model.translations.IPolyglott;
+import io.goobi.viewer.model.viewer.CompoundLabeledLink;
+import io.goobi.viewer.model.viewer.LabeledLink;
 import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
@@ -113,6 +121,8 @@ public class SeoBean {
     private String ogImage;
     private boolean jsonLdComputed;
     private String jsonLd;
+    private boolean breadcrumbJsonLdComputed;
+    private String breadcrumbJsonLd;
     private String siteName;
     private boolean themeLoaded;
     private ThemeConfiguration theme;
@@ -326,6 +336,12 @@ public class SeoBean {
      * @should omit image if access denied
      * @should write absolute urls
      * @should join relative url with application url without double slash
+     * @should link archive parent from view manager
+     * @should omit archive parent if tree not loaded
+     * @should omit archive parent if entry not in tree
+     * @should omit archive parent with access conditions
+     * @should not read archive tree without archive widget
+     * @should not read archive tree for other types
      */
     public String getJsonLd() {
         if (!jsonLdComputed) {
@@ -346,11 +362,121 @@ public class SeoBean {
         }
         Optional<StructElement> anchor = getAnchor();
         JsonLdContext context = new JsonLdContext(toAbsoluteUrl(top.getUrl()), getOgImage(), getSiteName(),
-                anchor.map(a -> toAbsoluteUrl(a.getUrl())).orElse(null));
+                anchor.map(a -> toAbsoluteUrl(a.getUrl())).orElse(null), getArchiveParent(viewManager, top));
+        return createJsonLdBuilder().build(top, anchor, context, getRequestInfo().locale());
+    }
+
+    /**
+     * Returns the schema.org BreadcrumbList of the loaded record for embedding in a second script block.
+     *
+     * <p>The entries are the start page, the collection levels shown in the visible breadcrumbs, the anchor and the record.
+     *
+     * @return JSON with escaped angle brackets and ampersands; null if the JSON-LD block is not rendered, fewer than two entries exist or the
+     *         serialization fails
+     * @should list home anchor and work
+     * @should insert collection levels
+     * @should be null if access ticket required
+     * @should be null on non record pages
+     */
+    public String getBreadcrumbJsonLd() {
+        if (!breadcrumbJsonLdComputed) {
+            breadcrumbJsonLdComputed = true;
+            breadcrumbJsonLd = resolveBreadcrumbJsonLd();
+        }
+        return breadcrumbJsonLd;
+    }
+
+    private String resolveBreadcrumbJsonLd() {
+        if (!isRenderJsonLd()) {
+            return null;
+        }
+        ViewManager viewManager = getRecordViewManager();
+        StructElement top = viewManager == null ? null : viewManager.getTopStructElement();
+        if (top == null) {
+            return null;
+        }
+        Locale locale = getRequestInfo().locale();
+        JsonLdBuilder builder = createJsonLdBuilder();
+        List<BreadcrumbItem> items = new ArrayList<>();
+        items.add(new BreadcrumbItem(getSiteName(), navigationHelper.getApplicationUrl()));
+        items.addAll(getCollectionBreadcrumbs(top, locale));
+        getAnchor().ifPresent(a -> items.add(new BreadcrumbItem(builder.getName(a, locale).orElse(null), toAbsoluteUrl(a.getUrl()))));
+        items.add(new BreadcrumbItem(builder.getName(top, locale).orElse(null), toAbsoluteUrl(top.getUrl())));
+        return JsonLdBuilder.buildBreadcrumbList(items);
+    }
+
+    /**
+     * Returns the collection levels of the record as the visible breadcrumbs show them.
+     *
+     * <p>Like the visible breadcrumbs, the levels are only added if hierarchy breadcrumbs are enabled for a collection field and the record
+     * belongs to exactly one collection of that field. Building the links queries the CMS collections of the field and, for CMS collections
+     * with a representative record, the index.
+     *
+     * @param top the record
+     * @param locale language of the collection names
+     * @return entries from the top collection level down; empty if no collection levels are shown
+     * @should return empty list without hierarchy field
+     * @should return empty list for several collections
+     */
+    List<BreadcrumbItem> getCollectionBreadcrumbs(StructElement top, Locale locale) {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        String field = config.getCollectionHierarchyField();
+        if (field == null) {
+            return List.of();
+        }
+        List<String> collections = top.getMetadataValues(field);
+        if (collections.size() != 1 || !MetadataRoleResolver.isValidValue(collections.get(0))) {
+            return List.of();
+        }
+        List<String> hierarchy = StringTools.getHierarchyForCollection(collections.get(0), config.getCollectionSplittingChar(field));
+        List<BreadcrumbItem> items = new ArrayList<>(hierarchy.size());
+        for (LabeledLink link : new CompoundLabeledLink("browseCollection", "", field, hierarchy, 0).getSubLinks()) {
+            items.add(new BreadcrumbItem(ViewerResourceBundle.getTranslation(link.getName(), locale), toAbsoluteUrl(link.getUrl())));
+        }
+        return items;
+    }
+
+    /**
+     * Returns the parent node of the archive node linked to the record.
+     *
+     * <p>Only the archive tree the view manager loaded when opening the record is read. A parent node with access conditions is never linked;
+     * only the presence of conditions is checked, because evaluating them would query the index and the database on every request.
+     *
+     * <p>The tree is only read for archive components whose archive node exists in the index, the same gate as the visible archive widget: for
+     * a node missing from a partly loaded tree, the lookup would query the index while holding the lock of the application-wide tree, and
+     * misses are not cached.
+     */
+    private ArchiveLink getArchiveParent(ViewManager viewManager, StructElement top) {
+        String identifier = viewManager.getArchiveEntryIdentifier();
+        if (StringUtils.isEmpty(identifier) || !JsonLdBuilder.isArchiveComponent(top) || !viewManager.isDisplayArchivesWidget()) {
+            return null;
+        }
+        // The hierarchy is empty if no tree is loaded, the root alone if the entry is not in the tree, the entry alone if it is the root or a
+        // child of the root, and the ancestors between root and entry otherwise.
+        List<ArchiveEntry> hierarchy = viewManager.getArchiveHierarchyForIdentifier(identifier);
+        if (hierarchy == null || hierarchy.isEmpty()) {
+            return null;
+        }
+        ArchiveEntry last = hierarchy.get(hierarchy.size() - 1);
+        ArchiveEntry parent;
+        if (identifier.equals(last.getId())) {
+            parent = last.getParentNode();
+        } else if (hierarchy.size() == 1 && last.getParentNode() == null) {
+            return null;
+        } else {
+            parent = last;
+        }
+        if (parent == null || parent.getAccessConditions() == null || !parent.getAccessConditions().isEmpty()
+                || !MetadataRoleResolver.isValidValue(parent.getLabel())) {
+            return null;
+        }
+        return new ArchiveLink(parent.getLabel(), toAbsoluteUrl(viewManager.getArchiveUrlForIdentifier(parent.getId())));
+    }
+
+    private JsonLdBuilder createJsonLdBuilder() {
         MetadataRoleResolver roles = getRoleResolver();
         return new JsonLdBuilder(roles, new DateNormalizer(roles),
-                v -> SeoValueFormatter.toLicenseUrl(v, DataManager.getInstance().getConfiguration()))
-                .build(top, anchor, context, getRequestInfo().locale());
+                v -> SeoValueFormatter.toLicenseUrl(v, DataManager.getInstance().getConfiguration()));
     }
 
     private String toAbsoluteUrl(String url) {

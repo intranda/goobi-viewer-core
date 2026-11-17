@@ -28,6 +28,7 @@ package io.goobi.viewer.model.seo;
  * @param imageUrl absolute URL of the image; null if there is none or it is not accessible
  * @param siteName name of the website
  * @param anchorUrl absolute URL of the anchor record; null if there is none
+ * @param archiveParent archive node the record is part of; null if there is none or it may not be linked
  */
-public record JsonLdContext(String url, String imageUrl, String siteName, String anchorUrl) {
+public record JsonLdContext(String url, String imageUrl, String siteName, String anchorUrl, ArchiveLink archiveParent) {
 }

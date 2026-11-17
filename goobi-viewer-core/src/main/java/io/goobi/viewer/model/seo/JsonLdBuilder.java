@@ -50,6 +50,7 @@ public class JsonLdBuilder {
     private static final String TYPE = "@type";
     private static final String NAME = "name";
     private static final String URL = "url";
+    private static final String IS_PART_OF = "isPartOf";
 
     private final MetadataRoleResolver resolver;
     private final DateNormalizer dateNormalizer;
@@ -97,6 +98,9 @@ public class JsonLdBuilder {
      * @should omit image if context has none
      * @should not use sentence as description
      * @should not include restricted description
+     * @should omit restricted anchor issn from is part of
+     * @should link archive component to archive parent
+     * @should keep anchor as part of for other types
      */
     public String build(StructElement top, Optional<StructElement> anchor, JsonLdContext ctx, Locale locale) {
         try {
@@ -131,10 +135,53 @@ public class JsonLdBuilder {
                         new JSONObject().put(TYPE, type.getOrganizationType()).put(NAME, ctx.siteName()));
             }
             addCatalogueProperties(json, top, type, locale);
-            anchor.filter(a -> StringUtils.isNotEmpty(ctx.anchorUrl())).ifPresent(a -> json.put("isPartOf", partOf(a, type, ctx, locale)));
+            if (type == SchemaOrgType.ARCHIVE_COMPONENT && ctx.archiveParent() != null) {
+                json.put(IS_PART_OF, new JSONObject().put(TYPE, SchemaOrgType.ARCHIVE_COMPONENT.getSchemaName())
+                        .put(NAME, ctx.archiveParent().name())
+                        .put(URL, ctx.archiveParent().url()));
+            } else {
+                anchor.filter(a -> StringUtils.isNotEmpty(ctx.anchorUrl())).ifPresent(a -> json.put(IS_PART_OF, partOf(a, type, ctx, locale)));
+            }
             return escape(json.toString());
         } catch (JSONException e) {
             logger.error("Could not build JSON-LD for record: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Builds the schema.org BreadcrumbList of a record for embedding in a script element.
+     *
+     * @param items entries from the start page down to the record; entries without name or URL are skipped
+     * @return JSON string in which angle brackets and ampersands are Unicode-escaped; null if fewer than two entries remain or serialization
+     *         fails
+     * @should number items from one
+     * @should skip items without url
+     * @should return null for single item
+     * @should escape script breaking characters
+     */
+    public static String buildBreadcrumbList(List<BreadcrumbItem> items) {
+        try {
+            JSONArray elements = new JSONArray();
+            for (BreadcrumbItem item : items) {
+                if (StringUtils.isBlank(item.name()) || StringUtils.isBlank(item.url())) {
+                    continue;
+                }
+                elements.put(new JSONObject().put(TYPE, "ListItem")
+                        .put("position", elements.length() + 1)
+                        .put(NAME, item.name())
+                        .put("item", item.url()));
+            }
+            if (elements.length() < 2) {
+                return null;
+            }
+            JSONObject json = new JSONObject();
+            json.put("@context", "https://schema.org");
+            json.put(TYPE, "BreadcrumbList");
+            json.put("itemListElement", elements);
+            return escape(json.toString());
+        } catch (JSONException e) {
+            logger.error("Could not build JSON-LD breadcrumb list: {}", e.getMessage());
             return null;
         }
     }
@@ -183,6 +230,18 @@ public class JsonLdBuilder {
             resolver.getFirstValue(anchor, MetadataRole.ISSN, locale).ifPresent(i -> part.put("issn", i));
         }
         return part;
+    }
+
+    /**
+     * Checks whether the element is written as schema.org ArchiveComponent.
+     *
+     * @param element element to check
+     * @return true if the element has a valid EAD node ID and its docstruct type is not mapped to another schema.org type
+     * @should be true for unmapped docstruct with ead node id
+     * @should be false for mapped docstruct or without ead node id
+     */
+    public static boolean isArchiveComponent(StructElementStub element) {
+        return typeOf(element) == SchemaOrgType.ARCHIVE_COMPONENT;
     }
 
     private static SchemaOrgType typeOf(StructElementStub element) {

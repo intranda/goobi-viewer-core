@@ -25,8 +25,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -41,17 +44,22 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.model.archives.ArchiveEntry;
 import io.goobi.viewer.model.cms.SimpleMediaHolder;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.seo.BreadcrumbItem;
 import io.goobi.viewer.model.seo.DateNormalizer;
 import io.goobi.viewer.model.seo.DescriptionResolver;
 import io.goobi.viewer.model.seo.DescriptionSentenceBuilder;
@@ -685,5 +693,247 @@ class SeoBeanTest extends AbstractTest {
         String url = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd()).getString("url");
         assertTrue(url.startsWith("https://example.org/viewer/"), url);
         assertFalse(url.substring("https://".length()).contains("//"), url);
+    }
+
+    private static final String ARCHIVE_NODE = "node_1";
+
+    private StructElement archiveRecord() throws Exception {
+        StructElement top = jsonLdRecord();
+        top.setDocStructType("Folder_Unmapped");
+        top.setMetadataFields(new HashMap<>(Map.of("EAD_NODE_ID", List.of(ARCHIVE_NODE))));
+        when(viewManager.getArchiveEntryIdentifier()).thenReturn(ARCHIVE_NODE);
+        when(viewManager.isDisplayArchivesWidget()).thenReturn(true);
+        when(viewManager.getArchiveUrlForIdentifier(anyString()))
+                .thenAnswer(i -> "archives/A1/?selected=" + i.getArgument(0) + "#selected");
+        return top;
+    }
+
+    private static ArchiveEntry archiveEntry(String id, String label, ArchiveEntry parent, List<String> accessConditions) {
+        ArchiveEntry entry = mock(ArchiveEntry.class);
+        when(entry.getId()).thenReturn(id);
+        when(entry.getLabel()).thenReturn(label);
+        when(entry.getParentNode()).thenReturn(parent);
+        when(entry.getAccessConditions()).thenReturn(accessConditions);
+        return entry;
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies link archive parent from view manager
+     */
+    @Test
+    void getJsonLd_shouldLinkArchiveParentFromViewManager() throws Exception {
+        archiveRecord();
+        ArchiveEntry root = archiveEntry("root", "Archive", null, List.of());
+        // Entry directly below the root: the hierarchy holds the entry itself
+        ArchiveEntry entry = archiveEntry(ARCHIVE_NODE, "File 1", root, List.of());
+        when(viewManager.getArchiveHierarchyForIdentifier(ARCHIVE_NODE)).thenReturn(List.of(entry));
+        JSONObject json = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd());
+        assertEquals("ArchiveComponent", json.getString("@type"));
+        JSONObject part = json.getJSONObject("isPartOf");
+        assertEquals("ArchiveComponent", part.getString("@type"));
+        assertEquals("Archive", part.getString("name"));
+        assertEquals("https://example.org/viewer/archives/A1/?selected=root#selected", part.getString("url"));
+
+        // Deeper entry: the hierarchy holds the ancestors between root and entry
+        ArchiveEntry series = archiveEntry("series_1", "Series 1", root, List.of());
+        ArchiveEntry subSeries = archiveEntry("subseries_1", "Subseries 1", series, List.of());
+        when(viewManager.getArchiveHierarchyForIdentifier(ARCHIVE_NODE)).thenReturn(List.of(series, subSeries));
+        JSONObject deeper = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd()).getJSONObject("isPartOf");
+        assertEquals("Subseries 1", deeper.getString("name"));
+        assertEquals("https://example.org/viewer/archives/A1/?selected=subseries_1#selected", deeper.getString("url"));
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies omit archive parent if tree not loaded
+     */
+    @Test
+    void getJsonLd_shouldOmitArchiveParentIfTreeNotLoaded() throws Exception {
+        archiveRecord();
+        when(viewManager.getArchiveHierarchyForIdentifier(ARCHIVE_NODE)).thenReturn(List.of());
+        JSONObject json = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd());
+        assertEquals("ArchiveComponent", json.getString("@type"));
+        assertFalse(json.has("isPartOf"));
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies omit archive parent if entry not in tree
+     */
+    @Test
+    void getJsonLd_shouldOmitArchiveParentIfEntryNotInTree() throws Exception {
+        archiveRecord();
+        ArchiveEntry root = archiveEntry("root", "Archive", null, List.of());
+        when(viewManager.getArchiveHierarchyForIdentifier(ARCHIVE_NODE)).thenReturn(List.of(root));
+        String json = bean("/viewObject.xhtml", 200).getJsonLd();
+        assertFalse(new JSONObject(json).has("isPartOf"));
+        assertFalse(json.contains("selected=root"));
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies omit archive parent with access conditions
+     */
+    @Test
+    void getJsonLd_shouldOmitArchiveParentWithAccessConditions() throws Exception {
+        archiveRecord();
+        // Child of a restricted root: the hierarchy holds the entry itself
+        ArchiveEntry root = archiveEntry("root", "Restricted archive", null, List.of("RESTRICTED"));
+        ArchiveEntry entry = archiveEntry(ARCHIVE_NODE, "File 1", root, List.of());
+        when(viewManager.getArchiveHierarchyForIdentifier(ARCHIVE_NODE)).thenReturn(List.of(entry));
+        String json = bean("/viewObject.xhtml", 200).getJsonLd();
+        assertFalse(new JSONObject(json).has("isPartOf"));
+        assertFalse(json.contains("Restricted archive"));
+
+        // Deeper entry below a restricted series: the hierarchy holds the ancestors between root and entry
+        ArchiveEntry openRoot = archiveEntry("root", "Archive", null, List.of());
+        ArchiveEntry series = archiveEntry("series_1", "Restricted series", openRoot, List.of("RESTRICTED"));
+        when(viewManager.getArchiveHierarchyForIdentifier(ARCHIVE_NODE)).thenReturn(List.of(series));
+        String deeper = bean("/viewObject.xhtml", 200).getJsonLd();
+        assertFalse(new JSONObject(deeper).has("isPartOf"));
+        assertFalse(deeper.contains("Restricted series"));
+        verify(root, never()).isAccessAllowed();
+        verify(series, never()).isAccessAllowed();
+    }
+
+    private StructElement breadcrumbRecord() throws Exception {
+        StructElement top = jsonLdRecord();
+        top.setDocStructType("PeriodicalVolume");
+        top.setLabel("Volume 1");
+        StructElement anchor = element(Map.of());
+        anchor.setDocStructType("Periodical");
+        anchor.setPi("PPN100");
+        anchor.setLabel("Example Journal");
+        anchor.setAnchor(true);
+        when(viewManager.getAnchorStructElement()).thenReturn(anchor);
+        return top;
+    }
+
+    private static List<String> names(String breadcrumbJson) {
+        JSONArray elements = new JSONObject(breadcrumbJson).getJSONArray("itemListElement");
+        return elements.toList().stream().map(o -> String.valueOf(((Map<?, ?>) o).get("name"))).toList();
+    }
+
+    /**
+     * @see SeoBean#getBreadcrumbJsonLd()
+     * @verifies list home anchor and work
+     */
+    @Test
+    void getBreadcrumbJsonLd_shouldListHomeAnchorAndWork() throws Exception {
+        breadcrumbRecord();
+        SeoBean bean = spy(bean("/viewObject.xhtml", 200));
+        doReturn(List.of()).when(bean).getCollectionBreadcrumbs(any(), any());
+        String json = bean.getBreadcrumbJsonLd();
+        assertNotNull(json);
+        JSONObject parsed = new JSONObject(json);
+        assertEquals("BreadcrumbList", parsed.getString("@type"));
+        assertEquals(List.of(SITE_NAME, "Example Journal", "Volume 1"), names(json));
+        JSONArray elements = parsed.getJSONArray("itemListElement");
+        assertEquals("https://example.org/viewer/", elements.getJSONObject(0).getString("item"));
+        for (int i = 0; i < elements.length(); i++) {
+            assertEquals(i + 1, elements.getJSONObject(i).getInt("position"));
+            assertTrue(elements.getJSONObject(i).getString("item").startsWith("https://example.org/viewer/"));
+        }
+        assertTrue(elements.getJSONObject(1).getString("item").contains("PPN100"), elements.getJSONObject(1).getString("item"));
+        assertEquals(new JSONObject(bean.getJsonLd()).getString("url"), elements.getJSONObject(2).getString("item"));
+        assertSame(json, bean.getBreadcrumbJsonLd());
+        verify(bean, times(1)).getCollectionBreadcrumbs(any(), any());
+    }
+
+    /**
+     * @see SeoBean#getBreadcrumbJsonLd()
+     * @verifies insert collection levels
+     */
+    @Test
+    void getBreadcrumbJsonLd_shouldInsertCollectionLevels() throws Exception {
+        breadcrumbRecord();
+        SeoBean bean = spy(bean("/viewObject.xhtml", 200));
+        doReturn(List.of(new BreadcrumbItem("Collection A", "https://example.org/viewer/search/-/-/1/-/DC%3Aa/"),
+                new BreadcrumbItem("Collection A.B", "https://example.org/viewer/search/-/-/1/-/DC%3Aa.b/")))
+                        .when(bean).getCollectionBreadcrumbs(any(), any());
+        String json = bean.getBreadcrumbJsonLd();
+        assertEquals(List.of(SITE_NAME, "Collection A", "Collection A.B", "Example Journal", "Volume 1"), names(json));
+        assertEquals("https://example.org/viewer/search/-/-/1/-/DC%3Aa.b/",
+                new JSONObject(json).getJSONArray("itemListElement").getJSONObject(2).getString("item"));
+    }
+
+    /**
+     * @see SeoBean#getBreadcrumbJsonLd()
+     * @verifies be null if access ticket required
+     */
+    @Test
+    void getBreadcrumbJsonLd_shouldBeNullIfAccessTicketRequired() throws Exception {
+        breadcrumbRecord();
+        when(viewManager.isRecordAccessTicketRequired()).thenReturn(true);
+        SeoBean bean = spy(bean("/viewObject.xhtml", 200));
+        assertNull(bean.getBreadcrumbJsonLd());
+        verify(bean, never()).getCollectionBreadcrumbs(any(), any());
+    }
+
+    /**
+     * @see SeoBean#getBreadcrumbJsonLd()
+     * @verifies be null on non record pages
+     */
+    @Test
+    void getBreadcrumbJsonLd_shouldBeNullOnNonRecordPages() throws Exception {
+        breadcrumbRecord();
+        SeoBean login = spy(bean("/login.xhtml", 200));
+        assertNull(login.getBreadcrumbJsonLd());
+        verify(login, never()).getCollectionBreadcrumbs(any(), any());
+        assertNull(bean("/error.xhtml", 200).getBreadcrumbJsonLd());
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies not read archive tree without archive widget
+     */
+    @Test
+    void getJsonLd_shouldNotReadArchiveTreeWithoutArchiveWidget() throws Exception {
+        archiveRecord();
+        when(viewManager.isDisplayArchivesWidget()).thenReturn(false);
+        JSONObject json = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd());
+        assertEquals("ArchiveComponent", json.getString("@type"));
+        assertFalse(json.has("isPartOf"));
+        verify(viewManager, never()).getArchiveHierarchyForIdentifier(anyString());
+    }
+
+    /**
+     * @see SeoBean#getJsonLd()
+     * @verifies not read archive tree for other types
+     */
+    @Test
+    void getJsonLd_shouldNotReadArchiveTreeForOtherTypes() throws Exception {
+        StructElement top = archiveRecord();
+        top.setDocStructType("Monograph");
+        JSONObject json = new JSONObject(bean("/viewObject.xhtml", 200).getJsonLd());
+        assertEquals("Book", json.getString("@type"));
+        verify(viewManager, never()).getArchiveHierarchyForIdentifier(anyString());
+        verify(viewManager, never()).isDisplayArchivesWidget();
+    }
+
+    /**
+     * @see SeoBean#getCollectionBreadcrumbs(StructElement, Locale)
+     * @verifies return empty list without hierarchy field
+     */
+    @Test
+    void getCollectionBreadcrumbs_shouldReturnEmptyListWithoutHierarchyField() throws Exception {
+        Configuration config = spy(DataManager.getInstance().getConfiguration());
+        when(config.getCollectionHierarchyField()).thenReturn(null);
+        DataManager.getInstance().injectConfiguration(config);
+        StructElement top = element(Map.of("MD_KNOWLEDGEFIELD", List.of("a.b")));
+        assertTrue(bean("/viewObject.xhtml", 200).getCollectionBreadcrumbs(top, Locale.ENGLISH).isEmpty());
+    }
+
+    /**
+     * @see SeoBean#getCollectionBreadcrumbs(StructElement, Locale)
+     * @verifies return empty list for several collections
+     */
+    @Test
+    void getCollectionBreadcrumbs_shouldReturnEmptyListForSeveralCollections() throws Exception {
+        String field = DataManager.getInstance().getConfiguration().getCollectionHierarchyField();
+        assertNotNull(field);
+        StructElement top = element(Map.of(field, List.of("a.b", "c")));
+        assertTrue(bean("/viewObject.xhtml", 200).getCollectionBreadcrumbs(top, Locale.ENGLISH).isEmpty());
     }
 }
