@@ -75,7 +75,6 @@ class SeoBeanTest extends AbstractTest {
     private CmsBean cmsBean;
     private NavigationHelper navigationHelper;
     private AdminThemesBean adminThemesBean;
-    private ConfigurationBean configurationBean;
     private ViewManager viewManager;
     private ThemeConfiguration theme;
     private SimpleMediaHolder logo;
@@ -86,9 +85,7 @@ class SeoBeanTest extends AbstractTest {
         cmsBean = mock(CmsBean.class);
         navigationHelper = mock(NavigationHelper.class);
         adminThemesBean = mock(AdminThemesBean.class);
-        configurationBean = mock(ConfigurationBean.class);
         viewManager = mock(ViewManager.class);
-        when(configurationBean.getName()).thenReturn("Goobi viewer");
         theme = mock(ThemeConfiguration.class);
         logo = mock(SimpleMediaHolder.class);
         when(theme.getLabel()).thenReturn(SITE_NAME);
@@ -99,7 +96,7 @@ class SeoBeanTest extends AbstractTest {
     }
 
     private SeoBean bean(String viewId, int status) {
-        return new SeoBean(adb, cmsBean, navigationHelper, adminThemesBean, configurationBean,
+        return new SeoBean(adb, cmsBean, navigationHelper, adminThemesBean, () -> "Goobi viewer",
                 () -> new RequestInfo(viewId, status, false, Locale.ENGLISH), SeoBeanTest::resolver);
     }
 

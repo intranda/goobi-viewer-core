@@ -93,9 +93,8 @@ public class SeoBean {
     private NavigationHelper navigationHelper;
     @Inject
     private AdminThemesBean adminThemesBean;
-    @Inject
-    private ConfigurationBean configurationBean;
 
+    private final Supplier<String> applicationNameSupplier;
     private final Supplier<RequestInfo> requestInfoSupplier;
     private final Function<Locale, DescriptionResolver> resolverFactory;
 
@@ -120,6 +119,7 @@ public class SeoBean {
      * Creates a new SeoBean instance that reads the request properties from the current faces context.
      */
     public SeoBean() {
+        this.applicationNameSupplier = () -> DataManager.getInstance().getConfiguration().getName();
         this.requestInfoSupplier = SeoBean::readRequestInfo;
         this.resolverFactory = this::createDescriptionResolver;
     }
@@ -131,17 +131,18 @@ public class SeoBean {
      * @param cmsBean bean holding the current CMS page
      * @param navigationHelper bean providing the current URL
      * @param adminThemesBean bean providing the theme label and logo
-     * @param configurationBean bean providing the configured application name
+     * @param applicationNameSupplier supplies the configured application name
      * @param requestInfoSupplier supplies the properties of the current request
      * @param resolverFactory creates the description resolver for a language
      */
     SeoBean(ActiveDocumentBean activeDocumentBean, CmsBean cmsBean, NavigationHelper navigationHelper, AdminThemesBean adminThemesBean,
-            ConfigurationBean configurationBean, Supplier<RequestInfo> requestInfoSupplier, Function<Locale, DescriptionResolver> resolverFactory) {
+            Supplier<String> applicationNameSupplier, Supplier<RequestInfo> requestInfoSupplier,
+            Function<Locale, DescriptionResolver> resolverFactory) {
         this.activeDocumentBean = activeDocumentBean;
         this.cmsBean = cmsBean;
         this.navigationHelper = navigationHelper;
         this.adminThemesBean = adminThemesBean;
-        this.configurationBean = configurationBean;
+        this.applicationNameSupplier = applicationNameSupplier;
         this.requestInfoSupplier = requestInfoSupplier;
         this.resolverFactory = resolverFactory;
     }
@@ -250,7 +251,7 @@ public class SeoBean {
         if (siteName == null) {
             ThemeConfiguration currentTheme = getCurrentTheme();
             String label = currentTheme == null ? null : currentTheme.getLabel();
-            siteName = label != null ? label : configurationBean.getName();
+            siteName = label != null ? label : applicationNameSupplier.get();
         }
         return siteName;
     }
