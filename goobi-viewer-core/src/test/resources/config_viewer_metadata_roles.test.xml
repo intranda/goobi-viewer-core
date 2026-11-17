@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Goobi viewer configuration file (for unit tests) -->
+<!-- Config with metadataRoles overrides, an unknown role, a stage 2 role and an empty role -->
+
+<config>
+    <configFolder>src/test/resources/nonexistent/</configFolder>
+    <viewerHome>src/test/resources/data/viewer/</viewerHome>
+    <dataRepositoriesHome>src/test/resources/data/viewer/data/</dataRepositoriesHome>
+    <stopwordsFile>src/test/resources/stopwords.txt</stopwordsFile>
+
+    <metadataRoles>
+        <role name="description">
+            <field>MD_SCOPE</field>
+            <field>MD_INFORMATION</field>
+        </role>
+        <role name="foo">
+            <field>MD_FOO</field>
+        </role>
+        <role name="publisher">
+            <field>MD_PUBLISHER</field>
+        </role>
+        <role name="date"/>
+    </metadataRoles>
+</config>
