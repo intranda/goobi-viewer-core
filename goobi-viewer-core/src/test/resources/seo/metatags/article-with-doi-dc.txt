@@ -1,0 +1,7 @@
+
+<link rel="schema.DCTERMS" href="http://purl.org/dc/terms/" />
+<link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
+<meta name="DC.title" content="Beispielaufsatz" />
+<meta name="DC.date" content="2001-03-15" scheme="W3CTF" />
+<meta name="DC.identifier" content="https://doi.org/10.1234/example.1" scheme="DCTERMS.URI" />
+<meta name="DC.source" content="-: Beispielaufsatz, -: - -." />

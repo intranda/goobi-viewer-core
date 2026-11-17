@@ -117,6 +117,8 @@ public final class MetadataTools {
      * @return String containing meta tags
      * @should skip restricted values
      * @should keep unrestricted creators
+     * @should match reference output
+     * @should start with line break
      */
     public static String generateDublinCoreMetaTags(StructElement structElement) {
         if (structElement == null) {
@@ -262,6 +264,8 @@ public final class MetadataTools {
      * @should not write description tag
      * @should skip restricted values
      * @should skip restricted anchor title
+     * @should match reference output
+     * @should start with line break
      */
     public static String generateHighwirePressMetaTags(StructElement structElement, List<PhysicalResource> resources)
             throws IndexUnreachableException, ViewerConfigurationException, PresentationException {

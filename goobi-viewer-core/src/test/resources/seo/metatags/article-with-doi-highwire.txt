@@ -1,0 +1,4 @@
+
+<meta name="citation_title" content="Beispielaufsatz" />
+<meta name="citation_publication_date" content="2001" />
+<meta name="citation_doi" content="https://doi.org/10.1234/example.1" />

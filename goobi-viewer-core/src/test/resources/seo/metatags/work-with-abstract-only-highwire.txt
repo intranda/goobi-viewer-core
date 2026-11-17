@@ -1,0 +1,2 @@
+
+<meta name="citation_title" content="Beispieltitel mit Zusammenfassung" />

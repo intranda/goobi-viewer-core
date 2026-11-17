@@ -1,0 +1,3 @@
+
+<meta name="citation_title" content="Beispieltitel mit Zeitraum" />
+<meta name="citation_publication_date" content="1935" />
