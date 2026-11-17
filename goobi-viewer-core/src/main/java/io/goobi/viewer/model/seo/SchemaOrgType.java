@@ -91,4 +91,17 @@ public enum SchemaOrgType {
     public String getOrganizationType() {
         return this == ARCHIVE_COMPONENT ? "ArchiveOrganization" : "Organization";
     }
+
+    /**
+     * Returns the property that carries the volume or issue number for this type.
+     *
+     * @return {@code volumeNumber}, {@code issueNumber}; null if the type has none
+     */
+    public String getNumberProperty() {
+        return switch (this) {
+            case PUBLICATION_VOLUME -> "volumeNumber";
+            case PUBLICATION_ISSUE -> "issueNumber";
+            default -> null;
+        };
+    }
 }

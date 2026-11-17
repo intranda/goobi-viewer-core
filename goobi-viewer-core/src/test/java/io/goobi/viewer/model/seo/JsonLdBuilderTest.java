@@ -36,10 +36,11 @@ import java.util.Set;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.model.viewer.StructElement;
 
-class JsonLdBuilderTest {
+class JsonLdBuilderTest extends AbstractTest {
 
     private static final JsonLdContext CTX = new JsonLdContext("https://example.org/object/PPN1/1/", "https://example.org/img.jpg",
             "Example Library", "https://example.org/toc/PPN0/1/");
@@ -50,9 +51,10 @@ class JsonLdBuilderTest {
             case CREATOR -> List.of("MD_CREATOR");
             case DATE -> List.of("MD_YEARPUBLISH");
             case DESCRIPTION -> List.of("MD_ABSTRACT");
-            default -> List.of();
+            default -> role.getDefaultFields();
         }, role -> false, () -> Locale.ENGLISH);
-        return new JsonLdBuilder(roles, new DateNormalizer(roles));
+        return new JsonLdBuilder(roles, new DateNormalizer(roles),
+                v -> "CC0 1.0".equals(v) ? Optional.of("https://creativecommons.org/publicdomain/zero/1.0/") : Optional.empty());
     }
 
     private static StructElement element(String docStruct, Map<String, List<String>> fields) {
@@ -74,12 +76,12 @@ class JsonLdBuilderTest {
 
     /**
      * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
-     * @verifies write only properties of stage one
+     * @verifies write no catalogue properties without catalogue fields
      */
     @Test
-    void build_shouldWriteOnlyPropertiesOfStageOne() {
+    void build_shouldWriteNoCataloguePropertiesWithoutCatalogueFields() {
         JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("Title"), "MD_CREATOR", List.of("Max Mustermann"),
-                "MD_ABSTRACT", List.of("Text"), "MD_YEARPUBLISH", List.of("1900"), "MD_ISBN", List.of("123"), "MD_LANGUAGE", List.of("de"))),
+                "MD_ABSTRACT", List.of("Text"), "MD_YEARPUBLISH", List.of("1900"))),
                 Optional.of(element("Periodical", Map.of("MD_TITLE", List.of("Anchor")))), CTX);
         assertEquals("https://schema.org", json.getString("@context"));
         assertEquals("Book", json.getString("@type"));
@@ -233,5 +235,131 @@ class JsonLdBuilderTest {
         JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"),
                 "MD_ABSTRACT", List.of(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED))));
         assertFalse(json.has("description"));
+    }
+
+    private static final String LICENSE_CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies write catalogue properties
+     */
+    @Test
+    void build_shouldWriteCatalogueProperties() {
+        JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"), "MD_LANGUAGE", List.of("ger"), "URN", List.of("urn:nbn:de:example-1"),
+                "MD_PUBLISHER", List.of("Musterverlag"), "MD_PLACEPUBLISH", List.of("Musterstadt"), "MD_ISBN", List.of("978-3-16-148410-0"))));
+        assertEquals("de", json.getString("inLanguage"));
+        assertEquals("urn:nbn:de:example-1", json.getString("identifier"));
+        assertEquals("Organization", json.getJSONObject("publisher").getString("@type"));
+        assertEquals("Musterverlag", json.getJSONObject("publisher").getString("name"));
+        assertEquals("Place", json.getJSONObject("locationCreated").getString("@type"));
+        assertEquals("Musterstadt", json.getJSONObject("locationCreated").getString("name"));
+        assertEquals("978-3-16-148410-0", json.getString("isbn"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies write doi as identifier and same as
+     */
+    @Test
+    void build_shouldWriteDoiAsIdentifierAndSameAs() {
+        JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"), "URN", List.of("urn:nbn:de:example-1"),
+                "MD_PI_DOI", List.of("10.1234/example.1"))));
+        assertEquals(List.of("urn:nbn:de:example-1", "https://doi.org/10.1234/example.1"), json.getJSONArray("identifier").toList());
+        assertEquals("https://doi.org/10.1234/example.1", json.getString("sameAs"));
+        JSONObject doiOnly = build(element("Monograph", Map.of("MD_PI_DOI", List.of("10.1234/example.1"))));
+        assertEquals("https://doi.org/10.1234/example.1", doiOnly.getString("identifier"));
+        JSONObject broken = build(element("Monograph", Map.of("MD_PI_DOI", List.of("not a doi"))));
+        assertFalse(broken.has("identifier"));
+        assertFalse(broken.has("sameAs"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies write isbn only for book
+     */
+    @Test
+    void build_shouldWriteIsbnOnlyForBook() {
+        Map<String, List<String>> fields = Map.of("MD_TITLE", List.of("T"), "MD_ISBN", List.of("978-3-16-148410-0"));
+        assertTrue(build(element("Monograph", fields)).has("isbn"));
+        assertFalse(build(element("Manuscript", fields)).has("isbn"));
+        assertFalse(build(element("Article", fields)).has("isbn"));
+        assertFalse(build(element("Periodical", fields)).has("isbn"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies write issn on periodical and on part of volume
+     */
+    @Test
+    void build_shouldWriteIssnOnPeriodicalAndOnPartOfVolume() {
+        Map<String, List<String>> fields = Map.of("MD_TITLE", List.of("T"), "MD_ISSN", List.of("1234-5679"));
+        assertEquals("1234-5679", build(element("Periodical", fields)).getString("issn"));
+        assertFalse(build(element("Monograph", fields)).has("issn"));
+        JSONObject volume = build(element("PeriodicalVolume", Map.of("MD_TITLE", List.of("Vol"))), Optional.of(element("Periodical", fields)), CTX);
+        assertFalse(volume.has("issn"));
+        assertEquals("1234-5679", volume.getJSONObject("isPartOf").getString("issn"));
+        JSONObject book = build(element("Monograph", Map.of("MD_TITLE", List.of("T"))), Optional.of(element("Periodical", fields)), CTX);
+        assertFalse(book.getJSONObject("isPartOf").has("issn"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies write volume and issue number
+     */
+    @Test
+    void build_shouldWriteVolumeAndIssueNumber() {
+        Map<String, List<String>> fields = Map.of("MD_TITLE", List.of("T"), "CURRENTNO", List.of("7"));
+        assertEquals("7", build(element("PeriodicalVolume", fields)).getString("volumeNumber"));
+        assertEquals("7", build(element("Issue", fields)).getString("issueNumber"));
+        JSONObject book = build(element("Monograph", fields));
+        assertFalse(book.has("volumeNumber"));
+        assertFalse(book.has("issueNumber"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies write license only as url
+     */
+    @Test
+    void build_shouldWriteLicenseOnlyAsUrl() {
+        assertEquals(LICENSE_CC0, build(element("Monograph", Map.of("MD_ACCESSLICENSE", List.of("CC0 1.0")))).getString("license"));
+        assertFalse(build(element("Monograph", Map.of("MD_ACCESSLICENSE", List.of("Unknown licence")))).has("license"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies omit language without iso code
+     */
+    @Test
+    void build_shouldOmitLanguageWithoutIsoCode() {
+        assertFalse(build(element("Monograph", Map.of("MD_LANGUAGE", List.of("Klingonisch")))).has("inLanguage"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies not include restricted catalogue values
+     */
+    @Test
+    void build_shouldNotIncludeRestrictedCatalogueValues() {
+        String restricted = StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED;
+        JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"), "MD_LANGUAGE", List.of(restricted), "URN", List.of(restricted),
+                "MD_PI_DOI", List.of(restricted), "MD_PUBLISHER", List.of(restricted), "MD_PLACEPUBLISH", List.of(restricted),
+                "MD_ISBN", List.of(restricted), "MD_ACCESSLICENSE", List.of(restricted), "CURRENTNO", List.of(restricted))));
+        assertEquals(Set.of("@context", "@type", "@id", "url", "name", "image"), json.keySet());
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies escape script breaking characters in publisher
+     */
+    @Test
+    void build_shouldEscapeScriptBreakingCharactersInPublisher() {
+        String publisher = "</script><!-- Verlag & Söhne";
+        String result = builder().build(element("Monograph", Map.of("MD_PUBLISHER", List.of(publisher))), Optional.empty(), CTX, Locale.ENGLISH);
+        assertNotNull(result);
+        assertFalse(result.contains("<"));
+        assertFalse(result.contains(">"));
+        assertFalse(result.contains("&"));
+        assertEquals(publisher, new JSONObject(result).getJSONObject("publisher").getString("name"));
     }
 }

@@ -51,6 +51,7 @@ import io.goobi.viewer.model.seo.MetadataRoleResolver;
 import io.goobi.viewer.model.seo.PageDescription;
 import io.goobi.viewer.model.seo.SeoPageKind;
 import io.goobi.viewer.model.seo.SeoPageKindDetector;
+import io.goobi.viewer.model.seo.SeoValueFormatter;
 import io.goobi.viewer.model.seo.SiteDescription;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.viewer.MimeType;
@@ -347,7 +348,9 @@ public class SeoBean {
         JsonLdContext context = new JsonLdContext(toAbsoluteUrl(top.getUrl()), getOgImage(), getSiteName(),
                 anchor.map(a -> toAbsoluteUrl(a.getUrl())).orElse(null));
         MetadataRoleResolver roles = getRoleResolver();
-        return new JsonLdBuilder(roles, new DateNormalizer(roles)).build(top, anchor, context, getRequestInfo().locale());
+        return new JsonLdBuilder(roles, new DateNormalizer(roles),
+                v -> SeoValueFormatter.toLicenseUrl(v, DataManager.getInstance().getConfiguration()))
+                .build(top, anchor, context, getRequestInfo().locale());
     }
 
     private String toAbsoluteUrl(String url) {

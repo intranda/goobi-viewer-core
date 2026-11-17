@@ -21,9 +21,11 @@
  */
 package io.goobi.viewer.model.seo;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -51,16 +53,19 @@ public class JsonLdBuilder {
 
     private final MetadataRoleResolver resolver;
     private final DateNormalizer dateNormalizer;
+    private final Function<String, Optional<String>> licenseUrl;
 
     /**
      * Creates a new JsonLdBuilder instance.
      *
      * @param resolver resolves metadata roles to values
      * @param dateNormalizer normalizes the record's date
+     * @param licenseUrl converts a licence value to its URL; empty if the value has no URL
      */
-    public JsonLdBuilder(MetadataRoleResolver resolver, DateNormalizer dateNormalizer) {
+    public JsonLdBuilder(MetadataRoleResolver resolver, DateNormalizer dateNormalizer, Function<String, Optional<String>> licenseUrl) {
         this.resolver = resolver;
         this.dateNormalizer = dateNormalizer;
+        this.licenseUrl = licenseUrl;
     }
 
     /**
@@ -71,7 +76,16 @@ public class JsonLdBuilder {
      * @param ctx request-specific URLs and site name; must not be null
      * @param locale locale for language-specific metadata
      * @return JSON string in which angle brackets and ampersands are Unicode-escaped; null if serialization fails
-     * @should write only properties of stage one
+     * @should write no catalogue properties without catalogue fields
+     * @should write catalogue properties
+     * @should write doi as identifier and same as
+     * @should write isbn only for book
+     * @should write issn on periodical and on part of volume
+     * @should write volume and issue number
+     * @should write license only as url
+     * @should omit language without iso code
+     * @should not include restricted catalogue values
+     * @should escape script breaking characters in publisher
      * @should link volume to anchor with mapped type
      * @should write start year only for date range
      * @should use date created for visual artwork
@@ -92,7 +106,7 @@ public class JsonLdBuilder {
             json.put(TYPE, type.getSchemaName());
             json.put("@id", ctx.url());
             json.put(URL, ctx.url());
-            Optional<String> name = nameOf(top, locale);
+            Optional<String> name = getName(top, locale);
             name.ifPresent(n -> json.put(NAME, n));
             resolver.getFirstValue(top, MetadataRole.DESCRIPTION, locale)
                     .map(SeoValueFormatter::toPlainText)
@@ -116,7 +130,8 @@ public class JsonLdBuilder {
                 json.put(type.getOrganizationProperty(),
                         new JSONObject().put(TYPE, type.getOrganizationType()).put(NAME, ctx.siteName()));
             }
-            anchor.filter(a -> StringUtils.isNotEmpty(ctx.anchorUrl())).ifPresent(a -> json.put("isPartOf", partOf(a, ctx, locale)));
+            addCatalogueProperties(json, top, type, locale);
+            anchor.filter(a -> StringUtils.isNotEmpty(ctx.anchorUrl())).ifPresent(a -> json.put("isPartOf", partOf(a, type, ctx, locale)));
             return escape(json.toString());
         } catch (JSONException e) {
             logger.error("Could not build JSON-LD for record: {}", e.getMessage());
@@ -124,11 +139,49 @@ public class JsonLdBuilder {
         }
     }
 
-    private JSONObject partOf(StructElement anchor, JsonLdContext ctx, Locale locale) {
+    private void addCatalogueProperties(JSONObject json, StructElement top, SchemaOrgType type, Locale locale) {
+        resolver.getFirstValue(top, MetadataRole.LANGUAGE, locale, v -> SeoValueFormatter.toIso2Language(v).isPresent())
+                .flatMap(SeoValueFormatter::toIso2Language)
+                .ifPresent(l -> json.put("inLanguage", l));
+        Optional<String> doiUrl = resolver.getFirstValue(top, MetadataRole.DOI, locale, v -> SeoValueFormatter.toBareDoi(v).isPresent())
+                .flatMap(SeoValueFormatter::toDoiUrl);
+        List<String> identifiers = new ArrayList<>(2);
+        resolver.getFirstValue(top, MetadataRole.URN, locale).ifPresent(identifiers::add);
+        doiUrl.ifPresent(identifiers::add);
+        if (identifiers.size() == 1) {
+            json.put("identifier", identifiers.get(0));
+        } else if (identifiers.size() > 1) {
+            json.put("identifier", new JSONArray(identifiers));
+        }
+        doiUrl.ifPresent(d -> json.put("sameAs", d));
+        resolver.getFirstValue(top, MetadataRole.PUBLISHER, locale)
+                .ifPresent(p -> json.put("publisher", new JSONObject().put(TYPE, "Organization").put(NAME, p)));
+        resolver.getFirstValue(top, MetadataRole.PLACE, locale)
+                .ifPresent(p -> json.put("locationCreated", new JSONObject().put(TYPE, "Place").put(NAME, p)));
+        resolver.getFirstValue(top, MetadataRole.LICENSE, locale, v -> licenseUrl.apply(v).isPresent())
+                .flatMap(licenseUrl)
+                .ifPresent(l -> json.put("license", l));
+        if (type == SchemaOrgType.BOOK) {
+            resolver.getFirstValue(top, MetadataRole.ISBN, locale).ifPresent(i -> json.put("isbn", i));
+        }
+        if (type == SchemaOrgType.PERIODICAL) {
+            resolver.getFirstValue(top, MetadataRole.ISSN, locale).ifPresent(i -> json.put("issn", i));
+        }
+        if (type.getNumberProperty() != null) {
+            resolver.getFirstValue(top, MetadataRole.VOLUME, locale).ifPresent(n -> json.put(type.getNumberProperty(), n));
+        }
+    }
+
+    private JSONObject partOf(StructElement anchor, SchemaOrgType workType, JsonLdContext ctx, Locale locale) {
         JSONObject part = new JSONObject();
-        part.put(TYPE, typeOf(anchor).getSchemaName());
-        nameOf(anchor, locale).ifPresent(n -> part.put(NAME, n));
+        SchemaOrgType anchorType = typeOf(anchor);
+        part.put(TYPE, anchorType.getSchemaName());
+        getName(anchor, locale).ifPresent(n -> part.put(NAME, n));
         part.put(URL, ctx.anchorUrl());
+        boolean serial = workType == SchemaOrgType.PUBLICATION_VOLUME || workType == SchemaOrgType.PUBLICATION_ISSUE;
+        if (serial && anchorType == SchemaOrgType.PERIODICAL) {
+            resolver.getFirstValue(anchor, MetadataRole.ISSN, locale).ifPresent(i -> part.put("issn", i));
+        }
         return part;
     }
 
@@ -138,7 +191,14 @@ public class JsonLdBuilder {
         return SchemaOrgTypeMapper.map(element.getDocStructType(), hasEad);
     }
 
-    private Optional<String> nameOf(StructElementStub element, Locale locale) {
+    /**
+     * Returns the name of the element, falling back to its label.
+     *
+     * @param element element to name
+     * @param locale current language
+     * @return title value or label; empty if neither is valid
+     */
+    public Optional<String> getName(StructElementStub element, Locale locale) {
         Optional<String> title = resolver.getFirstValue(element, MetadataRole.TITLE, locale);
         if (title.isPresent()) {
             return title;
