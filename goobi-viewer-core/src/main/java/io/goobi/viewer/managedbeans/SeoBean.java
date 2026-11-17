@@ -36,6 +36,7 @@ import org.apache.logging.log4j.Logger;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.cms.SimpleMediaHolder;
@@ -186,9 +187,11 @@ public class SeoBean {
     /**
      * Returns the title for the og:title and twitter:title tags.
      *
-     * @return label of the current structure element on record pages, the title of published CMS pages the requesting user may access, the
-     *         translated page type name or the website name on other pages; null on error pages
+     * @return the record title as shown in the browser title bar on record pages, the title of published CMS pages the requesting user
+     *         may access, the translated page type name or the website name on other pages; null on error pages
      * @should not use record title on login after record
+     * @should use title bar label on record page
+     * @should use top structure element label without title bar label
      * @should use site name for unknown page type
      * @should use translated page type name for known view
      * @should use site name for unpublished cms page
@@ -387,12 +390,15 @@ public class SeoBean {
 
     private String getRecordTitle() {
         try {
-            StructElement current = getRecordViewManager().getCurrentStructElement();
-            return current == null ? null : current.getLabel();
-        } catch (IndexUnreachableException e) {
-            logger.warn("Could not load the current structure element: {}", e.getMessage());
-            return null;
+            String label = activeDocumentBean.getTitleBarLabel(getRequestInfo().locale());
+            if (StringUtils.isNotBlank(label)) {
+                return label;
+            }
+        } catch (IndexUnreachableException | PresentationException | DAOException | ViewerConfigurationException e) {
+            logger.warn("Could not determine the title bar label: {}", e.getMessage());
         }
+        StructElement top = getRecordViewManager().getTopStructElement();
+        return top == null ? null : top.getLabel();
     }
 
     private String getCmsTitle() {

@@ -205,6 +205,36 @@ class SeoBeanTest extends AbstractTest {
     }
 
     /**
+     * @see SeoBean#getOgTitle()
+     * @verifies use title bar label on record page
+     */
+    @Test
+    void getOgTitle_shouldUseTitleBarLabelOnRecordPage() throws Exception {
+        StructElement top = loadRecord(element(Map.of()), page("image/tiff", "00000001.tif"));
+        StructElement titlePage = element(Map.of());
+        titlePage.setDocStructType("title_page");
+        titlePage.setLabel("title_page");
+        when(viewManager.getCurrentStructElement()).thenReturn(titlePage);
+        when(adb.getTitleBarLabel(Locale.ENGLISH)).thenReturn("Shown Title");
+        assertEquals("Shown Title", bean("/viewObject.xhtml", 200).getOgTitle());
+        assertEquals(RECORD_TITLE, top.getLabel());
+    }
+
+    /**
+     * @see SeoBean#getOgTitle()
+     * @verifies use top structure element label without title bar label
+     */
+    @Test
+    void getOgTitle_shouldUseTopStructureElementLabelWithoutTitleBarLabel() throws Exception {
+        loadRecord(element(Map.of()), page("image/tiff", "00000001.tif"));
+        StructElement cover = element(Map.of());
+        cover.setLabel("Cover");
+        when(viewManager.getCurrentStructElement()).thenReturn(cover);
+        when(adb.getTitleBarLabel(Locale.ENGLISH)).thenReturn(null);
+        assertEquals(RECORD_TITLE, bean("/viewObject.xhtml", 200).getOgTitle());
+    }
+
+    /**
      * @see SeoBean#getOgImage()
      * @verifies be null if image permission denied
      */
