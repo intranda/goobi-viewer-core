@@ -3,7 +3,7 @@
  *
  * Tests the pure page/spread window math: computeSpread, framePages and residentPages.
  */
-import { computeSpread, framePages, residentPages } from '../ivImageWindow.mjs';
+import { computeSpread, framePages, residentPages } from '../engine/ivImageWindow.mjs';
 
 // ---------------------------------------------------------------------------
 // computeSpread — book-layout page pairing
@@ -76,5 +76,13 @@ describe('residentPages (current frame + adjacent frames)', () => {
     test('double mode keeps adjacent spreads', () => {
         // frames: [0],[1,2],[3,4]; at order 2 -> here[1,2], prev[0], next[3,4]
         expect(residentPages(2, 40, { double: true })).toEqual([0, 1, 2, 3, 4]);
+    });
+});
+
+describe('empty book', () => {
+    test('has no spread, frame or resident pages', () => {
+        expect(computeSpread(0, 0)).toEqual([]);
+        expect(framePages(0, 0)).toEqual([]);
+        expect(residentPages(0, 0)).toEqual([]);
     });
 });

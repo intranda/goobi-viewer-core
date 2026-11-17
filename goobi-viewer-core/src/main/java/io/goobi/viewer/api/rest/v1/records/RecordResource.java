@@ -28,6 +28,8 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_CMDI_LANG;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_COMMENTS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_JSON;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYER;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYOUT_TAGS;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYOUT_TAGS_INDEX;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST_AUTOCOMPLETE;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST_SEARCH;
@@ -53,6 +55,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.apache.commons.lang3.StringUtils;
@@ -83,9 +86,12 @@ import io.goobi.viewer.api.rest.bindings.AuthorizationBinding;
 import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.model.LayoutTagIndex;
 import io.goobi.viewer.api.rest.model.ner.DocumentReference;
 import io.goobi.viewer.api.rest.resourcebuilders.AnnotationsResourceBuilder;
 import io.goobi.viewer.api.rest.resourcebuilders.IIIFPresentation2ResourceBuilder;
+import io.goobi.viewer.api.rest.resourcebuilders.LayoutTagBuilder;
+import io.goobi.viewer.api.rest.resourcebuilders.LayoutTagIndexBuilder;
 import io.goobi.viewer.api.rest.resourcebuilders.NERBuilder;
 import io.goobi.viewer.api.rest.resourcebuilders.PodcastFeedResourceBuilder;
 import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
@@ -536,7 +542,7 @@ public class RecordResource {
                     + " the requester has no fulltext access to are silently skipped rather than causing an error, but still count towards"
                     + " the page ranges.")
     @ApiResponse(responseCode = "200", description = "NER tags for the given record", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or start, end or step below 1")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable")
     public DocumentReference getNERTags(
@@ -548,8 +554,88 @@ public class RecordResource {
                     schema = @Schema(minimum = "1", maximum = "2147483647")) @QueryParam("step") Integer stepSize,
             @Parameter(description = "Tag type to consider (person, corporation, event or location)") @QueryParam("type") String type)
             throws PresentationException, IndexUnreachableException {
+        requirePositive("start", start);
+        requirePositive("end", end);
+        requirePositive("step", stepSize);
         NERBuilder b = new NERBuilder();
         return b.getNERTags(pi, type, start, end, stepSize == null ? 1 : stepSize, servletRequest);
+    }
+
+    /**
+     * Returns the ALTO layout tags (handwritten annotations, underlines, strikes, marks) of the record, grouped into consecutive page
+     * ranges of the given step size; pages the requester has no fulltext access to are skipped but still count towards the ranges.
+     *
+     * @param start first page order (inclusive), or null
+     * @param end last page order (inclusive), or null
+     * @param stepSize number of pages per group, at least 1 (default 1)
+     * @param label layout-tag LABEL to filter by; null returns all labels
+     * @return the layout tags for the record, grouped by page range
+     * @should return tag groups for record
+     * @should return 400 for step below one
+     * @should return 400 for start or end below one
+     */
+    @GET
+    @jakarta.ws.rs.Path(RECORDS_LAYOUT_TAGS)
+    @Produces({ MediaType.APPLICATION_JSON })
+    @Operation(tags = { "records" }, summary = "Get ALTO layout tags for a record",
+            description = "Layout tags (handwritten annotations, underlines, strikes, marks) are read from each page's ALTO file and"
+                    + " grouped into consecutive ranges of the given step size; pages the requester has no fulltext access to are"
+                    + " skipped but still count towards the page ranges.")
+    @ApiResponse(responseCode = "200",
+            description = "Layout tags for the given record; an unknown identifier or an empty page range yields an empty document",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or start, end or step below 1")
+    @ApiResponse(responseCode = "500", description = "Solr index unreachable")
+    public DocumentReference getLayoutTags(
+            @Parameter(description = "First page to get tags for",
+                    schema = @Schema(minimum = "1", maximum = "2147483647")) @QueryParam("start") Integer start,
+            @Parameter(description = "Last page to get tags for",
+                    schema = @Schema(minimum = "1", maximum = "2147483647")) @QueryParam("end") Integer end,
+            @Parameter(description = "Number of pages to combine into each group",
+                    schema = @Schema(minimum = "1", maximum = "2147483647")) @QueryParam("step") Integer stepSize,
+            @Parameter(description = "Layout-tag label to filter by; omit for all labels") @QueryParam("type") String label)
+            throws PresentationException, IndexUnreachableException {
+        requirePositive("start", start);
+        requirePositive("end", end);
+        requirePositive("step", stepSize);
+        LayoutTagBuilder b = new LayoutTagBuilder();
+        return b.getLayoutTags(pi, label, start, end, stepSize == null ? 1 : stepSize, servletRequest);
+    }
+
+    private static void requirePositive(String name, Integer value) {
+        if (value != null && value < 1) {
+            throw new BadRequestException(name + " must be at least 1, got: " + value);
+        }
+    }
+
+    /**
+     * @return the record-wide layout-tag index
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @throws DAOException
+     * @throws ContentNotFoundException if no record exists for the given identifier
+     * @param language language code for the tag names; null resolves to the current locale
+     * @should return index with page count
+     * @should return 404 for unknown record
+     */
+    @GET
+    @jakarta.ws.rs.Path(RECORDS_LAYOUT_TAGS_INDEX)
+    @Produces({ MediaType.APPLICATION_JSON })
+    @Operation(tags = { "records" }, summary = "Get the record-wide index of ALTO layout tags (which tag occurs on which pages)",
+            description = "Built from the layout-tag values indexed for each page, so it needs no ALTO parsing. Every tag carries its"
+                    + " display name, style class, group and the list of pages it occurs on; the total page count of the record is"
+                    + " included so clients can render a page-range overview.")
+    @ApiResponse(responseCode = "200", description = "Layout-tag index for the given record (empty tag list without VIEW_FULLTEXT access)",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier")
+    @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "500", description = "Solr index unreachable")
+    public LayoutTagIndex getLayoutTagIndex(
+            @Parameter(description = "Language of the returned tag names (optional)") @QueryParam("lang") String language)
+            throws PresentationException, IndexUnreachableException, DAOException, ContentNotFoundException {
+        StructElement se = getStructElement(pi);
+        Locale locale = StringUtils.isNotBlank(language) ? Locale.forLanguageTag(language) : null;
+        return new LayoutTagIndexBuilder(DataManager.getInstance().getConfiguration(), locale).getLayoutTagIndex(se, servletRequest);
     }
 
     /**
@@ -786,6 +872,8 @@ public class RecordResource {
      * @param date not supported. If this parameter is given, its name is listed in the 'ignored' property of the 'within' property of the answer
      * @param user not supported. If this parameter is given, its name is listed in the 'ignored' property of the 'within' property of the answer
      * @param page the page number for paged result sets. if this is empty, page=1 is assumed
+     * @param scope 'annotations' restricts the search to the fulltext of handwritten annotation blocks (configured annotation layout tags); other
+     *            values are listed in the 'ignored' property
      * @return a {@link de.intranda.api.iiif.search.SearchResult} containing all annotations matching the query in the 'resources' property
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
@@ -799,7 +887,7 @@ public class RecordResource {
                     + " crowdsourcing annotations, indexed metadata and user comments; omitting the parameter searches everything. The date"
                     + " and user parameters are accepted for IIIF Search API"
                     + " compatibility but are not evaluated; only their names are listed in the response's 'within' object under its 'ignored'"
-                    + " property instead.")
+                    + " property instead. scope=annotations restricts the search to the fulltext of handwritten annotation blocks.")
     @ApiResponse(responseCode = "200", description = "IIIF search result", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or query")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable")
@@ -809,9 +897,16 @@ public class RecordResource {
                     @QueryParam("motivation") String motivation,
             @Parameter(description = "Date filter (not supported; included in 'ignored' property if given)") @QueryParam("date") String date,
             @Parameter(description = "User filter (not supported; included in 'ignored' property if given)") @QueryParam("user") String user,
-            @Parameter(description = "Page number for paged result sets (default: 1)") @QueryParam("page") Integer page)
+            @Parameter(description = "Page number for paged result sets (default: 1)") @QueryParam("page") Integer page,
+            @Parameter(description = "'annotations' searches only the fulltext of handwritten annotation blocks")
+            @QueryParam("scope") String scope)
             throws IndexUnreachableException, PresentationException {
-        return new IIIFSearchBuilder(urls, query, pi, servletRequest).setMotivation(motivation).setDate(date).setUser(user).setPage(page).build();
+        return new IIIFSearchBuilder(urls, query, pi, servletRequest).setMotivation(motivation)
+                .setDate(date)
+                .setUser(user)
+                .setPage(page)
+                .setScope(scope)
+                .build();
     }
 
     /**

@@ -145,7 +145,8 @@ public final class SearchHelper {
     public static final String SEARCH_FILTER_ALL_FIELD = "ALL";
     public static final String TITLE_TERMS = "_TITLE_TERMS";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
-    public static final String BOOSTING_QUERY_TEMPLATE = "(+" + SolrConstants.PI + ":* +" + SolrConstants.TITLE + ":({0}))^20.0";
+    /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
+    public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
     /** Standard Solr query for all records and anchors. */
     public static final String ALL_RECORDS_QUERY = "+(ISWORK:true ISANCHOR:true)";
@@ -630,6 +631,42 @@ public final class SearchHelper {
             }
         }
         return false;
+    }
+
+    /**
+     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has
+     * not chosen an explicit sort (relevance), the relevance sort is degenerate (uniform score, then Lucene docid
+     * order), so this substitutes a meaningful default sort (e.g. newest-updated first) instead.
+     *
+     * @param allSortFields the assembled sort fields (static + user), as produced by {@code Search.getAllSortFields()}
+     * @param userSortFields the user-chosen sort fields only (empty or a lone RELEVANCE means "no explicit sort")
+     * @param hasTextSearchTerm whether the search carries textual/scoring terms
+     * @param emptySearchSort the configured fallback sort field ('!' prefix = descending); empty disables the fallback
+     * @return the effective sort fields to hand to the search index
+     * @should return unchanged when text search term present
+     * @should return unchanged when empty search sort not configured
+     * @should return unchanged when user chose explicit sort
+     * @should replace relevance with fallback sort when no text terms and no explicit sort
+     */
+    public static List<StringPair> applyEmptySearchSortFallback(List<StringPair> allSortFields, List<StringPair> userSortFields,
+            boolean hasTextSearchTerm, String emptySearchSort) {
+        if (hasTextSearchTerm || StringUtils.isEmpty(emptySearchSort)) {
+            return allSortFields;
+        }
+        boolean noExplicitSort = userSortFields == null || userSortFields.isEmpty()
+                || (userSortFields.size() == 1 && SolrConstants.SORT_RELEVANCE.equals(userSortFields.get(0).getOne()));
+        if (!noExplicitSort) {
+            return allSortFields;
+        }
+        List<StringPair> ret = new ArrayList<>(allSortFields);
+        // Drop the RELEVANCE no-op entries; they would otherwise leave the sort empty (docid order)
+        ret.removeIf(sortField -> SolrConstants.SORT_RELEVANCE.equals(sortField.getOne()));
+        boolean descending = emptySearchSort.charAt(0) == '!';
+        StringPair fallback = new StringPair(descending ? emptySearchSort.substring(1) : emptySearchSort, descending ? "desc" : "asc");
+        ret.add(fallback);
+        logger.debug("No scoring terms and no explicit sort; applying empty-search fallback sort: {} {}", fallback.getOne(),
+                fallback.getTwo());
+        return ret;
     }
 
     /**
@@ -2980,19 +3017,87 @@ public final class SearchHelper {
      *
      * @param termQuery term query used to construct the boost query
      * @return map of Solr query parameters including the boost query
+     * @should build boost query from configured fields and factor
+     * @should not add boost query for empty term query
      */
     public static Map<String, String> generateQueryParams(String termQuery) {
         Map<String, String> params = new HashMap<>();
         // Add a boost query to promote anchors and works to the top of the list (Extended DisMax query parser is required for this)
         params.put("defType", "edismax");
         params.put("uf", "* _query_");
-        String bq = StringUtils.isNotEmpty(termQuery) ? BOOSTING_QUERY_TEMPLATE.replace("{0}", ClientUtils.escapeQueryChars(termQuery)) : null;
-        if (bq != null) {
-            params.put("bq", bq);
-            logger.trace("bq: {}", bq);
+        if (StringUtils.isNotEmpty(termQuery) && DataManager.getInstance().getConfiguration().isSearchBoostingEnabled()) {
+            List<SearchBoostFieldConfiguration> boostFields = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+            float factor = DataManager.getInstance().getConfiguration().getSearchBoostFactor();
+            String escapedTermQuery = ClientUtils.escapeQueryChars(termQuery);
+            StringBuilder sbBoostQuery = new StringBuilder();
+            for (SearchBoostFieldConfiguration boostField : boostFields) {
+                if (sbBoostQuery.length() > 0) {
+                    sbBoostQuery.append(' ');
+                }
+                // Map a configured MD_ field to its norm-free BOOST_ twin (created via copyField); non-MD_ fields pass through unchanged.
+                // Replace condition, field and factor first, term query last, so escaped term content is never re-interpreted as a placeholder
+                sbBoostQuery.append(BOOSTING_QUERY_TEMPLATE
+                        .replace("{3}", boostField.getCondition())
+                        .replace("{1}", boostifyField(boostField.getField()))
+                        .replace("{2}", Float.toString(boostField.getWeight() * factor))
+                        .replace("{0}", escapedTermQuery));
+            }
+            if (sbBoostQuery.length() > 0) {
+                String bq = sbBoostQuery.toString();
+                params.put("bq", bq);
+                logger.trace("bq: {}", bq);
+            }
         }
 
         return params;
+    }
+
+    /**
+     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata
+     * group. Grouped metadata is indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's
+     * subfields together (linked to the record via {@code PI_TOPSTRUCT}); a join over those docs therefore matches only
+     * records where one group doc satisfies all the combined field terms. Built from the required (AND) items on
+     * specific {@code MD_} fields, and only when at least two such items are present.
+     *
+     * @param items the advanced-search query items
+     * @param weight the additive boost weight
+     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two
+     *         qualifying items are present
+     * @should build join boost query for multiple metadata group fields
+     * @should return empty string for fewer than two metadata fields
+     */
+    public static String buildGroupCooccurrenceBoostQuery(List<SearchQueryItem> items, float weight) {
+        if (items == null) {
+            return "";
+        }
+        List<String> clauses = new ArrayList<>();
+        for (SearchQueryItem item : items) {
+            if (item.isHierarchical() || item.getOperator() != SearchQueryItem.SearchItemOperator.AND) {
+                continue;
+            }
+            String field = item.getField();
+            if (StringUtils.isEmpty(field) || !field.startsWith("MD_") || StringUtils.isBlank(item.getValue())) {
+                continue;
+            }
+            // Reuse the item's own query generation (aggregateHits=false to keep the raw MD_ field, no SUPER rollup)
+            String clause = item.generateQuery(new HashSet<>(), false, false);
+            if (StringUtils.isNotBlank(clause)) {
+                clauses.add(clause);
+            }
+        }
+        if (clauses.size() < 2) {
+            return "";
+        }
+        StringBuilder sbBoost = new StringBuilder(AGGREGATION_QUERY_PREFIX)
+                .append("(+")
+                .append(SolrConstants.DOCTYPE)
+                .append(':')
+                .append(SolrConstants.DocType.METADATA.name());
+        for (String clause : clauses) {
+            sbBoost.append(' ').append(clause);
+        }
+        sbBoost.append(")^").append(weight);
+        return sbBoost.toString();
     }
 
     /**
@@ -3060,6 +3165,18 @@ public final class SearchHelper {
      */
     public static String boolifyField(String fieldName) {
         return adaptField(fieldName, SolrConstants.PREFIX_BOOL);
+    }
+
+    /**
+     * boostifyField.
+     *
+     * @param fieldName Solr field name to convert to its norm-free boost field name
+     * @return field name with the BOOST_ prefix applied (e.g. MD_TITLE to BOOST_TITLE); non-MD_ fields are returned unchanged
+     * @should convert MD field to BOOST field
+     * @should leave non MD field unchanged
+     */
+    public static String boostifyField(String fieldName) {
+        return adaptField(fieldName, SolrConstants.PREFIX_BOOST);
     }
 
     /**

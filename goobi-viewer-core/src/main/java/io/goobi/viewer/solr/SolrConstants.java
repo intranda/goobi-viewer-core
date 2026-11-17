@@ -292,6 +292,8 @@ public final class SolrConstants {
 
     /** Constant <code>PREFIX_BOOL="BOOL_"</code>. */
     public static final String PREFIX_BOOL = "BOOL_";
+    /** Constant <code>PREFIX_BOOST="BOOST_"</code>. */
+    public static final String PREFIX_BOOST = "BOOST_";
     /** Constant <code>PREFIX_FACET="FACET_"</code>. */
     public static final String PREFIX_FACET = "FACET_";
     /** Constant <code>PREFIX_MDNUM="MDNUM_"</code>. */
@@ -336,6 +338,8 @@ public final class SolrConstants {
     /** Constant <code>FACET_DC="FACET_DC"</code>. */
     public static final String FACET_DC = "FACET_DC";
 
+    /** Multi-valued field holding the ALTO layout-tag LABELs occurring on a page. */
+    public static final String MD_LAYOUTTAG = "MD_LAYOUTTAG";
     /** Constant <code>MD_TEXT="MD_TEXT"</code>. */
     public static final String MD_TEXT = "MD_TEXT"; //content of UGC docs
     /** Constant <code>MD_BODY="MD_BODY"</code>. */

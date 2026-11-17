@@ -28,8 +28,13 @@ import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -45,8 +50,10 @@ import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 
 import de.intranda.digiverso.normdataimporter.Utils;
+import de.intranda.digiverso.ocr.alto.model.structureclasses.blocks.GraphicalElement;
 import de.intranda.digiverso.ocr.alto.model.structureclasses.lineelements.Word;
 import de.intranda.digiverso.ocr.alto.model.structureclasses.logical.AltoDocument;
+import de.intranda.digiverso.ocr.alto.model.structureclasses.logical.AltoTags.TagType;
 import de.intranda.digiverso.ocr.alto.model.structureclasses.logical.Tag;
 import de.intranda.digiverso.ocr.alto.model.superclasses.GeometricData;
 import de.intranda.digiverso.ocr.alto.utils.AltoCoords;
@@ -54,10 +61,14 @@ import io.goobi.viewer.api.rest.model.ner.ElementReference;
 import io.goobi.viewer.api.rest.model.ner.NERTag;
 import io.goobi.viewer.api.rest.model.ner.NERTag.Type;
 import io.goobi.viewer.api.rest.model.ner.TagCount;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.controller.model.alto.AltoTextReader;
 import io.goobi.viewer.controller.model.alto.CoordinateFinder;
+import io.goobi.viewer.controller.model.alto.LayoutTagEnricher;
 import io.goobi.viewer.controller.model.alto.NamedEntityEnricher;
 import io.goobi.viewer.controller.model.alto.TextEnricher;
+import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.search.FuzzySearchTerm;
 
 /**
@@ -81,6 +92,13 @@ public final class ALTOTools {
     private static final Pattern ALTO_PROBLEMATIC_CHARS_COMPILED = Pattern.compile(ALTO_PROBLEMATIC_CHARS);
 
     /**
+     * Word-level character cleanup shared by the plain-text and the HTML path. Uses the pre-compiled pattern to
+     * avoid per-call Pattern.compile() in this hot path (called for every ALTO word).
+     */
+    private static final TextEnricher CHAR_CLEANUP_ENRICHER =
+            (string, element) -> ALTO_PROBLEMATIC_CHARS_COMPILED.matcher(string).replaceAll(" ");
+
+    /**
      * Private constructor.
      */
     private ALTOTools() {
@@ -95,7 +113,6 @@ public final class ALTOTools {
      * @return {@link String} containing plain text from ALTO at the given path
      * @throws IOException
      * @should return non-empty text from valid ALTO file
-     * @should include authority data URI attributes in output
      */
     public static String getFulltext(Path path, String encoding) throws IOException {
         String altoString = FileTools.getStringFromFile(path.toFile(), encoding);
@@ -110,6 +127,7 @@ public final class ALTOTools {
      * @param mergeLineBreakWords merge words split across line breaks into one
      * @return the plain text extracted from the ALTO XML document, or null on error
      * @should return non-empty text from valid ALTO string
+     * @should return plain text without markup
      */
     public static String getFulltext(String alto, String charset, boolean mergeLineBreakWords) {
         try {
@@ -169,6 +187,92 @@ public final class ALTOTools {
     }
 
     /**
+     * Extracts ALTO {@code <LayoutTag>} occurrences from the given ALTO document as a list of {@link TagCount}s (one
+     * per distinct label, its references accumulated), mirroring {@link #getNERTags(String, String, NERTag.Type)} but
+     * keyed on {@code Tag.getLabel()} and filtered to {@code TagType.LAYOUT_TAG}. Layout tags carry no NER type or
+     * authority URI, so the reused {@link TagCount} leaf uses {@link NERTag.Type#MISC} as a placeholder type (required
+     * for the value-based merge/dedupe in {@link #addTags} and in the page/range containers) and an empty URI.
+     *
+     * @param alto ALTO XML document as a string
+     * @param inCharset character encoding of the ALTO document
+     * @param label if non-null, only tags with this exact LABEL are returned; null returns all layout tags
+     * @param wordTagLabels LABELs configured as word tags (see {@link #filterWordTagReferences})
+     * @return list of TagCounts for the document's layout tags
+     * @should return layout tags with references
+     * @should filter by label
+     * @should keep only graphical references for word tags
+     * @should keep references of word tags without graphical reference
+     * @should ignore layout tags without label
+     */
+    @SuppressWarnings("rawtypes")
+    public static List<TagCount> getLayoutTags(String alto, final String inCharset, String label, Collection<String> wordTagLabels) {
+        String charset = inCharset;
+        if (StringUtils.isBlank(charset)) {
+            charset = null;
+        }
+        List<TagCount> ret = new ArrayList<>();
+        try {
+            AltoDocument doc = AltoDocument.getDocumentFromString(alto, charset);
+            // A LayoutTag is declared per referenced element, so a label's references must be collected across all
+            // of its declarations before the word-tag filter can tell the stroke from the text it covers.
+            Map<String, List<GeometricData>> referencesByLabel = new LinkedHashMap<>();
+            for (Tag tag : doc.getTags().getTagsAsList()) {
+                if (tag.getTagType() == TagType.LAYOUT_TAG && StringUtils.isNotEmpty(tag.getLabel())
+                        && (label == null || label.equals(tag.getLabel()))) {
+                    referencesByLabel.computeIfAbsent(tag.getLabel(), k -> new ArrayList<>()).addAll(tag.getReferences());
+                }
+            }
+            for (Entry<String, List<GeometricData>> entry : referencesByLabel.entrySet()) {
+                addTags(createLayoutTag(entry.getKey(), filterWordTagReferences(entry.getKey(), entry.getValue(), wordTagLabels)), ret);
+            }
+        } catch (UnsupportedEncodingException e) {
+            logger.error("{}: {}", e.getMessage(), charset);
+        } catch (JDOMException | IOException e) {
+            logger.error(e.getMessage(), e);
+        }
+
+        return ret;
+    }
+
+    /**
+     * A word tag marks a drawn stroke, and the ALTO carries its LABEL twice: on the stroke itself (an ALTO
+     * {@code <GraphicalElement>}) and on every word the stroke runs across. Only the strokes are occurrences, so the
+     * word references are dropped - unless the page records no stroke at all, in which case they are all there is.
+     *
+     * @param label LABEL of the ALTO layout tag
+     * @param references elements referencing it on this page
+     * @param wordTagLabels LABELs configured as word tags; other labels pass through unchanged
+     * @return the references to report as occurrences
+     */
+    @SuppressWarnings("rawtypes")
+    static List<GeometricData> filterWordTagReferences(String label, List<GeometricData> references, Collection<String> wordTagLabels) {
+        if (wordTagLabels == null || !wordTagLabels.contains(label)) {
+            return references;
+        }
+        List<GeometricData> strokes =
+                references.stream().filter(reference -> GraphicalElement.JDOM_NAME.equals(reference.getJDOMName())).toList();
+        return strokes.isEmpty() ? references : strokes;
+    }
+
+    /**
+     * @param value LABEL of the ALTO layout tag
+     * @param references elements referencing it (one TagCount per reference)
+     * @return List<TagCount>
+     */
+    @SuppressWarnings("rawtypes")
+    static List<TagCount> createLayoutTag(String value, List<GeometricData> references) {
+        List<TagCount> ret = new ArrayList<>(references.size());
+        for (GeometricData reference : references) {
+            ElementReference element = new ElementReference(reference.getId(), reference.getRect().getBounds(), reference.getContent(), null);
+            // The ALTO element name tells the client whether the occurrence is a drawn stroke or a text region.
+            element.setElementType(reference.getJDOMName());
+            // Layout tags have no NER type; MISC is a placeholder so the value-based TagCount merge works (see javadoc).
+            ret.add(new TagCount(value, Type.MISC, element));
+        }
+        return ret;
+    }
+
+    /**
      * @param tag ALTO named-entity tag to convert into TagCount entries
      * @return List<TagCount>
      * @should add identifier to TagCount
@@ -224,13 +328,64 @@ public final class ALTOTools {
             throw new IllegalArgumentException("alto may not be null");
         }
 
-        // Use pre-compiled pattern to avoid per-call Pattern.compile() in this hot path (called for every ALTO word)
-        TextEnricher charCleanupEnricher = (string, element) -> ALTO_PROBLEMATIC_CHARS_COMPILED.matcher(string).replaceAll(" ");
-        TextEnricher nerEnricher = new NamedEntityEnricher();
+        // Plain-text extraction: character cleanup only, no HTML markup. Named-entity buttons and layout markup are
+        // produced exclusively by the display path (see getFulltextHtml), so plain-text consumers (e.g. REST
+        // plaintext endpoints, TEI conversion) receive clean text.
         AltoTextReader reader =
-                new AltoTextReader(alto, charset != null ? charset : StringTools.DEFAULT_ENCODING, charCleanupEnricher, nerEnricher);
+                new AltoTextReader(alto, charset != null ? charset : StringTools.DEFAULT_ENCODING, CHAR_CLEANUP_ENRICHER);
 
         return reader.extractText();
+    }
+
+    /**
+     * Builds a structured HTML representation of the given ALTO document for display in the fulltext view. Applies
+     * character cleanup, named-entity buttons and word-level layout markup (underline/strikethrough), and separates
+     * handwritten margin annotations into dedicated side columns (see {@link AltoHtmlBuilder}).
+     *
+     * @param alto ALTO XML document as a string
+     * @param charset character encoding of the ALTO document
+     * @param locale locale for the annotation author names; null uses the current request locale
+     * @return the structured HTML, or null on error
+     * @should include authority data URI attributes in output
+     * @should translate annotation names for the given locale
+     * @should escape entity attribute values
+     */
+    public static String getFulltextHtml(String alto, String charset, Locale locale) {
+        if (alto == null) {
+            throw new IllegalArgumentException("alto may not be null");
+        }
+        Configuration config = DataManager.getInstance().getConfiguration();
+        LayoutTagEnricher layoutEnricher = new LayoutTagEnricher(config.getAltoLayoutWordTagTypes(), config.getAltoLayoutWordTags());
+        AltoHtmlBuilder builder = new AltoHtmlBuilder(config.getAltoLayoutPrintedLabel(),
+                translateAnnotationTagNames(config.getAltoLayoutAnnotationTags(), locale),
+                CHAR_CLEANUP_ENRICHER, new NamedEntityEnricher(), layoutEnricher);
+        try {
+            return builder.build(alto, charset != null ? charset : StringTools.DEFAULT_ENCODING);
+        } catch (IOException | JDOMException e) {
+            logger.error(e.getMessage(), e);
+        }
+        return null;
+    }
+
+    /**
+     * Resolves the display names of the given annotation-tag mapping through the {@link ViewerResourceBundle}: a name
+     * matching a message key is replaced by its translation, any other name stays as configured.
+     *
+     * @param annotationTags mapping of layout-tag LABEL to {@link AnnotationStyle} as configured
+     * @param locale desired locale; null resolves to the current locale
+     * @return a new ordered map with the same keys and style classes and translated display names
+     * @should translate names that match a message key
+     * @should keep literal names without a message key
+     * @should pass null names through unchanged
+     */
+    public static Map<String, AnnotationStyle> translateAnnotationTagNames(Map<String, AnnotationStyle> annotationTags, Locale locale) {
+        Map<String, AnnotationStyle> ret = new LinkedHashMap<>(annotationTags.size());
+        for (Map.Entry<String, AnnotationStyle> entry : annotationTags.entrySet()) {
+            String name = entry.getValue().name();
+            ret.put(entry.getKey(), new AnnotationStyle(entry.getValue().styleClass(),
+                    name != null ? ViewerResourceBundle.getTranslation(name, locale) : null));
+        }
+        return ret;
     }
 
     public static XMLStreamReader createXmlParser(InputStream is) throws FactoryConfigurationError, XMLStreamException {

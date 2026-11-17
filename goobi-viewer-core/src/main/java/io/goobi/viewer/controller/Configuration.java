@@ -39,6 +39,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,6 +74,7 @@ import io.goobi.viewer.controller.model.LabeledValue;
 import io.goobi.viewer.controller.model.ManifestLinkConfiguration;
 import io.goobi.viewer.controller.model.ProviderConfiguration;
 import io.goobi.viewer.controller.model.ViewAttributes;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.managedbeans.DownloadBean;
@@ -100,6 +102,7 @@ import io.goobi.viewer.model.metadata.MetadataView.MetadataViewLocation;
 import io.goobi.viewer.model.misc.EmailRecipient;
 import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.search.SearchResultGroup;
@@ -150,6 +153,7 @@ public class Configuration extends AbstractConfiguration {
     private static final String XML_PATH_ATTRIBUTE_URL = "[@url]";
 
     private static final String XML_PATH_SEARCH_ADVANCED_SEARCHFIELDS_TEMPLATE = "search.advanced.searchFields.template";
+    private static final String XML_PATH_SEARCH_BOOSTING_FIELD = "search.boosting.field";
     private static final String XML_PATH_SEARCH_SORTING_FIELD = "search.sorting.field";
     private static final String XML_PATH_TOC_TITLEBARLABEL_TEMPLATE = "toc.titleBarLabel.template";
     private static final String XML_PATH_USER_AUTH_PROVIDERS_PROVIDER = "user.authenticationProviders.provider(";
@@ -2036,6 +2040,163 @@ public class Configuration extends AbstractConfiguration {
      */
     public int getFulltextFragmentLength() {
         return getLocalInt("search.fulltextFragmentLength", 200);
+    }
+
+    /**
+     * Layout-tag LABEL identifying printed text in ALTO documents, used to anchor margin-annotation detection in the fulltext view.
+     *
+     * @return the configured printed-text label, or an empty string if not configured (margin detection disabled)
+     * @should return configured value
+     * @should return empty string if not configured
+     */
+    public String getAltoLayoutPrintedLabel() {
+        return getLocalString("altoLayoutTags[@printedLabel]", "");
+    }
+
+    /**
+     * LABELs of the {@code <wordTag>} and {@code <annotationTag>} elements in the order they are declared inside {@code <altoLayoutTags>}, element
+     * types not grouped — the immersive view's layout-tag panel lists its entries in this order, so it is the same for every record.
+     *
+     * @return the declared LABELs in document order; empty if none are configured
+     * @should return labels in document order
+     */
+    public List<String> getAltoLayoutTagOrder() {
+        List<HierarchicalConfiguration<ImmutableNode>> children;
+        try {
+            children = getConfigLocal().childConfigurationsAt("altoLayoutTags");
+            if (children == null || children.isEmpty()) {
+                children = getConfig().childConfigurationsAt("altoLayoutTags");
+            }
+        } catch (IllegalArgumentException e) {
+            children = getConfig().childConfigurationsAt("altoLayoutTags");
+        }
+        List<String> ret = new ArrayList<>(children.size());
+        for (HierarchicalConfiguration<ImmutableNode> child : children) {
+            String label = child.getString(XML_PATH_ATTRIBUTE_LABEL);
+            if (StringUtils.isNotEmpty(label) && !ret.contains(label)) {
+                ret.add(label);
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of word-level ALTO layout-tag LABEL to an additional CSS class applied verbatim to the enclosing span in the fulltext view — an
+     * optional hook for theme CSS. The semantic markup itself is derived from {@link #getAltoLayoutWordTagTypes()}.
+     *
+     * @return an ordered map of label to CSS style class; empty if none configured (callers fall back to defaults)
+     * @should return configured word tags
+     */
+    public Map<String, String> getAltoLayoutWordTags() {
+        Map<String, String> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt("altoLayoutTags.wordTag");
+        if (tags != null) {
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String styleClass = tag.getString("[@styleClass]");
+                if (StringUtils.isNotEmpty(label) && StringUtils.isNotEmpty(styleClass)) {
+                    ret.put(label, styleClass);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of word/line-level ALTO layout-tag LABEL to its semantic type ({@code underline}, {@code strikethrough} or {@code mark}), used by the
+     * immersive view to render word markup and drawn-line overlays and by the fulltext view to derive the {@code alto-tag--<type>} markup classes,
+     * for arbitrary customer label vocabularies.
+     *
+     * @return an ordered map of label to semantic type; empty if none configured (callers fall back to defaults)
+     * @should return configured word tag types
+     */
+    public Map<String, String> getAltoLayoutWordTagTypes() {
+        Map<String, String> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt("altoLayoutTags.wordTag");
+        if (tags != null) {
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String type = tag.getString("[@type]");
+                if (StringUtils.isNotEmpty(label) && StringUtils.isNotEmpty(type)) {
+                    ret.put(label, type);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Display groups of ALTO layout tags declared as {@code <group key="…" styleClass="…" name="…"/>} inside {@code <altoLayoutTags>}: the
+     * style class colours the group's entry in the immersive view's layout-tag panel (without one the entry shows no colour dot), the
+     * optional name names a message key or literal for the display name (default: the key itself).
+     *
+     * @return an ordered map of group key to {@link AnnotationStyle}; empty if no group is declared
+     * @should return configured group styles
+     */
+    public Map<String, AnnotationStyle> getAltoLayoutTagGroupStyles() {
+        Map<String, AnnotationStyle> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> groups = getLocalConfigurationsAt("altoLayoutTags.group");
+        if (groups != null) {
+            for (HierarchicalConfiguration<ImmutableNode> group : groups) {
+                String key = group.getString("[@key]");
+                if (StringUtils.isNotEmpty(key)) {
+                    ret.put(key, new AnnotationStyle(group.getString("[@styleClass]"), group.getString("[@name]", key)));
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of ALTO layout-tag LABEL (word and annotation tags alike) to the key of the display group it belongs to. The immersive view's
+     * layout-tag panel offers the tags of a group as one entry whose checkbox selects them all; the hit list keeps one row per tag. The key
+     * doubles as message key of the group's display name unless a {@code <group>} declares another (see {@link #getAltoLayoutTagGroupStyles()}).
+     *
+     * @return an ordered map of label to group key; empty if no tag declares a group
+     * @should return configured groups
+     */
+    public Map<String, String> getAltoLayoutTagGroups() {
+        Map<String, String> ret = new LinkedHashMap<>();
+        for (String path : List.of("altoLayoutTags.wordTag", "altoLayoutTags.annotationTag")) {
+            List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt(path);
+            if (tags == null) {
+                continue;
+            }
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String group = tag.getString("[@group]");
+                if (StringUtils.isNotEmpty(label) && StringUtils.isNotEmpty(group)) {
+                    ret.put(label, group);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of ALTO handwriting-author layout-tag LABEL to its {@link AnnotationStyle} (CSS class + display name), used to style and label
+     * handwritten annotation blocks in the fulltext view. Without a configured name the label itself serves as display name, so it doubles as message
+     * key.
+     *
+     * @return an ordered map of label to annotation style; empty if none configured (callers fall back to defaults)
+     * @should return configured annotation tags
+     * @should default the name to the label
+     * @should accept an annotation tag without style class
+     */
+    public Map<String, AnnotationStyle> getAltoLayoutAnnotationTags() {
+        Map<String, AnnotationStyle> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt("altoLayoutTags.annotationTag");
+        if (tags != null) {
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String styleClass = tag.getString("[@styleClass]");
+                String name = tag.getString("[@name]", label);
+                if (StringUtils.isNotEmpty(label)) {
+                    ret.put(label, new AnnotationStyle(StringUtils.isNotEmpty(styleClass) ? styleClass : null, name));
+                }
+            }
+        }
+        return ret;
     }
 
     /**
@@ -4122,6 +4283,110 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * getEmptySearchSortField.
+     *
+     * @should return correct value
+     * @return the sort field applied when a search has no scoring terms and no explicit user sort (browse/collection
+     *         listing), instead of the arbitrary relevance/docid order. A leading '!' denotes descending order; an empty
+     *         value disables the fallback. Defaults to newest-updated first ({@code !SORT_DATEUPDATED}).
+     */
+    public String getEmptySearchSortField() {
+        return getLocalString("search.sorting[@emptySearchSort]", "!" + SolrConstants.PREFIX_SORT + SolrConstants.DATEUPDATED);
+    }
+
+    /**
+     * isSearchBoostingEnabled.
+     *
+     * @should return correct value
+     * @return true if the relevance boost query should be applied to searches; false otherwise
+     */
+    public boolean isSearchBoostingEnabled() {
+        return getLocalBoolean("search.boosting[@enabled]", true);
+    }
+
+    /**
+     * getSearchBoostFactor.
+     *
+     * @should return correct value
+     * @return the overall multiplier applied to the combined boost query (replaces the former hardcoded factor)
+     */
+    public float getSearchBoostFactor() {
+        return getLocalFloat("search.boosting[@factor]", 20.0f);
+    }
+
+    /**
+     * isSearchGroupCooccurrenceBoostEnabled.
+     *
+     * @should return correct value
+     * @return true if records whose advanced-search terms co-occur within a single metadata group should be boosted
+     */
+    public boolean isSearchGroupCooccurrenceBoostEnabled() {
+        return getLocalBoolean("search.boosting[@groupCooccurrence]", true);
+    }
+
+    /**
+     * getSearchGroupCooccurrenceBoostWeight.
+     *
+     * @should return correct value
+     * @return the additive weight applied to records whose advanced-search terms co-occur within a single metadata group
+     */
+    public float getSearchGroupCooccurrenceBoostWeight() {
+        return getLocalFloat("search.boosting[@groupCooccurrenceWeight]", 100.0f);
+    }
+
+    /**
+     * getSearchBoostFields.
+     *
+     * @should return all configured elements
+     * @return list of configured {@link SearchBoostFieldConfiguration}s, each pairing a Solr field with its relative weight
+     */
+    public List<SearchBoostFieldConfiguration> getSearchBoostFields() {
+        List<HierarchicalConfiguration<ImmutableNode>> fields = getLocalConfigurationsAt(XML_PATH_SEARCH_BOOSTING_FIELD);
+        if (fields == null || fields.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<SearchBoostFieldConfiguration> ret = new ArrayList<>(fields.size());
+        for (HierarchicalConfiguration<ImmutableNode> fieldConfig : fields) {
+            String field = fieldConfig.getString(".");
+            if (StringUtils.isEmpty(field)) {
+                logger.warn("No search boost field name defined, skipping.");
+                continue;
+            }
+            float weight = fieldConfig.getFloat("[@weight]", 1.0f);
+            String condition = fieldConfig.getString("[@condition]", SearchBoostFieldConfiguration.DEFAULT_CONDITION);
+            ret.add(new SearchBoostFieldConfiguration(field, weight, condition));
+        }
+
+        return ret;
+    }
+
+    /**
+     * Replaces the configured search boosting fields at runtime. Intended for tests and admin tooling, mirroring
+     * {@link #overrideValue(String, Object)} (which cannot build the nested field list with attributes).
+     *
+     * @param fields the boost field configurations to set; a null or empty list clears all configured boost fields
+     * @should override boost fields including condition
+     */
+    public void overrideBoostFields(List<SearchBoostFieldConfiguration> fields) {
+        for (XMLConfiguration config : new XMLConfiguration[] { getConfig(), getConfigLocal() }) {
+            config.clearTree(XML_PATH_SEARCH_BOOSTING_FIELD);
+            if (fields == null) {
+                continue;
+            }
+            for (SearchBoostFieldConfiguration field : fields) {
+                // (-1) creates a new <field> node with its text value; subsequent un-indexed attribute keys target that same node
+                config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "(-1)", field.getField());
+                config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@weight]", field.getWeight());
+                if (StringUtils.isNotEmpty(field.getCondition())
+                        && !SearchBoostFieldConfiguration.DEFAULT_CONDITION.equals(field.getCondition())) {
+                    config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@condition]", field.getCondition());
+                }
+            }
+        }
+    }
+
+    /**
      * getDefaultSortField.
      *
      * @param language language code for selecting language-specific sort fields
@@ -4904,6 +5169,19 @@ public class Configuration extends AbstractConfiguration {
 
     public String getPageTypeExitView(PageType type) {
         return getLocalString("viewer.pageTypes." + type.name() + "[@exit]");
+    }
+
+    /**
+     * Returns the condition under which the fullscreen view renders the immersive layout instead of the classic one.
+     *
+     * <p>Accepted values are {@code all} (every record), {@code alto} (only records whose ALTO carries layout tags) and {@code off} (never).
+     *
+     * @return the configured condition token; "off" if not configured
+     * @should return correct value
+     * @should return off if not configured
+     */
+    public String getUseImmersiveViewForFullscreenCondition() {
+        return getLocalString("viewer.pageTypes." + PageType.viewFullscreen.name() + "[@useImmersive]", "off");
     }
 
     /**

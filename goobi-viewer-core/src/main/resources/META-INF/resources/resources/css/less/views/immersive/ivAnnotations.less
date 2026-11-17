@@ -1,0 +1,425 @@
+/* ==============================================================
+   Immersive View: Annotations
+   style declarations for viewImmersive.xhtml (ALTO layout-tag annotations:
+   toggle, inline markup, margin note column, image overlays)
+   ==============================================================*/
+
+@immersive-anno-column-default: 160px;
+@immersive-anno-column-min: 120px;
+@immersive-anno-text-min: 200px;
+@immersive-anno-handle-width: 12px;
+@immersive-anno-rule: 1px;
+@immersive-anno-rule-active: 2px;
+@immersive-anno-grip-width: 4px;
+@immersive-anno-font: var(--font-size-body-small);
+@immersive-anno-font-note: var(--font-size-caption);
+@immersive-anno-margin-gap: 12px;
+@immersive-anno-bar: 3px;
+@immersive-anno-note-lines: 4;
+@immersive-anno-note-caret: 5px;
+
+.immersive {
+    &__anno-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
+    &__anno-checkbox {
+        accent-color: var(--fg-brand);
+        width: 16px;
+        height: 16px;
+        margin: 0;
+
+        &:focus-visible {
+            .mx-immersive-focus-ring();
+        }
+    }
+
+    &__anno-label {
+        color: var(--fg-default);
+        font-size: @immersive-anno-font;
+        margin: 0;
+        cursor: pointer;
+    }
+
+    &.-annotations-on &__anno-word-underline {
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-decoration-color: var(--_alto-tag-color, var(--alto-underline-color));
+    }
+
+    &.-annotations-on &__anno-word-strike {
+        text-decoration: line-through;
+        text-decoration-thickness: 2px;
+        text-decoration-color: var(--_alto-tag-color, var(--alto-strikethrough-color));
+    }
+
+    /* THE SPLIT, ANCHORED TO THE PRINTED TEXT, BOTH COLUMNS KEPT READABLE */
+    &__panel-fulltext {
+        --_immersive-anno-text-width: clamp(
+            @immersive-anno-text-min,
+            var(--_immersive-anno-split, calc(100% - @immersive-anno-column-default - @immersive-anno-margin-gap)),
+            calc(100% - @immersive-anno-column-min - @immersive-anno-margin-gap)
+        );
+        --_immersive-anno-column: calc(100% - var(--_immersive-anno-text-width) - @immersive-anno-margin-gap);
+    }
+
+    &.-annotations-on &__panel-fulltext {
+        min-width: 560px;
+    }
+
+    &__anno-columns {
+        display: none;
+        padding: 6px 0 4px;
+        border-bottom: 1px solid var(--border-default);
+        margin-bottom: 6px;
+        font-size: var(--font-size-caption);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--fg-muted);
+    }
+
+    &.-annotations-on &__anno-columns:not([hidden]) {
+        display: flex;
+    }
+
+    /* HEAD RULE ALIGNED WITH THE SPLITTER */
+    &__anno-columns-main {
+        flex: 0 0 calc(var(--_immersive-anno-text-width) + (@immersive-anno-margin-gap / 2));
+        min-width: 0;
+        padding-right: (@immersive-anno-margin-gap / 2);
+        border-right: @immersive-anno-rule solid var(--border-default);
+    }
+
+    &__anno-columns-side {
+        flex: 1 1 auto;
+        padding-left: (@immersive-anno-margin-gap / 2);
+    }
+
+    &__fulltext {
+        position: relative;
+    }
+
+    &.-annotations-on &__fulltext:not(.-anno-collapsed) {
+        padding-right: calc(100% - var(--_immersive-anno-text-width));
+        padding-top: var(--_immersive-anno-shift, 0px);
+    }
+
+    &:not(.-annotations-on) &__anno-src {
+        display: none;
+    }
+
+    &__anno-margin-src {
+        display: none;
+    }
+
+    &__anno-margin {
+        display: none;
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: var(--_immersive-anno-column);
+    }
+
+    &.-annotations-on &__anno-margin {
+        display: block;
+    }
+
+    /* COLUMN SPLITTER */
+    &__anno-resize-handle {
+        display: none;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(var(--_immersive-anno-text-width) + ((@immersive-anno-margin-gap - @immersive-anno-handle-width) / 2));
+        width: @immersive-anno-handle-width;
+        cursor: col-resize;
+        touch-action: none;
+
+        /* RULE */
+        &::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: @immersive-anno-rule;
+            transform: translateX(-50%);
+            background-color: var(--border-default);
+            transition: background-color @immersive-transition;
+        }
+
+        /* GRIP, STAYS IN VIEW WHILE SCROLLING */
+        &::after {
+            content: '';
+            position: sticky;
+            top: 12px;
+            display: block;
+            width: @immersive-anno-grip-width;
+            height: 28px;
+            max-height: 100%;
+            margin: 0 auto;
+            border-radius: (@immersive-anno-grip-width / 2);
+            background-color: var(--border-default);
+            transition: background-color @immersive-transition;
+        }
+
+        &:hover,
+        &:focus-visible {
+            &::before {
+                width: @immersive-anno-rule-active;
+                background-color: var(--fg-brand);
+            }
+
+            &::after {
+                background-color: var(--fg-brand);
+            }
+        }
+
+        &:focus-visible {
+            .mx-immersive-focus-ring();
+        }
+    }
+
+    &.-annotations-on &__anno-resize-handle {
+        display: block;
+    }
+
+    &.-anno-resizing {
+        user-select: none;
+
+        .immersive__anno-resize-handle::before {
+            width: @immersive-anno-rule-active;
+            background-color: var(--fg-brand);
+        }
+
+        .immersive__anno-resize-handle::after {
+            background-color: var(--fg-brand);
+        }
+    }
+
+    /* NO CARD ANIMATION WHILE DRAGGING */
+    &.-resizing &__anno-note,
+    &.-anno-resizing &__anno-note {
+        transition: none;
+    }
+
+    &__anno-note {
+        display: none;
+        position: absolute;
+        left: 0;
+        right: 0;
+        appearance: none;
+        border: 0;
+        text-align: left;
+        font-family: inherit;
+        background-color: var(--bg-hover);
+        border-left: 3px solid var(--_alto-tag-color, var(--border-default));
+        border-radius: 0 4px 4px 0;
+        padding: 2px 8px;
+        font-size: @immersive-anno-font-note;
+        line-height: 1.4;
+        white-space: normal;
+        color: var(--fg-default);
+        cursor: pointer;
+        transition: top @immersive-transition;
+
+        &:hover,
+        &:active {
+            color: var(--fg-default);
+            background-color: var(--bg-pressed);
+        }
+
+        &:focus-visible {
+            .mx-immersive-focus-ring();
+        }
+
+        /* EXPANDABLE */
+        &.-truncated {
+            padding-bottom: 6px;
+
+            &::after {
+                content: '';
+                position: absolute;
+                right: 6px;
+                bottom: 5px;
+                width: @immersive-anno-note-caret;
+                height: @immersive-anno-note-caret;
+                border-right: 1.5px solid currentColor;
+                border-bottom: 1.5px solid currentColor;
+                transform: rotate(45deg);
+                opacity: 0.55;
+            }
+        }
+
+        &.-inline {
+            position: relative;
+            width: 100%;
+            margin: 4px 0 4px 16px;
+        }
+    }
+
+    &.-annotations-on &__anno-note {
+        display: block;
+    }
+
+    &__anno-note-author {
+        .mx-sr-only();
+    }
+
+    &__anno-note-text {
+        --_alto-tag-color: initial;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: @immersive-anno-note-lines;
+        overflow: hidden;
+
+        span {
+            border-radius: 2px;
+            transition: background-color @immersive-transition;
+
+            &.is-linked-active {
+                background-color: rgb(from var(--color-ocr-word) r g b / 90%);
+                color: var(--color-on-ocr-word);
+            }
+        }
+    }
+
+    &__anno-popover.popover {
+        max-width: 260px;
+        color: var(--fg-default);
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-container-small);
+        box-shadow: var(--shadow-elevated);
+
+        .popover-header {
+            padding: 6px 10px 4px;
+            background: none;
+            border-bottom: 1px solid var(--border-default);
+            color: inherit;
+            font-size: @immersive-anno-font;
+        }
+
+        .popover-body {
+            padding: 6px 10px 8px;
+            color: inherit;
+            font-size: @immersive-anno-font-note;
+        }
+
+        &.bs-popover-top .arrow::before {
+            border-top-color: var(--border-default);
+        }
+        &.bs-popover-top .arrow::after {
+            border-top-color: var(--bg-surface);
+        }
+        &.bs-popover-right .arrow::before {
+            border-right-color: var(--border-default);
+        }
+        &.bs-popover-right .arrow::after {
+            border-right-color: var(--bg-surface);
+        }
+        &.bs-popover-bottom .arrow::before {
+            border-bottom-color: var(--border-default);
+        }
+        &.bs-popover-bottom .arrow::after {
+            border-bottom-color: var(--bg-surface);
+        }
+        &.bs-popover-left .arrow::before {
+            border-left-color: var(--border-default);
+        }
+        &.bs-popover-left .arrow::after {
+            border-left-color: var(--bg-surface);
+        }
+    }
+
+    &.-annotations-on .is-anno-anchor {
+        background-color: rgb(from var(--fg-brand) r g b / 12%);
+        border-radius: 3px;
+    }
+
+    &.-annotations-on &__anno-note.is-anno-active {
+        background-color: var(--bg-pressed);
+        outline: 1px solid var(--fg-brand);
+        outline-offset: -1px;
+    }
+
+    &__anno-region {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    &.-annotations-on &__anno-region {
+        visibility: visible;
+    }
+
+    &__text-region&__anno-word-underline.is-linked-active,
+    &__text-region&__anno-word-strike.is-linked-active {
+        background-color: transparent;
+        border-color: transparent;
+    }
+
+    &__text-region&__anno-word-underline.is-linked-active {
+        background-image: linear-gradient(
+            to top,
+            var(--_alto-tag-color, var(--alto-underline-color)) 0,
+            var(--_alto-tag-color, var(--alto-underline-color)) @immersive-anno-bar,
+            transparent @immersive-anno-bar
+        );
+    }
+
+    &__text-region&__anno-word-strike.is-linked-active {
+        background-image: linear-gradient(
+            to bottom,
+            transparent calc(50% - (@immersive-anno-bar / 2)),
+            var(--_alto-tag-color, var(--alto-strikethrough-color)) calc(50% - (@immersive-anno-bar / 2)),
+            var(--_alto-tag-color, var(--alto-strikethrough-color)) calc(50% + (@immersive-anno-bar / 2)),
+            transparent calc(50% + (@immersive-anno-bar / 2))
+        );
+    }
+
+    &.-annotations-on &__anno-region-note {
+        visibility: visible;
+        background-color: transparent;
+        outline: none;
+        pointer-events: auto;
+    }
+
+    &.-annotations-on &__anno-region-note:hover,
+    &.-annotations-on &__anno-region-note.is-anno-active {
+        background-color: rgb(from var(--fg-brand) r g b / 15%);
+        outline: 2px solid var(--fg-brand);
+    }
+}
+
+/* BREAKPOINT FOR LARGE DESKTOPS */
+@media screen and (max-width: @largeBreakpoint) {
+}
+
+/* BREAKPOINT FOR DESKTOPS */
+@media screen and (max-width: @mediumBreakpoint) {
+}
+
+/* BREAKPOINT FOR TABLETS */
+@media screen and (max-width: @smallBreakpoint) {
+    .immersive.-annotations-on .immersive__panel-fulltext {
+        min-width: 0;
+    }
+}
+
+/* BREAKPOINT FOR SMARTPHONES */
+@media screen and (max-width: @xSmallBreakpoint) {
+}
+
+@media (hover: none) {
+    .immersive.-annotations-on .immersive__anno-resize-handle {
+        display: none;
+    }
+}

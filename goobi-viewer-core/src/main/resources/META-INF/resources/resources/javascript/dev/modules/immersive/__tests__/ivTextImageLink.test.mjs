@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { indexById, mountTextImageLink, scrollTopToReveal, offsetTopWithin, buildTextLevels } from '../ivTextImageLink.mjs';
+import { indexById, mountTextImageLink, buildTextLevels } from '../ui/fulltext/ivTextImageLink.mjs';
 
 /** Flat line spans as test fixtures (one region per line, no nesting). */
 function lineSpans(lines) {
@@ -36,7 +36,6 @@ describe('mountTextImageLink', () => {
         );
         const overlayA = document.createElement('div');
         overlayA.dataset.ivRegionId = 'a';
-        // 'b' intentionally has no overlay (line without #xywh)
         const regionEls = new Map([['a', overlayA]]);
         const link = mountTextImageLink({ box, regionEls });
         const spanA = box.querySelector('[data-iv-region-id="a"]');
@@ -80,7 +79,6 @@ describe('mountTextImageLink', () => {
         expect(overlayA.classList.contains('is-linked-active')).toBe(false);
     });
 
-    // jsdom has no layout: stub the offset/scroll metrics the reveal path reads.
     function setupWithScrollContainer({ spanOffsetTop }) {
         const scrollContainer = document.createElement('div');
         Object.defineProperty(scrollContainer, 'clientHeight', { value: 200 });
@@ -115,37 +113,6 @@ describe('mountTextImageLink', () => {
         const { scrollContainer, spanA } = setupWithScrollContainer({ spanOffsetTop: 600 });
         enter(spanA);
         expect(scrollContainer.scrollTop).toBe(0);
-    });
-});
-
-describe('offsetTopWithin', () => {
-    test('sums offsetTop along the offsetParent chain up to the container', () => {
-        const container = {};
-        const parent = { offsetTop: 100, offsetParent: container };
-        const el = { offsetTop: 10, offsetParent: parent };
-        expect(offsetTopWithin(el, container)).toBe(110);
-    });
-    test('returns the element offset when it is a direct child', () => {
-        const container = {};
-        expect(offsetTopWithin({ offsetTop: 42, offsetParent: container }, container)).toBe(42);
-    });
-});
-
-describe('scrollTopToReveal', () => {
-    test('returns null when the line is already fully visible', () => {
-        expect(scrollTopToReveal({ offsetTop: 100, height: 20, scrollTop: 50, clientHeight: 200, scrollHeight: 1000 })).toBeNull();
-    });
-    test('centers a line below the viewport', () => {
-        expect(scrollTopToReveal({ offsetTop: 600, height: 20, scrollTop: 0, clientHeight: 200, scrollHeight: 1000 })).toBe(510);
-    });
-    test('centers a line above the viewport', () => {
-        expect(scrollTopToReveal({ offsetTop: 100, height: 20, scrollTop: 400, clientHeight: 200, scrollHeight: 1000 })).toBe(10);
-    });
-    test('clamps to 0 (never negative)', () => {
-        expect(scrollTopToReveal({ offsetTop: 5, height: 20, scrollTop: 300, clientHeight: 200, scrollHeight: 1000 })).toBe(0);
-    });
-    test('clamps to max scroll (scrollHeight - clientHeight)', () => {
-        expect(scrollTopToReveal({ offsetTop: 990, height: 20, scrollTop: 0, clientHeight: 200, scrollHeight: 1000 })).toBe(800);
     });
 });
 
@@ -279,7 +246,6 @@ describe('mountTextImageLink with parent cascade', () => {
         expect(overlays.get('l1').classList.contains('is-linked-active')).toBe(false);
     });
 
-    // jsdom has no layout: stub the metrics the reveal path reads.
     function setupCascadeWithScroll() {
         const scrollContainer = document.createElement('div');
         Object.defineProperty(scrollContainer, 'clientHeight', { value: 200 });

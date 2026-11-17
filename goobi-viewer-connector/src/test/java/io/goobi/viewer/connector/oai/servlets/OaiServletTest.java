@@ -17,6 +17,8 @@ package io.goobi.viewer.connector.oai.servlets;
 
 import java.io.IOException;
 
+import javax.xml.transform.Templates;
+
 import org.jdom2.Document;
 import org.jdom2.Element;
 import org.junit.jupiter.api.Assertions;
@@ -163,7 +165,7 @@ class OaiServletTest extends AbstractTest {
         Assertions.assertFalse(OaiServlet.handleOutputException(new IOException("Disk full"), "10.0.0.1", null));
     }
 
-    /**
+    /** 
      * @see OaiServlet#isSolrUrlMismatch(String, String)
      * @verifies return false when either url is null
      */
@@ -251,7 +253,7 @@ class OaiServletTest extends AbstractTest {
     }
 
     /**
-     * @see OaiServlet#transformToHtml(Document)
+     * @see OaiServlet#transformToHtml(Document, Templates)
      * @verifies render the response as html
      */
     @Test
@@ -263,7 +265,7 @@ class OaiServletTest extends AbstractTest {
     }
 
     /**
-     * @see OaiServlet#transformToHtml(Document)
+     * @see OaiServlet#transformToHtml(Document, Templates)
      * @verifies list the metadata formats without fetching them over http
      */
     @Test
@@ -272,6 +274,72 @@ class OaiServletTest extends AbstractTest {
         Assertions.assertNotNull(html);
         // The quicklinks are built from the document() lookup; the request URL is unresolvable, so they only appear if it was answered locally
         Assertions.assertTrue(html.contains("ListRecords (oai_dc)"), html);
+    }
+
+    /**
+     * @see OaiServlet#isXmlOnlyPath(String)
+     * @verifies return true for the xml path with and without trailing slash
+     */
+    @Test
+    void isXmlOnlyPath_shouldReturnTrueForTheXmlPathWithAndWithoutTrailingSlash() {
+        Assertions.assertTrue(OaiServlet.isXmlOnlyPath("/oai/xml"));
+        Assertions.assertTrue(OaiServlet.isXmlOnlyPath("/oai/xml/"));
+    }
+
+    /**
+     * @see OaiServlet#isXmlOnlyPath(String)
+     * @verifies return false for the regular oai path
+     */
+    @Test
+    void isXmlOnlyPath_shouldReturnFalseForTheRegularOaiPath() {
+        Assertions.assertFalse(OaiServlet.isXmlOnlyPath("/oai"));
+        Assertions.assertFalse(OaiServlet.isXmlOnlyPath("/oai/"));
+    }
+
+    /**
+     * @see OaiServlet#isXmlOnlyPath(String)
+     * @verifies return false for null
+     */
+    @Test
+    void isXmlOnlyPath_shouldReturnFalseForNull() {
+        Assertions.assertFalse(OaiServlet.isXmlOnlyPath(null));
+    }
+
+    /**
+     * @see OaiServlet#transformToHtml(Document, Templates)
+     * @verifies return null if the stylesheet is unavailable
+     */
+    @Test
+    void transformToHtml_shouldReturnNullIfTheStylesheetIsUnavailable() {
+        Assertions.assertNull(OaiServlet.transformToHtml(createListMetadataFormatsResponse(), null));
+    }
+
+    /**
+     * @see OaiServlet#compileStylesheet(String)
+     * @verifies return compiled templates for the bundled stylesheet
+     */
+    @Test
+    void compileStylesheet_shouldReturnCompiledTemplatesForTheBundledStylesheet() {
+        Templates templates = OaiServlet.compileStylesheet("META-INF/resources/oai2.xsl");
+        Assertions.assertNotNull(templates);
+    }
+
+    /**
+     * @see OaiServlet#compileStylesheet(String)
+     * @verifies return null if the stylesheet is missing
+     */
+    @Test
+    void compileStylesheet_shouldReturnNullIfTheStylesheetIsMissing() {
+        Assertions.assertNull(OaiServlet.compileStylesheet("META-INF/resources/does-not-exist.xsl"));
+    }
+
+    /**
+     * @see OaiServlet#compileStylesheet(String)
+     * @verifies return null if the stylesheet is invalid
+     */
+    @Test
+    void compileStylesheet_shouldReturnNullIfTheStylesheetIsInvalid() {
+        Assertions.assertNull(OaiServlet.compileStylesheet("oai/invalid_stylesheet.xsl"));
     }
 
     private static Document createListMetadataFormatsResponse() {
