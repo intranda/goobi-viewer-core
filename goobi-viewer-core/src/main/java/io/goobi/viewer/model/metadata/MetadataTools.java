@@ -85,10 +85,38 @@ public final class MetadataTools {
     }
 
     /**
+     * Returns the first value of the given field that is not the restricted-metadata marker.
+     *
+     * @param se structural element to read from
+     * @param field Solr field name
+     * @return first unrestricted value, or null if there is none
+     */
+    private static String getUnrestrictedValue(StructElement se, String field) {
+        return getUnrestrictedValues(se, field).stream().findFirst().orElse(null);
+    }
+
+    /**
+     * Returns all values of the given field except the restricted-metadata marker.
+     *
+     * @param se structural element to read from
+     * @param field Solr field name
+     * @return list of unrestricted values, never null
+     */
+    private static List<String> getUnrestrictedValues(StructElement se, String field) {
+        List<String> values = se.getMetadataValues(field);
+        if (values == null) {
+            return new ArrayList<>();
+        }
+        return values.stream().filter(v -> !StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED.equals(v)).toList();
+    }
+
+    /**
      * generateDublinCoreMetaTags.
      *
      * @param structElement structural element whose metadata is rendered.
      * @return String containing meta tags
+     * @should skip restricted values
+     * @should keep unrestricted creators
      */
     public static String generateDublinCoreMetaTags(StructElement structElement) {
         if (structElement == null) {
@@ -113,13 +141,13 @@ public final class MetadataTools {
         result.append("\r\n<link rel=\"schema.DC\" href=\"http://purl.org/dc/elements/1.1/\" />");
 
         // Determine language and ISO-2 language code
-        if (structElement.getMetadataValue(FIELD_MD_LANGUAGE) != null) {
-            language = structElement.getMetadataValue(FIELD_MD_LANGUAGE);
+        if (getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE) != null) {
+            language = getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE);
             isoLanguage = convertLanguageToIso2(language);
         }
 
-        if (structElement.getMetadataValue(SolrConstants.TITLE) != null) {
-            title = structElement.getMetadataValues(SolrConstants.TITLE).iterator().next();
+        if (getUnrestrictedValue(structElement, SolrConstants.TITLE) != null) {
+            title = getUnrestrictedValues(structElement, SolrConstants.TITLE).iterator().next();
             result.append("\r\n<meta name=\"DC.title\" content=\"").append(title).append("\"");
             if (isoLanguage != null && isoLanguage.length() == 2) {
                 result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
@@ -127,8 +155,8 @@ public final class MetadataTools {
             result.append(" />");
         }
 
-        if (structElement.getMetadataValue(FIELD_MD_CREATOR) != null) {
-            for (String fieldValue : structElement.getMetadataValues(FIELD_MD_CREATOR)) {
+        if (getUnrestrictedValue(structElement, FIELD_MD_CREATOR) != null) {
+            for (String fieldValue : getUnrestrictedValues(structElement, FIELD_MD_CREATOR)) {
                 if (StringUtils.isEmpty(creators)) {
                     creators = fieldValue;
                 } else {
@@ -142,8 +170,8 @@ public final class MetadataTools {
             result.append(" />");
         }
         // DC.publisher
-        if (structElement.getMetadataValue(SolrConstants.PUBLISHER) != null) {
-            publisher = structElement.getMetadataValue(SolrConstants.PUBLISHER);
+        if (getUnrestrictedValue(structElement, SolrConstants.PUBLISHER) != null) {
+            publisher = getUnrestrictedValue(structElement, SolrConstants.PUBLISHER);
             result.append("\r\n<meta name=\"DC.publisher\" content=\"").append(publisher).append("\"");
             if (isoLanguage != null && isoLanguage.length() == 2) {
                 result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
@@ -151,8 +179,8 @@ public final class MetadataTools {
             result.append(" />");
         }
         // DC.date
-        if (structElement.getMetadataValue(SolrConstants.MD_YEARPUBLISH) != null) {
-            date = structElement.getMetadataValue(SolrConstants.MD_YEARPUBLISH);
+        if (getUnrestrictedValue(structElement, SolrConstants.MD_YEARPUBLISH) != null) {
+            date = getUnrestrictedValue(structElement, SolrConstants.MD_YEARPUBLISH);
             result.append("\r\n<meta name=\"DC.date\" content=\"").append(date).append("\"");
             if (isoLanguage != null && isoLanguage.length() == 2) {
                 result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
@@ -181,17 +209,17 @@ public final class MetadataTools {
 
         }
         // DC.identifier
-        if (structElement.getMetadataValue(SolrConstants.URN) != null) {
-            identifier = structElement.getMetadataValue(SolrConstants.URN);
+        if (getUnrestrictedValue(structElement, SolrConstants.URN) != null) {
+            identifier = getUnrestrictedValue(structElement, SolrConstants.URN);
             result.append("\r\n<meta name=\"DC.identifier\" content=\"").append(identifier).append("\" scheme=\"DCTERMS.URI\" />");
         }
-        if (structElement.getMetadataValue("MD_PI_DOI_URL") != null) {
-            identifier = structElement.getMetadataValue("MD_PI_DOI_URL");
+        if (getUnrestrictedValue(structElement, "MD_PI_DOI_URL") != null) {
+            identifier = getUnrestrictedValue(structElement, "MD_PI_DOI_URL");
             result.append("\r\n<meta name=\"DC.identifier\" content=\"").append(identifier).append("\" scheme=\"DCTERMS.URI\" />");
         }
         // DCTERMS.abstract
-        if (structElement.getMetadataValue(FIELD_MD_INFORMATION) != null) {
-            String value = structElement.getMetadataValue(FIELD_MD_INFORMATION);
+        if (getUnrestrictedValue(structElement, FIELD_MD_INFORMATION) != null) {
+            String value = getUnrestrictedValue(structElement, FIELD_MD_INFORMATION);
             result.append("\r\n<meta name=\"DCTERMS.abstract\" content=\"").append(StringEscapeUtils.escapeHtml4(value)).append("\"");
             if (isoLanguage != null && isoLanguage.length() == 2) {
                 result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
@@ -212,8 +240,8 @@ public final class MetadataTools {
 
         result.append("\r\n<meta name=\"DC.source\" content=\"").append(sourceString).append(XML_TAG_CLOSE);
 
-        if (structElement.getMetadataValue(SolrConstants.ACCESSCONDITION) != null) {
-            rights = structElement.getMetadataValue(SolrConstants.ACCESSCONDITION);
+        if (getUnrestrictedValue(structElement, SolrConstants.ACCESSCONDITION) != null) {
+            rights = getUnrestrictedValue(structElement, SolrConstants.ACCESSCONDITION);
             if (!SolrConstants.OPEN_ACCESS_VALUE.equals(rights)) {
                 result.append("\r\n<meta name=\"DC.rights\" content=\"").append(rights).append(XML_TAG_CLOSE);
             }
@@ -231,6 +259,9 @@ public final class MetadataTools {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @should not write description tag
+     * @should skip restricted values
+     * @should skip restricted anchor title
      */
     public static String generateHighwirePressMetaTags(StructElement structElement, List<PhysicalResource> resources)
             throws IndexUnreachableException, ViewerConfigurationException, PresentationException {
@@ -243,25 +274,25 @@ public final class MetadataTools {
 
         // citation_title
         String title = "";
-        if (anchorElement != null && anchorElement.getMetadataValue(SolrConstants.TITLE) != null) {
-            title = StringEscapeUtils.escapeHtml4(anchorElement.getMetadataValue(SolrConstants.TITLE)) + ": ";
+        if (anchorElement != null && getUnrestrictedValue(anchorElement, SolrConstants.TITLE) != null) {
+            title = StringEscapeUtils.escapeHtml4(getUnrestrictedValue(anchorElement, SolrConstants.TITLE)) + ": ";
         }
-        if (structElement.getMetadataValue(SolrConstants.TITLE) != null) {
-            title += StringEscapeUtils.escapeHtml4(structElement.getMetadataValue(SolrConstants.TITLE));
+        if (getUnrestrictedValue(structElement, SolrConstants.TITLE) != null) {
+            title += StringEscapeUtils.escapeHtml4(getUnrestrictedValue(structElement, SolrConstants.TITLE));
         }
         result.append("\r\n<meta name=\"citation_title\" content=\"").append(title).append(XML_TAG_CLOSE);
 
         // citation_author
-        if (structElement.getMetadataValue(FIELD_MD_CREATOR) != null) {
-            for (String fieldValue : structElement.getMetadataValues(FIELD_MD_CREATOR)) {
+        if (getUnrestrictedValue(structElement, FIELD_MD_CREATOR) != null) {
+            for (String fieldValue : getUnrestrictedValues(structElement, FIELD_MD_CREATOR)) {
                 String value = StringEscapeUtils.escapeHtml4(fieldValue);
                 result.append("\r\n<meta name=\"citation_author\" content=\"").append(value).append(XML_TAG_CLOSE);
             }
         }
         // citation_publication_date
-        if (structElement.getMetadataValue(SolrConstants.YEARPUBLISH) != null) {
-            String value = structElement.getMetadataValue(SolrConstants.YEARPUBLISH);
-            List<String> normalizedValues = structElement.getMetadataValues(SolrConstants.CALENDAR_YEAR);
+        if (getUnrestrictedValue(structElement, SolrConstants.YEARPUBLISH) != null) {
+            String value = getUnrestrictedValue(structElement, SolrConstants.YEARPUBLISH);
+            List<String> normalizedValues = getUnrestrictedValues(structElement, SolrConstants.CALENDAR_YEAR);
             if (normalizedValues != null && !normalizedValues.isEmpty()) {
                 for (String normalizedValue : normalizedValues) {
                     if (value.contains(normalizedValue)) {
@@ -272,23 +303,23 @@ public final class MetadataTools {
             }
         }
         // citation_isbn
-        if (structElement.getMetadataValue("MD_ISBN") != null) {
-            String value = StringEscapeUtils.escapeHtml4(structElement.getMetadataValue("MD_ISBN"));
+        if (getUnrestrictedValue(structElement, "MD_ISBN") != null) {
+            String value = StringEscapeUtils.escapeHtml4(getUnrestrictedValue(structElement, "MD_ISBN"));
             result.append("\r\n<meta name=\"citation_isbn\" content=\"").append(value).append(XML_TAG_CLOSE);
         }
         // citation_issn
-        if (structElement.getMetadataValue("MD_ISSN") != null) {
-            String value = StringEscapeUtils.escapeHtml4(structElement.getMetadataValue("MD_ISSN"));
+        if (getUnrestrictedValue(structElement, "MD_ISSN") != null) {
+            String value = StringEscapeUtils.escapeHtml4(getUnrestrictedValue(structElement, "MD_ISSN"));
             result.append("\r\n<meta name=\"citation_issn\" content=\"").append(value).append(XML_TAG_CLOSE);
         }
         // citation_volume
-        if (structElement.getMetadataValue(SolrConstants.CURRENTNO) != null) {
-            String value = StringEscapeUtils.escapeHtml4(structElement.getMetadataValue(SolrConstants.CURRENTNO));
+        if (getUnrestrictedValue(structElement, SolrConstants.CURRENTNO) != null) {
+            String value = StringEscapeUtils.escapeHtml4(getUnrestrictedValue(structElement, SolrConstants.CURRENTNO));
             result.append("\r\n<meta name=\"citation_volume\" content=\"").append(value).append(XML_TAG_CLOSE);
         }
         // citation_language
-        if (structElement.getMetadataValue(FIELD_MD_LANGUAGE) != null) {
-            String value = StringEscapeUtils.escapeHtml4(structElement.getMetadataValue(FIELD_MD_LANGUAGE));
+        if (getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE) != null) {
+            String value = StringEscapeUtils.escapeHtml4(getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE));
             value = convertLanguageToIso2(value);
             result.append("\r\n<meta name=\"citation_language\" content=\"").append(value).append(XML_TAG_CLOSE);
         }
@@ -307,17 +338,13 @@ public final class MetadataTools {
             }
         }
         // abstract
-        if (structElement.getMetadataValue(FIELD_MD_INFORMATION) != null) {
+        if (getUnrestrictedValue(structElement, FIELD_MD_INFORMATION) != null) {
             // citation_abstract_html_url
             result.append("\r\n<meta name=\"citation_abstract_html_url\" content=\"").append(structElement.getMetadataUrl()).append(XML_TAG_CLOSE);
-
-            // description (non-highwire)
-            String value = StringEscapeUtils.escapeHtml4(structElement.getMetadataValue(FIELD_MD_INFORMATION));
-            result.append("\r\n<meta name=\"description\" content=\"").append(value).append(XML_TAG_CLOSE);
         }
         // citation_doi
-        if (structElement.getMetadataValue("MD_PI_DOI_URL") != null) {
-            String value = structElement.getMetadataValue("MD_PI_DOI_URL");
+        if (getUnrestrictedValue(structElement, "MD_PI_DOI_URL") != null) {
+            String value = getUnrestrictedValue(structElement, "MD_PI_DOI_URL");
             result.append("\r\n<meta name=\"citation_doi\" content=\"").append(value).append("\" />");
         }
 
