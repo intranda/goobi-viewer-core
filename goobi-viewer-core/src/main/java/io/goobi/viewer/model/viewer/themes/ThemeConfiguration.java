@@ -55,6 +55,8 @@ public class ThemeConfiguration {
     private String name;
     @Column(name = "label", nullable = true, columnDefinition = "TINYTEXT")
     private String label;
+    @Column(name = "description", nullable = true, columnDefinition = "TEXT")
+    private String description;
     @Column(name = "logo", nullable = true, columnDefinition = "BIGINT")
     @Convert(converter = SimpleMediaHolderConverter.class)
     private SimpleMediaHolder logo;
@@ -112,6 +114,7 @@ public class ThemeConfiguration {
         this.id = orig.id;
         this.name = orig.name;
         this.label = orig.label;
+        this.description = orig.description;
         this.logo = new SimpleMediaHolder(orig.logo.getMediaItem(), orig.logo.getMediaFilter());
         this.fullscreenLogo = new SimpleMediaHolder(orig.fullscreenLogo.getMediaItem(), orig.fullscreenLogo.getMediaFilter());
         this.darkLogo = copyHolder(orig.darkLogo);
@@ -131,6 +134,24 @@ public class ThemeConfiguration {
     
     public void setLabel(String label) {
         this.label = label;
+    }
+
+    /**
+     * Returns the website description for search engines and social networks.
+     *
+     * @return the description entered by administrators; null if there is none
+     */
+    public String getDescription() {
+        return description;
+    }
+
+    /**
+     * Sets the website description for search engines and social networks.
+     *
+     * @param description the description; null or blank for none
+     */
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     

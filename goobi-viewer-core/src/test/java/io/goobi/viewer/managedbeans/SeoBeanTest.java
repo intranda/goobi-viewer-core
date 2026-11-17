@@ -550,6 +550,28 @@ class SeoBeanTest extends AbstractTest {
         assertNull(bean.getOgImage());
     }
 
+    /**
+     * @see SeoBean#getSiteDescription()
+     * @verifies read description from theme
+     */
+    @Test
+    void getSiteDescription_shouldReadDescriptionFromTheme() throws Exception {
+        when(theme.getDescription()).thenReturn("<p>Digital   collections</p>");
+        SeoBean bean = bean("/index.xhtml", 200);
+        assertEquals("Digital collections", bean.getSiteDescription().orElse(null));
+    }
+
+    /**
+     * @see SeoBean#getSiteDescription()
+     * @verifies be empty without theme
+     */
+    @Test
+    void getSiteDescription_shouldBeEmptyWithoutTheme() throws Exception {
+        when(adminThemesBean.getCurrentTheme()).thenReturn(null);
+        SeoBean bean = bean("/index.xhtml", 200);
+        assertTrue(bean.getSiteDescription().isEmpty());
+    }
+
     private StructElement jsonLdRecord() throws Exception {
         StructElement top = element(Map.of());
         top.setPi("PPN123");

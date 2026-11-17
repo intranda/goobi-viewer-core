@@ -257,6 +257,18 @@ public class SeoBean {
     }
 
     /**
+     * Returns the website description from the theme settings.
+     *
+     * @return the prepared description; empty if the theme has none or there is no theme
+     * @should read description from theme
+     * @should be empty without theme
+     */
+    Optional<String> getSiteDescription() {
+        ThemeConfiguration currentTheme = getCurrentTheme();
+        return SiteDescription.read(currentTheme == null ? null : currentTheme.getDescription());
+    }
+
+    /**
      * Returns the value of the twitter:card tag.
      *
      * @return player for video records with an image and without access ticket, summary_large_image if there is an image, summary otherwise;
@@ -536,7 +548,7 @@ public class SeoBean {
         MetadataRoleResolver roles = getRoleResolver();
         DescriptionSentenceBuilder sentenceBuilder =
                 new DescriptionSentenceBuilder(roles, new DateNormalizer(roles), DescriptionSentenceBuilder.bundleTranslator(), this::getSiteName);
-        return new DescriptionResolver(roles, sentenceBuilder, SiteDescription.forLocale(locale), ViewerResourceBundle::getDefaultLocale);
+        return new DescriptionResolver(roles, sentenceBuilder, this::getSiteDescription, ViewerResourceBundle::getDefaultLocale);
     }
 
     private static RequestInfo readRequestInfo() {

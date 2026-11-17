@@ -21,50 +21,31 @@
  */
 package io.goobi.viewer.model.seo;
 
-import java.util.Locale;
 import java.util.Optional;
-import java.util.function.BiFunction;
-import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * Reads the translatable website description maintained by administrators.
+ * Prepares the website description that administrators maintain in the theme settings.
  */
 public final class SiteDescription {
-
-    static final String KEY = "seo__site_description";
 
     private SiteDescription() {
     }
 
     /**
-     * Reads the website description in the given language.
+     * Prepares the website description for output.
      *
-     * @param translator translates a message key into the given language; empty if there is no translation
-     * @param locale language of the description
-     * @return plain text of at most 160 characters; empty if the key is missing, blank or untranslated
-     * @should return empty if key missing
-     * @should return empty if value ends with zzz
+     * @param value description as entered in the theme settings; may be null
+     * @return plain text of at most 160 characters; empty if the value is null or blank
+     * @should return empty if value null
      * @should return empty if value blank
      * @should return truncated plain text
      */
-    public static Optional<String> read(BiFunction<String, Locale, Optional<String>> translator, Locale locale) {
-        return translator.apply(KEY, locale)
-                .filter(value -> !value.endsWith(DescriptionSentenceBuilder.UNTRANSLATED_MARKER))
+    public static Optional<String> read(String value) {
+        return Optional.ofNullable(value)
                 .map(SeoValueFormatter::toPlainText)
                 .filter(StringUtils::isNotBlank)
                 .map(text -> SeoValueFormatter.truncate(text, DescriptionResolver.MAX_LENGTH));
-    }
-
-    /**
-     * Creates a supplier that reads the website description from the message bundles in the given language.
-     *
-     * @param locale language of the description
-     * @return supplier of the website description; empty if there is none
-     */
-    public static Supplier<Optional<String>> forLocale(Locale locale) {
-        BiFunction<String, Locale, Optional<String>> translator = DescriptionSentenceBuilder.bundleTranslator();
-        return () -> read(translator, locale);
     }
 }
