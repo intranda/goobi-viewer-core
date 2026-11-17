@@ -109,6 +109,7 @@
                         id="selectArchivesModal"
                         tabindex="-1"
                         role="dialog"
+                        aria-labelledby="selectArchivesModalTitle"
                         aria-hidden="true">
                         <div
                             class="modal-dialog modal-dialog-centered widget-usage__citelinks-box"
@@ -116,7 +117,9 @@
                             <div class="modal-content">
                                 <!-- MODAL HEADER/TITLE -->
                                 <div class="modal-header">
-                                    <h1 class="modal-title">#{msg.archives__archiveViewHeading}</h1>
+                                    <h2
+                                        id="selectArchivesModalTitle"
+                                        class="modal-title">#{msg.archives__archiveViewHeading}</h2>
                                 </div>
                                 <div class="modal-body">
                                     <!-- MODAL CONTENT -->
