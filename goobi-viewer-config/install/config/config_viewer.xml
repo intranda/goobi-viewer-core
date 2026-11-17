@@ -38,4 +38,18 @@
     <performance>
         <databaseConnectionAttempts>100</databaseConnectionAttempts>
     </performance>
+
+    <!-- metadataRoles: Maps the semantic roles title, creator, date and description to Solr metadata fields (first field with a valid value wins;
+         for creator all listed fields are collected). Only list roles whose fields differ on this instance; a listed role replaces the built-in
+         field list completely. Built-in defaults:
+         title: MD_TITLE; creator: MD_CREATOR, MD_AUTHOR; date: MD_YEARPUBLISH, MD_DATECREATED;
+         description: MD_INFORMATION, MD_ABSTRACT, MD_CONTENTDESCRIPTION, MD_DESCRIPTION, MD_SCOPECONTENT, MD_RECORDDESCRIPTION -->
+    <!--
+    <metadataRoles>
+        <role name="description">
+            <field>MD_SCOPE</field>
+            <field>MD_INFORMATION</field>
+        </role>
+    </metadataRoles>
+    -->
 </config>
