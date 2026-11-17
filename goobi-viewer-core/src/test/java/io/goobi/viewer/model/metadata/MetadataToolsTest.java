@@ -331,4 +331,38 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
         Assertions.assertTrue(result.contains("Mustermann, Max"));
         Assertions.assertFalse(result.contains(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED));
     }
+
+    /**
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement)
+     * @verifies escape all attribute values
+     */
+    @Test
+    void generateDublinCoreMetaTags_shouldEscapeAllAttributeValues() {
+        StructElement se = Mockito.spy(new StructElement());
+        se.setMetadataFields(new HashMap<>(
+                Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_PUBLISHER", List.of("A & B"))));
+
+        String result = MetadataTools.generateDublinCoreMetaTags(se);
+        Assertions.assertTrue(result.contains("content=\"&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr\""));
+        Assertions.assertTrue(result.contains("content=\"A &amp; B\""));
+        Assertions.assertFalse(result.contains("<und>"));
+        Assertions.assertFalse(result.contains("&amp;amp;"));
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
+     * @verifies escape all attribute values
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldEscapeAllAttributeValues() throws Exception {
+        StructElement se = Mockito.spy(new StructElement());
+        se.setMetadataFields(new HashMap<>(
+                Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_INFORMATION", List.of("Beispielzusammenfassung"))));
+        Mockito.doReturn("https://example.org/viewer/metadata/PPN1/1/?a=1&b=2").when(se).getMetadataUrl();
+
+        String result = MetadataTools.generateHighwirePressMetaTags(se, List.of());
+        Assertions.assertTrue(result.contains("content=\"https://example.org/viewer/metadata/PPN1/1/?a=1&amp;b=2\""));
+        Assertions.assertTrue(result.contains("content=\"&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr\""));
+        Assertions.assertFalse(result.contains("&amp;amp;"));
+    }
 }
