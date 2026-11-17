@@ -208,6 +208,60 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies return cached tags for same language
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldReturnCachedTagsForSameLanguage() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+
+        String first = viewManager.getHighwirePressMetaTags(Locale.GERMAN);
+        Assertions.assertSame(first, viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies return empty string if access ticket required
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldReturnEmptyStringIfAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        viewManager.setRecordAccessTicketRequired(true);
+
+        Assertions.assertEquals("", viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies not serve cached tags while access ticket required
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldNotServeCachedTagsWhileAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+
+        Assertions.assertFalse(viewManager.getHighwirePressMetaTags(Locale.GERMAN).isEmpty());
+        viewManager.setRecordAccessTicketRequired(true);
+        Assertions.assertEquals("", viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getDublinCoreMetaTags()
+     * @verifies return empty string if access ticket required
+     */
+    @Test
+    void getDublinCoreMetaTags_shouldReturnEmptyStringIfAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        Assertions.assertFalse(viewManager.getDublinCoreMetaTags().isEmpty());
+        viewManager.setRecordAccessTicketRequired(true);
+
+        Assertions.assertEquals("", viewManager.getDublinCoreMetaTags());
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
      * @verifies recompute after language change
      */
     @Test

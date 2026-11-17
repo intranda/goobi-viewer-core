@@ -3499,9 +3499,13 @@ public class ViewManager implements Serializable {
     /**
      * Generates DC meta tags for the head of a HTML page.
      *
-     * @return String with tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should return empty string if access ticket required
      */
     public String getDublinCoreMetaTags() {
+        if (isRecordAccessTicketRequired()) {
+            return "";
+        }
         return MetadataTools.generateDublinCoreMetaTags(this.topStructElement, IPolyglott.getCurrentLocale());
     }
 
@@ -3521,10 +3525,16 @@ public class ViewManager implements Serializable {
      * computed once per language.
      *
      * @param locale language of the tags
-     * @return String with tags
+     * @return String with tags; empty if the record requires an access ticket
      * @should recompute after language change
+     * @should return cached tags for same language
+     * @should return empty string if access ticket required
+     * @should not serve cached tags while access ticket required
      */
     String getHighwirePressMetaTags(Locale locale) {
+        if (isRecordAccessTicketRequired()) {
+            return "";
+        }
         CachedMetaTags cached = highwireMetaTagsCache;
         if (cached != null && Objects.equals(cached.locale(), locale)) {
             return cached.tags();
