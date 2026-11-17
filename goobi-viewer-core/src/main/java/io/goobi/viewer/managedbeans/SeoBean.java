@@ -1,0 +1,478 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.managedbeans;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.messages.ViewerResourceBundle;
+import io.goobi.viewer.model.cms.SimpleMediaHolder;
+import io.goobi.viewer.model.cms.pages.CMSPage;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.seo.DateNormalizer;
+import io.goobi.viewer.model.seo.DescriptionResolver;
+import io.goobi.viewer.model.seo.DescriptionSentenceBuilder;
+import io.goobi.viewer.model.seo.MetadataRoleResolver;
+import io.goobi.viewer.model.seo.PageDescription;
+import io.goobi.viewer.model.seo.SeoPageKind;
+import io.goobi.viewer.model.seo.SeoPageKindDetector;
+import io.goobi.viewer.model.seo.SiteDescription;
+import io.goobi.viewer.model.translations.IPolyglott;
+import io.goobi.viewer.model.viewer.MimeType;
+import io.goobi.viewer.model.viewer.PageType;
+import io.goobi.viewer.model.viewer.PhysicalElement;
+import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.model.viewer.ViewManager;
+import io.goobi.viewer.model.viewer.themes.ThemeConfiguration;
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.faces.context.ExternalContext;
+import jakarta.faces.context.FacesContext;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * Provides the page description, Open Graph and Twitter Card values of the current request as plain text.
+ *
+ * <p>The page kind is derived from the view id of the request, not from the session state, so pages that do not reset the session beans
+ * do not inherit title, image or description of a previously opened record or CMS page. All values are computed at most once per request.
+ */
+@Named
+@RequestScoped
+public class SeoBean {
+
+    private static final Logger logger = LogManager.getLogger(SeoBean.class);
+
+    static final int IMAGE_WIDTH = 750;
+    static final String CARD_PLAYER = "player";
+    static final String CARD_LARGE_IMAGE = "summary_large_image";
+    static final String CARD_SUMMARY = "summary";
+    private static final List<String> RASTER_EXTENSIONS = List.of(".png", ".jpg", ".jpeg", ".webp");
+
+    @Inject
+    private ActiveDocumentBean activeDocumentBean;
+    @Inject
+    private CmsBean cmsBean;
+    @Inject
+    private NavigationHelper navigationHelper;
+    @Inject
+    private AdminThemesBean adminThemesBean;
+    @Inject
+    private ConfigurationBean configurationBean;
+
+    private final Supplier<RequestInfo> requestInfoSupplier;
+    private final Function<Locale, DescriptionResolver> resolverFactory;
+
+    private RequestInfo requestInfo;
+    private SeoPageKind pageKind;
+    private Boolean accessTicketRequired;
+    private boolean descriptionComputed;
+    private String description;
+    private boolean ogTitleComputed;
+    private String ogTitle;
+    private boolean ogImageComputed;
+    private String ogImage;
+    private String siteName;
+    private boolean themeLoaded;
+    private ThemeConfiguration theme;
+
+    /**
+     * Creates a new SeoBean instance that reads the request properties from the current faces context.
+     */
+    public SeoBean() {
+        this.requestInfoSupplier = SeoBean::readRequestInfo;
+        this.resolverFactory = this::createDescriptionResolver;
+    }
+
+    /**
+     * Creates a new SeoBean instance for testing.
+     *
+     * @param activeDocumentBean bean holding the loaded record
+     * @param cmsBean bean holding the current CMS page
+     * @param navigationHelper bean providing the current URL
+     * @param adminThemesBean bean providing the theme label and logo
+     * @param configurationBean bean providing the configured application name
+     * @param requestInfoSupplier supplies the properties of the current request
+     * @param resolverFactory creates the description resolver for a language
+     */
+    SeoBean(ActiveDocumentBean activeDocumentBean, CmsBean cmsBean, NavigationHelper navigationHelper, AdminThemesBean adminThemesBean,
+            ConfigurationBean configurationBean, Supplier<RequestInfo> requestInfoSupplier, Function<Locale, DescriptionResolver> resolverFactory) {
+        this.activeDocumentBean = activeDocumentBean;
+        this.cmsBean = cmsBean;
+        this.navigationHelper = navigationHelper;
+        this.adminThemesBean = adminThemesBean;
+        this.configurationBean = configurationBean;
+        this.requestInfoSupplier = requestInfoSupplier;
+        this.resolverFactory = resolverFactory;
+    }
+
+    /**
+     * Returns the SEO page kind of the current request.
+     *
+     * @return the detected page kind
+     */
+    public SeoPageKind getPageKind() {
+        if (pageKind == null) {
+            RequestInfo info = getRequestInfo();
+            CMSPage cmsPage = cmsBean.getCurrentPage();
+            boolean cmsPageLoaded = cmsPage != null && cmsPage.getId() != null;
+            pageKind = SeoPageKindDetector.detect(info.viewId(), info.responseStatus(), info.errorAttributeSet(), cmsPageLoaded,
+                    cmsPageLoaded && isRelatedWorkLoaded(), activeDocumentBean.isRecordLoaded());
+        }
+        return pageKind;
+    }
+
+    /**
+     * Returns the page description for the description, og:description and twitter:description tags.
+     *
+     * @return plain text of at most 160 characters; null on error pages or if there is no description
+     * @should return unescaped plain text
+     * @should use site description if access ticket required
+     * @should use view manager anchor
+     * @should use linked work for cms page with work
+     * @should skip work chain for cms page with access ticket
+     */
+    public String getDescription() {
+        if (!descriptionComputed) {
+            descriptionComputed = true;
+            PageDescription pageDescription = resolveDescription();
+            description = pageDescription == null ? null : pageDescription.text();
+        }
+        return description;
+    }
+
+    /**
+     * Returns the title for the og:title and twitter:title tags.
+     *
+     * @return label of the current structure element on record pages, the CMS page title on CMS pages, the translated page type name or the
+     *         website name on other pages; null on error pages
+     * @should not use record title on login after record
+     * @should use site name for unknown page type
+     * @should use translated page type name for known view
+     */
+    public String getOgTitle() {
+        if (!ogTitleComputed) {
+            ogTitleComputed = true;
+            ogTitle = resolveOgTitle();
+        }
+        return ogTitle;
+    }
+
+    /**
+     * Returns the image URL for the og:image and twitter:image tags.
+     *
+     * <p>On record pages the image is checked with the permissions of the requesting user, without the concurrent view check that
+     * {@link PhysicalElement#isAccessPermissionImage()} performs.
+     *
+     * @return absolute image URL; null if there is no image the requesting user may see
+     * @should be null if image permission denied
+     * @should return image url if image permission granted
+     * @should return image url for external file without permission check
+     * @should be null if access check throws
+     * @should be null without current page
+     * @should return thumbnail for permitted video
+     * @should be null if theme has no logo
+     * @should be null for svg logo
+     * @should return absolute raster logo
+     * @should be null for relative logo
+     * @should be null if access ticket required
+     */
+    public String getOgImage() {
+        if (!ogImageComputed) {
+            ogImageComputed = true;
+            ogImage = resolveOgImage();
+        }
+        return ogImage;
+    }
+
+    /**
+     * Returns the URL for the og:url tag.
+     *
+     * @return absolute URL of the current page; null on error pages
+     */
+    public String getOgUrl() {
+        if (getPageKind() == SeoPageKind.ERROR) {
+            return null;
+        }
+        return navigationHelper.getCurrentUrl();
+    }
+
+    /**
+     * Returns the website name for the og:site_name tag and the composite description sentence.
+     *
+     * @return label of the current theme, or the configured application name if there is no theme label
+     * @should load theme once per request
+     * @should use application name without theme
+     */
+    public String getSiteName() {
+        if (siteName == null) {
+            ThemeConfiguration currentTheme = getCurrentTheme();
+            String label = currentTheme == null ? null : currentTheme.getLabel();
+            siteName = label != null ? label : configurationBean.getName();
+        }
+        return siteName;
+    }
+
+    /**
+     * Returns the value of the twitter:card tag.
+     *
+     * @return player for video records, summary_large_image if there is an image, summary otherwise; null on error pages
+     * @should be summary without image
+     * @should keep player for video
+     */
+    public String getTwitterCard() {
+        SeoPageKind kind = getPageKind();
+        if (kind == SeoPageKind.ERROR) {
+            return null;
+        }
+        if (kind == SeoPageKind.RECORD) {
+            PhysicalElement page = getRecordViewManager().getCurrentPage();
+            if (page != null && page.getMediaType().isVideo()) {
+                return CARD_PLAYER;
+            }
+        }
+        return getOgImage() != null ? CARD_LARGE_IMAGE : CARD_SUMMARY;
+    }
+
+    /**
+     * Checks whether the description, Open Graph and Twitter Card tags are rendered.
+     *
+     * @return true on all pages except error pages
+     * @should be false on error page after record
+     */
+    public boolean isRenderSocialTags() {
+        return getPageKind() != SeoPageKind.ERROR;
+    }
+
+    /**
+     * Checks whether the JSON-LD block is rendered.
+     *
+     * @return true on record pages of records that do not require an access ticket
+     * @should be true for record without access ticket
+     */
+    public boolean isRenderJsonLd() {
+        return getPageKind() == SeoPageKind.RECORD && !isAccessTicketRequired();
+    }
+
+    private PageDescription resolveDescription() {
+        SeoPageKind kind = getPageKind();
+        if (kind == SeoPageKind.ERROR) {
+            return null;
+        }
+        Locale locale = getRequestInfo().locale();
+        DescriptionResolver resolver = resolverFactory.apply(locale);
+        return switch (kind) {
+            case RECORD -> getUnrestrictedWork().map(top -> resolver.forRecord(top, getAnchor(), locale)).orElseGet(resolver::forSiteOnly);
+            case CMS -> resolver.forCmsPage(cmsBean.getCurrentPage(), Optional.empty(), Optional.empty(), locale);
+            case CMS_WITH_WORK -> {
+                Optional<StructElement> work = getUnrestrictedWork();
+                yield resolver.forCmsPage(cmsBean.getCurrentPage(), work, work.isPresent() ? getAnchor() : Optional.empty(), locale);
+            }
+            default -> resolver.forSiteOnly();
+        };
+    }
+
+    private String resolveOgTitle() {
+        return switch (getPageKind()) {
+            case ERROR -> null;
+            case RECORD -> getRecordTitle();
+            case CMS, CMS_WITH_WORK -> getCmsTitle();
+            default -> getPageTypeTitle();
+        };
+    }
+
+    private String getRecordTitle() {
+        try {
+            StructElement current = getRecordViewManager().getCurrentStructElement();
+            return current == null ? null : current.getLabel();
+        } catch (IndexUnreachableException e) {
+            logger.warn("Could not load the current structure element: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String getCmsTitle() {
+        CMSPage page = cmsBean.getCurrentPage();
+        String title = page.getTitle(getRequestInfo().locale());
+        if (StringUtils.isBlank(title)) {
+            title = page.getTitle();
+        }
+        return StringUtils.isBlank(title) ? getSiteName() : title;
+    }
+
+    private String getPageTypeTitle() {
+        PageType pageType = PageType.getByName(FilenameUtils.getBaseName(getRequestInfo().viewId()));
+        if (pageType == null || pageType == PageType.other || StringUtils.isBlank(pageType.getLabel())) {
+            return getSiteName();
+        }
+        String translated = ViewerResourceBundle.getTranslation(pageType.getLabel(), getRequestInfo().locale());
+        return StringUtils.isBlank(translated) ? getSiteName() : translated;
+    }
+
+    private String resolveOgImage() {
+        return switch (getPageKind()) {
+            case ERROR -> null;
+            case RECORD -> isAccessTicketRequired() ? null : getRecordImage(getRecordViewManager().getCurrentPage());
+            default -> getThemeLogo();
+        };
+    }
+
+    private static String getRecordImage(PhysicalElement page) {
+        if (page == null) {
+            return null;
+        }
+        MimeType mediaType = page.getMediaType();
+        try {
+            if (mediaType.isAllowsImageView()) {
+                if ((page.getFilepath() != null && page.getFilepath().startsWith("http"))
+                        || page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_IMAGES).isGranted()) {
+                    return page.getImageUrl(IMAGE_WIDTH);
+                }
+            } else if ((mediaType.isVideo() || mediaType.isAudio())
+                    && page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS).isGranted()) {
+                return page.getThumbnailUrl();
+            }
+        } catch (IndexUnreachableException | DAOException | ViewerConfigurationException e) {
+            logger.warn("Could not check the image permission of page {}: {}", page.getOrder(), e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Returns the logo of the current theme if it is an absolute URL of a raster image; social networks do not display SVG.
+     */
+    private String getThemeLogo() {
+        ThemeConfiguration currentTheme = getCurrentTheme();
+        SimpleMediaHolder logo = currentTheme == null ? null : currentTheme.getLogo();
+        if (logo == null || !logo.hasMediaItem()) {
+            return null;
+        }
+        URI uri = logo.getMediaItem().getIconURI();
+        return isAbsoluteRasterImage(uri) ? uri.toString() : null;
+    }
+
+    /**
+     * Returns the theme of the current request, loaded at most once per request; null if there is none or it cannot be loaded.
+     */
+    private ThemeConfiguration getCurrentTheme() {
+        if (!themeLoaded) {
+            themeLoaded = true;
+            try {
+                theme = adminThemesBean.getCurrentTheme();
+            } catch (DAOException e) {
+                logger.warn("Could not load the current theme: {}", e.getMessage());
+            }
+        }
+        return theme;
+    }
+
+    private static boolean isAbsoluteRasterImage(URI uri) {
+        if (uri == null || !uri.isAbsolute() || uri.getPath() == null) {
+            return false;
+        }
+        String path = uri.getPath().toLowerCase(Locale.ROOT);
+        return RASTER_EXTENSIONS.stream().anyMatch(path::endsWith);
+    }
+
+    /**
+     * Returns the view manager of the loaded record without triggering a reload of the active document bean.
+     */
+    private ViewManager getRecordViewManager() {
+        return activeDocumentBean.isRecordLoaded() ? activeDocumentBean.getViewManager() : null;
+    }
+
+    /**
+     * Returns the top structure element of the loaded record, or empty if there is none or the record requires an access ticket.
+     */
+    private Optional<StructElement> getUnrestrictedWork() {
+        ViewManager viewManager = getRecordViewManager();
+        if (viewManager == null || isAccessTicketRequired()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(viewManager.getTopStructElement());
+    }
+
+    private Optional<StructElement> getAnchor() {
+        ViewManager viewManager = getRecordViewManager();
+        return viewManager == null ? Optional.empty() : Optional.ofNullable(viewManager.getAnchorStructElement());
+    }
+
+    private boolean isAccessTicketRequired() {
+        if (accessTicketRequired == null) {
+            ViewManager viewManager = getRecordViewManager();
+            accessTicketRequired = viewManager != null && viewManager.isRecordAccessTicketRequired();
+        }
+        return accessTicketRequired;
+    }
+
+    private boolean isRelatedWorkLoaded() {
+        try {
+            return activeDocumentBean.isRecordLoaded() && cmsBean.isRelatedWorkLoaded();
+        } catch (IndexUnreachableException e) {
+            logger.warn("Could not check the related work of the CMS page: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private RequestInfo getRequestInfo() {
+        if (requestInfo == null) {
+            requestInfo = requestInfoSupplier.get();
+        }
+        return requestInfo;
+    }
+
+    private DescriptionResolver createDescriptionResolver(Locale locale) {
+        MetadataRoleResolver roles = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        DescriptionSentenceBuilder sentenceBuilder =
+                new DescriptionSentenceBuilder(roles, new DateNormalizer(roles), DescriptionSentenceBuilder.bundleTranslator(), this::getSiteName);
+        return new DescriptionResolver(roles, sentenceBuilder, SiteDescription.forLocale(locale), ViewerResourceBundle::getDefaultLocale);
+    }
+
+    private static RequestInfo readRequestInfo() {
+        FacesContext context = FacesContext.getCurrentInstance();
+        Locale locale = IPolyglott.getCurrentLocale();
+        if (context == null) {
+            return new RequestInfo(null, HttpServletResponse.SC_OK, false, locale);
+        }
+        String viewId = context.getViewRoot() == null ? null : context.getViewRoot().getViewId();
+        ExternalContext externalContext = context.getExternalContext();
+        int status = externalContext.getResponse() instanceof HttpServletResponse response ? response.getStatus() : HttpServletResponse.SC_OK;
+        boolean errorAttributeSet = externalContext.getRequest() instanceof HttpServletRequest request
+                && request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE) != null;
+        return new RequestInfo(viewId, status, errorAttributeSet, locale);
+    }
+}
