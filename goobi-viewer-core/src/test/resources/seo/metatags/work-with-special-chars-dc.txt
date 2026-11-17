@@ -3,4 +3,4 @@
 <link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
 <meta name="DC.title" content="&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr" />
 <meta name="DC.publisher" content="A &amp; B" />
-<meta name="DC.source" content="-: &Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr, -: A &amp; B -." />
+<meta name="DC.source" content="&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr, A &amp; B." />

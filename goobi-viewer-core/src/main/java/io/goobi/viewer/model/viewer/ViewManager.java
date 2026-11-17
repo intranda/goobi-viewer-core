@@ -150,6 +150,7 @@ import io.goobi.viewer.model.toc.TOC;
 import io.goobi.viewer.model.transkribus.TranskribusJob;
 import io.goobi.viewer.model.transkribus.TranskribusSession;
 import io.goobi.viewer.model.transkribus.TranskribusUtils;
+import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.variables.VariableReplacer;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
@@ -3500,7 +3501,7 @@ public class ViewManager implements Serializable {
      * @return String with tags
      */
     public String getDublinCoreMetaTags() {
-        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement);
+        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement, IPolyglott.getCurrentLocale());
     }
 
     /**

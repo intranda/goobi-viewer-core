@@ -2,4 +2,5 @@
 <link rel="schema.DCTERMS" href="http://purl.org/dc/terms/" />
 <link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
 <meta name="DC.title" content="Beispieltitel mit Zusammenfassung" />
-<meta name="DC.source" content="-: Beispieltitel mit Zusammenfassung, -: - -." />
+<meta name="DCTERMS.abstract" content="Eine kurze Zusammenfassung." />
+<meta name="DC.source" content="Beispieltitel mit Zusammenfassung." />

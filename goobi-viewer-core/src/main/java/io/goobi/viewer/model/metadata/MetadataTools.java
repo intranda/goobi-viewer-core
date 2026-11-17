@@ -28,10 +28,13 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringEscapeUtils;
@@ -49,6 +52,11 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.model.seo.DateNormalizer;
+import io.goobi.viewer.model.seo.MetadataRole;
+import io.goobi.viewer.model.seo.MetadataRoleResolver;
+import io.goobi.viewer.model.seo.NormalizedDate;
+import io.goobi.viewer.model.seo.SeoValueFormatter;
 import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.model.viewer.PhysicalResource;
 import io.goobi.viewer.model.viewer.StringPair;
@@ -76,6 +84,7 @@ public final class MetadataTools {
 
     private static final String XML_ATTRIBUTE_LANG = " xml:lang=\"";
     private static final String XML_TAG_CLOSE = "\" />";
+    private static final String SCHEME_DCTERMS_URI = " scheme=\"DCTERMS.URI\"";
 
     /**
      * Private constructor.
@@ -121,146 +130,134 @@ public final class MetadataTools {
     }
 
     /**
-     * generateDublinCoreMetaTags.
+     * Generates the Dublin Core meta tags of a record from its metadata roles.
      *
      * @param structElement structural element whose metadata is rendered.
+     * @param locale current language for language-specific metadata
      * @return String containing meta tags
      * @should skip restricted values
      * @should keep unrestricted creators
      * @should match reference output
      * @should start with line break
      * @should escape all attribute values
+     * @should write one creator tag per person
+     * @should build source from available parts
+     * @should write normalized date with w3cdtf scheme
+     * @should fall back to year for unparsable date
+     * @should omit date if not normalizable
+     * @should write date from date created
+     * @should write abstract from other description field
+     * @should use valid doi from second field
+     * @should write doi url as identifier
+     * @should write plain text abstract
+     * @should prefer current language variant
+     * @should write creator from author field
      */
-    public static String generateDublinCoreMetaTags(StructElement structElement) {
+    public static String generateDublinCoreMetaTags(StructElement structElement, Locale locale) {
+        MetadataRoleResolver resolver = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        return generateDublinCoreMetaTags(structElement, locale, resolver);
+    }
+
+    /**
+     * Generates the Dublin Core meta tags of a record using the given role resolver.
+     *
+     * @param structElement structural element whose metadata is rendered.
+     * @param locale current language for language-specific metadata
+     * @param resolver resolves metadata roles to values
+     * @return String containing meta tags
+     */
+    static String generateDublinCoreMetaTags(StructElement structElement, Locale locale, MetadataRoleResolver resolver) {
         if (structElement == null) {
             return "";
         }
 
         StringBuilder result = new StringBuilder(100);
-
-        String title = "-";
-        String creators = "-";
-        String publisher = "-";
-        String yearpublish = "-";
-        String placepublish = "-";
-        String date = null;
-        String identifier = null;
-        String rights = null;
-        String language = null;
-        String isoLanguage = null;
-
-        // schema
         result.append("\r\n<link rel=\"schema.DCTERMS\" href=\"http://purl.org/dc/terms/\" />");
         result.append("\r\n<link rel=\"schema.DC\" href=\"http://purl.org/dc/elements/1.1/\" />");
 
-        // Determine language and ISO-2 language code
-        if (getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE) != null) {
-            language = getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE);
-            isoLanguage = convertLanguageToIso2(language);
-        }
+        String language = resolver.getFirstValue(structElement, MetadataRole.LANGUAGE, locale).orElse(null);
+        String isoLanguage = language != null ? convertLanguageToIso2(language) : null;
+        boolean hasIso2 = isoLanguage != null && isoLanguage.length() == 2;
+        String langAttribute = hasIso2 ? XML_ATTRIBUTE_LANG + isoLanguage + '"' : "";
 
-        if (getUnrestrictedValue(structElement, SolrConstants.TITLE) != null) {
-            title = getUnrestrictedValues(structElement, SolrConstants.TITLE).iterator().next();
-            result.append("\r\n<meta name=\"DC.title\" content=\"").append(attr(title)).append("\"");
-            if (isoLanguage != null && isoLanguage.length() == 2) {
-                result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
-            }
-            result.append(" />");
+        String title = resolver.getFirstValue(structElement, MetadataRole.TITLE, locale).orElse(null);
+        if (title != null) {
+            appendMetaTag(result, "DC.title", title, langAttribute);
         }
-
-        if (getUnrestrictedValue(structElement, FIELD_MD_CREATOR) != null) {
-            for (String fieldValue : getUnrestrictedValues(structElement, FIELD_MD_CREATOR)) {
-                if (StringUtils.isEmpty(creators)) {
-                    creators = fieldValue;
-                } else {
-                    creators = new StringBuilder(creators).append(", ").append(fieldValue).toString();
-                }
-            }
-            result.append("\r\n<meta name=\"DC.creator\" content=\"").append(attr(creators)).append("\"");
-            if (isoLanguage != null && isoLanguage.length() == 2) {
-                result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
-            }
-            result.append(" />");
+        List<String> creators = resolver.getValues(structElement, MetadataRole.CREATOR, locale);
+        for (String creator : creators) {
+            appendMetaTag(result, "DC.creator", creator, langAttribute);
         }
-        // DC.publisher
-        if (getUnrestrictedValue(structElement, SolrConstants.PUBLISHER) != null) {
-            publisher = getUnrestrictedValue(structElement, SolrConstants.PUBLISHER);
-            result.append("\r\n<meta name=\"DC.publisher\" content=\"").append(attr(publisher)).append("\"");
-            if (isoLanguage != null && isoLanguage.length() == 2) {
-                result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
-            }
-            result.append(" />");
+        String publisher = resolver.getFirstValue(structElement, MetadataRole.PUBLISHER, locale).orElse(null);
+        if (publisher != null) {
+            appendMetaTag(result, "DC.publisher", publisher, langAttribute);
         }
-        // DC.date
-        if (getUnrestrictedValue(structElement, SolrConstants.MD_YEARPUBLISH) != null) {
-            date = getUnrestrictedValue(structElement, SolrConstants.MD_YEARPUBLISH);
-            result.append("\r\n<meta name=\"DC.date\" content=\"").append(attr(date)).append("\"");
-            if (isoLanguage != null && isoLanguage.length() == 2) {
-                result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
-            }
-            result.append(" scheme=\"W3CTF\" />");
-        }
-        // DC.language
+        Optional<NormalizedDate> date = new DateNormalizer(resolver).normalize(structElement, locale);
+        date.ifPresent(d -> appendMetaTag(result, "DC.date", d.toIso(), langAttribute + " scheme=\"W3CDTF\""));
         if (language != null) {
             if (language.length() != 2) {
-                // non-iso2
-                result.append("\r\n<meta name=\"DC.language\" content=\"").append(attr(language)).append("\"");
-                if (isoLanguage != null && isoLanguage.length() == 2) {
-                    result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
-                }
-                result.append(" />");
+                appendMetaTag(result, "DC.language", language, langAttribute);
             }
-            if (isoLanguage != null && isoLanguage.length() == 2) {
-                // iso2
-                result.append("\r\n<meta name=\"DC.language\" content=\"")
-                        .append(attr(isoLanguage))
-                        .append('"')
-                        .append(XML_ATTRIBUTE_LANG)
-                        .append(isoLanguage)
-                        .append("\" scheme=\"DCTERMS.RFC1766\" />");
-            }
-
-        }
-        // DC.identifier
-        if (getUnrestrictedValue(structElement, SolrConstants.URN) != null) {
-            identifier = getUnrestrictedValue(structElement, SolrConstants.URN);
-            result.append("\r\n<meta name=\"DC.identifier\" content=\"").append(attr(identifier)).append("\" scheme=\"DCTERMS.URI\" />");
-        }
-        if (getUnrestrictedValue(structElement, "MD_PI_DOI_URL") != null) {
-            identifier = getUnrestrictedValue(structElement, "MD_PI_DOI_URL");
-            result.append("\r\n<meta name=\"DC.identifier\" content=\"").append(attr(identifier)).append("\" scheme=\"DCTERMS.URI\" />");
-        }
-        // DCTERMS.abstract
-        if (getUnrestrictedValue(structElement, FIELD_MD_INFORMATION) != null) {
-            String value = getUnrestrictedValue(structElement, FIELD_MD_INFORMATION);
-            result.append("\r\n<meta name=\"DCTERMS.abstract\" content=\"").append(attr(value)).append("\"");
-            if (isoLanguage != null && isoLanguage.length() == 2) {
-                result.append(XML_ATTRIBUTE_LANG).append(isoLanguage).append('"');
-            }
-            result.append(" />");
-        }
-
-        String sourceString = new StringBuilder(creators).append(": ")
-                .append(title)
-                .append(", ")
-                .append(placepublish)
-                .append(": ")
-                .append(publisher)
-                .append(' ')
-                .append(yearpublish)
-                .append('.')
-                .toString();
-
-        result.append("\r\n<meta name=\"DC.source\" content=\"").append(attr(sourceString)).append(XML_TAG_CLOSE);
-
-        if (getUnrestrictedValue(structElement, SolrConstants.ACCESSCONDITION) != null) {
-            rights = getUnrestrictedValue(structElement, SolrConstants.ACCESSCONDITION);
-            if (!SolrConstants.OPEN_ACCESS_VALUE.equals(rights)) {
-                result.append("\r\n<meta name=\"DC.rights\" content=\"").append(attr(rights)).append(XML_TAG_CLOSE);
+            if (hasIso2) {
+                appendMetaTag(result, "DC.language", isoLanguage, langAttribute + " scheme=\"DCTERMS.RFC1766\"");
             }
         }
+        resolver.getFirstValue(structElement, MetadataRole.URN, locale)
+                .ifPresent(urn -> appendMetaTag(result, "DC.identifier", urn, SCHEME_DCTERMS_URI));
+        resolver.getFirstValue(structElement, MetadataRole.DOI, locale, v -> SeoValueFormatter.toBareDoi(v).isPresent())
+                .flatMap(SeoValueFormatter::toDoiUrl)
+                .ifPresent(doiUrl -> appendMetaTag(result, "DC.identifier", doiUrl, SCHEME_DCTERMS_URI));
+        resolver.getFirstValue(structElement, MetadataRole.DESCRIPTION, locale)
+                .map(SeoValueFormatter::toPlainText)
+                .filter(StringUtils::isNotEmpty)
+                .ifPresent(text -> appendMetaTag(result, "DCTERMS.abstract", text, langAttribute));
+
+        String source = buildDublinCoreSource(creators, title, resolver.getFirstValue(structElement, MetadataRole.PLACE, locale).orElse(null),
+                publisher, date.map(NormalizedDate::toDisplay).orElse(null));
+        if (source != null) {
+            appendMetaTag(result, "DC.source", source, "");
+        }
+
+        resolver.getFirstValue(structElement, MetadataRole.RIGHTS, locale)
+                .filter(rights -> !SolrConstants.OPEN_ACCESS_VALUE.equals(rights))
+                .ifPresent(rights -> appendMetaTag(result, "DC.rights", rights, ""));
 
         return result.toString();
+    }
+
+    /**
+     * Appends a meta tag whose content is escaped exactly once.
+     *
+     * @param result builder to append to
+     * @param name value of the name attribute
+     * @param content unescaped value of the content attribute
+     * @param attributes further attributes, each with a leading space; must already be safe for HTML
+     */
+    private static void appendMetaTag(StringBuilder result, String name, String content, String attributes) {
+        result.append("\r\n<meta name=\"").append(name).append("\" content=\"").append(attr(content)).append('"').append(attributes).append(" />");
+    }
+
+    /**
+     * Builds the bibliographic citation for DC.source in the form "creators: title, place: publisher year.".
+     *
+     * <p>Missing parts are left out together with their separators.
+     *
+     * @param creators creator names
+     * @param title title, may be null
+     * @param place place of publication, may be null
+     * @param publisher publisher, may be null
+     * @param year year or year range, may be null
+     * @return citation ending with a period; null if no part is present
+     */
+    private static String buildDublinCoreSource(List<String> creators, String title, String place, String publisher, String year) {
+        String imprint = joinNonEmpty(" ", joinNonEmpty(": ", place, publisher), year);
+        String body = joinNonEmpty(", ", title, imprint);
+        String citation = joinNonEmpty(": ", String.join("; ", creators), body);
+        return citation.isEmpty() ? null : citation + ".";
+    }
+
+    private static String joinNonEmpty(String separator, String... parts) {
+        return Stream.of(parts).filter(StringUtils::isNotEmpty).collect(Collectors.joining(separator));
     }
 
     /**

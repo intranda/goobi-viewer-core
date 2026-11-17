@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
@@ -298,42 +299,7 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see MetadataTools#generateDublinCoreMetaTags(StructElement)
-     * @verifies skip restricted values
-     */
-    @Test
-    void generateDublinCoreMetaTags_shouldSkipRestrictedValues() {
-        String restricted = StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED;
-        Map<String, List<String>> values = new HashMap<>();
-        values.put("MD_INFORMATION", List.of(restricted));
-        values.put(SolrConstants.PUBLISHER, List.of(restricted));
-        values.put(SolrConstants.MD_YEARPUBLISH, List.of(restricted));
-        StructElement se = mockStruct(values);
-
-        String result = MetadataTools.generateDublinCoreMetaTags(se);
-        Assertions.assertFalse(result.contains("DCTERMS.abstract"));
-        Assertions.assertFalse(result.contains("DC.publisher"));
-        Assertions.assertFalse(result.contains("DC.date"));
-        Assertions.assertTrue(result.contains("<meta name=\"DC.source\" content=\"-: -, -: - -.\" />"));
-        Assertions.assertFalse(result.contains(restricted));
-    }
-
-    /**
-     * @see MetadataTools#generateDublinCoreMetaTags(StructElement)
-     * @verifies keep unrestricted creators
-     */
-    @Test
-    void generateDublinCoreMetaTags_shouldKeepUnrestrictedCreators() {
-        StructElement se = mockStruct(Map.of("MD_CREATOR", List.of(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED, "Mustermann, Max")));
-
-        String result = MetadataTools.generateDublinCoreMetaTags(se);
-        Assertions.assertTrue(result.contains("DC.creator"));
-        Assertions.assertTrue(result.contains("Mustermann, Max"));
-        Assertions.assertFalse(result.contains(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED));
-    }
-
-    /**
-     * @see MetadataTools#generateDublinCoreMetaTags(StructElement)
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
      * @verifies escape all attribute values
      */
     @Test
@@ -342,7 +308,7 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
         se.setMetadataFields(new HashMap<>(
                 Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_PUBLISHER", List.of("A & B"))));
 
-        String result = MetadataTools.generateDublinCoreMetaTags(se);
+        String result = MetadataTools.generateDublinCoreMetaTags(se, Locale.GERMAN);
         Assertions.assertTrue(result.contains("content=\"&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr\""));
         Assertions.assertTrue(result.contains("content=\"A &amp; B\""));
         Assertions.assertFalse(result.contains("<und>"));

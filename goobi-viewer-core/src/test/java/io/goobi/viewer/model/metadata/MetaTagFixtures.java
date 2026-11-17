@@ -69,6 +69,7 @@ final class MetaTagFixtures {
         result.put("work-with-unparsable-date-without-year", MetaTagFixtures::workWithUnparsableDateWithoutYear);
         result.put("work-with-abstract-only", MetaTagFixtures::workWithAbstractOnly);
         result.put("work-with-date-created-only", MetaTagFixtures::workWithDateCreatedOnly);
+        result.put("work-with-creator-and-author", MetaTagFixtures::workWithCreatorAndAuthor);
         return result;
     }
 
@@ -193,6 +194,23 @@ final class MetaTagFixtures {
         Map<String, List<String>> fields = titleOnly("Beispieltitel mit Entstehungsdatum");
         fields.put("MD_DATECREATED", List.of("1850"));
         return create("PPN134", "monograph", fields);
+    }
+
+    static StructElement workWithCreatorAndAuthor() {
+        Map<String, List<String>> fields = titleOnly("Beispieltitel mit Verfasserangaben");
+        fields.put("MD_CREATOR", List.of("Mustermann, Max"));
+        fields.put("MD_AUTHOR", List.of("Musterfrau, Erika", "Mustermann, Max"));
+        return create("PPN135", "monograph", fields);
+    }
+
+    /**
+     * Creates an element with exactly the given metadata fields.
+     *
+     * @param fields metadata fields of the element
+     * @return new element
+     */
+    static StructElement withFields(Map<String, List<String>> fields) {
+        return create("PPN199", "monograph", fields);
     }
 
     private static Map<String, List<String>> titleOnly(String title) {

@@ -2,11 +2,12 @@
 <link rel="schema.DCTERMS" href="http://purl.org/dc/terms/" />
 <link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
 <meta name="DC.title" content="Beispieltitel" xml:lang="de" />
-<meta name="DC.creator" content="-, Mustermann, Max, Musterfrau, Erika" xml:lang="de" />
+<meta name="DC.creator" content="Mustermann, Max" xml:lang="de" />
+<meta name="DC.creator" content="Musterfrau, Erika" xml:lang="de" />
 <meta name="DC.publisher" content="Beispielverlag" xml:lang="de" />
-<meta name="DC.date" content="1923" xml:lang="de" scheme="W3CTF" />
+<meta name="DC.date" content="1923" xml:lang="de" scheme="W3CDTF" />
 <meta name="DC.language" content="ger" xml:lang="de" />
 <meta name="DC.language" content="de" xml:lang="de" scheme="DCTERMS.RFC1766" />
 <meta name="DC.identifier" content="urn:nbn:de:example-1" scheme="DCTERMS.URI" />
-<meta name="DCTERMS.abstract" content="Erste Zeile&lt;br/&gt;zweite Zeile" xml:lang="de" />
-<meta name="DC.source" content="-, Mustermann, Max, Musterfrau, Erika: Beispieltitel, -: Beispielverlag -." />
+<meta name="DCTERMS.abstract" content="Erste Zeile zweite Zeile" xml:lang="de" />
+<meta name="DC.source" content="Mustermann, Max; Musterfrau, Erika: Beispieltitel, Berlin: Beispielverlag 1923." />
