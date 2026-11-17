@@ -1,2 +1,3 @@
 
 <meta name="citation_title" content="Beispieltitel mit Zusammenfassung" />
+<meta name="citation_abstract_html_url" content="https://example.org/viewer/metadata/PPN133/1/" />

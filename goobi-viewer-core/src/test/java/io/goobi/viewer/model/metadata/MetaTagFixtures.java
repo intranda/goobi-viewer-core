@@ -31,7 +31,6 @@ import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.controller.StringConstants;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.PhysicalResource;
 import io.goobi.viewer.model.viewer.StructElement;
@@ -92,6 +91,16 @@ final class MetaTagFixtures {
         return List.of(resource);
     }
 
+    /**
+     * Returns the anchor passed to the Highwire generator for the given fixture.
+     *
+     * @param fixtureName fixture name as returned by {@link #all()}
+     * @return the anchor for the volume, otherwise null
+     */
+    static StructElement anchor(String fixtureName) {
+        return "volume".equals(fixtureName) ? anchor() : null;
+    }
+
     static StructElement monograph() {
         Map<String, List<String>> fields = new HashMap<>();
         fields.put("MD_TITLE", List.of("Beispieltitel"));
@@ -114,13 +123,7 @@ final class MetaTagFixtures {
         fields.put("CURRENTNO", List.of("3"));
         fields.put("MD_ISSN", List.of("1234-5679"));
         fields.put("ACCESSCONDITION", List.of("SUBSCRIPTION"));
-        StructElement volume = create("PPN124", "volume", fields);
-        try {
-            Mockito.doReturn(anchor()).when(volume).getParent();
-        } catch (IndexUnreachableException e) {
-            throw new IllegalStateException(e);
-        }
-        return volume;
+        return create("PPN124", "volume", fields);
     }
 
     static StructElement anchor() {

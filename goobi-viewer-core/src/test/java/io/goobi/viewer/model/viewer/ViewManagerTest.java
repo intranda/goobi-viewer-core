@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -203,6 +204,24 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(30, pages.size());
         Assertions.assertEquals(152, pages.get(0).getOrder());
         Assertions.assertEquals(181, pages.get(pages.size() - 1).getOrder());
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies recompute after language change
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldRecomputeAfterLanguageChange() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        viewManager.getTopStructElement().getMetadataFields().put("MD_TITLE_LANG_DE", List.of("Deutscher Titel"));
+        viewManager.getTopStructElement().getMetadataFields().put("MD_TITLE_LANG_EN", List.of("English title"));
+
+        String german = viewManager.getHighwirePressMetaTags(Locale.GERMAN);
+        Assertions.assertTrue(german.contains("Deutscher Titel"), german);
+        String english = viewManager.getHighwirePressMetaTags(Locale.ENGLISH);
+        Assertions.assertTrue(english.contains("English title"), english);
+        Assertions.assertFalse(english.contains("Deutscher Titel"), english);
     }
 
     /**

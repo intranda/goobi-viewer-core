@@ -1,2 +1,3 @@
 
 <meta name="citation_title" content="Beispieltitel mit Entstehungsdatum" />
+<meta name="citation_publication_date" content="1850" />

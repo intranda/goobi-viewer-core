@@ -37,7 +37,6 @@ import org.apache.solr.common.SolrDocumentList;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.model.metadata.MetadataReplaceRule.MetadataReplaceRuleType;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
@@ -237,67 +236,6 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
         Assertions.assertTrue(ris.contains("NV  - " + liveCount + "\r\n"));
     }
 
-    private static StructElement mockStruct(Map<String, List<String>> values) {
-        StructElement se = Mockito.mock(StructElement.class);
-        for (Map.Entry<String, List<String>> e : values.entrySet()) {
-            Mockito.when(se.getMetadataValues(e.getKey())).thenReturn(e.getValue());
-            Mockito.when(se.getMetadataValue(e.getKey())).thenReturn(e.getValue().get(0));
-        }
-        return se;
-    }
-
-    /**
-     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
-     * @verifies not write description tag
-     */
-    @Test
-    void generateHighwirePressMetaTags_shouldNotWriteDescriptionTag() throws Exception {
-        StructElement se = mockStruct(Map.of(SolrConstants.TITLE, List.of("Title"), "MD_INFORMATION", List.of("Text")));
-        Mockito.when(se.getMetadataUrl()).thenReturn("http://example.org/record");
-
-        String result = MetadataTools.generateHighwirePressMetaTags(se, Collections.emptyList());
-        Assertions.assertTrue(result.contains("citation_abstract_html_url"));
-        Assertions.assertFalse(result.contains("name=\"description\""));
-    }
-
-    /**
-     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
-     * @verifies skip restricted values
-     */
-    @Test
-    void generateHighwirePressMetaTags_shouldSkipRestrictedValues() throws Exception {
-        String restricted = StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED;
-        Map<String, List<String>> values = new HashMap<>();
-        values.put("MD_INFORMATION", List.of(restricted));
-        values.put(SolrConstants.YEARPUBLISH, List.of(restricted));
-        values.put("MD_ISBN", List.of(restricted));
-        values.put("MD_CREATOR", List.of(restricted, "Mustermann, Max"));
-        StructElement se = mockStruct(values);
-
-        String result = MetadataTools.generateHighwirePressMetaTags(se, Collections.emptyList());
-        Assertions.assertFalse(result.contains("citation_abstract_html_url"));
-        Assertions.assertFalse(result.contains("citation_publication_date"));
-        Assertions.assertFalse(result.contains("citation_isbn"));
-        Assertions.assertEquals(1, result.split("citation_author", -1).length - 1);
-        Assertions.assertTrue(result.contains("content=\"Mustermann, Max\""));
-        Assertions.assertFalse(result.contains(restricted));
-    }
-
-    /**
-     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
-     * @verifies skip restricted anchor title
-     */
-    @Test
-    void generateHighwirePressMetaTags_shouldSkipRestrictedAnchorTitle() throws Exception {
-        StructElement anchor = mockStruct(Map.of(SolrConstants.TITLE, List.of(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED)));
-        StructElement se = mockStruct(Map.of(SolrConstants.TITLE, List.of("Volume title")));
-        Mockito.when(se.getParent()).thenReturn(anchor);
-
-        String result = MetadataTools.generateHighwirePressMetaTags(se, Collections.emptyList());
-        Assertions.assertTrue(result.contains("<meta name=\"citation_title\" content=\"Volume title\" />"));
-        Assertions.assertFalse(result.contains(StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED));
-    }
-
     /**
      * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
      * @verifies escape all attribute values
@@ -316,19 +254,21 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
      * @verifies escape all attribute values
      */
     @Test
     void generateHighwirePressMetaTags_shouldEscapeAllAttributeValues() throws Exception {
         StructElement se = Mockito.spy(new StructElement());
         se.setMetadataFields(new HashMap<>(
-                Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_INFORMATION", List.of("Beispielzusammenfassung"))));
+                Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_INFORMATION", List.of("Beispielzusammenfassung"), "MD_PI_DOI",
+                        List.of("10.1234/a<b>&c"))));
         Mockito.doReturn("https://example.org/viewer/metadata/PPN1/1/?a=1&b=2").when(se).getMetadataUrl();
 
-        String result = MetadataTools.generateHighwirePressMetaTags(se, List.of());
+        String result = MetadataTools.generateHighwirePressMetaTags(se, null, List.of(), Locale.GERMAN);
         Assertions.assertTrue(result.contains("content=\"https://example.org/viewer/metadata/PPN1/1/?a=1&amp;b=2\""));
         Assertions.assertTrue(result.contains("content=\"&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr\""));
+        Assertions.assertTrue(result.contains("<meta name=\"citation_doi\" content=\"10.1234/a&lt;b&gt;&amp;c\" />"), result);
         Assertions.assertFalse(result.contains("&amp;amp;"));
     }
 }

@@ -50,7 +50,6 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.seo.DateNormalizer;
 import io.goobi.viewer.model.seo.MetadataRole;
@@ -78,12 +77,10 @@ public final class MetadataTools {
     /** Maximum number of owner IDDOCs per SHAPE metadata query. */
     static final int SHAPE_OWNER_CHUNK_SIZE = 500;
 
-    private static final String FIELD_MD_CREATOR = "MD_CREATOR";
     private static final String FIELD_MD_INFORMATION = "MD_INFORMATION";
     private static final String FIELD_MD_LANGUAGE = "MD_LANGUAGE";
 
     private static final String XML_ATTRIBUTE_LANG = " xml:lang=\"";
-    private static final String XML_TAG_CLOSE = "\" />";
     private static final String SCHEME_DCTERMS_URI = " scheme=\"DCTERMS.URI\"";
 
     /**
@@ -91,32 +88,6 @@ public final class MetadataTools {
      */
     private MetadataTools() {
         //
-    }
-
-    /**
-     * Returns the first value of the given field that is not the restricted-metadata marker.
-     *
-     * @param se structural element to read from
-     * @param field Solr field name
-     * @return first unrestricted value, or null if there is none
-     */
-    private static String getUnrestrictedValue(StructElement se, String field) {
-        return getUnrestrictedValues(se, field).stream().findFirst().orElse(null);
-    }
-
-    /**
-     * Returns all values of the given field except the restricted-metadata marker.
-     *
-     * @param se structural element to read from
-     * @param field Solr field name
-     * @return list of unrestricted values, never null
-     */
-    private static List<String> getUnrestrictedValues(StructElement se, String field) {
-        List<String> values = se.getMetadataValues(field);
-        if (values == null) {
-            return new ArrayList<>();
-        }
-        return values.stream().filter(v -> !StringConstants.ACCESSCONDITION_METADATA_ACCESS_RESTRICTED.equals(v)).toList();
     }
 
     /**
@@ -152,6 +123,8 @@ public final class MetadataTools {
      * @should write plain text abstract
      * @should prefer current language variant
      * @should write creator from author field
+     * @should skip markup only description value
+     * @should omit lang attribute for invalid language code
      */
     public static String generateDublinCoreMetaTags(StructElement structElement, Locale locale) {
         MetadataRoleResolver resolver = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
@@ -176,9 +149,8 @@ public final class MetadataTools {
         result.append("\r\n<link rel=\"schema.DC\" href=\"http://purl.org/dc/elements/1.1/\" />");
 
         String language = resolver.getFirstValue(structElement, MetadataRole.LANGUAGE, locale).orElse(null);
-        String isoLanguage = language != null ? convertLanguageToIso2(language) : null;
-        boolean hasIso2 = isoLanguage != null && isoLanguage.length() == 2;
-        String langAttribute = hasIso2 ? XML_ATTRIBUTE_LANG + isoLanguage + '"' : "";
+        Optional<String> isoLanguage = SeoValueFormatter.toIso2Language(language);
+        String langAttribute = isoLanguage.map(iso -> XML_ATTRIBUTE_LANG + iso + '"').orElse("");
 
         String title = resolver.getFirstValue(structElement, MetadataRole.TITLE, locale).orElse(null);
         if (title != null) {
@@ -198,18 +170,15 @@ public final class MetadataTools {
             if (language.length() != 2) {
                 appendMetaTag(result, "DC.language", language, langAttribute);
             }
-            if (hasIso2) {
-                appendMetaTag(result, "DC.language", isoLanguage, langAttribute + " scheme=\"DCTERMS.RFC1766\"");
-            }
+            isoLanguage.ifPresent(iso -> appendMetaTag(result, "DC.language", iso, langAttribute + " scheme=\"DCTERMS.RFC1766\""));
         }
         resolver.getFirstValue(structElement, MetadataRole.URN, locale)
                 .ifPresent(urn -> appendMetaTag(result, "DC.identifier", urn, SCHEME_DCTERMS_URI));
         resolver.getFirstValue(structElement, MetadataRole.DOI, locale, v -> SeoValueFormatter.toBareDoi(v).isPresent())
                 .flatMap(SeoValueFormatter::toDoiUrl)
                 .ifPresent(doiUrl -> appendMetaTag(result, "DC.identifier", doiUrl, SCHEME_DCTERMS_URI));
-        resolver.getFirstValue(structElement, MetadataRole.DESCRIPTION, locale)
+        getFirstDescription(structElement, locale, resolver)
                 .map(SeoValueFormatter::toPlainText)
-                .filter(StringUtils::isNotEmpty)
                 .ifPresent(text -> appendMetaTag(result, "DCTERMS.abstract", text, langAttribute));
 
         String source = buildDublinCoreSource(creators, title, resolver.getFirstValue(structElement, MetadataRole.PLACE, locale).orElse(null),
@@ -231,10 +200,22 @@ public final class MetadataTools {
      * @param result builder to append to
      * @param name value of the name attribute
      * @param content unescaped value of the content attribute
-     * @param attributes further attributes, each with a leading space; must already be safe for HTML
+     * @param attributes further attributes, each with a leading space; not escaped here, so they may only contain constants and validated codes
      */
     private static void appendMetaTag(StringBuilder result, String name, String content, String attributes) {
         result.append("\r\n<meta name=\"").append(name).append("\" content=\"").append(attr(content)).append('"').append(attributes).append(" />");
+    }
+
+    /**
+     * Returns the first description value that still contains text once its markup is removed.
+     *
+     * @param structElement element to read from
+     * @param locale current language
+     * @param resolver resolves metadata roles to values
+     * @return raw description value, if any
+     */
+    private static Optional<String> getFirstDescription(StructElement structElement, Locale locale, MetadataRoleResolver resolver) {
+        return resolver.getFirstValue(structElement, MetadataRole.DESCRIPTION, locale, v -> !SeoValueFormatter.toPlainText(v).isEmpty());
     }
 
     /**
@@ -261,104 +242,91 @@ public final class MetadataTools {
     }
 
     /**
-     * generateHighwirePressMetaTags.
+     * Generates the Highwire Press meta tags of a record from its metadata roles.
      *
-     * @param structElement structural element whose metadata is rendered.
-     * @param resources list of physical resources for citation_pdf_url tags.
+     * @param structElement structural element whose metadata is rendered
+     * @param anchor anchor of the element, whose title precedes the element's title; null if there is none
+     * @param resources physical resources for the citation_pdf_url tags
+     * @param locale current language for language-specific metadata
      * @return String containing meta tags
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws PresentationException if the metadata page URL cannot be built
      * @should not write description tag
      * @should skip restricted values
      * @should skip restricted anchor title
      * @should match reference output
      * @should start with line break
      * @should escape all attribute values
+     * @should write normalized publication date
+     * @should write bare doi
+     * @should use valid doi from second field
+     * @should write publication date from date created
+     * @should write author from author field
+     * @should omit language without iso code
+     * @should take anchor title from given anchor
+     * @should write abstract url only for description with text
      */
-    public static String generateHighwirePressMetaTags(StructElement structElement, List<PhysicalResource> resources)
-            throws IndexUnreachableException, ViewerConfigurationException, PresentationException {
+    public static String generateHighwirePressMetaTags(StructElement structElement, StructElement anchor, List<PhysicalResource> resources,
+            Locale locale) throws PresentationException {
+        MetadataRoleResolver resolver = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
+        return generateHighwirePressMetaTags(structElement, anchor, resources, locale, resolver);
+    }
+
+    /**
+     * Generates the Highwire Press meta tags of a record using the given role resolver.
+     *
+     * @param structElement structural element whose metadata is rendered
+     * @param anchor anchor of the element, whose title precedes the element's title; null if there is none
+     * @param resources physical resources for the citation_pdf_url tags
+     * @param locale current language for language-specific metadata
+     * @param resolver resolves metadata roles to values
+     * @return String containing meta tags
+     * @throws PresentationException if the metadata page URL cannot be built
+     */
+    static String generateHighwirePressMetaTags(StructElement structElement, StructElement anchor, List<PhysicalResource> resources,
+            Locale locale, MetadataRoleResolver resolver) throws PresentationException {
         if (structElement == null) {
             return "";
         }
 
-        StructElement anchorElement = structElement.getParent();
         StringBuilder result = new StringBuilder(100);
 
-        // citation_title
         String title = "";
-        if (anchorElement != null && getUnrestrictedValue(anchorElement, SolrConstants.TITLE) != null) {
-            title = attr(getUnrestrictedValue(anchorElement, SolrConstants.TITLE)) + ": ";
+        if (anchor != null) {
+            title = resolver.getFirstValue(anchor, MetadataRole.TITLE, locale).map(anchorTitle -> anchorTitle + ": ").orElse("");
         }
-        if (getUnrestrictedValue(structElement, SolrConstants.TITLE) != null) {
-            title += attr(getUnrestrictedValue(structElement, SolrConstants.TITLE));
-        }
-        result.append("\r\n<meta name=\"citation_title\" content=\"").append(title).append(XML_TAG_CLOSE);
+        title += resolver.getFirstValue(structElement, MetadataRole.TITLE, locale).orElse("");
+        appendMetaTag(result, "citation_title", title, "");
 
-        // citation_author
-        if (getUnrestrictedValue(structElement, FIELD_MD_CREATOR) != null) {
-            for (String fieldValue : getUnrestrictedValues(structElement, FIELD_MD_CREATOR)) {
-                String value = attr(fieldValue);
-                result.append("\r\n<meta name=\"citation_author\" content=\"").append(value).append(XML_TAG_CLOSE);
-            }
+        for (String creator : resolver.getValues(structElement, MetadataRole.CREATOR, locale)) {
+            appendMetaTag(result, "citation_author", creator, "");
         }
-        // citation_publication_date
-        if (getUnrestrictedValue(structElement, SolrConstants.YEARPUBLISH) != null) {
-            String value = getUnrestrictedValue(structElement, SolrConstants.YEARPUBLISH);
-            List<String> normalizedValues = getUnrestrictedValues(structElement, SolrConstants.CALENDAR_YEAR);
-            if (normalizedValues != null && !normalizedValues.isEmpty()) {
-                for (String normalizedValue : normalizedValues) {
-                    if (value.contains(normalizedValue)) {
-                        result.append("\r\n<meta name=\"citation_publication_date\" content=\"").append(attr(normalizedValue)).append(XML_TAG_CLOSE);
-                        break;
-                    }
-                }
-            }
-        }
-        // citation_isbn
-        if (getUnrestrictedValue(structElement, "MD_ISBN") != null) {
-            String value = attr(getUnrestrictedValue(structElement, "MD_ISBN"));
-            result.append("\r\n<meta name=\"citation_isbn\" content=\"").append(value).append(XML_TAG_CLOSE);
-        }
-        // citation_issn
-        if (getUnrestrictedValue(structElement, "MD_ISSN") != null) {
-            String value = attr(getUnrestrictedValue(structElement, "MD_ISSN"));
-            result.append("\r\n<meta name=\"citation_issn\" content=\"").append(value).append(XML_TAG_CLOSE);
-        }
-        // citation_volume
-        if (getUnrestrictedValue(structElement, SolrConstants.CURRENTNO) != null) {
-            String value = attr(getUnrestrictedValue(structElement, SolrConstants.CURRENTNO));
-            result.append("\r\n<meta name=\"citation_volume\" content=\"").append(value).append(XML_TAG_CLOSE);
-        }
-        // citation_language
-        if (getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE) != null) {
-            String value = attr(convertLanguageToIso2(getUnrestrictedValue(structElement, FIELD_MD_LANGUAGE)));
-            result.append("\r\n<meta name=\"citation_language\" content=\"").append(value).append(XML_TAG_CLOSE);
-        }
-        //  citation_pdf_url
-        if (resources != null && !resources.isEmpty()) {
+        new DateNormalizer(resolver).normalize(structElement, locale)
+                .ifPresent(date -> appendMetaTag(result, "citation_publication_date", date.toHighwire(), ""));
+        resolver.getFirstValue(structElement, MetadataRole.ISBN, locale).ifPresent(isbn -> appendMetaTag(result, "citation_isbn", isbn, ""));
+        resolver.getFirstValue(structElement, MetadataRole.ISSN, locale).ifPresent(issn -> appendMetaTag(result, "citation_issn", issn, ""));
+        resolver.getFirstValue(structElement, MetadataRole.VOLUME, locale)
+                .ifPresent(volume -> appendMetaTag(result, "citation_volume", volume, ""));
+        resolver.getFirstValue(structElement, MetadataRole.LANGUAGE, locale)
+                .flatMap(SeoValueFormatter::toIso2Language)
+                .ifPresent(iso -> appendMetaTag(result, "citation_language", iso, ""));
+        if (resources != null) {
             for (PhysicalResource resource : resources) {
                 if (resource == null) {
                     continue;
                 }
                 try {
-                    String value = attr(resource.getUrl());
-                    result.append("\r\n<meta name=\"citation_pdf_url\" content=\"").append(value).append(XML_TAG_CLOSE);
+                    appendMetaTag(result, "citation_pdf_url", resource.getUrl(), "");
                 } catch (IllegalRequestException e) {
                     logger.error("Error adding download resource {} to highwire press links", resource);
                 }
             }
         }
-        // abstract
-        if (getUnrestrictedValue(structElement, FIELD_MD_INFORMATION) != null) {
-            // citation_abstract_html_url
-            result.append("\r\n<meta name=\"citation_abstract_html_url\" content=\"").append(attr(structElement.getMetadataUrl())).append(XML_TAG_CLOSE);
+        if (getFirstDescription(structElement, locale, resolver).isPresent()) {
+            appendMetaTag(result, "citation_abstract_html_url", structElement.getMetadataUrl(), "");
         }
-        // citation_doi
-        if (getUnrestrictedValue(structElement, "MD_PI_DOI_URL") != null) {
-            String value = getUnrestrictedValue(structElement, "MD_PI_DOI_URL");
-            result.append("\r\n<meta name=\"citation_doi\" content=\"").append(attr(value)).append("\" />");
-        }
+        resolver.getFirstValue(structElement, MetadataRole.DOI, locale, v -> SeoValueFormatter.toBareDoi(v).isPresent())
+                .flatMap(SeoValueFormatter::toBareDoi)
+                .ifPresent(doi -> appendMetaTag(result, "citation_doi", doi, ""));
 
         return result.toString();
     }

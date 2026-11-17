@@ -35,9 +35,11 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.StringConstants;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.StructElement;
 
 /**
@@ -66,14 +68,15 @@ class MetadataToolsMetaTagsTest extends AbstractTest {
     }
 
     /**
-     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
      * @verifies match reference output
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("fixtureNames")
     void generateHighwirePressMetaTags_shouldMatchReferenceOutput(String fixtureName) throws Exception {
         StructElement se = MetaTagFixtures.all().get(fixtureName).get();
-        String actual = MetadataTools.generateHighwirePressMetaTags(se, MetaTagFixtures.resources(fixtureName));
+        String actual = MetadataTools.generateHighwirePressMetaTags(se, MetaTagFixtures.anchor(fixtureName), MetaTagFixtures.resources(fixtureName),
+                Locale.GERMAN);
         Assertions.assertEquals(normalize(readReference(fixtureName + "-highwire.txt")), normalize(actual));
     }
 
@@ -253,13 +256,179 @@ class MetadataToolsMetaTagsTest extends AbstractTest {
     }
 
     /**
-     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, List)
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
      * @verifies start with line break
      */
     @Test
     void generateHighwirePressMetaTags_shouldStartWithLineBreak() throws Exception {
-        Assertions.assertTrue(MetadataTools.generateHighwirePressMetaTags(MetaTagFixtures.monograph(), MetaTagFixtures.resources("monograph"))
-                .startsWith("\r\n<"));
+        Assertions.assertTrue(MetadataTools.generateHighwirePressMetaTags(MetaTagFixtures.monograph(), null, MetaTagFixtures.resources("monograph"),
+                Locale.GERMAN).startsWith("\r\n<"));
+    }
+
+    /**
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
+     * @verifies skip markup only description value
+     */
+    @Test
+    void generateDublinCoreMetaTags_shouldSkipMarkupOnlyDescriptionValue() {
+        String result = dc(MetaTagFixtures.withFields(fields("MD_INFORMATION", "<br/>", "MD_ABSTRACT", "Eine kurze Zusammenfassung.")));
+        Assertions.assertTrue(result.contains("<meta name=\"DCTERMS.abstract\" content=\"Eine kurze Zusammenfassung.\" />"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
+     * @verifies omit lang attribute for invalid language code
+     */
+    @Test
+    void generateDublinCoreMetaTags_shouldOmitLangAttributeForInvalidLanguageCode() {
+        String result = dc(MetaTagFixtures.withFields(fields("MD_TITLE", TITLE, "MD_LANGUAGE", "\">")));
+        Assertions.assertTrue(result.contains("<meta name=\"DC.title\" content=\"Beispieltitel\" />"), result);
+        Assertions.assertFalse(result.contains("xml:lang"), result);
+        Assertions.assertFalse(result.contains("\">\""), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies write normalized publication date
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldWriteNormalizedPublicationDate() throws Exception {
+        String result = highwire(MetaTagFixtures.articleWithDoi());
+        Assertions.assertTrue(result.contains("<meta name=\"citation_publication_date\" content=\"2001/03/15\" />"), result);
+        result = highwire(MetaTagFixtures.workWithDateRange());
+        Assertions.assertTrue(result.contains("<meta name=\"citation_publication_date\" content=\"1935\" />"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies write bare doi
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldWriteBareDoi() throws Exception {
+        StructElement se = MetaTagFixtures.articleWithDoi();
+        se.getMetadataFields().remove("MD_PI_DOI");
+        String result = highwire(se);
+        Assertions.assertTrue(result.contains("<meta name=\"citation_doi\" content=\"10.1234/example.1\" />"), result);
+        Assertions.assertFalse(result.contains("https://doi.org/"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies use valid doi from second field
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldUseValidDoiFromSecondField() throws Exception {
+        String result = highwire(MetaTagFixtures.withFields(fields("MD_PI_DOI", "keine DOI", "MD_PI_DOI_URL", "https://doi.org/10.1234/example.1")));
+        Assertions.assertTrue(result.contains("<meta name=\"citation_doi\" content=\"10.1234/example.1\" />"), result);
+        Assertions.assertFalse(result.contains("keine DOI"));
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies write publication date from date created
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldWritePublicationDateFromDateCreated() throws Exception {
+        String result = highwire(MetaTagFixtures.workWithDateCreatedOnly());
+        Assertions.assertTrue(result.contains("<meta name=\"citation_publication_date\" content=\"1850\" />"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies write author from author field
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldWriteAuthorFromAuthorField() throws Exception {
+        String result = highwire(MetaTagFixtures.articleWithDoi());
+        Assertions.assertTrue(result.contains("<meta name=\"citation_author\" content=\"Mustermann, Max\" />"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies omit language without iso code
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldOmitLanguageWithoutIsoCode() throws Exception {
+        String result = highwire(MetaTagFixtures.withFields(fields("MD_TITLE", TITLE, "MD_LANGUAGE", "Deutsch; Englisch")));
+        Assertions.assertFalse(result.contains("citation_language"), result);
+        result = highwire(MetaTagFixtures.withFields(fields("MD_TITLE", TITLE, "MD_LANGUAGE", "\">")));
+        Assertions.assertFalse(result.contains("citation_language"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies take anchor title from given anchor
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldTakeAnchorTitleFromGivenAnchor() throws Exception {
+        StructElement volume = MetaTagFixtures.withFields(fields("MD_TITLE", "Bandtitel"));
+        StructElement anchor = MetaTagFixtures.withFields(fields("MD_TITLE", "Ankertitel"));
+
+        String result = MetadataTools.generateHighwirePressMetaTags(volume, anchor, List.of(), Locale.GERMAN);
+        Assertions.assertTrue(result.contains("<meta name=\"citation_title\" content=\"Ankertitel: Bandtitel\" />"), result);
+        Mockito.verify(volume, Mockito.never()).getParent();
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies write abstract url only for description with text
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldWriteAbstractUrlOnlyForDescriptionWithText() throws Exception {
+        Assertions.assertFalse(highwire(MetaTagFixtures.withFields(fields("MD_TITLE", TITLE, "MD_INFORMATION", "<br/>")))
+                .contains("citation_abstract_html_url"));
+        String result = highwire(MetaTagFixtures.withFields(fields("MD_INFORMATION", "<br/>", "MD_ABSTRACT", "Eine kurze Zusammenfassung.")));
+        Assertions.assertTrue(
+                result.contains("<meta name=\"citation_abstract_html_url\" content=\"https://example.org/viewer/metadata/PPN199/1/\" />"), result);
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies not write description tag
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldNotWriteDescriptionTag() throws Exception {
+        String result = highwire(MetaTagFixtures.withFields(fields("MD_TITLE", "Title", "MD_INFORMATION", "Text")));
+        Assertions.assertTrue(result.contains("citation_abstract_html_url"));
+        Assertions.assertFalse(result.contains("name=\"description\""));
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies skip restricted values
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldSkipRestrictedValues() throws Exception {
+        StructElement se = MetaTagFixtures.workWithRestrictedValues();
+        se.getMetadataFields().put("MD_YEARPUBLISH", List.of(RESTRICTED));
+        se.getMetadataFields().put("MD_ISBN", List.of(RESTRICTED));
+
+        String result = highwire(se);
+        Assertions.assertFalse(result.contains("citation_abstract_html_url"));
+        Assertions.assertFalse(result.contains("citation_publication_date"));
+        Assertions.assertFalse(result.contains("citation_isbn"));
+        Assertions.assertFalse(result.contains("citation_doi"));
+        Assertions.assertEquals(1, StringUtils.countMatches(result, "name=\"citation_author\""));
+        Assertions.assertTrue(result.contains("<meta name=\"citation_author\" content=\"Mustermann, Max\" />"), result);
+        Assertions.assertFalse(result.contains(RESTRICTED));
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies skip restricted anchor title
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldSkipRestrictedAnchorTitle() throws Exception {
+        StructElement anchor = MetaTagFixtures.withFields(fields("MD_TITLE", RESTRICTED));
+        StructElement se = MetaTagFixtures.withFields(fields("MD_TITLE", "Volume title"));
+
+        String result = MetadataTools.generateHighwirePressMetaTags(se, anchor, List.of(), Locale.GERMAN);
+        Assertions.assertTrue(result.contains("<meta name=\"citation_title\" content=\"Volume title\" />"), result);
+        Assertions.assertFalse(result.contains(RESTRICTED));
+    }
+
+    private static String highwire(StructElement se) throws PresentationException {
+        return MetadataTools.generateHighwirePressMetaTags(se, null, List.of(), Locale.GERMAN);
     }
 
     private static String dc(StructElement se) {
