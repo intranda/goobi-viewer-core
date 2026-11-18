@@ -936,4 +936,24 @@ class SeoBeanTest extends AbstractTest {
         StructElement top = element(Map.of(field, List.of("a.b", "c")));
         assertTrue(bean("/viewObject.xhtml", 200).getCollectionBreadcrumbs(top, Locale.ENGLISH).isEmpty());
     }
+
+    /**
+     * @see SeoBean#getCollectionBreadcrumbs(StructElement, Locale)
+     * @verifies return one entry per collection level
+     */
+    @Test
+    void getCollectionBreadcrumbs_shouldReturnOneEntryPerCollectionLevel() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        String field = config.getCollectionHierarchyField();
+        assertNotNull(field);
+        assertEquals("/", config.getCollectionSplittingChar(field));
+        when(navigationHelper.getApplicationUrl()).thenReturn("https://example.org/viewer/");
+        StructElement top = element(Map.of(field, List.of("a/b")));
+        List<BreadcrumbItem> items = bean("/viewObject.xhtml", 200).getCollectionBreadcrumbs(top, Locale.ENGLISH);
+        assertEquals(2, items.size());
+        assertEquals("a", items.get(0).name());
+        assertEquals("a/b", items.get(1).name());
+        assertEquals("https://example.org/viewer/search/-/-/1/-/" + field + "%3Aa/", items.get(0).url());
+        assertEquals("https://example.org/viewer/search/-/-/1/-/" + field + "%3AaU002Fb/", items.get(1).url());
+    }
 }

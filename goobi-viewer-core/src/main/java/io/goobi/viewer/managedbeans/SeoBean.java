@@ -417,6 +417,7 @@ public class SeoBean {
      * @return entries from the top collection level down; empty if no collection levels are shown
      * @should return empty list without hierarchy field
      * @should return empty list for several collections
+     * @should return one entry per collection level
      */
     List<BreadcrumbItem> getCollectionBreadcrumbs(StructElement top, Locale locale) {
         Configuration config = DataManager.getInstance().getConfiguration();

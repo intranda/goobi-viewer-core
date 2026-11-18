@@ -98,6 +98,8 @@ public class JsonLdBuilder {
      * @should omit image if context has none
      * @should not use sentence as description
      * @should not include restricted description
+     * @should skip markup only description value
+     * @should take first language convertible to iso code
      * @should omit restricted anchor issn from is part of
      * @should link archive component to archive parent
      * @should keep anchor as part of for other types
@@ -112,9 +114,8 @@ public class JsonLdBuilder {
             json.put(URL, ctx.url());
             Optional<String> name = getName(top, locale);
             name.ifPresent(n -> json.put(NAME, n));
-            resolver.getFirstValue(top, MetadataRole.DESCRIPTION, locale)
+            resolver.getFirstValue(top, MetadataRole.DESCRIPTION, locale, SeoValueFormatter::hasPlainText)
                     .map(SeoValueFormatter::toPlainText)
-                    .filter(StringUtils::isNotEmpty)
                     .ifPresent(d -> json.put("description", SeoValueFormatter.truncate(d, MAX_DESCRIPTION_LENGTH)));
             JSONArray persons = persons(top, locale);
             if (!persons.isEmpty()) {

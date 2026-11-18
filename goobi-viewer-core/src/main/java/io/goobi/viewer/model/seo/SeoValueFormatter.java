@@ -64,6 +64,18 @@ public final class SeoValueFormatter {
     }
 
     /**
+     * Checks whether a possibly HTML formatted value still contains text once its markup is removed.
+     *
+     * @param html value to check
+     * @return true if the plain text of the value is not empty
+     * @should return false for markup only
+     * @should return true for markup with text
+     */
+    public static boolean hasPlainText(String html) {
+        return !toPlainText(html).isEmpty();
+    }
+
+    /**
      * Shortens a text to the given length.
      *
      * @param text text to shorten

@@ -163,6 +163,8 @@ final class MetaTagFixtures {
         fields.put("MD_INFORMATION", List.of(RESTRICTED));
         fields.put("MD_PI_DOI", List.of(RESTRICTED));
         fields.put("MD_PUBLISHER", List.of(RESTRICTED));
+        fields.put("MD_LANGUAGE", List.of(RESTRICTED));
+        fields.put("URN", List.of(RESTRICTED));
         fields.put("MD_CREATOR", List.of(RESTRICTED, "Mustermann, Max"));
         return create("PPN129", "monograph", fields);
     }

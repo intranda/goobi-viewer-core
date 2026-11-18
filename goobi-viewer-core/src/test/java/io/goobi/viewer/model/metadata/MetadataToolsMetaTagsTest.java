@@ -239,6 +239,8 @@ class MetadataToolsMetaTagsTest extends AbstractTest {
         Assertions.assertFalse(result.contains("DC.publisher"));
         Assertions.assertFalse(result.contains("DC.date"));
         Assertions.assertFalse(result.contains("DC.identifier"));
+        Assertions.assertFalse(result.contains("DC.language"));
+        Assertions.assertFalse(result.contains("xml:lang"));
         Assertions.assertEquals("Mustermann, Max: Beispieltitel gesperrt.", source(se));
         Assertions.assertFalse(result.contains(RESTRICTED));
     }
@@ -357,6 +359,17 @@ class MetadataToolsMetaTagsTest extends AbstractTest {
 
     /**
      * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies write first language convertible to iso code
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldWriteFirstLanguageConvertibleToIsoCode() throws Exception {
+        StructElement element = MetaTagFixtures.withFields(new HashMap<>(Map.of("MD_TITLE", List.of(TITLE),
+                "MD_LANGUAGE", List.of("Deutsch; Englisch", "ger"))));
+        Assertions.assertTrue(highwire(element).contains("<meta name=\"citation_language\" content=\"de\" />"));
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
      * @verifies take anchor title from given anchor
      */
     @Test
@@ -408,6 +421,7 @@ class MetadataToolsMetaTagsTest extends AbstractTest {
         Assertions.assertFalse(result.contains("citation_publication_date"));
         Assertions.assertFalse(result.contains("citation_isbn"));
         Assertions.assertFalse(result.contains("citation_doi"));
+        Assertions.assertFalse(result.contains("citation_language"));
         Assertions.assertEquals(1, StringUtils.countMatches(result, "name=\"citation_author\""));
         Assertions.assertTrue(result.contains("<meta name=\"citation_author\" content=\"Mustermann, Max\" />"), result);
         Assertions.assertFalse(result.contains(RESTRICTED));

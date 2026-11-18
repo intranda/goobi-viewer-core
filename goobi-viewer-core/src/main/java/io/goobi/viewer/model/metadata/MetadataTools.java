@@ -215,7 +215,7 @@ public final class MetadataTools {
      * @return raw description value, if any
      */
     private static Optional<String> getFirstDescription(StructElement structElement, Locale locale, MetadataRoleResolver resolver) {
-        return resolver.getFirstValue(structElement, MetadataRole.DESCRIPTION, locale, v -> !SeoValueFormatter.toPlainText(v).isEmpty());
+        return resolver.getFirstValue(structElement, MetadataRole.DESCRIPTION, locale, SeoValueFormatter::hasPlainText);
     }
 
     /**
@@ -262,6 +262,7 @@ public final class MetadataTools {
      * @should write publication date from date created
      * @should write author from author field
      * @should omit language without iso code
+     * @should write first language convertible to iso code
      * @should take anchor title from given anchor
      * @should write abstract url only for description with text
      */
@@ -306,7 +307,7 @@ public final class MetadataTools {
         resolver.getFirstValue(structElement, MetadataRole.ISSN, locale).ifPresent(issn -> appendMetaTag(result, "citation_issn", issn, ""));
         resolver.getFirstValue(structElement, MetadataRole.VOLUME, locale)
                 .ifPresent(volume -> appendMetaTag(result, "citation_volume", volume, ""));
-        resolver.getFirstValue(structElement, MetadataRole.LANGUAGE, locale)
+        resolver.getFirstValue(structElement, MetadataRole.LANGUAGE, locale, v -> SeoValueFormatter.toIso2Language(v).isPresent())
                 .flatMap(SeoValueFormatter::toIso2Language)
                 .ifPresent(iso -> appendMetaTag(result, "citation_language", iso, ""));
         if (resources != null) {

@@ -22,6 +22,7 @@
 package io.goobi.viewer.model.seo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -67,6 +68,25 @@ class SeoValueFormatterTest extends AbstractTest {
     @Test
     void truncate_shouldKeepTextUpToMaxLength() {
         assertEquals("alpha beta", SeoValueFormatter.truncate("alpha beta", 10));
+    }
+
+    /**
+     * @see SeoValueFormatter#hasPlainText(String)
+     * @verifies return false for markup only
+     */
+    @Test
+    void hasPlainText_shouldReturnFalseForMarkupOnly() {
+        assertFalse(SeoValueFormatter.hasPlainText("<br/> <p></p>"));
+        assertFalse(SeoValueFormatter.hasPlainText(null));
+    }
+
+    /**
+     * @see SeoValueFormatter#hasPlainText(String)
+     * @verifies return true for markup with text
+     */
+    @Test
+    void hasPlainText_shouldReturnTrueForMarkupWithText() {
+        assertTrue(SeoValueFormatter.hasPlainText("<p>text</p>"));
     }
 
     /**

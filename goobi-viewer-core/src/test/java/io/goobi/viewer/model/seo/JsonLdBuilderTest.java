@@ -240,6 +240,26 @@ class JsonLdBuilderTest extends AbstractTest {
         assertFalse(json.has("description"));
     }
 
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies skip markup only description value
+     */
+    @Test
+    void build_shouldSkipMarkupOnlyDescriptionValue() {
+        JSONObject json = build(element("Monograph", Map.of("MD_TITLE", List.of("T"),
+                "MD_ABSTRACT", List.of("<br/>", "Beispielbeschreibung"))));
+        assertEquals("Beispielbeschreibung", json.getString("description"));
+    }
+
+    /**
+     * @see JsonLdBuilder#build(StructElement, Optional, JsonLdContext, Locale)
+     * @verifies take first language convertible to iso code
+     */
+    @Test
+    void build_shouldTakeFirstLanguageConvertibleToIsoCode() {
+        assertEquals("de", build(element("Monograph", Map.of("MD_LANGUAGE", List.of("Klingonisch", "ger")))).getString("inLanguage"));
+    }
+
     private static final String LICENSE_CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
 
     /**
