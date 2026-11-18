@@ -44,8 +44,7 @@ public enum MetadataRole {
     ISBN(List.of("MD_ISBN")),
     ISSN(List.of("MD_ISSN")),
     VOLUME(List.of("CURRENTNO")),
-    LICENSE(List.of("MD_ACCESSLICENSE", "MD_USEANDREPRODUCTIONLICENSE")),
-    RIGHTS(List.of("ACCESSCONDITION"));
+    LICENSE(List.of("MD_ACCESSLICENSE", "MD_USEANDREPRODUCTIONLICENSE"));
 
     private final List<String> defaultFields;
 

@@ -925,13 +925,13 @@
 
 
     <!-- metadataRoles: Maps the semantic roles title, creator, date, description, publisher, place, language, urn, doi, isbn, issn,
-         volume, license and rights to Solr metadata fields (first field with a valid value wins;
+         volume and license to Solr metadata fields (first field with a valid value wins;
          for creator all listed fields are collected). Only list roles whose fields differ on this instance; a listed role replaces the built-in
          field list completely. Built-in defaults:
          title: MD_TITLE; creator: MD_CREATOR, MD_AUTHOR; date: MD_YEARPUBLISH, MD_DATECREATED;
          description: MD_INFORMATION, MD_ABSTRACT, MD_CONTENTDESCRIPTION, MD_DESCRIPTION, MD_SCOPECONTENT, MD_RECORDDESCRIPTION;
          publisher: MD_PUBLISHER; place: MD_PLACEPUBLISH; language: MD_LANGUAGE; urn: URN; doi: MD_PI_DOI, MD_PI_DOI_URL;
-         isbn: MD_ISBN; issn: MD_ISSN; volume: CURRENTNO; license: MD_ACCESSLICENSE, MD_USEANDREPRODUCTIONLICENSE; rights: ACCESSCONDITION -->
+         isbn: MD_ISBN; issn: MD_ISSN; volume: CURRENTNO; license: MD_ACCESSLICENSE, MD_USEANDREPRODUCTIONLICENSE -->
     <!--
     <metadataRoles>
         <role name="description">

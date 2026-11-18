@@ -3,4 +3,4 @@
 <link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
 <meta name="DC.title" content="Dritter Band" />
 <meta name="DC.source" content="Dritter Band." />
-<meta name="DC.rights" content="SUBSCRIPTION" />
+<meta name="DC.rights" content="https://creativecommons.org/licenses/by/4.0/" scheme="DCTERMS.URI" />

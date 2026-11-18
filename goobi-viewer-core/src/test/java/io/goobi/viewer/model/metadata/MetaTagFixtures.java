@@ -123,6 +123,7 @@ final class MetaTagFixtures {
         fields.put("CURRENTNO", List.of("3"));
         fields.put("MD_ISSN", List.of("1234-5679"));
         fields.put("ACCESSCONDITION", List.of("SUBSCRIPTION"));
+        fields.put("MD_ACCESSLICENSE", List.of("https://creativecommons.org/licenses/by/4.0/"));
         return create("PPN124", "volume", fields);
     }
 

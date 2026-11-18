@@ -290,6 +290,29 @@ class MetadataToolsMetaTagsTest extends AbstractTest {
     }
 
     /**
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
+     * @verifies write licence url as rights
+     */
+    @Test
+    void generateDublinCoreMetaTags_shouldWriteLicenceUrlAsRights() {
+        String result = dc(MetaTagFixtures.withFields(fields("MD_TITLE", TITLE, "MD_USEANDREPRODUCTIONLICENSE", "In Copyright")));
+        Assertions.assertTrue(
+                result.contains("<meta name=\"DC.rights\" content=\"http://rightsstatements.org/vocab/InC/1.0/\" scheme=\"DCTERMS.URI\" />"),
+                result);
+    }
+
+    /**
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
+     * @verifies omit rights without licence url
+     */
+    @Test
+    void generateDublinCoreMetaTags_shouldOmitRightsWithoutLicenceUrl() {
+        String result = dc(MetaTagFixtures.withFields(
+                fields("MD_TITLE", TITLE, "MD_ACCESSLICENSE", "Unbekannte Lizenz", "ACCESSCONDITION", "pdf_locked")));
+        Assertions.assertFalse(result.contains("DC.rights"), result);
+    }
+
+    /**
      * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
      * @verifies write normalized publication date
      */

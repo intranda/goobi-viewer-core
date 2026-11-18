@@ -46,6 +46,7 @@ import org.apache.solr.common.SolrDocumentList;
 import de.intranda.digiverso.normdataimporter.NormDataImporter;
 import de.intranda.digiverso.normdataimporter.model.Record;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -125,6 +126,8 @@ public final class MetadataTools {
      * @should write creator from author field
      * @should skip markup only description value
      * @should omit lang attribute for invalid language code
+     * @should write licence url as rights
+     * @should omit rights without licence url
      */
     public static String generateDublinCoreMetaTags(StructElement structElement, Locale locale) {
         MetadataRoleResolver resolver = MetadataRoleResolver.fromConfiguration(DataManager.getInstance().getConfiguration());
@@ -187,9 +190,10 @@ public final class MetadataTools {
             appendMetaTag(result, "DC.source", source, "");
         }
 
-        resolver.getFirstValue(structElement, MetadataRole.RIGHTS, locale)
-                .filter(rights -> !SolrConstants.OPEN_ACCESS_VALUE.equals(rights))
-                .ifPresent(rights -> appendMetaTag(result, "DC.rights", rights, ""));
+        Configuration config = DataManager.getInstance().getConfiguration();
+        resolver.getFirstValue(structElement, MetadataRole.LICENSE, locale, v -> SeoValueFormatter.toLicenseUrl(v, config).isPresent())
+                .flatMap(v -> SeoValueFormatter.toLicenseUrl(v, config))
+                .ifPresent(licenseUrl -> appendMetaTag(result, "DC.rights", licenseUrl, SCHEME_DCTERMS_URI));
 
         return result.toString();
     }
