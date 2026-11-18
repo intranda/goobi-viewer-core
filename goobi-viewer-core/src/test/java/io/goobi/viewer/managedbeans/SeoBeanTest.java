@@ -127,8 +127,7 @@ class SeoBeanTest extends AbstractTest {
     }
 
     private StructElement loadRecord(StructElement top, PhysicalElement page) throws Exception {
-        when(adb.isRecordLoaded()).thenReturn(true);
-        when(adb.getViewManager()).thenReturn(viewManager);
+        when(adb.getLoadedViewManager()).thenReturn(viewManager);
         when(viewManager.getTopStructElement()).thenReturn(top);
         when(viewManager.getCurrentStructElement()).thenReturn(top);
         when(viewManager.getCurrentPage()).thenReturn(page);
@@ -447,6 +446,22 @@ class SeoBeanTest extends AbstractTest {
         when(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)).thenReturn(AccessPermission.granted());
         loadRecord(element(Map.of()), page);
         assertEquals("player", bean("/viewObject.xhtml", 200).getTwitterCard());
+    }
+
+    /**
+     * @see SeoBean#getTwitterCard()
+     * @verifies keep record of first read if record is unloaded during request
+     */
+    @Test
+    void getTwitterCard_shouldKeepRecordOfFirstReadIfRecordIsUnloadedDuringRequest() throws Exception {
+        PhysicalElement page = page("video/mp4", "00000001.mp4");
+        when(page.getThumbnailUrl()).thenReturn("https://example.org/thumb.jpg");
+        when(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)).thenReturn(AccessPermission.granted());
+        loadRecord(element(Map.of()), page);
+        SeoBean bean = bean("/viewObject.xhtml", 200);
+        assertEquals(SeoPageKind.RECORD, bean.getPageKind());
+        when(adb.getLoadedViewManager()).thenReturn(null);
+        assertEquals("player", bean.getTwitterCard());
     }
 
     /**

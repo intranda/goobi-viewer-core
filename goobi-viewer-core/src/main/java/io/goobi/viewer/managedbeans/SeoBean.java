@@ -109,6 +109,8 @@ public class SeoBean {
     private final Function<Locale, DescriptionResolver> resolverFactory;
 
     private RequestInfo requestInfo;
+    private boolean recordViewManagerRead;
+    private ViewManager recordViewManager;
     private SeoPageKind pageKind;
     private Boolean accessTicketRequired;
     private Boolean cmsPageVisible;
@@ -170,7 +172,7 @@ public class SeoBean {
             CMSPage cmsPage = cmsBean.getCurrentPage();
             boolean cmsPageLoaded = cmsPage != null && cmsPage.getId() != null;
             pageKind = SeoPageKindDetector.detect(info.viewId(), info.responseStatus(), info.errorAttributeSet(), cmsPageLoaded,
-                    cmsPageLoaded && isRelatedWorkLoaded(), activeDocumentBean.isRecordLoaded());
+                    cmsPageLoaded && isRelatedWorkLoaded(), getRecordViewManager() != null);
         }
         return pageKind;
     }
@@ -291,6 +293,7 @@ public class SeoBean {
      * @should keep player for video with permitted thumbnail
      * @should be summary for video without permitted thumbnail
      * @should be summary for video if access ticket required
+     * @should keep record of first read if record is unloaded during request
      */
     public String getTwitterCard() {
         SeoPageKind kind = getPageKind();
@@ -616,9 +619,16 @@ public class SeoBean {
 
     /**
      * Returns the view manager of the loaded record without triggering a reload of the active document bean.
+     *
+     * <p>It is read once per request: a parallel request of the same session may reset the session-scoped active document bean, and all tags
+     * of this request must describe the same record.
      */
     private ViewManager getRecordViewManager() {
-        return activeDocumentBean.isRecordLoaded() ? activeDocumentBean.getViewManager() : null;
+        if (!recordViewManagerRead) {
+            recordViewManagerRead = true;
+            recordViewManager = activeDocumentBean.getLoadedViewManager();
+        }
+        return recordViewManager;
     }
 
     /**
@@ -659,7 +669,7 @@ public class SeoBean {
 
     private boolean isRelatedWorkLoaded() {
         try {
-            return activeDocumentBean.isRecordLoaded() && cmsBean.isRelatedWorkLoaded();
+            return getRecordViewManager() != null && cmsBean.isRelatedWorkLoaded();
         } catch (IndexUnreachableException e) {
             logger.warn("Could not check the related work of the CMS page: {}", e.getMessage());
             return false;
