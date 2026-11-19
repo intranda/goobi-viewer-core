@@ -46,4 +46,23 @@ class CMSArchiveConfigTest {
         config.setCatalogType(null);
         assertEquals(CMSArchiveConfig.CatalogType.CARD, config.getCatalogType());
     }
+
+    @Test
+    void copyConstructor_shouldCopyLinkedRecordImageMode() {
+        CMSArchiveConfig original = new CMSArchiveConfig("archive");
+        original.setLinkedRecordImageMode(CMSArchiveConfig.LinkedRecordImageMode.PAGE_GALLERY);
+
+        CMSArchiveConfig copy = new CMSArchiveConfig(original);
+
+        assertEquals(CMSArchiveConfig.LinkedRecordImageMode.PAGE_GALLERY, copy.getLinkedRecordImageMode());
+    }
+
+    @Test
+    void getLinkedRecordImageMode_shouldDefaultToStructureGallery() {
+        CMSArchiveConfig config = new CMSArchiveConfig("archive");
+        assertEquals(CMSArchiveConfig.LinkedRecordImageMode.STRUCTURE_GALLERY, config.getLinkedRecordImageMode());
+
+        config.setLinkedRecordImageMode(null);
+        assertEquals(CMSArchiveConfig.LinkedRecordImageMode.STRUCTURE_GALLERY, config.getLinkedRecordImageMode());
+    }
 }

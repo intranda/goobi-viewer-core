@@ -211,6 +211,17 @@ public class ArchiveBean implements Serializable {
     }
 
     /**
+     * @return how the tree view shows the images of a record linked to an entry: the mode configured for the current archive resource, else the
+     *         structure gallery
+     */
+    public CMSArchiveConfig.LinkedRecordImageMode getLinkedRecordImageMode() {
+        if (archiveConfig != null && Objects.equals(archiveConfig.getPi(), currentResource)) {
+            return archiveConfig.getLinkedRecordImageMode();
+        }
+        return CMSArchiveConfig.LinkedRecordImageMode.STRUCTURE_GALLERY;
+    }
+
+    /**
      * Serializes the card catalog configuration for an inline script. Escaping the HTML-sensitive
      * characters after JSON serialization prevents a value such as {@code </script>} from ending
      * the script element before the browser parses the JSON value.

@@ -2991,7 +2991,7 @@ riot.tag2('subcollection', '<ul if="{collection.members && collection.members.le
 
 
 
-riot.tag2('thumbnails', '<div ref="thumb" class="thumbnails-image-wrapper {this.opts.index == index ? \'selected\' : \'\'} {getPageStatus(index)}" each="{canvas, index in thumbnails}"><a class="thumbnails-image-link" href="{getLink(canvas)}" aria-label="{getAriaLabel(canvas, index)}" aria-current="{this.opts.index == index ? \'page\' : undefined}" tabindex="{needsKeyboardFocus(canvas) ? \'0\' : undefined}" role="{needsKeyboardFocus(canvas) ? \'link\' : undefined}" onclick="{handleClickOnImage}" onkeydown="{handleKeydownOnImage}"><img class="thumbnails-image" alt="" riot-src="{getImage(canvas)}" loading="lazy" data-viewer-thumbnail="thumbnail"><div class="thumbnails-image-overlay"><div class="thumbnails-label">{getValue(canvas.label)}</div></div></a></div>', '', '', function(opts) {
+riot.tag2('thumbnails', '<div ref="thumb" class="thumbnails-image-wrapper {this.opts.index == index ? \'selected\' : \'\'} {getPageStatus(index)}" role="{this.opts.list ? \'listitem\' : undefined}" each="{canvas, index in thumbnails}"><a class="thumbnails-image-link" href="{getLink(canvas)}" aria-label="{getAriaLabel(canvas, index)}" aria-current="{this.opts.index == index ? \'page\' : undefined}" tabindex="{needsKeyboardFocus(canvas) ? \'0\' : undefined}" role="{needsKeyboardFocus(canvas) ? \'link\' : undefined}" onclick="{handleClickOnImage}" onkeydown="{handleKeydownOnImage}"><img class="thumbnails-image" alt="" riot-src="{getImage(canvas)}" loading="lazy" data-viewer-thumbnail="thumbnail"><div class="thumbnails-image-overlay"><div class="thumbnails-label">{getValue(canvas.label)}</div></div></a></div><div ref="sentinel" class="thumbnails-sentinel" if="{hasMoreThumbnails()}" aria-hidden="true"></div>', '', '', function(opts) {
 
 this.thumbnails = [];
 this._debug = false;
@@ -3004,7 +3004,13 @@ this.on("mount", () => {
 	if(this.opts.index === undefined) {
 		this.opts.index = 0;
 	}
-
+	if(this.opts.list) {
+		this.root.setAttribute("role", "list");
+	}
+	if(this.getBatchSize()) {
+		this.focusInListener = event => this.handleFocusIn(event);
+		this.root.addEventListener("focusin", this.focusInListener);
+	}
 	let source = opts.source;
 	if(viewerJS.isString(source)) {
 		fetch(source)
@@ -3024,10 +3030,18 @@ this.on("updated", () => {
 	if(activeThumb) {
 		activeThumb.scrollIntoView({block: "end", behavior: "smooth"});
 	}
-
-	window.viewerJS?.thumbnailLoader?.loadAll();
+	this.registerThumbnails();
+	this.observeSentinel();
 	if(this.opts.onload) {
 	    this.opts.onload();
+	}
+});
+this.on("unmount", () => {
+	if(this.sentinelObserver) {
+		this.sentinelObserver.disconnect();
+	}
+	if(this.focusInListener) {
+		this.root.removeEventListener("focusin", this.focusInListener);
 	}
 });
 
@@ -3067,9 +3081,71 @@ this.addThumbnail = function(item) {
 
 this.createThumbnails = function(items) {
     if(this._debug)console.log("creating thumbnails from ", items);
-
-	this.thumbnails = items;
+	let batchSize = this.getBatchSize();
+	this.allThumbnails = items;
+	this.thumbnails = batchSize ? items.slice(0, batchSize) : items;
 	this.update();
+}.bind(this)
+
+this.getBatchSize = function() {
+	let batchSize = Number(this.opts.batchsize);
+	return batchSize > 0 && typeof IntersectionObserver !== "undefined" ? batchSize : 0;
+}.bind(this)
+
+this.hasMoreThumbnails = function() {
+	return this.allThumbnails !== undefined && this.thumbnails.length < this.allThumbnails.length;
+}.bind(this)
+
+this.loadNextBatch = function() {
+	if(this.hasMoreThumbnails()) {
+		this.thumbnails = this.allThumbnails.slice(0, this.thumbnails.length + this.getBatchSize());
+		this.update();
+	}
+}.bind(this)
+
+this.observeSentinel = function() {
+	if(!this.getBatchSize()) {
+		return;
+	}
+	let root = this.getScrollRoot();
+	if(!this.sentinelObserver || this.sentinelObserver.root !== root) {
+		if(this.sentinelObserver) {
+			this.sentinelObserver.disconnect();
+		}
+		this.sentinelObserver = new IntersectionObserver(entries => {
+			if(entries.some(entry => entry.isIntersecting)) {
+				this.loadNextBatch();
+			}
+		}, { root: root, rootMargin: "0px 0px 200px 0px" });
+	}
+	this.sentinelObserver.disconnect();
+	if(this.refs.sentinel) {
+		this.sentinelObserver.observe(this.refs.sentinel);
+	}
+}.bind(this)
+
+this.handleFocusIn = function(event) {
+	let wrappers = this.root.querySelectorAll(".thumbnails-image-wrapper");
+	let last = wrappers[wrappers.length - 1];
+	if(last && last.contains(event.target)) {
+		this.loadNextBatch();
+	}
+}.bind(this)
+
+this.getScrollRoot = function() {
+	let overflowY = getComputedStyle(this.root).overflowY;
+	return overflowY === "auto" || overflowY === "scroll" ? this.root : null;
+}.bind(this)
+
+this.registerThumbnails = function() {
+	let loader = window.viewerJS?.thumbnailLoader;
+	if(!loader) {
+		return;
+	}
+	this.root.querySelectorAll("img[data-viewer-thumbnail]:not([data-thumbnail-registered])").forEach(img => {
+		img.setAttribute("data-thumbnail-registered", "");
+		loader.load(img);
+	});
 }.bind(this)
 
 this.getFirstCanvas = function(range, overwriteLabel) {
@@ -3115,10 +3191,11 @@ this.getValue = function(value) {
 this.getAriaLabel = function(canvas, index) {
 	let label = this.getValue(canvas.label);
 	label = typeof label === "string" ? label.trim() : "";
-	if(label) {
+	let hasDigit = /\p{N}/u.test(label);
+	if(/\p{L}/u.test(label) || (hasDigit && this.type === "structures")) {
 		return label;
 	}
-	let pageNumber = String(index + 1);
+	let pageNumber = hasDigit ? label : String(index + 1);
 	return this.opts.msg && this.opts.msg.page ? this.opts.msg.page + " " + pageNumber : pageNumber;
 }.bind(this)
 
@@ -5164,6 +5241,18 @@ this.show = function() {
 }.bind(this)
 
 });
+riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" riot-src="{this.opts.image}" alt="{this.opts.alttext}"><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
+		this.on("mount", () => {
+			if(this.refs.description) {
+				   this.refs.description.innerHTML = this.opts.description;
+			}
+		});
+});
+
+riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
+});
+riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
+});
 
 
 riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}__container slider-{this.sliderInstance}"><div class="swiper-wrapper slider-{this.styleName}__wrapper"><div each="{slide, index in slides}" class="swiper-slide slider-{this.styleName}__slide" ref="slide_{index}"></div></div><div if="{this.showStandardNav}" ref="navigation" class="slider-navigation-wrapper slider-navigation-wrapper-{this.styleName} slider-navigation-wrapper-{this.sliderInstance}"><div ref="navigationLeft" class="swiper-button-prev"></div><div ref="navigationRight" class="swiper-button-next"></div></div><div if="{this.showStandardPaginator}" ref="paginator" class="swiper-pagination swiper-pagination-wrapper slider-paginator-wrapper-{this.styleName} slider-pagination-{this.sliderInstance}"></div></div>', '', '', function(opts) {
@@ -5374,16 +5463,4 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
     	return layout;
     }.bind(this)
 
-});
-riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" riot-src="{this.opts.image}" alt="{this.opts.alttext}"><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
-		this.on("mount", () => {
-			if(this.refs.description) {
-				   this.refs.description.innerHTML = this.opts.description;
-			}
-		});
-});
-
-riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
-});
-riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
 });

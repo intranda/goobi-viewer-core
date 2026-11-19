@@ -200,8 +200,113 @@
         margin-bottom: 3rem;
     }
 
+    &:has(&__card-catalog-block input[data-toggle-action='show']:checked) .archive-image-mode {
+        display: none;
+    }
+
     .admin__content-main {
         padding-bottom: 12rem;
+    }
+}
+
+/* IMAGE MODE */
+.archive-image-mode {
+    &__panel {
+        margin-bottom: 3rem;
+    }
+
+    &__options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+        gap: 1.5rem;
+        max-width: 76rem;
+    }
+
+    &__option {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        gap: 1rem 0.8rem;
+        padding: 1.5rem;
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-container-small);
+        background-color: var(--bg-surface);
+        color: var(--fg-muted);
+
+        label {
+            min-width: 0;
+            margin: 0;
+            color: var(--fg-default);
+            overflow-wrap: break-word;
+            hyphens: auto;
+            cursor: pointer;
+
+            &::after {
+                content: '';
+                position: absolute;
+                inset: 0;
+            }
+        }
+
+        input:focus-visible {
+            outline: none;
+        }
+
+        &:hover {
+            border-color: var(--border-strong);
+        }
+
+        &:has(input:checked) {
+            border-color: var(--border-brand);
+            color: var(--fg-brand);
+            box-shadow: inset 0 0 0 1px var(--border-brand);
+        }
+
+        &:has(input:focus-visible) {
+            outline: 2px solid var(--outline-focus);
+            outline-offset: 2px;
+        }
+    }
+
+    &__preview {
+        grid-column: 1 / -1;
+        width: 100%;
+        height: auto;
+
+        .-screen {
+            fill: var(--bg-subtle);
+        }
+
+        .-text {
+            fill: currentColor;
+            opacity: 0.45;
+
+            &.-light {
+                opacity: 0.25;
+            }
+        }
+
+        .-image {
+            fill: currentColor;
+            opacity: 0.25;
+        }
+
+        .-detail {
+            fill: currentColor;
+            opacity: 0.6;
+        }
+
+        .-box {
+            fill: none;
+            stroke: currentColor;
+            stroke-opacity: 0.35;
+        }
+
+        .-track {
+            fill: currentColor;
+            opacity: 0.12;
+        }
     }
 }
 
