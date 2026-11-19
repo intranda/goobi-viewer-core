@@ -36,18 +36,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.zip.GZIPOutputStream;
 
+import org.apache.commons.lang3.StringUtils;
+
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang3.StringUtils;
-
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-
 /**
  * Service class that handles HTTP file delivery with support for byte-range requests, conditional caching headers (ETag, If-Modified-Since), and
- * optional GZIP encoding for text content.
- * Processes full-file as well as single- and multi-part partial-content (HTTP 206) responses.
+ * optional GZIP encoding for text content. Processes full-file as well as single- and multi-part partial-content (HTTP 206) responses.
  *
  * @author Florian Alpers
  */
@@ -213,8 +211,7 @@ public class MediaDeliveryService {
     }
 
     /**
-     * Sets content-disposition, cache, and range-support headers on the response before the file
-     * payload is streamed.
+     * Sets content-disposition, cache, and range-support headers on the response before the file payload is streamed.
      *
      * @param response HTTP response to initialize with caching and content headers
      * @param fileName name of the file being served, used in Content-Disposition header
@@ -464,47 +461,38 @@ public class MediaDeliveryService {
             return this.length == this.total;
         }
 
-        
         public long getStart() {
             return start;
         }
 
-        
         public void setStart(long start) {
             this.start = start;
         }
 
-        
         public long getEnd() {
             return end;
         }
 
-        
         public void setEnd(long end) {
             this.end = end;
         }
 
-        
         public long getLength() {
             return length;
         }
 
-        
         public void setLength(long length) {
             this.length = length;
         }
 
-        
         public long getTotal() {
             return total;
         }
 
-        
         public void setTotal(long total) {
             this.total = total;
         }
 
-        
     }
 
 }

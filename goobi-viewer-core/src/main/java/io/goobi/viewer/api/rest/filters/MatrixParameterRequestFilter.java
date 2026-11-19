@@ -27,7 +27,7 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.controller.StringTools;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -70,7 +70,7 @@ public class MatrixParameterRequestFilter implements ContainerRequestFilter {
                 logger.warn("Rejecting request containing a matrix parameter (';') in its path: {}", requestPath);
                 requestContext.abortWith(Response.status(Status.BAD_REQUEST)
                         .type(MediaType.APPLICATION_JSON)
-                        .entity(new ErrorMessage(Status.BAD_REQUEST,
+                        .entity(new ErrorMessage(Status.BAD_REQUEST.getStatusCode(),
                                 new BadRequestException(
                                         "Invalid request path: matrix parameters are not supported. "
                                                 + "This means that the path must not contain a ';' character."),

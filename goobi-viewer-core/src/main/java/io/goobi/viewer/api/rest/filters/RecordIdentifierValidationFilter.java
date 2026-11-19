@@ -27,7 +27,7 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.faces.validators.PIValidator;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -67,7 +67,7 @@ public class RecordIdentifierValidationFilter implements ContainerRequestFilter 
                     logger.warn("Rejecting request with invalid record identifier: '{}'", pi.replaceAll("[\r\n]", "_"));
                     requestContext.abortWith(Response.status(Status.BAD_REQUEST)
                             .type(MediaType.APPLICATION_JSON)
-                            .entity(new ErrorMessage(Status.BAD_REQUEST,
+                            .entity(new ErrorMessage(Status.BAD_REQUEST.getStatusCode(),
                                     new BadRequestException("Invalid record identifier: " + pi), false))
                             .build());
                 }

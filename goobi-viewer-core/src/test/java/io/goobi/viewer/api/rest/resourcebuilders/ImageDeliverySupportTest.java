@@ -114,21 +114,6 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies answer not modified with the unchanged weak entity tag
-     */
-    @Test
-    void image_shouldAnswerNotModifiedWithTheUnchangedWeakEntityTag() throws Exception {
-        IiifImageParameters iiif = new IiifImageParameters("full", "10,", "0", "default", "jpg");
-        String etag = new ImageDeliverySupport(request, context, noCache).image(sample, iiif).getHeaderString("ETag");
-        assertTrue(etag.startsWith("W/\""));
-        Mockito.when(request.getHeader("If-None-Match")).thenReturn(etag);
-        Response notModified = new ImageDeliverySupport(request, context, noCache).image(sample, iiif);
-        assertEquals(304, notModified.getStatus());
-        assertEquals(etag, notModified.getHeaderString("ETag"));
-    }
-
-    /**
      * @see ImageDeliverySupport#imageInformation(URI, URI)
      * @verifies throw a stored access error
      */
@@ -137,175 +122,6 @@ class ImageDeliverySupportTest {
         Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
         assertThrows(ServiceNotAllowedException.class,
                 () -> new ImageDeliverySupport(request, context, noCache).imageInformation(sample, URI.create("https://x/y")));
-    }
-
-    /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies resolve a relative image uri against the image source property
-     */
-    @Test
-    void image_shouldResolveARelativeImageUriAgainstTheImageSourceProperty() throws Exception {
-        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
-        Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.toUri().toString());
-        Response response = new ImageDeliverySupport(request, context, noCache).image(URI.create("sample.tif"),
-                new IiifImageParameters("full", "10,", "0", "default", "jpg"));
-        assertEquals(200, response.getStatus());
-    }
-
-    /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies stream the image with content type and content location headers
-     */
-    @Test
-    void image_shouldStreamTheImageWithContentTypeAndContentLocationHeaders() throws Exception {
-        Response response = new ImageDeliverySupport(request, context, noCache).image(sample,
-                new IiifImageParameters("full", "10,", "0", "default", "jpg"));
-        assertEquals(200, response.getStatus());
-        assertEquals("image/jpeg", response.getHeaderString("Content-Type"));
-        assertEquals(sample.toString(), response.getHeaderString("Content-Location"));
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ((StreamingOutput) response.getEntity()).write(out);
-        BufferedImage image = ImageIO.read(new ByteArrayInputStream(out.toByteArray()));
-        assertEquals(10, image.getWidth());
-    }
-
-    /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies omit the content location when the parameters forbid disclosing it
-     */
-    @Test
-    void image_shouldOmitTheContentLocationWhenTheParametersForbidDisclosingIt() throws Exception {
-        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:disclose-content-location"));
-        Mockito.when(context.getProperty("param:disclose-content-location")).thenReturn("false");
-        Response response = new ImageDeliverySupport(request, context, noCache).image(sample,
-                new IiifImageParameters("full", "10,", "0", "default", "jpg"));
-        assertNull(response.getHeaderString("Content-Location"));
-    }
-
-    /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies fail writing an unreadable image with a WebApplicationException caused by a ContentLibException
-     */
-    @Test
-    void image_shouldFailWritingAnUnreadableImageWithAWebApplicationExceptionCausedByAContentLibException() throws Exception {
-        Path broken = tempDir.resolve("broken.tif");
-        Files.write(broken, "not an image".getBytes(StandardCharsets.UTF_8));
-        Response response = new ImageDeliverySupport(request, context, noCache).image(broken.toUri(),
-                new IiifImageParameters("full", "10,", "0", "default", "jpg"));
-        assertEquals(200, response.getStatus());
-        StreamingOutput output = (StreamingOutput) response.getEntity();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        WebApplicationException e = assertThrows(WebApplicationException.class, () -> output.write(out));
-        assertInstanceOf(ContentLibException.class, e.getCause());
-    }
-
-    /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies throw ContentNotFoundException for a missing image without access error
-     */
-    @Test
-    void image_shouldThrowContentNotFoundExceptionForAMissingImageWithoutAccessError() {
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        URI missing = tempDir.resolve("missing.tif").toUri();
-        IiifImageParameters iiif = new IiifImageParameters("full", "max", "0", "default", "jpg");
-        assertThrows(ContentNotFoundException.class, () -> support.image(missing, iiif));
-    }
-
-    /**
-     * @see ImageDeliverySupport#imageInformation(URI, URI)
-     * @verifies throw the access error before checking that the image exists
-     */
-    @Test
-    void imageInformation_shouldThrowTheAccessErrorBeforeCheckingThatTheImageExists() {
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        URI missing = tempDir.resolve("missing.tif").toUri();
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        assertThrows(ServiceNotAllowedException.class, () -> support.imageInformation(missing, URI.create("https://x/y")));
-    }
-
-    /**
-     * @see ImageDeliverySupport#imageInformation(URI, URI)
-     * @verifies return the information with the resource uri as id and disclose the content location
-     */
-    @Test
-    void imageInformation_shouldReturnTheInformationWithTheResourceUriAsIdAndDiscloseTheContentLocation() throws Exception {
-        UriInfo uriInfo = Mockito.mock(UriInfo.class);
-        Mockito.when(uriInfo.getBaseUri()).thenReturn(URI.create("https://viewer.example.org/api/v1/"));
-        Mockito.when(context.getUriInfo()).thenReturn(uriInfo);
-        ImageInformation info = new ImageDeliverySupport(request, response, context, noCache).imageInformation(wideSample,
-                URI.create("https://x/y"));
-        assertEquals("https://x/y", info.getId().toString());
-        assertEquals(400, info.getWidth());
-        Mockito.verify(response).addHeader("Content-Location", wideSample.toString());
-    }
-
-    /**
-     * @see ImageDeliverySupport#imageInformationForXml(URI, URI)
-     * @verifies throw the access error before checking that the image exists
-     */
-    @Test
-    void imageInformationForXml_shouldThrowTheAccessErrorBeforeCheckingThatTheImageExists() {
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        URI missing = tempDir.resolve("missing.tif").toUri();
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        assertThrows(ServiceNotAllowedException.class, () -> support.imageInformationForXml(missing, URI.create("https://x/y")));
-    }
-
-    /**
-     * @see ImageDeliverySupport#imageInformationForXml(URI, URI)
-     * @verifies throw ContentNotFoundException for a missing image
-     */
-    @Test
-    void imageInformationForXml_shouldThrowContentNotFoundExceptionForAMissingImage() {
-        URI missing = tempDir.resolve("missing.tif").toUri();
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        assertThrows(ContentNotFoundException.class, () -> support.imageInformationForXml(missing, URI.create("https://x/y")));
-    }
-
-    /**
-     * @see ImageDeliverySupport#pdf(URI)
-     * @verifies throw the access error before checking that the image exists
-     */
-    @Test
-    void pdf_shouldThrowTheAccessErrorBeforeCheckingThatTheImageExists() {
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        URI missing = tempDir.resolve("missing.tif").toUri();
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        assertThrows(ServiceNotAllowedException.class, () -> support.pdf(missing));
-    }
-
-    /**
-     * @see ImageDeliverySupport#pdf(URI)
-     * @verifies throw ContentNotFoundException for a missing image
-     */
-    @Test
-    void pdf_shouldThrowContentNotFoundExceptionForAMissingImage() {
-        URI missing = tempDir.resolve("missing.tif").toUri();
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        assertThrows(ContentNotFoundException.class, () -> support.pdf(missing));
-    }
-
-    /**
-     * @see ImageDeliverySupport#originalFile(URI)
-     * @verifies throw the access error before checking that the image exists
-     */
-    @Test
-    void originalFile_shouldThrowTheAccessErrorBeforeCheckingThatTheImageExists() {
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        URI missing = tempDir.resolve("missing.gif").toUri();
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        assertThrows(ServiceNotAllowedException.class, () -> support.originalFile(missing));
-    }
-
-    /**
-     * @see ImageDeliverySupport#originalFile(URI)
-     * @verifies copy the source file unchanged
-     */
-    @Test
-    void originalFile_shouldCopyTheSourceFileUnchanged() throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new ImageDeliverySupport(request, context, noCache).originalFile(sample).write(out);
-        assertArrayEquals(Files.readAllBytes(Path.of(sample)), out.toByteArray());
     }
 
     /**
@@ -335,17 +151,6 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * @see ImageDeliverySupport#redirectToInfo(URI)
-     * @verifies redirect to the info json below the resource uri
-     */
-    @Test
-    void redirectToInfo_shouldRedirectToTheInfoJsonBelowTheResourceUri() {
-        Response redirect = new ImageDeliverySupport(request, context, noCache).redirectToInfo(URI.create("https://x/api/v1/image/a/b.tif/"));
-        assertEquals(303, redirect.getStatus());
-        assertEquals("https://x/api/v1/image/a/b.tif/info.json", redirect.getLocation().toString());
-    }
-
-    /**
      * @see ImageDeliverySupport#ImageDeliverySupport(HttpServletRequest, ContainerRequestContext, ContentServerCacheManager)
      * @verifies defer the use of a missing cache manager until a service is needed
      */
@@ -366,5 +171,19 @@ class ImageDeliverySupportTest {
         assertEquals(Optional.of(5), ImageDeliverySupport.requestedWidth("!5,5"));
         assertEquals(Optional.empty(), ImageDeliverySupport.requestedWidth("max"));
         assertEquals(Optional.empty(), ImageDeliverySupport.requestedWidth("nonsense"));
+    }
+
+    /**
+     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
+     * @verifies use filter properties and attributes set after construction
+     */
+    @Test
+    void image_shouldUseFilterPropertiesAndAttributesSetAfterConstruction() throws Exception {
+        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
+        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
+        Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.toUri().toString());
+        Mockito.when(request.getAttribute("iiif_version")).thenReturn("3.0");
+        Response response = support.image(URI.create("sample.tif"), new IiifImageParameters("full", "10,", "0", "default", "jpg"));
+        assertEquals(200, response.getStatus());
     }
 }

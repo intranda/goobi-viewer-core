@@ -29,7 +29,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.controller.NetTools;
@@ -103,7 +103,7 @@ public class AccessConditionRequestFilter implements ContainerRequestFilter {
         } catch (ViewerConfigurationException e) {
             Response response = Response.status(Status.INTERNAL_SERVER_ERROR)
                     .type(responseMediaType)
-                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR, e, false))
+                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR.getStatusCode(), e, false))
                     .build();
             request.abortWith(response);
         }

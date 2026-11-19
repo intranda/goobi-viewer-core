@@ -40,7 +40,7 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -126,7 +126,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
             addRequestParameters(pi, divId, imageName, request);
         } catch (ServiceNotAllowedException | IndexUnreachableException | PresentationException | DAOException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN, e, false)).build();
+            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e, false)).build();
             request.abortWith(response);
         }
     }

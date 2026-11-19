@@ -41,7 +41,7 @@ import org.apache.commons.text.StringTokenizer;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.ContentBinding;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -83,7 +83,7 @@ public class ImageParameterFilter implements ContainerRequestFilter {
             String mediaType = MediaType.APPLICATION_JSON;
             Response errorResponse = Response.status(Status.INTERNAL_SERVER_ERROR)
                     .type(mediaType)
-                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR, e, false))
+                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR.getStatusCode(), e, false))
                     .build();
             request.abortWith(errorResponse);
         }

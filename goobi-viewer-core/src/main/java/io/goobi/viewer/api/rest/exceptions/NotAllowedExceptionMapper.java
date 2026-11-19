@@ -31,7 +31,7 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-import io.goobi.viewer.api.rest.exceptions.ContentExceptionMapper.ErrorMessage;
+import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 
 /**
@@ -54,7 +54,7 @@ public class NotAllowedExceptionMapper implements ExceptionMapper<NotAllowedExce
 
         Response.ResponseBuilder builder = Response.status(Status.METHOD_NOT_ALLOWED)
                 .type(MediaType.APPLICATION_JSON)
-                .entity(new ErrorMessage(Status.METHOD_NOT_ALLOWED, exception, false));
+                .entity(new ErrorMessage(Status.METHOD_NOT_ALLOWED.getStatusCode(), exception, false));
 
         if (!allowHeader.isEmpty()) {
             builder.header(HttpHeaders.ALLOW, allowHeader);

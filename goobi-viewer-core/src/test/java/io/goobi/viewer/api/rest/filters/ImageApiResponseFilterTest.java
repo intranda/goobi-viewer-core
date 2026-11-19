@@ -31,6 +31,7 @@ import org.mockito.Mockito;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.intranda.api.iiif.image.v3.ImageInformation3;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.core.MediaType;
@@ -42,7 +43,8 @@ class ImageApiResponseFilterTest {
 
     private static final String IMAGE_PATH = "records/PPN123/files/images/00000001.tif/full/max/0/default.png";
 
-    private final ImageApiResponseFilter filter = new ImageApiResponseFilter();
+    private final HttpServletRequest servletRequest = Mockito.mock(HttpServletRequest.class);
+    private final ImageApiResponseFilter filter = new ImageApiResponseFilter(servletRequest);
     private final MultivaluedMap<String, Object> headers = new MultivaluedHashMap<>();
 
     /**
@@ -101,6 +103,28 @@ class ImageApiResponseFilterTest {
         filter.filter(request("*/*", IMAGE_PATH), response("image/jpeg", null));
 
         assertEquals("image/png", headers.getFirst("Content-Type"));
+    }
+
+    /**
+     * @see ImageApiResponseFilter#filter(ContainerRequestContext, ContainerResponseContext)
+     * @verifies add the iiif 2 profile to an image of a v1 endpoint
+     */
+    @Test
+    void filter_shouldAddTheIiif2ProfileToAnImageOfAV1Endpoint() throws IOException {
+        filter.filter(request("*/*", IMAGE_PATH), response("image/jpeg", null));
+
+        assertEquals("<http://iiif.io/api/image/2/level2.json>;rel=\"profile\"", headers.getFirst("Link"));
+    }
+
+    /**
+     * @see ImageApiResponseFilter#filter(ContainerRequestContext, ContainerResponseContext)
+     * @verifies add the iiif 3 profile to an image of a v2 endpoint
+     */
+    @Test
+    void filter_shouldAddTheIiif3ProfileToAnImageOfAV2Endpoint() throws IOException {
+        Mockito.when(servletRequest.getAttribute("iiif_version")).thenReturn("3.0");
+        filter.filter(request("*/*", IMAGE_PATH), response("image/jpeg", null));
+
         assertEquals("<http://iiif.io/api/image/3/level2.json>;rel=\"profile\"", headers.getFirst("Link"));
     }
 
