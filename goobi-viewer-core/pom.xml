@@ -94,7 +94,7 @@
 		<buildDate>${maven.build.timestamp}</buildDate>
 
 		<!-- intranda libraries -->
-		<alto.version>1.9.0-SNAPSHOT</alto.version>
+		<alto.version>1.9.0</alto.version>
 		<ics.version>4.7.1</ics.version>
 		<tei-conversion.version>1.4.0</tei-conversion.version>
 		<intranda-content-view.version>0.7.2</intranda-content-view.version>
@@ -110,8 +110,8 @@
 		<commons-net.version>3.13.0</commons-net.version>
 		<commons-text.version>1.15.0</commons-text.version>
 		<cron-expression-descriptor.version>1.2.10</cron-expression-descriptor.version>
-		<dbunit.version>3.5.2</dbunit.version>
-		<eclipselink.version>4.0.9</eclipselink.version>
+		<dbunit.version>3.5.3</dbunit.version>
+		<eclipselink.version>4.0.10</eclipselink.version>
 		<h2.version>2.4.240</h2.version>
 		<httpmime.version>4.5.14</httpmime.version>
 		<icu.version>79.1</icu.version>
@@ -149,7 +149,7 @@
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
 		<rome.version>2.1.0</rome.version>
-		<spring.version>7.0.10</spring.version>
+		<spring.version>7.1.0</spring.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<swagger.version>2.2.56</swagger.version>
 		<tomcat.version>10.1.31</tomcat.version>
