@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.model.security;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -86,6 +87,27 @@ public final class AccessConditionUtils {
 
     /** Pseudo LOGID returned by {@link #getLogIdsWithDeniedPages} if the page permissions could not be determined; denies every PDF. */
     static final String LOGID_ALL_PAGES_DENIED = "_ALL_PAGES_DENIED_";
+
+    /**
+     * Page-level permissions of a record, cached in the user session.
+     *
+     * @param knownLogIds LOGIDs of all structure elements of the record; empty if the record has no pages
+     * @param deniedLogIds LOGIDs of structure elements containing at least one denied page; contains
+     *            {@link AccessConditionUtils#LOGID_ALL_PAGES_DENIED} if the page permissions could not be determined
+     */
+    record StructurePagePermissions(Set<String> knownLogIds, Set<String> deniedLogIds) implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
+        /** Result for undeterminable page permissions; denies every PDF. */
+        static final StructurePagePermissions ALL_DENIED =
+                new StructurePagePermissions(Collections.emptySet(), Collections.singleton(LOGID_ALL_PAGES_DENIED));
+
+        StructurePagePermissions {
+            knownLogIds = Collections.unmodifiableSet(new HashSet<>(knownLogIds));
+            deniedLogIds = Collections.unmodifiableSet(new HashSet<>(deniedLogIds));
+        }
+    }
 
     /** Extensions of image files that a group document (e.g. a podcast) may reference as its THUMBNAIL in a member record's media folder. */
     private static final Set<String> GROUP_THUMBNAIL_EXTENSIONS = Set.of("tif", "tiff", "jpg", "jpeg", "png", "gif", "jp2");
@@ -767,9 +789,30 @@ public final class AccessConditionUtils {
      * @return true if {@link IPrivilegeHolder#PRIV_DOWNLOAD_PDF} is granted for all pages of the record or structure element; false otherwise
      * @should return true for open access record
      * @should return false for blank pi
+     * @should return true for known logId of open access record
+     * @should return false for unknown logId
      */
     public static boolean isAllPagesGrantedForPdf(String pi, String logId, HttpServletRequest request) {
-        return isAllPagesGranted(getLogIdsWithDeniedPages(pi, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request), logId);
+        StructurePagePermissions permissions = getStructurePagePermissions(pi, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request);
+        // An unknown LOGID must not pass just because it is not in the denied set (GVC-2026-31)
+        return isKnownLogId(permissions.knownLogIds(), logId) && isAllPagesGranted(permissions.deniedLogIds(), logId);
+    }
+
+    /**
+     * @param knownLogIds LOGIDs of all structure elements of a record (empty if the record has no pages)
+     * @param logId LOGID of the structure element; blank or "-" for the entire record
+     * @return true if logId refers to the entire record, or the record has no pages, or logId is contained in knownLogIds; false otherwise
+     * @should return true for entire record
+     * @should return true if no logIds known
+     * @should return true for known logId
+     * @should return false for unknown logId
+     */
+    static boolean isKnownLogId(Set<String> knownLogIds, String logId) {
+        if (StringUtils.isBlank(logId) || "-".equals(logId) || knownLogIds.isEmpty()) {
+            return true;
+        }
+
+        return knownLogIds.contains(logId);
     }
 
     /**
@@ -806,17 +849,32 @@ public final class AccessConditionUtils {
      * @return Set of LOGIDs; contains {@link #LOGID_ALL_PAGES_DENIED} if the page permissions could not be determined
      */
     public static Set<String> getLogIdsWithDeniedPages(String pi, String privilegeName, HttpServletRequest request) {
+        return getStructurePagePermissions(pi, privilegeName, request).deniedLogIds();
+    }
+
+    /**
+     * Determines the LOGIDs of all structure elements of the given record, and the LOGIDs of those that contain at least one page for which the
+     * given privilege is not granted (see {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}). The result is cached in the user
+     * session.
+     *
+     * @param pi persistent identifier of the record
+     * @param privilegeName access privilege name to verify for each page
+     * @param request HTTP servlet request providing session and IP address (may be null)
+     * @return {@link StructurePagePermissions}; its denied LOGIDs contain {@link #LOGID_ALL_PAGES_DENIED} if the page permissions could not be
+     *         determined
+     */
+    static StructurePagePermissions getStructurePagePermissions(String pi, String privilegeName, HttpServletRequest request) {
         if (StringUtils.isBlank(pi)) {
-            return Collections.singleton(LOGID_ALL_PAGES_DENIED);
+            return StructurePagePermissions.ALL_DENIED;
         }
 
         String attributeName = IPrivilegeHolder.PREFIX_PRIV + "PAGES_" + privilegeName + "_" + pi;
         HttpSession session = request != null ? request.getSession(false) : null;
-        if (getSessionPermission(attributeName, session) instanceof Set<?> cached) {
-            return cached.stream().map(Object::toString).collect(Collectors.toSet());
+        if (getSessionPermission(attributeName, session) instanceof StructurePagePermissions cached) {
+            return cached;
         }
 
-        Set<String> ret;
+        StructurePagePermissions ret;
         String pageQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
             SolrDocumentList pageDocs = DataManager.getInstance()
@@ -824,7 +882,7 @@ public final class AccessConditionUtils {
                     .search(pageQuery, SolrSearchIndex.MAX_HITS, null,
                             Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ACCESSCONDITION, SolrConstants.ORDER));
             if (pageDocs == null || pageDocs.isEmpty()) {
-                ret = new HashSet<>();
+                ret = new StructurePagePermissions(new HashSet<>(), new HashSet<>());
             } else {
                 SolrDocumentList docstructDocs = DataManager.getInstance()
                         .getSearchIndex()
@@ -853,12 +911,20 @@ public final class AccessConditionUtils {
                                     + SolrConstants.METADATATYPE + ":" + MetadataGroupType.SHAPE, SolrSearchIndex.MAX_HITS, null,
                                     Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ORDER));
                 }
-                ret = collectLogIdsWithDeniedPages(pageDocs, docstructDocs, shapeDocs, c -> Boolean.TRUE.equals(grantedMap.get(c)));
+                Set<String> knownLogIds = new HashSet<>();
+                for (SolrDocument doc : docstructDocs) {
+                    String docLogId = SolrTools.getSingleFieldStringValue(doc, SolrConstants.LOGID);
+                    if (docLogId != null) {
+                        knownLogIds.add(docLogId);
+                    }
+                }
+                ret = new StructurePagePermissions(knownLogIds,
+                        collectLogIdsWithDeniedPages(pageDocs, docstructDocs, shapeDocs, c -> Boolean.TRUE.equals(grantedMap.get(c))));
             }
         } catch (PresentationException | IndexUnreachableException | DAOException e) {
             logger.error("Failed to check page access conditions for PI '{}', denying access: {}", pi, e.getMessage());
             // Do not cache, so that the next request tries again
-            return Collections.singleton(LOGID_ALL_PAGES_DENIED);
+            return StructurePagePermissions.ALL_DENIED;
         }
 
         addSessionPermission(attributeName, ret, session);
@@ -1033,6 +1099,9 @@ public final class AccessConditionUtils {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws RecordNotFoundException
+     * @should escape identifier and logId in query
+     * @should throw RecordNotFoundException if logId contains query syntax
+     * @should deny access if more than one structure element matches
      */
     public static AccessPermission checkAccessPermissionByIdentifierAndLogId(String identifier, String logId, String privilegeName,
             HttpServletRequest request) throws IndexUnreachableException, DAOException, RecordNotFoundException {
@@ -1048,35 +1117,21 @@ public final class AccessConditionUtils {
             return ret;
         }
 
-        String query;
-        if (StringUtils.isNotEmpty(logId)) {
-            // Sub-docstruct
-            query = new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
-                    .append(':')
-                    .append(identifier)
-                    .append(" +")
-                    .append(SolrConstants.LOGID)
-                    .append(':')
-                    .append(logId)
-                    .append(" +")
-                    .append(SolrConstants.DOCTYPE)
-                    .append(":(")
-                    .append(DocType.DOCSTRCT.name())
-                    .append(' ')
-                    .append(DocType.ARCHIVE)
-                    .append(')')
-                    .toString();
-        } else {
-            // Top document
-            query = new StringBuilder("+").append(SolrConstants.PI).append(':').append(identifier).toString();
-        }
+        String query = buildAccessCheckQueryForIdentifierAndLogId(identifier, logId);
+        // Fetch two rows so that an ambiguous LOGID can be detected
+        int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
 
         try {
             SolrDocumentList results = DataManager.getInstance()
                     .getSearchIndex()
-                    .search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
+                    .search(query, rows, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
             if (results == null || results.isEmpty()) {
                 throw new RecordNotFoundException(identifier);
+            }
+            if (results.size() > 1) {
+                // A LOGID must identify exactly one structure element; never let an arbitrary match decide (GVC-2026-31)
+                logger.warn("More than one structure element found for {}/{}, denying access.", identifier, logId);
+                return AccessPermission.denied();
             }
 
             ret = checkAccessPermissionBySolrDoc(results.get(0), query, privilegeName, request);
@@ -1089,6 +1144,38 @@ public final class AccessConditionUtils {
             logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
             return AccessPermission.denied();
         }
+    }
+
+    /**
+     * Builds the query for {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}. Both values are
+     * escaped, so that neither can change the structure of the query.
+     *
+     * @param identifier record identifier
+     * @param logId LOGID of the structure element (optional)
+     * @return Solr query matching the structure element with the given LOGID, or the top document if logId is empty
+     */
+    static String buildAccessCheckQueryForIdentifierAndLogId(String identifier, String logId) {
+        if (StringUtils.isNotEmpty(logId)) {
+            // Sub-docstruct
+            return new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
+                    .append(':')
+                    .append(ClientUtils.escapeQueryChars(identifier))
+                    .append(" +")
+                    .append(SolrConstants.LOGID)
+                    .append(':')
+                    .append(ClientUtils.escapeQueryChars(logId))
+                    .append(" +")
+                    .append(SolrConstants.DOCTYPE)
+                    .append(":(")
+                    .append(DocType.DOCSTRCT.name())
+                    .append(' ')
+                    .append(DocType.ARCHIVE)
+                    .append(')')
+                    .toString();
+        }
+
+        // Top document
+        return new StringBuilder("+").append(SolrConstants.PI).append(':').append(ClientUtils.escapeQueryChars(identifier)).toString();
     }
 
     /**

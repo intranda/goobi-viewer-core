@@ -58,6 +58,8 @@ import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
+import io.goobi.viewer.faces.validators.LogIdValidator;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -699,6 +701,11 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/" + pi + "/section/" + logId + "/privilege/" + privilege + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
+            // Malformed identifiers must not reach the Solr access check query (GVC-2026-31)
+            if (!PIValidator.validatePi(pi) || !LogIdValidator.validateLogId(logId)) {
+                logger.debug("Invalid record or section identifier in probe request");
+                return false;
+            }
             String key = pi + "/section/" + logId + "/privilege/" + privilege;
             Boolean access = token.hasPermission(key);
             if (access == null) {
