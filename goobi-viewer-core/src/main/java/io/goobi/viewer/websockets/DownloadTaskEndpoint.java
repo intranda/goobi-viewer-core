@@ -347,7 +347,7 @@ public class DownloadTaskEndpoint {
                 .getRestApiManager()
                 .getDataApiManager()
                 .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_EXTERNAL_RESOURCE_DOWNLOAD_PATH)
-                        .params(pi, taskId, uri)
+                        .paramsEncoded(pi, taskId, uri)
                         .buildURI())
                 .orElse(null);
     }

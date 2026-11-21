@@ -140,7 +140,10 @@ public class IIIFUrlHandler {
                 }
                 if (urls != null) {
                     fileUrl = StringTools.escapeCriticalUrlChracters(fileUrl, false);
-                    return urls.path(EXTERNAL_IMAGES, EXTERNAL_IMAGES_IIIF).params(fileUrl, region, size, rotation, quality, format).toString();
+                    // fileUrl is already URI-encoded (uri.toString()) with critical characters escaped
+                    return urls.path(EXTERNAL_IMAGES, EXTERNAL_IMAGES_IIIF)
+                            .paramsEncoded(fileUrl, region, size, rotation, quality, format)
+                            .toString();
                 }
                 StringBuilder sb = new StringBuilder(apiUrl);
                 sb.append("images/external/").append(StringTools.escapeCriticalUrlChracters(fileUrl, false));
@@ -182,7 +185,7 @@ public class IIIFUrlHandler {
                         return "";
                     }
                     return urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_IIIF)
-                            .params(URLEncoder.encode(usedocStructIdentifier, StringTools.DEFAULT_ENCODING),
+                            .paramsEncoded(URLEncoder.encode(usedocStructIdentifier, StringTools.DEFAULT_ENCODING),
                                     URLEncoder.encode(fileUrl, StringTools.DEFAULT_ENCODING), region, size, rotation,
                                     "default", format)
                             .build();

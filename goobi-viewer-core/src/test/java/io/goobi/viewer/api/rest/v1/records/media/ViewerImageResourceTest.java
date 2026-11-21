@@ -142,7 +142,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     @Test
     void getImageInformation_shouldHandleSpecialCharactersInFilename() {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_INFO)
-                .params(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8))
+                .paramsEncoded(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8))
                 .build();
         String id = urls.path(RECORDS_FILES_IMAGE).params(PI_SPECIAL_CHARACTERS, FILENAME_SPECIAL_CHARACTERS).build();
         try (Response response = target(url)
@@ -163,7 +163,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     @Test
     void getImage_shouldReturnImageDataForFilenameWithSpecialCharacters() {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_IIIF)
-                .params(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8), REGION, SIZE, ROTATION,
+                .paramsEncoded(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8), REGION, SIZE, ROTATION,
                         QUALITY, FORMAT)
                 .build();
         try (Response response = target(url)

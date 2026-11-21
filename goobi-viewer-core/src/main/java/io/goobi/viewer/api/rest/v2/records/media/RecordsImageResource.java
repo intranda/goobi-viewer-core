@@ -28,12 +28,12 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_RECORD;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.util.Collections;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -42,19 +42,17 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import org.apache.solr.common.SolrDocument;
-import org.apache.solr.common.SolrDocumentList;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerResource;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.api.rest.RepresentativeImageForward;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -81,9 +79,13 @@ public class RecordsImageResource {
      * @param pi persistent identifier of the record
      */
     public RecordsImageResource(
-            @Parameter(description = "Persistent identifier of the record") @PathParam("pi") String pi) {
+            @Parameter(description = "Persistent identifier of the record",
+                    schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi) {
+        // Validate the PI before it is used in Solr queries and in the internal forward URL (GVC-2026-33)
+        if (!PIValidator.validatePi(pi)) {
+            throw new BadRequestException("Invalid record identifier: " + pi);
+        }
         this.pi = pi;
-
     }
 
     /**
@@ -128,9 +130,11 @@ public class RecordsImageResource {
                     @Content(mediaType = "application/ld+json", schema = @Schema(type = "object")) })
     @ApiResponse(responseCode = "404", description = "Record or representative image not found")
     public String getImageInfo() throws PresentationException, IndexUnreachableException, ServletException, IOException, ContentNotFoundException {
-        String filename = getRepresentativeFilename(pi);
+        String filename = RepresentativeImageForward.getRepresentativeFilename(pi);
+        // params() percent-encodes the values, so they cannot add a query string or change the path of the internal forward (GVC-2026-33)
         String forwardUrl = new ApiUrls(ApiUrls.API).path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_INFO).params(pi, filename).build();
-        RequestDispatcher dispatcher = servletRequest.getRequestDispatcher(forwardUrl);
+        RequestDispatcher dispatcher =
+                servletRequest.getRequestDispatcher(RepresentativeImageForward.requireSafeForwardUrl(forwardUrl, ApiUrls.API + "/records/"));
         dispatcher.forward(servletRequest, servletResponse);
         return "";
     }
@@ -145,6 +149,8 @@ public class RecordsImageResource {
      * @param format image format: jpg, png or tif
      * @return an empty string; the response body is written directly by the forwarded request
      * @throws ContentNotFoundException if no record with the given identifier exists
+     * @should return 400 for query string in iiif parameter
+     * @should return 400 for invalid record identifier
      */
     @GET
     @Path(RECORDS_IMAGE_IIIF)
@@ -156,6 +162,7 @@ public class RecordsImageResource {
             content = { @Content(mediaType = "image/jpg", schema = @Schema(type = "string", format = "binary")),
                     @Content(mediaType = "image/png", schema = @Schema(type = "string", format = "binary")),
                     @Content(mediaType = "image/tif", schema = @Schema(type = "string", format = "binary")) })
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or IIIF image request parameters")
     @ApiResponse(responseCode = "403", description = "Access to this image is restricted")
     @ApiResponse(responseCode = "404", description = "Record or representative image not found")
     public String getImage(
@@ -166,37 +173,16 @@ public class RecordsImageResource {
             @Parameter(description = "IIIF Image API quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format)
             throws PresentationException, IndexUnreachableException, ServletException, IOException, ContentNotFoundException {
-        String filename = getRepresentativeFilename(pi);
+        // JAX-RS has already decoded the path parameters, so "%3F" arrives as "?" and "%252F" as "%2F". Inserted unchecked into the forward URL,
+        // they would add a query string (ContentServer source parameters) or leave the API path (GVC-2026-33).
+        RepresentativeImageForward.requireValidImageParameters(region, size, rotation, quality, format);
+        String filename = RepresentativeImageForward.getRepresentativeFilename(pi);
         String forwardUrl = new ApiUrls(ApiUrls.API).path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_IIIF)
                 .params(pi, filename, region, size, rotation, quality, format)
                 .build();
-        RequestDispatcher dispatcher = servletRequest.getRequestDispatcher(forwardUrl);
+        RequestDispatcher dispatcher =
+                servletRequest.getRequestDispatcher(RepresentativeImageForward.requireSafeForwardUrl(forwardUrl, ApiUrls.API + "/records/"));
         dispatcher.forward(servletRequest, servletResponse);
-        return "";
-    }
-
-    /**
-     * @param pi persistent identifier of the record
-     * @return File name of the representative image for the record with the given pi
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentNotFoundException
-     */
-    private static String getRepresentativeFilename(String pi) throws PresentationException, IndexUnreachableException, ContentNotFoundException {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
-        if (doc == null) {
-            throw new ContentNotFoundException("Not record found with identifier " + pi);
-        } else if (doc.containsKey(SolrConstants.THUMBNAIL)) {
-            return (String) doc.getFieldValue(SolrConstants.THUMBNAIL);
-        } else {
-            SolrDocumentList docs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search("+PI_TOPSTRUCT:" + pi + " +DOCTYPE:PAGE +ORDER:1", Collections.singletonList(SolrConstants.FILENAME));
-            if (docs != null && !docs.isEmpty()) {
-                SolrDocument firstPage = docs.get(0);
-                return (String) firstPage.getFieldValue(SolrConstants.FILENAME);
-            }
-        }
         return "";
     }
 
