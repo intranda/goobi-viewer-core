@@ -376,8 +376,7 @@
         --_step: calc(var(--_cell) + var(--_gap));
         background-color: var(--bg-subtle);
         background-image:
-            linear-gradient(to right, var(--bg-surface) var(--_gap), transparent var(--_gap)),
-            linear-gradient(to bottom, var(--bg-surface) var(--_gap), transparent var(--_gap)) !important; // JS sets an inline background-image: none
+            linear-gradient(to right, var(--bg-surface) var(--_gap), transparent var(--_gap)), linear-gradient(to bottom, var(--bg-surface) var(--_gap), transparent var(--_gap)) !important; // JS sets an inline background-image: none
         background-size: var(--_step) var(--_step);
         background-repeat: repeat;
         background-position: center;
@@ -562,14 +561,17 @@
         line-height: 1.4;
         gap: 5px 3px;
     }
+
+    &__hit-metadata-second {
+        margin: 0;
+    }
+
     &__hit-text-label,
     &__hit-text-value {
         word-wrap: break-word;
     }
     &__hit-text-label {
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        overflow: hidden;
+        min-width: 0;
         font-weight: 400;
         margin-bottom: 0;
     }

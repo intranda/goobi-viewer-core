@@ -219,7 +219,7 @@
 
     <!-- SECONDARY METADATA (ONLY FOR TILE VIEW) -->
     <ui:fragment rendered="#{not empty browseElement.secondaryMetadataListForCurrentLocale}">
-        <div class="search-list__hit-metadata-second">
+        <dl class="search-list__hit-metadata-second">
             <ui:repeat
                 value="#{browseElement.secondaryMetadataListForCurrentLocale}"
                 var="browseElementMetadata">
@@ -271,6 +271,6 @@
                     </ui:fragment>
                 </h:panelGroup>
             </ui:repeat>
-        </div>
+        </dl>
     </ui:fragment>
 </ui:composition>
