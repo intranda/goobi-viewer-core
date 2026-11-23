@@ -18,7 +18,6 @@
     </ui:define>
 
     <ui:define name="content">
-        <!-- Superuser only (GVC-2026-50): LoginFilter admits every backend role to /admin -->
         <h:panelGroup rendered="#{userBean.admin}">
         <c:set
             value="#{adminThemeEditBean.currentTheme}"
