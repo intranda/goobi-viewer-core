@@ -105,6 +105,13 @@ public class SearchResultResource {
         return t;
     });
 
+    /**
+     * Shuts down the static export executor. Called from the servlet context listener on undeploy.
+     */
+    public static void shutdown() {
+        EXECUTOR.shutdownNow();
+    }
+
     @Context
     private HttpServletRequest servletRequest;
     @Context
