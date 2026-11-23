@@ -69,6 +69,9 @@ public final class MetadataTools {
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(MetadataTools.class);
 
+    /** Placeholder logged for authority data URLs without a parseable host. */
+    static final String NO_HOST_FOR_LOGGING = "(no host)";
+
     /** Maximum number of owner IDDOCs per SHAPE metadata query. */
     static final int SHAPE_OWNER_CHUNK_SIZE = 500;
 
@@ -760,7 +763,8 @@ public final class MetadataTools {
             return null;
         }
         if (!isAuthorityDataUrlAllowed(url)) {
-            logger.warn("Refusing to fetch authority data from a host that is not configured as an authority data source.");
+            logger.warn("Refusing to fetch authority data from host '{}', which is not in metadata.authorityData.allowedHosts.",
+                    getAuthorityDataUrlHostForLogging(url));
             return null;
         }
 
@@ -844,6 +848,34 @@ public final class MetadataTools {
         }
 
         return false;
+    }
+
+    /**
+     * Returns the host (and the port, if one is given) of the given authority data URL for log messages, so that administrators can see which
+     * host to add to {@code metadata.authorityData.allowedHosts}. Only the host parsed by {@link URI} is returned, never the raw input, so the
+     * result cannot contain line breaks or other characters that could forge log entries.
+     *
+     * @param url Authority data record URL
+     * @return lower-case host, followed by {@code :port} if the URL has an explicit port; {@code (no host)} if no host can be parsed
+     * @should return host and port
+     * @should return no host placeholder for unparseable urls
+     * @should not return control characters
+     */
+    public static String getAuthorityDataUrlHostForLogging(String url) {
+        if (StringUtils.isBlank(url)) {
+            return NO_HOST_FOR_LOGGING;
+        }
+        URI uri;
+        try {
+            uri = new URI(encodeIllegalUriCharacters(url.trim()));
+        } catch (URISyntaxException e) {
+            return NO_HOST_FOR_LOGGING;
+        }
+        if (uri.getHost() == null) {
+            return NO_HOST_FOR_LOGGING;
+        }
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        return uri.getPort() == -1 ? host : host + ":" + uri.getPort();
     }
 
     /**

@@ -354,6 +354,42 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see MetadataTools#getAuthorityDataUrlHostForLogging(String)
+     * @verifies return host and port
+     */
+    @Test
+    void getAuthorityDataUrlHostForLogging_shouldReturnHostAndPort() {
+        Assertions.assertEquals("d-nb.info", MetadataTools.getAuthorityDataUrlHostForLogging("https://D-NB.info/gnd/118540238"));
+        Assertions.assertEquals("viaf.org", MetadataTools.getAuthorityDataUrlHostForLogging("https://viaf.org/processed/WKP|Q32518229"));
+        Assertions.assertEquals("localhost:8983",
+                MetadataTools.getAuthorityDataUrlHostForLogging("http://localhost:8983/solr/current/stream?expr=search(x)"));
+    }
+
+    /**
+     * @see MetadataTools#getAuthorityDataUrlHostForLogging(String)
+     * @verifies return no host placeholder for unparseable urls
+     */
+    @Test
+    void getAuthorityDataUrlHostForLogging_shouldReturnNoHostPlaceholderForUnparseableUrls() {
+        for (String url : new String[] { "http://127.0.0.1_x:8983/solr", "https://d-nb.info/%zz", "file:///etc/hostname", "", null }) {
+            Assertions.assertEquals(MetadataTools.NO_HOST_FOR_LOGGING, MetadataTools.getAuthorityDataUrlHostForLogging(url), String.valueOf(url));
+        }
+    }
+
+    /**
+     * @see MetadataTools#getAuthorityDataUrlHostForLogging(String)
+     * @verifies not return control characters
+     */
+    @Test
+    void getAuthorityDataUrlHostForLogging_shouldNotReturnControlCharacters() {
+        for (String url : new String[] { "http://evil.example\r\nFAKE LOG LINE/", "http://evil.example%0d%0aFAKE/", "http://a\u0000b/" }) {
+            String result = MetadataTools.getAuthorityDataUrlHostForLogging(url);
+            Assertions.assertTrue(result.chars().noneMatch(c -> c < 0x20 || c == 0x7F), url + " -> " + result);
+            Assertions.assertFalse(result.contains("FAKE"), result);
+        }
+    }
+
+    /**
      * @see MetadataTools#isAuthorityDataUrlAllowed(String, java.util.Collection)
      * @verifies reject everything if no hosts allowed
      */

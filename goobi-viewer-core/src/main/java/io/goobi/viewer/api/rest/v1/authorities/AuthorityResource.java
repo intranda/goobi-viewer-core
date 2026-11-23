@@ -166,7 +166,8 @@ public class AuthorityResource {
         // Only the first URL is fetched; it must point to a configured authority data host. Otherwise any client could make the server send
         // requests to internal services such as Solr (GVC-2026-41). The check runs on the final URL, after un-escaping and the '$' split.
         if (!MetadataTools.isAuthorityDataUrlAllowed(url)) {
-            logger.debug("Authority URL refused: host is not a configured authority data source");
+            logger.warn("Authority URL refused: host '{}' is not in metadata.authorityData.allowedHosts",
+                    MetadataTools.getAuthorityDataUrlHostForLogging(url));
             throw new BadRequestException("Authority URL not allowed");
         }
 
