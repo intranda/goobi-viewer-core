@@ -173,6 +173,31 @@ public final class JsonTools {
     }
 
     /**
+     * Escapes serialized JSON so that it can be embedded in an HTML {@code <script>} element. JSON serializers such as Jackson do not escape
+     * {@code <}, {@code >} or {@code /}, so a string value containing {@code </script>} would end the script element. The characters {@code &},
+     * {@code <} and {@code >} and the line and paragraph separators U+2028 and U+2029 are replaced by their JSON unicode escape sequences, which
+     * keeps the JSON value unchanged when the script parses it. HTML entities must not be used here, as they are not decoded inside a script
+     * element.
+     *
+     * @param json serialized JSON
+     * @return json with the characters above escaped; null if json is null
+     * @should escape markup characters
+     * @should escape line and paragraph separators
+     * @should leave other content unchanged
+     * @should return null if json is null
+     */
+    public static String escapeForScriptElement(String json) {
+        if (json == null) {
+            return null;
+        }
+        return json.replace("&", "\\u0026")
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+                .replace(" ", "\\u2028")
+                .replace(" ", "\\u2029");
+    }
+
+    /**
      *
      * @param <T> target type to deserialize into
      * @param json JSON string to deserialize

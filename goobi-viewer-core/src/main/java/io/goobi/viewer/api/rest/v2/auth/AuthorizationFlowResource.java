@@ -118,6 +118,12 @@ public class AuthorizationFlowResource {
                     + ")"
                     + "(?::[0-9]+)?$");
 
+    /**
+     * Allowed client-generated message IDs: letters, digits and {@code . _ : -}, up to 128 characters. Covers counters, timestamps and UUIDs while
+     * keeping markup and quotes out of the HTML page that echoes the ID (GVC-2026-42).
+     */
+    private static final Pattern VALID_MESSAGE_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
+
     @Context
     private HttpServletRequest servletRequest;
     @Context
@@ -181,10 +187,15 @@ public class AuthorizationFlowResource {
     /**
      * Token service. Issues a bearer token, if conditions are met.
      * 
-     * @param messageId Client-generated message ID; Must be included in the response
+     * @param messageId Client-generated message ID; Must be included in the response. Must match {@link #VALID_MESSAGE_ID}, because it is echoed
+     *            in an HTML page (GVC-2026-42)
      * @param origin Mandatory origin parameter from the client
-     * @return {@link Response}
+     * @return {@link Response}; 400 if origin or messageId are malformed
      * @throws JsonProcessingException
+     * @should return 400 for message id with markup
+     * @should return 400 for message id with markup and valid origin
+     * @should echo valid message id in invalid request response
+     * @should echo valid message id in invalid origin response
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_ACCESS_TOKEN)
@@ -192,17 +203,24 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 token service — issues a bearer token for authenticated users")
     @ApiResponse(responseCode = "200",
             description = "HTML page with postMessage containing either a bearer token or an error object")
+    @ApiResponse(responseCode = "400",
+            description = "origin is not a valid origin, or messageId contains characters other than letters, digits and . _ : -")
     public Response accessTokenService(@QueryParam("messageId") String messageId, @QueryParam("origin") String origin)
             throws JsonProcessingException {
         logger.debug("accessTokenService");
         // debugRequest();
-        logger.debug("messageId: {}", messageId);
-        logger.debug("origin: {}", origin);
 
         if (StringUtils.isNotEmpty(origin) && !isValidOrigin(origin)) {
             logger.debug("origin invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "origin invalid").build();
         }
+        // messageId is echoed in an HTML page with an inline script (GVC-2026-42)
+        if (StringUtils.isNotEmpty(messageId) && !isValidMessageId(messageId)) {
+            logger.debug("messageId invalid");
+            return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "messageId invalid").build();
+        }
+        logger.debug("messageId: {}", messageId);
+        logger.debug("origin: {}", origin);
 
         if (StringUtils.isNotEmpty(messageId) && StringUtils.isNotEmpty(origin)) {
             // Validate origin
@@ -237,16 +255,17 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Builds a postMessage response body.
-     * 
+     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it (GVC-2026-42).
+     *
      * @param jsonMsg JSON content
      * @param origin Client origin
      * @return {@link String}
+     * @should escape markup in json
      */
-    private static String getTokenServiceResponseBody(String jsonMsg, String origin) {
+    static String getTokenServiceResponseBody(String jsonMsg, String origin) {
         StringBuilder sb = new StringBuilder();
         sb.append("<html><body><script>window.parent.postMessage(")
-                .append(jsonMsg)
+                .append(JsonTools.escapeForScriptElement(jsonMsg))
                 .append(",'")
                 .append(escapeForJsString(origin))
                 .append("'")
@@ -267,12 +286,25 @@ public class AuthorizationFlowResource {
     }
 
     /**
+     * Returns true if the given value matches the {@link #VALID_MESSAGE_ID} pattern.
+     *
+     * @param messageId candidate message ID
+     * @return true if non-null and well-formed
+     * @should accept common client message ids
+     * @should reject markup quotes whitespace and overlong values
+     */
+    static boolean isValidMessageId(String messageId) {
+        return messageId != null && VALID_MESSAGE_ID.matcher(messageId).matches();
+    }
+
+    /**
      * Escapes characters that could break out of a single-quoted JavaScript string literal or terminate the surrounding {@code <script>} block.
      * Defense in depth: callers in this class already pass values validated against {@link #VALID_ORIGIN}, but this guards against future callers and
      * against null input.
      *
      * @param s value to escape; may be null
      * @return escaped value, or empty string if input was null
+     * @should escape line and paragraph separators
      */
     static String escapeForJsString(String s) {
         if (s == null) {
@@ -308,9 +340,9 @@ public class AuthorizationFlowResource {
                     break;
                 default:
                     if (c == 0x2028) {
-                        out.append("\u2028");
+                        out.append("\\u2028");
                     } else if (c == 0x2029) {
-                        out.append("\u2029");
+                        out.append("\\u2029");
                     } else {
                         out.append(c);
                     }
