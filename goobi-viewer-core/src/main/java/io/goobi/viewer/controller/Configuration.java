@@ -137,6 +137,10 @@ public class Configuration extends AbstractConfiguration {
 
     private static final Logger logger = LogManager.getLogger(Configuration.class);
 
+    /** Authority data hosts used when {@code metadata.authorityData.allowedHosts} is not configured. */
+    public static final List<String> DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS = List.of("d-nb.info", "viaf.org", "www.viaf.org", "geonames.org",
+            "www.geonames.org", "sws.geonames.org", "kulturnav.org");
+
     public static final String CONFIG_FILE_NAME = "config_viewer.xml";
 
     public static final String METADATA_LIST_TYPE_PAGE = "page";
@@ -7323,6 +7327,17 @@ public class Configuration extends AbstractConfiguration {
      */
     public List<String> getProxyWhitelist() {
         return getLocalList("proxy.whitelist.host");
+    }
+
+    /**
+     * Returns the host names from which authority data records may be fetched through the authority resolver (GVC-2026-41). Host names are
+     * matched exactly; if none are configured, {@link #DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS} applies.
+     *
+     * @return the list of host names allowed as authority data sources
+     * @should return configured values
+     */
+    public List<String> getAuthorityDataAllowedHosts() {
+        return getLocalList("metadata.authorityData.allowedHosts.host", DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS);
     }
 
     /**

@@ -1698,6 +1698,22 @@
             </template>
         </normdataList>
 
+        <!-- authorityData: sources of the authority data (norm data) pop-ups. The authority resolver (/api/v1/authority/resolver) only fetches
+             records from these hosts (exact match, http/https on the default port, no user info); any other URL is refused with HTTP 400.
+             Add the hosts of further authority data sources here; the list replaces the defaults below. If the element is missing, the
+             defaults d-nb.info, viaf.org, www.viaf.org, geonames.org, www.geonames.org, sws.geonames.org and kulturnav.org apply. -->
+        <authorityData>
+            <allowedHosts>
+                <host>d-nb.info</host>
+                <host>viaf.org</host>
+                <host>www.viaf.org</host>
+                <host>geonames.org</host>
+                <host>www.geonames.org</host>
+                <host>sws.geonames.org</host>
+                <host>kulturnav.org</host>
+            </allowedHosts>
+        </authorityData>
+
         <!-- browsingMenu/@enabled: if true, the browsing section is displayed. Default is true. -->
         <browsingMenu enabled="true">
             <!-- hitsPerPage: defines the maximum number of hits that are displayed per page. Default is 70 -->

@@ -975,6 +975,13 @@
             </template>
         </normdataList>
 
+        <authorityData>
+            <allowedHosts>
+                <host>d-nb.info</host>
+                <host>normdata.example.org</host>
+            </allowedHosts>
+        </authorityData>
+
 
 		<!-- browsingMenu: configuration of the browsing section (Stoebern) -->
         <!-- @enabled: if false, the browsing section is hidden -->
