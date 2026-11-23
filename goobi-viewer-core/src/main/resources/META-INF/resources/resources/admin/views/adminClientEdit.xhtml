@@ -16,6 +16,8 @@
     </ui:define>
 
     <ui:define name="content">
+        <!-- Superuser only (GVC-2026-50): LoginFilter admits every backend role to /admin -->
+        <h:panelGroup rendered="#{userBean.admin}">
         <!-- TITLE -->
         <div class="admin__title-bar">
             <h1 class="admin__title">#{msg.admin__clients__edit__title}</h1>
@@ -154,5 +156,6 @@
                 </div>
             </ui:fragment>
         </div>
+        </h:panelGroup>
     </ui:define>
 </ui:composition>
