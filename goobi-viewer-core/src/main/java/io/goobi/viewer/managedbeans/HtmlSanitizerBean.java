@@ -23,6 +23,8 @@ package io.goobi.viewer.managedbeans;
 
 import java.io.Serializable;
 
+import org.apache.commons.text.StringEscapeUtils;
+
 import io.goobi.viewer.controller.HtmlSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Named;
@@ -31,7 +33,8 @@ import jakarta.inject.Named;
  * <p>
  * EL-accessible adapter for {@link HtmlSanitizer}. Lets JSF templates sanitize
  * user-supplied HTML inside {@code <h:outputText escape="false">} or similar render-path
- * sinks via {@code #{htmlSanitizer.cleanRichText(value)}}.
+ * sinks via {@code #{htmlSanitizer.cleanRichText(value)}}, and escape values written into
+ * JavaScript string literals of inline scripts via {@code #{htmlSanitizer.escapeForJavaScript(value)}}.
  * </p>
  */
 @Named("htmlSanitizer")
@@ -48,5 +51,25 @@ public class HtmlSanitizerBean implements Serializable {
      */
     public String cleanRichText(String input) {
         return HtmlSanitizer.cleanRichText(input);
+    }
+
+    /**
+     * Escapes a value for a quoted JavaScript string literal inside an inline {@code <script>} element. Quotes, backslashes, slashes,
+     * control characters and non-ASCII characters are escaped (so the value can neither end the string nor form {@code </script>}), and
+     * {@code <} and {@code >} are written as Unicode escapes (so no {@code <!--} or {@code <script} sequence reaches the HTML parser).
+     * JavaScript decodes all escapes, so the string value stays the same.
+     *
+     * @param input value to escape; may be {@code null}
+     * @return escaped value; null if input is null
+     * @should escape quotes backslashes and slashes
+     * @should escape angle brackets
+     * @should leave plain url unchanged
+     * @should return null if input is null
+     */
+    public String escapeForJavaScript(String input) {
+        if (input == null) {
+            return null;
+        }
+        return StringEscapeUtils.escapeEcmaScript(input).replace("<", "\\u003C").replace(">", "\\u003E");
     }
 }
