@@ -2449,4 +2449,84 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE:* OR PI", "287831965_F75a"));
         Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE", " "));
     }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept field names
+     */
+    @Test
+    void isValidSortString_shouldAcceptFieldNames() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("SORT_TITLE"));
+        Assertions.assertTrue(SearchHelper.isValidSortString("DATECREATED"));
+        Assertions.assertTrue(SearchHelper.isValidSortString("MD_YEARPUBLISH_UNTOKENIZED"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept descending prefix
+     */
+    @Test
+    void isValidSortString_shouldAcceptDescendingPrefix() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("!SORT_TITLE"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept multiple fields
+     */
+    @Test
+    void isValidSortString_shouldAcceptMultipleFields() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("SORT_CREATOR;!SORT_TITLE"));
+        // Grouping field without further sort fields (CMSRecordListContent)
+        Assertions.assertTrue(SearchHelper.isValidSortString("FACET_DC;"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept relevance and random seed
+     */
+    @Test
+    void isValidSortString_shouldAcceptRelevanceAndRandomSeed() {
+        Assertions.assertTrue(SearchHelper.isValidSortString(SolrConstants.SORT_RELEVANCE));
+        Assertions.assertTrue(SearchHelper.isValidSortString(SolrConstants.SORT_RANDOM));
+        Assertions.assertTrue(SearchHelper.isValidSortString("random_482913"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject function sorts
+     */
+    @Test
+    void isValidSortString_shouldRejectFunctionSorts() {
+        Assertions.assertFalse(SearchHelper.isValidSortString("strdist(\"-alert(document.domain)-\",PI_TOPSTRUCT,edit)"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("if(exists(query({!lucene v='*:*'})),A,B)"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("docfreq(FULLTEXT,'x')"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE asc"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject quotes and markup
+     */
+    @Test
+    void isValidSortString_shouldRejectQuotesAndMarkup() {
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_\"TITLE"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE'"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("<script>"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE;</script>"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("!!SORT_TITLE"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject empty fields
+     */
+    @Test
+    void isValidSortString_shouldRejectEmptyFields() {
+        Assertions.assertFalse(SearchHelper.isValidSortString(null));
+        Assertions.assertFalse(SearchHelper.isValidSortString(""));
+        Assertions.assertFalse(SearchHelper.isValidSortString("!"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_A;;SORT_B"));
+        Assertions.assertFalse(SearchHelper.isValidSortString(";SORT_A"));
+    }
 }

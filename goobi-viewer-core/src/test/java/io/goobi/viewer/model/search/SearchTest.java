@@ -199,4 +199,20 @@ class SearchTest extends AbstractDatabaseAndSolrEnabledTest {
             DataManager.getInstance().injectSearchIndex(originalIndex);
         }
     }
+
+    /**
+     * @see Search#setSortString(String)
+     * @verifies ignore invalid sort string
+     */
+    @Test
+    void setSortString_shouldIgnoreInvalidSortString() {
+        Search search = new Search();
+        search.setSortString("strdist(\"-gvc45-\",PI_TOPSTRUCT,edit)");
+        Assertions.assertNull(search.getSortString());
+        Assertions.assertTrue(search.getSortFields().isEmpty());
+
+        search.setSortString("!SORT_TITLE");
+        Assertions.assertEquals("!SORT_TITLE", search.getSortString());
+        Assertions.assertEquals(1, search.getSortFields().size());
+    }
 }
