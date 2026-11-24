@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.managedbeans;
 
+import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -68,5 +69,26 @@ class HtmlSanitizerBeanTest {
     @Test
     void escapeForJavaScript_shouldReturnNullIfInputIsNull() {
         Assertions.assertNull(bean.escapeForJavaScript(null));
+    }
+
+    /**
+     * @see HtmlSanitizerBean#cleanAnnotationBody(Object)
+     * @verifies return empty string if body is null
+     */
+    @Test
+    void cleanAnnotationBody_shouldReturnEmptyStringIfBodyIsNull() {
+        Assertions.assertEquals("", bean.cleanAnnotationBody(null));
+    }
+
+    /**
+     * @see HtmlSanitizerBean#cleanAnnotationBody(Object)
+     * @verifies sanitize html value of body
+     */
+    @Test
+    void cleanAnnotationBody_shouldSanitizeHtmlValueOfBody() {
+        String result = bean.cleanAnnotationBody(
+                "{\"type\":\"TextualBody\",\"format\":\"text/html\",\"value\":\"&#92;u003cimg src=x onerror=alert(1)&#92;u003e\"}");
+        String value = new JSONObject(result).getString("value");
+        Assertions.assertFalse(value.contains("<"), value);
     }
 }

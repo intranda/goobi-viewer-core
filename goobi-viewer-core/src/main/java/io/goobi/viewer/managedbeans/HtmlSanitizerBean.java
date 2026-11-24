@@ -34,7 +34,8 @@ import jakarta.inject.Named;
  * EL-accessible adapter for {@link HtmlSanitizer}. Lets JSF templates sanitize
  * user-supplied HTML inside {@code <h:outputText escape="false">} or similar render-path
  * sinks via {@code #{htmlSanitizer.cleanRichText(value)}}, and escape values written into
- * JavaScript string literals of inline scripts via {@code #{htmlSanitizer.escapeForJavaScript(value)}}.
+ * JavaScript string literals of inline scripts via {@code #{htmlSanitizer.escapeForJavaScript(value)}}, and prepare annotation bodies
+ * for the annotation lists via {@code #{htmlSanitizer.cleanAnnotationBody(body)}}.
  * </p>
  */
 @Named("htmlSanitizer")
@@ -51,6 +52,22 @@ public class HtmlSanitizerBean implements Serializable {
      */
     public String cleanRichText(String input) {
         return HtmlSanitizer.cleanRichText(input);
+    }
+
+    /**
+     * EL adapter for {@link HtmlSanitizer#cleanAnnotationBodyJson(String)}: prepares an annotation body for the {@code annotationBody} tag
+     * of the annotation lists, which parses the body as JSON and renders the value of an HTML body as HTML.
+     *
+     * @param body annotation body (JSON string or resource whose {@code toString()} is JSON); may be null
+     * @return sanitized body JSON; empty string if body is null
+     * @should return empty string if body is null
+     * @should sanitize html value of body
+     */
+    public String cleanAnnotationBody(Object body) {
+        if (body == null) {
+            return "";
+        }
+        return HtmlSanitizer.cleanAnnotationBodyJson(body.toString());
     }
 
     /**
