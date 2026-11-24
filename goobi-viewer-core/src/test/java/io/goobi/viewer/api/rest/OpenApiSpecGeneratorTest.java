@@ -567,16 +567,17 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * The five operations whose decisive prerequisite is a user or admin identity: four carrying a logged-in binding
-     * plus {@code DELETE /annotations/annotation_{id}}, which enforces it programmatically. The endpoints reading the
-     * bearer only to identify an optional user — bookmarks, annotations reads, {@code GET /users/current}, avatars —
-     * are absent on purpose: they answer anonymous callers with less content instead of rejecting them.
+     * The six operations whose decisive prerequisite is a user or admin identity: five carrying a logged-in binding
+     * (including {@code POST /annotations}) plus {@code DELETE /annotations/annotation_{id}}, which enforces it programmatically.
+     * The endpoints reading the bearer only to identify an optional user — bookmarks, annotations reads, {@code GET /users/current},
+     * avatars — are absent on purpose: they answer anonymous callers with less content instead of rejecting them.
      */
     private static final Set<String> BEARER_PROTECTED_V1_OPERATIONS = Set.of(
             "GET /collections/{field}/{collection}/archive",
             "GET /collections/{field}/{collection}/archive/download",
             "GET /logs/{logfile}",
             "GET /temp/files/{folder}/{filename}",
+            "POST /annotations",
             "DELETE /annotations/annotation_{id}");
 
     /**
