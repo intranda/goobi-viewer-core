@@ -126,7 +126,7 @@
             			            	searchUrlTemplate : '#{featureSet.queryResultSet ? featureSet.getCoordinateSearchQueryTemplate() : ""}',
             			            	filterQueryTemplate : '#{featureSet.queryResultSet ? featureSet.getSolrQueryForSearch(true) : "WKT_COORDS:\"Intersects(POINT({lng} {lat})) distErrPct=0\""}',
             			            	openSearchOnMarkerClick: #{featureSet.queryResultSet},
-            			            	linkTarget : "#{cc.attrs.linkTarget}",
+            			            	linkTarget : "#{htmlSanitizer.escapeForJavaScript(cc.attrs.linkTarget)}",
             			            	loader: "##{cc.attrs.mapId} .ajax_loader",
             		           		},
                 <ui:fragment rendered="#{featureSet.queryResultSet}">

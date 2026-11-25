@@ -431,4 +431,41 @@ class CrowdsourcingBeanTest extends AbstractDatabaseAndSolrEnabledTest {
         //unchanged
         Mockito.verify(campaign, Mockito.times(1)).getNextTarget(Mockito.any(), Mockito.any(), Mockito.any());
     }
+
+    /**
+     * @see CrowdsourcingBean#setTargetIdentifierForUrl(String)
+     * @verifies set valid identifier
+     */
+    @Test
+    void setTargetIdentifierForUrl_shouldSetValidIdentifier() {
+        CrowdsourcingBean csBean = new CrowdsourcingBean();
+        csBean.setTargetIdentifierForUrl("PPN517154005");
+        Assertions.assertEquals("PPN517154005", csBean.getTargetIdentifier());
+    }
+
+    /**
+     * @see CrowdsourcingBean#setTargetIdentifierForUrl(String)
+     * @verifies clear target for dash
+     */
+    @Test
+    void setTargetIdentifierForUrl_shouldClearTargetForDash() {
+        CrowdsourcingBean csBean = new CrowdsourcingBean();
+        csBean.setTargetIdentifierForUrl("PPN517154005");
+        csBean.setTargetIdentifierForUrl("-");
+        Assertions.assertNull(csBean.getTargetIdentifier());
+    }
+
+    /**
+     * @see CrowdsourcingBean#setTargetIdentifierForUrl(String)
+     * @verifies clear target for invalid identifier
+     */
+    @Test
+    void setTargetIdentifierForUrl_shouldClearTargetForInvalidIdentifier() {
+        CrowdsourcingBean csBean = new CrowdsourcingBean();
+        for (String pi : List.of("x\",a:1,b:\"", "<img src=x>", "x'y")) {
+            csBean.setTargetIdentifierForUrl("PPN517154005");
+            csBean.setTargetIdentifierForUrl(pi);
+            Assertions.assertNull(csBean.getTargetIdentifier(), pi);
+        }
+    }
 }

@@ -291,4 +291,55 @@ class UserBeanTest extends AbstractDatabaseEnabledTest {
 
         Mockito.verify(mockRequest).changeSessionId();
     }
+
+    /**
+     * @see UserBean#setOrigin(String)
+     * @verifies accept valid origin
+     */
+    @Test
+    void setOrigin_shouldAcceptValidOrigin() {
+        UserBean ub = new UserBean();
+        ub.setOrigin("https://client.example.org:8443");
+        Assertions.assertEquals("https://client.example.org:8443", ub.getOrigin());
+        Assertions.assertTrue(ub.isCloseTabAfterLogin());
+    }
+
+    /**
+     * @see UserBean#setOrigin(String)
+     * @verifies reject origin with quotes or markup
+     */
+    @Test
+    void setOrigin_shouldRejectOriginWithQuotesOrMarkup() {
+        UserBean ub = new UserBean();
+        for (String origin : List.of("x');alert(1);//", "https://a.org'</script>", "https://a.org\"", "javascript:alert(1)")) {
+            ub.setOrigin("https://client.example.org");
+            ub.setOrigin(origin);
+            Assertions.assertNull(ub.getOrigin(), origin);
+            Assertions.assertFalse(ub.isCloseTabAfterLogin(), origin);
+        }
+    }
+
+    /**
+     * @see UserBean#setOrigin(String)
+     * @verifies reject origin with path
+     */
+    @Test
+    void setOrigin_shouldRejectOriginWithPath() {
+        UserBean ub = new UserBean();
+        ub.setOrigin("https://client.example.org/path");
+        Assertions.assertNull(ub.getOrigin());
+    }
+
+    /**
+     * @see UserBean#consumeOrigin()
+     * @verifies return origin and clear it
+     */
+    @Test
+    void consumeOrigin_shouldReturnOriginAndClearIt() {
+        UserBean ub = new UserBean();
+        ub.setOrigin("http://localhost:8080");
+        Assertions.assertEquals("http://localhost:8080", ub.consumeOrigin());
+        Assertions.assertNull(ub.getOrigin());
+        Assertions.assertNull(ub.consumeOrigin());
+    }
 }

@@ -50,6 +50,7 @@ import io.goobi.viewer.model.cms.recordnotes.CMSRecordNote;
 import io.goobi.viewer.model.cms.recordnotes.CMSSingleRecordNote;
 import io.goobi.viewer.model.translations.TranslatedText;
 import jakarta.faces.context.FacesContext;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * @author florian
@@ -352,5 +353,39 @@ class CmsRecordNoteEditBeanTest extends AbstractDatabaseEnabledTest {
         } finally {
             DataManager.getInstance().injectArchiveManager(null);
         }
+    }
+
+    /**
+     * @see CmsRecordNoteEditBean#setReturnUrl(String)
+     * @verifies accept url of this viewer
+     */
+    @Test
+    void setReturnUrl_shouldAcceptUrlOfThisViewer() {
+        mockRequest();
+        bean.setReturnUrl("https://viewer.example.org/viewer/record/PPN123/");
+        assertEquals("https://viewer.example.org/viewer/record/PPN123/", bean.getReturnUrl());
+    }
+
+    /**
+     * @see CmsRecordNoteEditBean#setReturnUrl(String)
+     * @verifies ignore javascript url
+     */
+    @Test
+    void setReturnUrl_shouldIgnoreJavascriptUrl() {
+        mockRequest();
+        String defaultUrl = bean.getReturnUrl();
+        bean.setReturnUrl("javascript:alert(document.domain)");
+        assertEquals(defaultUrl, bean.getReturnUrl());
+        bean.setReturnUrl("https://evil.example.org/viewer/");
+        assertEquals(defaultUrl, bean.getReturnUrl());
+    }
+
+    private void mockRequest() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getScheme()).thenReturn("https");
+        when(request.getServerName()).thenReturn("viewer.example.org");
+        when(request.getServerPort()).thenReturn(443);
+        when(request.getContextPath()).thenReturn("/viewer");
+        when(facesContext.getExternalContext().getRequest()).thenReturn(request);
     }
 }
