@@ -670,6 +670,48 @@ public class CmsMediaBean implements Serializable {
         return String.format("(%s)|(%s)|(%s)|(%s)", getImageFilter(), getVideoFilter(), getAudioFilter(), getDocumentFilter());
     }
 
+    /**
+     * Checks whether the given file name has an extension accepted for CMS media uploads.
+     *
+     * <p>This is the server-side counterpart of the upload widget's {@link #getMediaFilter()} check.
+     *
+     * @param fileName file name without path
+     * @return true if the extension is one of the supported image, video, audio or document types; false otherwise
+     * @should accept supported media types
+     * @should reject html and other unsupported types
+     * @should return false for blank input
+     */
+    public static boolean isSupportedMediaFileName(String fileName) {
+        return StringUtils.isNotBlank(fileName) && fileName.matches(getMediaFilter());
+    }
+
+    /**
+     * Checks whether the given user may replace the file of an existing media item.
+     *
+     * <p>Mirrors the visibility rule of {@link #getAllMedia()}: a CMS user restricted to some categories may only touch items that share at least
+     * one of these categories.
+     *
+     * @param item existing media item
+     * @param user user attempting the change
+     * @return true if the user is a CMS admin with rights for all categories or for at least one category of the item; false otherwise
+     * @throws DAOException if the categories cannot be loaded
+     * @should return true for user with all categories
+     * @should return true for user restricted to a category of the item
+     * @should return false for user restricted to other categories
+     * @should return false for restricted user and item without categories
+     * @should return false for user without cms rights
+     */
+    public static boolean isMediaItemWritableForUser(CMSMediaItem item, User user) throws DAOException {
+        if (item == null || user == null || !user.isCmsAdmin()) {
+            return false;
+        }
+        if (user.hasPrivilegeForAllCategories()) {
+            return true;
+        }
+        List<CMSCategory> allowedCategories = user.getAllowedCategories(DataManager.getInstance().getDao().getAllCategories());
+        return allowedCategories != null && !ListUtils.intersection(item.getCategories(), allowedCategories).isEmpty();
+    }
+
     public static String getImageTypes() {
         return Stream.of(IMAGE_FILE_TYPES).collect(Collectors.joining(", "));
     }

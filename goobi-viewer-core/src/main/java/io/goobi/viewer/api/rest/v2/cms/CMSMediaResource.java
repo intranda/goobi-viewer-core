@@ -99,6 +99,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RestApiException;
 import io.goobi.viewer.managedbeans.CmsBean;
+import io.goobi.viewer.managedbeans.CmsMediaBean;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
@@ -108,6 +109,7 @@ import io.goobi.viewer.model.cms.media.CMSMediaItemMetadata;
 import io.goobi.viewer.model.cms.media.CMSMediaLister;
 import io.goobi.viewer.model.cms.media.MediaItem;
 import io.goobi.viewer.model.security.user.User;
+import io.goobi.viewer.model.security.user.UserToken;
 import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
 import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -127,6 +129,10 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 public class CMSMediaResource {
 
     private static final Logger logger = LogManager.getLogger(CMSMediaResource.class);
+    private static final String HEADER_CONTENT_SECURITY_POLICY = "Content-Security-Policy";
+    private static final String HEADER_X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String CSP_SANDBOX = "sandbox";
+    private static final String NOSNIFF = "nosniff";
 
     private static final String FILE_NOT_FOUND_MESSAGE = "File {} not found in file system";
 
@@ -258,6 +264,15 @@ public class CMSMediaResource {
         throw new ContentNotFoundException(FILE_NOT_FOUND_MESSAGE.replace("{}", path.toString()));
     }
 
+    /**
+     * Serves a CMS media SVG file.
+     *
+     * @param filename name of the SVG file to serve
+     * @param response servlet response that receives the sandboxing headers
+     * @return the unchanged file content
+     * @throws ContentNotFoundException if the file does not exist
+     * @should set sandbox and nosniff headers
+     */
     @GET
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_SVG)
     @Produces("image/svg+xml")
@@ -274,6 +289,9 @@ public class CMSMediaResource {
                 DataManager.getInstance().getConfiguration().getCmsMediaFolder(),
                 decFilename);
         if (Files.exists(path)) {
+            // Uploaded SVG may contain script; opened as a top-level document it must not run in the viewer origin
+            response.setHeader(HEADER_CONTENT_SECURITY_POLICY, CSP_SANDBOX);
+            response.setHeader(HEADER_X_CONTENT_TYPE_OPTIONS, NOSNIFF);
             return new StreamingOutput() {
 
                 @Override
@@ -387,9 +405,11 @@ public class CMSMediaResource {
      * getMediaItemContent.
      *
      * @param filename name of the HTML file to serve
+     * @param response servlet response that receives the sandboxing headers
      * @return File contents as HTML
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should set sandbox and nosniff headers
      */
     @GET
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_HTML)
@@ -397,7 +417,8 @@ public class CMSMediaResource {
     @Operation(tags = { "media" }, summary = "Get CMS media file content as HTML")
     @ApiResponse(responseCode = "200", description = "HTML file content")
     @ApiResponse(responseCode = "404", description = "HTML media file not found")
-    public static String getMediaItemContent(@PathParam("filename") String filename) throws ContentNotFoundException {
+    public static String getMediaItemContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
+            throws ContentNotFoundException {
 
         String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
         decFilename = Paths.get(decFilename).getFileName().toString(); // Make sure filename doesn't inject a path traversal
@@ -407,6 +428,10 @@ public class CMSMediaResource {
 
         try {
             if (Files.isRegularFile(path)) {
+                // Uploaded HTML may contain script; opened as a top-level document it must not run in the viewer origin.
+                // fetch() consumers that embed the fragment are not affected by the sandbox.
+                response.setHeader(HEADER_CONTENT_SECURITY_POLICY, CSP_SANDBOX);
+                response.setHeader(HEADER_X_CONTENT_TYPE_OPTIONS, NOSNIFF);
                 String encoding = "windows-1252";
                 String ret = FileTools.getStringFromFile(path.toFile(), encoding, StringTools.DEFAULT_ENCODING);
                 return StringTools.renameIncompatibleCSSClasses(ret);
@@ -578,6 +603,9 @@ public class CMSMediaResource {
      * @return an ACCEPTED response if the upload was successful, a FORBIDDEN response if no user is registered in the html session or the user does
      *         not have rights to upload media, or a CONFLICT response if a file of the same name already exists in the cms media foler
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should reject file types outside the media filter
+     * @should reject bearer token user without cms rights
+     * @should reject request without user
      */
     @Hidden
     @POST
@@ -596,6 +624,7 @@ public class CMSMediaResource {
     @ApiResponse(responseCode = "403",
             description = "User does not have rights to upload media, or CSRF protection violated (when webapi.csrf is enabled)")
     @ApiResponse(responseCode = "406", description = "Upload stream is null")
+    @ApiResponse(responseCode = "415", description = "File extension is not an accepted CMS media type")
     @ApiResponse(responseCode = "500", description = "Upload failed due to an internal error")
     public Response uploadMediaFiles(@DefaultValue("true") @FormDataParam("enabled") boolean enabled, @FormDataParam("filename") String filename,
             @FormDataParam("file") InputStream uploadedInputStream, @FormDataParam("file") FormDataContentDisposition fileDetail)
@@ -612,6 +641,9 @@ public class CMSMediaResource {
             // Content-Location HTTP header, where Tomcat would reject them with IllegalArgumentException
             Path mediaFile = cmsMediaFolder.resolve(
                     StringTools.sanitizeFilenameToAscii(StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename))));
+            if (!CmsMediaBean.isSupportedMediaFileName(mediaFile.getFileName().toString())) {
+                throw new RestApiException("Unsupported media file type", Status.UNSUPPORTED_MEDIA_TYPE);
+            }
             return writeMediaFile(uploadedInputStream, cmsMediaFolder, mediaFile);
         } catch (RestApiException e) {
             return Response.status(e.getStatus()).entity(e.getMessage()).build();
@@ -628,7 +660,11 @@ public class CMSMediaResource {
      */
     private Response writeMediaFile(InputStream uploadedInputStream, Path cmsMediaFolder, Path mediaFile) throws RestApiException {
         try {
-            Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(getUser().orElse(null));
+            User user = getUser().orElseThrow(() -> new RestApiException("No user found", Status.UNAUTHORIZED));
+            if (!user.isCmsAdmin()) {
+                throw new RestApiException("User has no permission to upload media files", Status.FORBIDDEN);
+            }
+            Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(user);
             // Idempotent and atomic; replaces previous exists()+createDirectory() pattern
             // and additionally creates missing intermediate directories.
             Files.createDirectories(cmsMediaFolder);
@@ -639,6 +675,9 @@ public class CMSMediaResource {
                 item = DataManager.getInstance().getDao().getCMSMediaItemByFilename(mediaFile.getFileName().toString());
                 if (item != null) {
                     logger.error("Found existing media file without mediaItem entry in database. Deleting file");
+                }
+                if (item != null && !CmsMediaBean.isMediaItemWritableForUser(item, user)) {
+                    throw new AccessDeniedException("The user " + user + " may not replace media file " + mediaFile.getFileName());
                 }
             }
             // Defense-in-depth (CWE-59): use OS-enforced NOFOLLOW open via the helper.
@@ -696,11 +735,13 @@ public class CMSMediaResource {
      * @param user the logged-in user to check category rights for
      * @return Optional<CMSCategory>
      * @throws DAOException
-     * @throws AccessDeniedException if the user is not allowed to use any categories whatsoever
+     * @throws AccessDeniedException if there is no user or the user is not allowed to use any categories whatsoever
      */
     private static Optional<CMSCategory> getRequiredCategoryForUser(User user) throws DAOException, AccessDeniedException {
-
-        if (user != null && !user.hasPrivilegeForAllCategories()) {
+        if (user == null) {
+            throw new AccessDeniedException("No user found");
+        }
+        if (!user.hasPrivilegeForAllCategories()) {
             List<CMSCategory> allowedCategories = user.getAllowedCategories(DataManager.getInstance().getDao().getAllCategories());
             if (!allowedCategories.isEmpty()) {
                 return Optional.of(allowedCategories.get(0));
@@ -728,12 +769,19 @@ public class CMSMediaResource {
     }
 
     /**
-     * Determines the current User using the UserBean instance stored in the session store. If no session is available, no UserBean could be found or
-     * no user is logged in, NULL is returned
+     * Determines the current user, in the same order as {@link UserLoggedInFilter}: the owner of a valid Bearer token first, then the user of
+     * the session's UserBean.
      *
-     * @return Optional<User>
+     * @return Optional<User>; empty if neither a token user nor a session user exists
+     * @throws DAOException if the token cannot be looked up
      */
-    private static Optional<User> getUser() {
+    private Optional<User> getUser() throws DAOException {
+        if (servletRequest != null) {
+            Optional<User> tokenUser = UserLoggedInFilter.getValidUserToken(servletRequest).map(UserToken::getUser);
+            if (tokenUser.isPresent()) {
+                return tokenUser;
+            }
+        }
         UserBean userBean = BeanUtils.getUserBean();
         if (userBean == null) {
             logger.trace("Unable to get user: No UserBean found in session store.");
