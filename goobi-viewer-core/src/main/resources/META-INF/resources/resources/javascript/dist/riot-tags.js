@@ -1019,42 +1019,23 @@ this.on("updated", () => {
 this.initSlider = function() {
 	let options = {
 			range: true,
-			isRTL: this.rtl,
 			min: 0,
 			max: this.yearList.length - 1,
-			values: [ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ],
+			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
 			slide: ( event, ui ) => {
+				let range = this.convertRange( ui.values );
+				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );
+				$( this.refs.inputEnd ).val( this.yearList[ range[ 1 ] ] );
 
-				$( this.refs.inputStart ).val( this.yearList[ ui.values[ 0 ] ] );
-				$( this.refs.inputEnd ).val( this.yearList[ ui.values[ 1 ] ] );
+    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
 
-				if (this.rtl) {
-
-					if ( ui.values[ 0 ] == ui.values[ 1 ] ) {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-right', '0px');
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '-10px');
-		        	}	else {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '0px');
-					}
-
-					$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-left', '-10px');
-
-				}
-				else {
-
-	    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
-
-	    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
-
-				}
+    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
 
 			},
 			change: ( event, ui ) => {
-				var startDate = parseInt( $( this.refs.inputStart ).val() );
-				var endDate = parseInt( $( this.refs.inputEnd ).val() );
-
-				startDate =  this.yearList[ui.values[0]];
-				endDate =  this.yearList[ui.values[1]];
+				let range = this.convertRange( ui.values );
+				var startDate =  this.yearList[range[0]];
+				var endDate =  this.yearList[range[1]];
 
 				if(endDate >= startDate) {
 
@@ -1074,22 +1055,8 @@ this.initSlider = function() {
 
 this.setHandlePositions = function() {
 
-	let firstHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:first" ).css('left') );
-	let lastHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:last" ).css('left') );
-
-	if (this.rtl) {
-
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', '-10px');
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '0px');
-
-    	if ( firstHandlePos == lastHandlePos ) {
-    		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '-10px');
-    	}
-
-	} else {
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
-	}
+	$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
+	$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
 }.bind(this)
 
 this.initChangeEvents = function() {
@@ -1099,7 +1066,7 @@ this.initChangeEvents = function() {
       if(!isNaN(value)) {
           let yearIndex = this.getClosestYearIndexAbove(value, this.yearList);
 
-          $(this.refs.slider).slider( "values", 0, yearIndex );
+          this.setRangeBound( 0, yearIndex );
       }
   })
   $(this.refs.inputEnd).on("change", (event) => {
@@ -1107,9 +1074,20 @@ this.initChangeEvents = function() {
       if(!isNaN(value)) {
           let yearIndex = this.getClosestYearIndexBelow(value, this.yearList);
 
-          $(this.refs.slider).slider( "values", 1, yearIndex );
+          this.setRangeBound( 1, yearIndex );
       }
   })
+}.bind(this)
+
+this.convertRange = function(values) {
+	return viewerJS.helper.mirrorRangeForRtl(values, 0, this.yearList.length - 1, this.rtl);
+}.bind(this)
+
+this.setRangeBound = function(bound, yearIndex) {
+	let range = this.convertRange( $(this.refs.slider).slider( "values" ) );
+	range[ bound ] = yearIndex;
+	let handleIndex = this.rtl ? 1 - bound : bound;
+	$(this.refs.slider).slider( "values", handleIndex, this.convertRange( range )[ handleIndex ] );
 }.bind(this)
 
 this.getClosestYearIndexAbove = function(value, years) {
@@ -3340,15 +3318,15 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 
 	        $slider.slider( {
 	            range: true,
-	            isRTL: rtl,
 	            min: minYear,
 	            max: maxYear,
-	            values: [ startYear, endYear ],
+	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
 	            slide: function( event, ui ) {
-	                $( this.refs.inputStartYear ).val( ui.values[ 0 ] ).change();
-	                this.startYear = parseInt( ui.values[ 0 ] );
-	                $( this.refs.inputEndYear ).val( ui.values[ 1 ] ).change();
-	                this.endYear = parseInt( ui.values[ 1 ] );
+	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
+	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
+	                this.startYear = parseInt( range[ 0 ] );
+	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
+	                this.endYear = parseInt( range[ 1 ] );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();

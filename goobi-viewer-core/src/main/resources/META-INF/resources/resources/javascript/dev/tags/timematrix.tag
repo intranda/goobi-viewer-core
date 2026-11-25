@@ -189,15 +189,15 @@
 	        // range slider settings
 	        $slider.slider( {
 	            range: true,
-	            isRTL: rtl,
 	            min: minYear,
 	            max: maxYear,
-	            values: [ startYear, endYear ],
+	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
 	            slide: function( event, ui ) {
-	                $( this.refs.inputStartYear ).val( ui.values[ 0 ] ).change();
-	                this.startYear = parseInt( ui.values[ 0 ] );
-	                $( this.refs.inputEndYear ).val( ui.values[ 1 ] ).change();
-	                this.endYear = parseInt( ui.values[ 1 ] );
+	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
+	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
+	                this.startYear = parseInt( range[ 0 ] );
+	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
+	                this.endYear = parseInt( range[ 1 ] );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();

@@ -463,6 +463,24 @@ var viewerJS = (function (viewer) {
             });
             document.location.search = paramList.join('&');
         },
+        /**
+         * Converts the [start, end] values of a range slider between reading order and the
+         * left-to-right order of jQuery UI sliders. jQuery UI has no right-to-left mode, so in a
+         * right-to-left layout the slider works on the mirrored scale (min + max - value) and the
+         * start of the range sits at the right end. The conversion is its own inverse.
+         *
+         * @param {Array<Number>} values The range [start, end].
+         * @param {Number} min The lowest value of the scale.
+         * @param {Number} max The highest value of the scale.
+         * @param {Boolean} rtl Whether the slider sits in a right-to-left layout.
+         * @returns {Array<Number>} The converted range.
+         */
+        mirrorRangeForRtl: function (values, min, max, rtl) {
+            if (!rtl) {
+                return values.slice();
+            }
+            return [min + max - values[1], min + max - values[0]];
+        },
     };
 
     viewer.localStoragePossible = viewer.helper.checkLocalStorage();
