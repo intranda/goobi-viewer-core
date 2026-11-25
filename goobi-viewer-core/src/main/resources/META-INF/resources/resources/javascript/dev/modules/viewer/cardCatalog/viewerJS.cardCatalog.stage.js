@@ -89,7 +89,7 @@ var viewerJS = (function (viewer, $) {
 
         /**
          * Fills the stage of the full view for the selected card: caption, thumbnail strip,
-         * prev/next states and the OpenSeadragon image.
+         * prev/next states and the zoomable image.
          */
         updateStage: function (item) {
             this.stageItem = item;
@@ -226,8 +226,8 @@ var viewerJS = (function (viewer, $) {
             var label = this.msgText(expanded ? 'fullscreenExit' : 'fullscreenEnter');
             $button.attr({ 'aria-pressed': String(expanded), 'aria-label': label, title: label });
             $button.find('use').attr('href', `${this.rootUrl()}/resources/icons/outline/${expanded ? 'minimize' : 'maximize'}.svg#icon`);
-            if (this.stageViewer && this.stageViewer.forceResize) {
-                this.stageViewer.forceResize();
+            if (this.stageViewer) {
+                this.stageViewer.openseadragon.forceResize();
             }
         },
 
@@ -240,7 +240,7 @@ var viewerJS = (function (viewer, $) {
         },
 
         /**
-         * Shows a card on the stage in OpenSeadragon, falling back to a plain image when the IIIF info or the viewer is unavailable.
+         * Shows a card on the stage in the zoomable image view, falling back to a plain image when the IIIF info or the image view is unavailable.
          */
         showStageImage: function (item) {
             var container = document.getElementById('ccStageViewer');
@@ -260,93 +260,55 @@ var viewerJS = (function (viewer, $) {
                     ? `<img src="${this.escape(src)}" alt="${this.escape(item.label || '')}"/>`
                     : `<span class="archives-cardcatalog__no-image">${this.msg('noImage')}</span>`;
             };
-            if (!infoUrl) {
+            if (!infoUrl || !window.ImageView) {
                 renderPlainImage();
                 return;
             }
-            this.loadOpenSeadragon()
-                .then(() => (isCurrent() ? this.loadStageTileSource(infoUrl) : null))
-                .then((tileSource) => {
-                    if (!tileSource || !isCurrent()) {
-                        return;
+            this.loadStageImageInfo(infoUrl)
+                .then((info) => {
+                    if (!isCurrent()) {
+                        return null;
                     }
-                    if (this.stageViewer && !this.stageViewer.element.isConnected) {
-                        this.destroyStageViewer();
-                    }
-                    if (this.stageViewer) {
-                        this.stageViewer.removeAllHandlers('open-failed');
-                        this.stageViewer.addOnceHandler('open-failed', renderPlainImage);
-                        this.stageViewer.open([tileSource]);
-                        return;
-                    }
+                    this.destroyStageViewer();
                     container.innerHTML = '';
-                    this.stageViewer = window.OpenSeadragon({
+                    this.stageViewer = new window.ImageView.Image({
                         element: container,
-                        tileSources: [tileSource],
-                        prefixUrl: '',
-                        showNavigationControl: false,
-                        gestureSettingsMouse: { clickToZoom: true, dblClickToZoom: true },
-                        crossOriginPolicy: 'Anonymous',
-                        drawer: 'canvas',
+                        openseadragon: {
+                            prefixUrl: '',
+                            showNavigationControl: false,
+                            homeFillsViewer: false,
+                            minZoomImageRatio: 0.9,
+                            maxZoomLevel: null,
+                            gestureSettingsMouse: { clickToZoom: true, dblClickToZoom: true },
+                            drawer: 'canvas',
+                        },
                     });
-                    this.stageViewer.addOnceHandler('open-failed', renderPlainImage);
+                    return this.stageViewer.load(info);
                 })
                 .catch(renderPlainImage);
         },
 
         /**
-         * Tile source for the stage: a tiled image goes to OpenSeadragon as its IIIF information, an untiled one (the viewer delivers PNG whole,
-         * with an empty tile list OpenSeadragon cannot derive zoom levels from) as one zoomable image.
+         * Fetches the IIIF image information once, so the image view does not have to probe the URL itself.
          */
-        loadStageTileSource: function (infoUrl) {
-            return fetch(infoUrl)
-                .then((response) => {
-                    if (!response.ok) {
-                        throw new Error('image information request failed: ' + response.status);
-                    }
-                    return response.json();
-                })
-                .then((info) => {
-                    if (Array.isArray(info.tiles) && info.tiles.length === 0) {
-                        return { type: 'image', url: `${info['@id'] || info.id}/full/max/0/default.jpg` };
-                    }
-                    return info;
-                });
+        loadStageImageInfo: function (infoUrl) {
+            return fetch(infoUrl).then((response) => {
+                if (!response.ok) {
+                    throw new Error('image information request failed: ' + response.status);
+                }
+                return response.json();
+            });
         },
 
         /**
-         * Disposes the OpenSeadragon viewer of the stage, if any.
+         * Disposes the image view of the stage, if any. A new view is created per card because reloading one accumulates its event handlers.
          */
         destroyStageViewer: function () {
             if (this.stageViewer) {
-                this.stageViewer.destroy();
+                this.stageViewer.close();
+                this.stageViewer.openseadragon.destroy();
                 this.stageViewer = null;
             }
-        },
-
-        /**
-         * Loads the OpenSeadragon script once on demand; resolves immediately when it is already present.
-         */
-        loadOpenSeadragon: function () {
-            if (window.OpenSeadragon) {
-                return Promise.resolve();
-            }
-            if (!this.config.osdScriptUrl) {
-                return Promise.reject(new Error('no OpenSeadragon script url configured'));
-            }
-            if (!this.osdPromise) {
-                this.osdPromise = new Promise((resolve, reject) => {
-                    var script = document.createElement('script');
-                    script.src = this.config.osdScriptUrl;
-                    script.onload = resolve;
-                    script.onerror = () => {
-                        this.osdPromise = null;
-                        reject(new Error('could not load OpenSeadragon'));
-                    };
-                    document.head.appendChild(script);
-                });
-            }
-            return this.osdPromise;
         },
     });
 
