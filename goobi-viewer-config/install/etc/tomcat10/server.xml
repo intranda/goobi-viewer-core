@@ -45,8 +45,7 @@
                 <Valve className="org.apache.catalina.valves.RemoteIpValve"
                        remoteIpHeader="X-Forwarded-For"
                        protocolHeader="X-Forwarded-Proto"
-                       portHeader="X-Forwarded-Port"
-                       hostHeader="X-Forwarded-Host"/>
+                       portHeader="X-Forwarded-Port"/>
 
                 <!-- Access log; must sit after RemoteIpValve so %h is the real client, not the proxy [optional] -->
                 <!--
