@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -50,10 +51,12 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.managedbeans.CmsMediaBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.cms.CMSCategory;
 import io.goobi.viewer.model.cms.Selectable;
+import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.viewer.collections.BrowseElementInfo;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -392,6 +395,35 @@ public class CMSMediaItem implements BrowseElementInfo, Comparable<CMSMediaItem>
 
     public List<CMSCategory> getCategories() {
         return this.categories;
+    }
+
+    /**
+     * Checks whether the given user may replace the file of this media item. CMS users with rights for all categories may; users restricted
+     * to some categories only if this item belongs to one of them, as in the media list of the CMS backend (an item without categories is
+     * therefore reserved for users with rights for all categories).
+     *
+     * @param user user who wants to replace the file; may be null
+     * @return true if allowed; false otherwise
+     * @throws DAOException if the categories cannot be loaded
+     * @should return true for user with rights for all categories
+     * @should return true for restricted user with matching category
+     * @should return false for restricted user without matching category
+     * @should return false for restricted user if item has no categories
+     * @should return false for user without cms rights
+     * @should return false if user is null
+     */
+    public boolean mayBeReplacedBy(User user) throws DAOException {
+        if (user == null || !user.isCmsAdmin()) {
+            return false;
+        }
+        if (user.hasPrivilegeForAllCategories()) {
+            return true;
+        }
+        if (categories == null || categories.isEmpty()) {
+            return false;
+        }
+        List<CMSCategory> allowedCategories = user.getAllowedCategories(DataManager.getInstance().getDao().getAllCategories());
+        return allowedCategories != null && !ListUtils.intersection(categories, allowedCategories).isEmpty();
     }
 
     /**

@@ -22,23 +22,33 @@
 package io.goobi.viewer.api.rest.v1.cms;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.commons.collections4.Equator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentMatchers;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.cms.CMSCategory;
@@ -46,7 +56,9 @@ import io.goobi.viewer.model.cms.media.CMSMediaItem;
 import io.goobi.viewer.model.cms.media.CMSMediaItemMetadata;
 import io.goobi.viewer.model.cms.media.MediaItem;
 import io.goobi.viewer.model.cms.media.MediaList;
+import io.goobi.viewer.model.security.user.User;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.core.Response;
 
 /**
  * @author florian
@@ -330,5 +342,50 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
     @Test
     void getAllFiles_shouldRejectNegativeCount() {
         assertThrows(BadRequestException.class, () -> resource.getAllFiles(0, -1));
+    }
+
+    /**
+     * Uploads a small text file under a unique name as the given user.
+     *
+     * @param user current user; may be null
+     * @return response and the target file
+     * @throws Exception
+     */
+    private Object[] uploadAs(User user) throws Exception {
+        String filename = "upload-test-" + System.nanoTime() + ".txt";
+        Path mediaFile = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
+                DataManager.getInstance().getConfiguration().getCmsMediaFolder()).resolve(filename);
+        try (MockedStatic<UserLoggedInFilter> filter = Mockito.mockStatic(UserLoggedInFilter.class);
+                InputStream in = new ByteArrayInputStream("test".getBytes(StandardCharsets.UTF_8))) {
+            filter.when(() -> UserLoggedInFilter.getCurrentUser(ArgumentMatchers.any())).thenReturn(Optional.ofNullable(user));
+            Response response = resource.uploadMediaFiles(true, filename, in, null);
+            return new Object[] { response, mediaFile };
+        } finally {
+            Files.deleteIfExists(mediaFile);
+        }
+    }
+
+    /**
+     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, org.glassfish.jersey.media.multipart.FormDataContentDisposition)
+     * @verifies refuse upload by user without cms rights
+     */
+    @Test
+    void uploadMediaFiles_shouldRefuseUploadByUserWithoutCmsRights() throws Exception {
+        User user = Mockito.mock(User.class);
+        Mockito.when(user.isCmsAdmin()).thenReturn(false);
+        Object[] result = uploadAs(user);
+        assertEquals(403, ((Response) result[0]).getStatus());
+        assertFalse(Files.exists((Path) result[1]));
+    }
+
+    /**
+     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, org.glassfish.jersey.media.multipart.FormDataContentDisposition)
+     * @verifies refuse upload without user
+     */
+    @Test
+    void uploadMediaFiles_shouldRefuseUploadWithoutUser() throws Exception {
+        Object[] result = uploadAs(null);
+        assertEquals(403, ((Response) result[0]).getStatus());
+        assertFalse(Files.exists((Path) result[1]));
     }
 }
