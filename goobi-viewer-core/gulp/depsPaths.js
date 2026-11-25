@@ -144,6 +144,15 @@ const depsPathsJS = [
     },
 
     {
+        // jQuery UI Touch Punch
+        expand: true,
+        cwd: nodeModules,
+        src: ['jquery-ui-touch-punch/jquery.ui.touch-punch.min.js'],
+        flatten: true,
+        dest: `${jsLibsDir}jqueryUi/plugins/`,
+    },
+
+    {
         // LEAFLET
         expand: true,
         cwd: nodeModules,

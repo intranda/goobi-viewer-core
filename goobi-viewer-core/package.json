@@ -88,6 +88,7 @@
     "hc-sticky": "~2.3.0",
     "jquery": "~3.7.1",
     "jquery-ui": "~1.14",
+    "jquery-ui-touch-punch": "0.2.3",
     "jszip": "~3.10.1",
     "leaflet": "~1.9.4",
     "leaflet-draw": "~1.0.4",
