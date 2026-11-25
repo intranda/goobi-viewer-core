@@ -26,6 +26,7 @@ const autoprefixer = require('autoprefixer');
 const reporter = require('postcss-reporter');
 const { depsPathsJS, depsPathsCSS, tablerIconSources } = require('./gulp/depsPaths');
 const replaywebpagePatch = require('./gulp/replaywebpagePatch');
+const voyagerRelease = require('./gulp/voyagerRelease');
 const tokenCheck = require('./gulp/tokenCheck');
 const tokenReport = require('./gulp/tokenCheck/report');
 const themeTokenReport = require('./gulp/tokenCheck/renames');
@@ -762,6 +763,27 @@ function patchReplayWebPage() {
     return Promise.resolve();
 }
 
+/**
+ * Replaces the vendored Voyager files with the release pinned in libs/voyager/voyager-release.json,
+ * or with the release given as --release=X.Y.Z. See gulp/voyagerRelease.js.
+ *
+ * @returns {Promise<void>} Resolves once the files and the manifest have been written.
+ */
+async function updateVoyager() {
+    const started = process.hrtime.bigint();
+    const arg = process.argv.find((a) => a.startsWith('--release='));
+    const result = await voyagerRelease.update({ release: arg ? arg.slice('--release='.length) : undefined });
+
+    logTask({
+        name: 'update-voyager',
+        started,
+        genCount: result.fileCount,
+        copyCount: 0,
+        projOut: [voyagerRelease.LIB_DIR],
+        extra: [`voyager ${result.previousVersion} → ${result.version}`, `sha256 ${result.sha256}`],
+    });
+}
+
 /* ╔══════════════════════════════════════════════════════════════════════╗
    ║ Full project → deployment mirror (one-shot)                          ║
    ╚══════════════════════════════════════════════════════════════════════╝ */
@@ -1053,6 +1075,7 @@ exports.dev = watchMode;
 // copyDependencies, so the patch survives even if a merge reintroduces the
 // ui.js entry in depsPaths. See gulp/replaywebpagePatch.js.
 exports['copy-deps'] = gulp.series(copyDependencies, patchReplayWebPage);
+exports['update-voyager'] = updateVoyager;
 exports['sync-all'] = fullSync;
 exports.target = printTargets;
 exports.java = java;
@@ -1067,6 +1090,8 @@ exports.icons = buildIcons;
    - npm run dev        → starts watchers (no initial full sync; run npm run sync separately if needed)
    - npm run copyDeps   → copies declared 3rd-party assets, then regenerates
                           the patched replaywebpage bundle (see gulp/replaywebpagePatch.js)
+   - npm run update-voyager → re-extracts the pinned Voyager release into libs/voyager
+                          (-- --release=X.Y.Z switches versions, see gulp/voyagerRelease.js)
    - npm run icons      → rebuilds Tabler SVG sprite assets
    - npm run sync       → one-shot full project → deploy mirror
    - npm run target     → prints resolved paths / env overrides
