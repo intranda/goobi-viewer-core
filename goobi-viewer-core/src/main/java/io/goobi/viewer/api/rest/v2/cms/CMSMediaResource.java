@@ -100,8 +100,6 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RestApiException;
 import io.goobi.viewer.managedbeans.CmsBean;
 import io.goobi.viewer.managedbeans.CmsMediaBean;
-import io.goobi.viewer.managedbeans.UserBean;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.model.cms.CMSCategory;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
@@ -109,7 +107,6 @@ import io.goobi.viewer.model.cms.media.CMSMediaItemMetadata;
 import io.goobi.viewer.model.cms.media.CMSMediaLister;
 import io.goobi.viewer.model.cms.media.MediaItem;
 import io.goobi.viewer.model.security.user.User;
-import io.goobi.viewer.model.security.user.UserToken;
 import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
 import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -603,9 +600,9 @@ public class CMSMediaResource {
      * @return an ACCEPTED response if the upload was successful, a FORBIDDEN response if no user is registered in the html session or the user does
      *         not have rights to upload media, or a CONFLICT response if a file of the same name already exists in the cms media foler
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should refuse upload by user without cms rights
+     * @should refuse upload without user
      * @should reject file types outside the media filter
-     * @should reject bearer token user without cms rights
-     * @should reject request without user
      */
     @Hidden
     @POST
@@ -660,10 +657,7 @@ public class CMSMediaResource {
      */
     private Response writeMediaFile(InputStream uploadedInputStream, Path cmsMediaFolder, Path mediaFile) throws RestApiException {
         try {
-            User user = getUser().orElseThrow(() -> new RestApiException("No user found", Status.UNAUTHORIZED));
-            if (!user.isCmsAdmin()) {
-                throw new RestApiException("User has no permission to upload media files", Status.FORBIDDEN);
-            }
+            User user = UserLoggedInFilter.getCurrentUser(servletRequest).orElse(null);
             Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(user);
             // Idempotent and atomic; replaces previous exists()+createDirectory() pattern
             // and additionally creates missing intermediate directories.
@@ -673,12 +667,7 @@ public class CMSMediaResource {
             if (Files.exists(mediaFile)) {
                 //re-uploading existing file. Replace file in existing MediaItem
                 item = DataManager.getInstance().getDao().getCMSMediaItemByFilename(mediaFile.getFileName().toString());
-                if (item != null) {
-                    logger.error("Found existing media file without mediaItem entry in database. Deleting file");
-                }
-                if (item != null && !CmsMediaBean.isMediaItemWritableForUser(item, user)) {
-                    throw new AccessDeniedException("The user " + user + " may not replace media file " + mediaFile.getFileName());
-                }
+                checkMayReplace(user, item, mediaFile);
             }
             // Defense-in-depth (CWE-59): use OS-enforced NOFOLLOW open via the helper.
             // The previous Files.copy(...) call followed symlinks at the target and could
@@ -729,17 +718,41 @@ public class CMSMediaResource {
     }
 
     /**
+     * Checks whether the given user may replace an existing media file: the existing media item must belong to a category of the user, and a
+     * file without media item may only be replaced by users with rights for all categories.
+     *
+     * @param user current user (a CMS user, see {@link #getRequiredCategoryForUser(User)})
+     * @param item existing media item of the file; null if the file has no media item
+     * @param mediaFile existing media file
+     * @throws DAOException if the categories cannot be loaded
+     * @throws AccessDeniedException if the user may not replace the file
+     */
+    private static void checkMayReplace(User user, CMSMediaItem item, Path mediaFile) throws DAOException, AccessDeniedException {
+        if (item == null) {
+            logger.warn("Found existing media file without media item entry in database: {}", mediaFile.getFileName());
+            if (!user.hasPrivilegeForAllCategories()) {
+                throw new AccessDeniedException("The user " + user + " may not replace the file " + mediaFile.getFileName());
+            }
+        } else if (!item.mayBeReplacedBy(user)) {
+            throw new AccessDeniedException("The user " + user + " may not replace the media item " + item.getId());
+        }
+    }
+
+    /**
      * Return an Optional containing a {@link CMSCategory} for which the user has access rights if the user in a CmsAdmin but has limited category
      * rights If the user has unlimited category rights, return an empty optional.
      *
-     * @param user the logged-in user to check category rights for
+     * @param user the logged-in user to check category rights for; may be null
      * @return Optional<CMSCategory>
      * @throws DAOException
-     * @throws AccessDeniedException if there is no user or the user is not allowed to use any categories whatsoever
+     * @throws AccessDeniedException if there is no user, the user has no CMS rights or is not allowed to use any categories whatsoever
      */
     private static Optional<CMSCategory> getRequiredCategoryForUser(User user) throws DAOException, AccessDeniedException {
         if (user == null) {
-            throw new AccessDeniedException("No user found");
+            throw new AccessDeniedException("No user found; media files may only be uploaded by logged-in CMS users");
+        }
+        if (!user.isCmsAdmin()) {
+            throw new AccessDeniedException("The user " + user + " has no permission to upload media files");
         }
         if (!user.hasPrivilegeForAllCategories()) {
             List<CMSCategory> allowedCategories = user.getAllowedCategories(DataManager.getInstance().getDao().getAllCategories());
@@ -766,33 +779,6 @@ public class CMSMediaResource {
             item.addMetadata(metadata);
         }
         return item;
-    }
-
-    /**
-     * Determines the current user, in the same order as {@link UserLoggedInFilter}: the owner of a valid Bearer token first, then the user of
-     * the session's UserBean.
-     *
-     * @return Optional<User>; empty if neither a token user nor a session user exists
-     * @throws DAOException if the token cannot be looked up
-     */
-    private Optional<User> getUser() throws DAOException {
-        if (servletRequest != null) {
-            Optional<User> tokenUser = UserLoggedInFilter.getValidUserToken(servletRequest).map(UserToken::getUser);
-            if (tokenUser.isPresent()) {
-                return tokenUser;
-            }
-        }
-        UserBean userBean = BeanUtils.getUserBean();
-        if (userBean == null) {
-            logger.trace("Unable to get user: No UserBean found in session store.");
-            return Optional.empty();
-        }
-        User user = userBean.getUser();
-        if (user == null) {
-            logger.trace("Unable to get user: No user found in session store UserBean instance");
-            return Optional.empty();
-        }
-        return Optional.of(user);
     }
 
     /**

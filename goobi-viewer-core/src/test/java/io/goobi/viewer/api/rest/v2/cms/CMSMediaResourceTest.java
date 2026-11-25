@@ -35,21 +35,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentMatchers;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.DateTools;
-import io.goobi.viewer.controller.SecurityManager;
 import io.goobi.viewer.model.security.user.User;
-import io.goobi.viewer.model.security.user.UserToken;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
@@ -109,6 +109,51 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
     }
 
     /**
+     * Uploads a small text file under a unique name as the given user.
+     *
+     * @param user current user; may be null
+     * @return response and the target file
+     * @throws Exception
+     */
+    private Object[] uploadAs(User user) throws Exception {
+        String filename = "upload-test-" + System.nanoTime() + ".jpg";
+        Path mediaFile = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
+                DataManager.getInstance().getConfiguration().getCmsMediaFolder()).resolve(filename);
+        try (MockedStatic<UserLoggedInFilter> filter = Mockito.mockStatic(UserLoggedInFilter.class);
+                InputStream in = new ByteArrayInputStream("test".getBytes(StandardCharsets.UTF_8))) {
+            filter.when(() -> UserLoggedInFilter.getCurrentUser(ArgumentMatchers.any())).thenReturn(Optional.ofNullable(user));
+            Response response = resource.uploadMediaFiles(true, filename, in, null);
+            return new Object[] { response, mediaFile };
+        } finally {
+            Files.deleteIfExists(mediaFile);
+        }
+    }
+
+    /**
+     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, org.glassfish.jersey.media.multipart.FormDataContentDisposition)
+     * @verifies refuse upload by user without cms rights
+     */
+    @Test
+    void uploadMediaFiles_shouldRefuseUploadByUserWithoutCmsRights() throws Exception {
+        User user = Mockito.mock(User.class);
+        Mockito.when(user.isCmsAdmin()).thenReturn(false);
+        Object[] result = uploadAs(user);
+        assertEquals(403, ((Response) result[0]).getStatus());
+        assertFalse(Files.exists((Path) result[1]));
+    }
+
+    /**
+     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, org.glassfish.jersey.media.multipart.FormDataContentDisposition)
+     * @verifies refuse upload without user
+     */
+    @Test
+    void uploadMediaFiles_shouldRefuseUploadWithoutUser() throws Exception {
+        Object[] result = uploadAs(null);
+        assertEquals(403, ((Response) result[0]).getStatus());
+        assertFalse(Files.exists((Path) result[1]));
+    }
+
+    /**
      * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, FormDataContentDisposition)
      * @verifies reject file types outside the media filter
      */
@@ -155,49 +200,6 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
         } finally {
             deleteCmsMediaFile(file);
         }
-    }
-
-    /**
-     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, FormDataContentDisposition)
-     * @verifies reject bearer token user without cms rights
-     */
-    @Test
-    void uploadMediaFiles_shouldRejectBearerTokenUserWithoutCmsRights() throws Exception {
-        User user = new User();
-        user.setEmail("gvc-plain-" + System.nanoTime() + "@example.org");
-        user.setActive(true);
-        DataManager.getInstance().getDao().addUser(user);
-        String plaintext = "plain-user-token-" + System.nanoTime();
-        UserToken token = new UserToken();
-        token.setUser(user);
-        token.setTokenHash(SecurityManager.hashToken(plaintext));
-        token.setExpirationDate(DateTools.now().plusDays(1));
-        DataManager.getInstance().getDao().addUserToken(token);
-        try {
-            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-            Mockito.when(request.getHeader("Authorization")).thenReturn("Bearer " + plaintext);
-            resource.servletRequest = request;
-
-            InputStream in = new ByteArrayInputStream("gif".getBytes(StandardCharsets.UTF_8));
-            Response response = resource.uploadMediaFiles(true, "gvc-plain-upload.gif", in, null);
-            assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
-            assertFalse(Files.exists(getCmsMediaFolder().resolve("gvc-plain-upload.gif")));
-        } finally {
-            DataManager.getInstance().getDao().deleteUser(user);
-        }
-    }
-
-    /**
-     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, FormDataContentDisposition)
-     * @verifies reject request without user
-     */
-    @Test
-    void uploadMediaFiles_shouldRejectRequestWithoutUser() throws Exception {
-        resource.servletRequest = Mockito.mock(HttpServletRequest.class);
-        InputStream in = new ByteArrayInputStream("gif".getBytes(StandardCharsets.UTF_8));
-        Response response = resource.uploadMediaFiles(true, "gvc-anon-upload.gif", in, null);
-        assertEquals(Response.Status.UNAUTHORIZED.getStatusCode(), response.getStatus());
-        assertFalse(Files.exists(getCmsMediaFolder().resolve("gvc-anon-upload.gif")));
     }
 
     private static Path getCmsMediaFolder() {

@@ -29,16 +29,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentMatchers;
-import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.TestUtils;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.cms.CMSCategory;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
-import io.goobi.viewer.model.security.user.User;
 
 class CmsMediaBeanTest extends AbstractDatabaseEnabledTest {
 
@@ -176,76 +172,5 @@ class CmsMediaBeanTest extends AbstractDatabaseEnabledTest {
     void isSupportedMediaFileName_shouldReturnFalseForBlankInput() {
         Assertions.assertFalse(CmsMediaBean.isSupportedMediaFileName(null));
         Assertions.assertFalse(CmsMediaBean.isSupportedMediaFileName(" "));
-    }
-
-    /**
-     * @see CmsMediaBean#isMediaItemWritableForUser(CMSMediaItem, User)
-     * @verifies return true for user with all categories
-     */
-    @Test
-    void isMediaItemWritableForUser_shouldReturnTrueForUserWithAllCategories() throws Exception {
-        User user = mockCmsUser(true, List.of());
-        Assertions.assertTrue(CmsMediaBean.isMediaItemWritableForUser(itemWithCategories(), user));
-    }
-
-    /**
-     * @see CmsMediaBean#isMediaItemWritableForUser(CMSMediaItem, User)
-     * @verifies return true for user restricted to a category of the item
-     */
-    @Test
-    void isMediaItemWritableForUser_shouldReturnTrueForUserRestrictedToACategoryOfTheItem() throws Exception {
-        List<CMSCategory> categories = DataManager.getInstance().getDao().getAllCategories();
-        User user = mockCmsUser(false, List.of(categories.get(0)));
-        Assertions.assertTrue(CmsMediaBean.isMediaItemWritableForUser(itemWithCategories(categories.get(0)), user));
-    }
-
-    /**
-     * @see CmsMediaBean#isMediaItemWritableForUser(CMSMediaItem, User)
-     * @verifies return false for user restricted to other categories
-     */
-    @Test
-    void isMediaItemWritableForUser_shouldReturnFalseForUserRestrictedToOtherCategories() throws Exception {
-        List<CMSCategory> categories = DataManager.getInstance().getDao().getAllCategories();
-        User user = mockCmsUser(false, List.of(categories.get(0)));
-        Assertions.assertFalse(CmsMediaBean.isMediaItemWritableForUser(itemWithCategories(categories.get(1)), user));
-    }
-
-    /**
-     * @see CmsMediaBean#isMediaItemWritableForUser(CMSMediaItem, User)
-     * @verifies return false for restricted user and item without categories
-     */
-    @Test
-    void isMediaItemWritableForUser_shouldReturnFalseForRestrictedUserAndItemWithoutCategories() throws Exception {
-        List<CMSCategory> categories = DataManager.getInstance().getDao().getAllCategories();
-        User user = mockCmsUser(false, List.of(categories.get(0)));
-        Assertions.assertFalse(CmsMediaBean.isMediaItemWritableForUser(itemWithCategories(), user));
-    }
-
-    /**
-     * @see CmsMediaBean#isMediaItemWritableForUser(CMSMediaItem, User)
-     * @verifies return false for user without cms rights
-     */
-    @Test
-    void isMediaItemWritableForUser_shouldReturnFalseForUserWithoutCmsRights() throws Exception {
-        User user = Mockito.mock(User.class);
-        Mockito.when(user.isCmsAdmin()).thenReturn(false);
-        Assertions.assertFalse(CmsMediaBean.isMediaItemWritableForUser(itemWithCategories(), user));
-    }
-
-    private static User mockCmsUser(boolean allCategories, List<CMSCategory> allowedCategories) {
-        User user = Mockito.mock(User.class);
-        Mockito.when(user.isCmsAdmin()).thenReturn(true);
-        Mockito.when(user.hasPrivilegeForAllCategories()).thenReturn(allCategories);
-        Mockito.when(user.getAllowedCategories(ArgumentMatchers.anyList())).thenReturn(allowedCategories);
-        return user;
-    }
-
-    private static CMSMediaItem itemWithCategories(CMSCategory... categories) {
-        CMSMediaItem item = new CMSMediaItem();
-        item.setFileName("item.png");
-        for (CMSCategory category : categories) {
-            item.addCategory(category);
-        }
-        return item;
     }
 }
