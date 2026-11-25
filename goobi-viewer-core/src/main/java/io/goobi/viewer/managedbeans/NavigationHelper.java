@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -85,6 +86,7 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.servlets.utils.ServletUtils;
+import io.goobi.viewer.solr.SolrTools;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
@@ -1115,10 +1117,37 @@ public class NavigationHelper implements Serializable {
     }
 
     /**
-     * resetTheme.
+     * Applies the sub-theme given in the URL if it is one of the existing sub-themes.
+     *
+     * <p>Values that are not a value of the configured discriminator field in the index are treated like an absent parameter, so a theme
+     * configuration stored under any other name can never be selected through the URL.
+     *
+     * @param subTheme sub-theme name from the request
+     * @should apply existing sub-theme
+     * @should ignore unknown sub-theme
+     * @should ignore sub-theme if no discriminator field is configured
      */
     public void applySubThemeFromUrl(String subTheme) {
-        setSubThemeDiscriminatorValue(StringUtils.defaultString(subTheme));
+        setSubThemeDiscriminatorValue(resolveExistingSubTheme(subTheme));
+    }
+
+    /**
+     * Returns the existing sub-theme matching the given name.
+     *
+     * @param subTheme requested sub-theme name
+     * @return the given name, or an empty string if no sub-theme of that name exists
+     */
+    private static String resolveExistingSubTheme(String subTheme) {
+        if (StringUtils.isBlank(subTheme)) {
+            return "";
+        }
+        try {
+            // Exact match on purpose: the database lookup of theme configurations ignores case and trailing spaces
+            return SolrTools.getExistingSubthemes().contains(subTheme) ? subTheme : "";
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.warn("Cannot validate sub-theme, ignoring it: {}", e.getMessage());
+            return "";
+        }
     }
 
     public String getSubThemeQueryParam() {
@@ -1131,9 +1160,16 @@ public class NavigationHelper implements Serializable {
         return "";
     }
 
+    /**
+     * Returns the query string that keeps the given sub-theme on the next page.
+     *
+     * @param subtheme sub-theme name
+     * @return the query string, or an empty string if no sub-theme is given
+     * @should url encode sub-theme name
+     */
     public static String getSubThemeQueryParam(String subtheme) {
         if (StringUtils.isNotBlank(subtheme) && !"-".equals(subtheme)) {
-            return "?subtheme=" + subtheme;
+            return "?subtheme=" + URLEncoder.encode(subtheme, StandardCharsets.UTF_8);
         } else {
             return "";
         }

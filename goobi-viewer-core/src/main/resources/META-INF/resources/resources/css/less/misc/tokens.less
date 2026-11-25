@@ -47,6 +47,21 @@
     --search-list-grid-gap: 10px;
     --search-list-grid-thumbnail-ratio: 4 / 5;
     --search-list-grid-thumbnail-link-height: 100%;
+    /* EXTENDED GRID (HEIGHTS ARE READ BY JS) */
+    --search-list-grid-extended-height-small: 270px;
+    --search-list-grid-extended-height-big: 330px;
+    --search-list-grid-extended-height-step: 20px;
+    --search-list-grid-extended-min-offset: 40px;
+    --search-list-grid-extended-details-lines: 5;
+    --search-list-grid-extended-radius: var(--radius-container-small);
+    --search-list-grid-extended-box-bg: var(--bg-surface);
+    /* single length, themes may calc with it */
+    --search-list-grid-extended-box-padding: 2rem;
+    /* visible image strip above the title box; a card never gets lower than box + strip */
+    --search-list-grid-extended-min-thumbnail-height: 80px;
+    --search-list-grid-extended-stacked-thumbnail-ratio: 3 / 2;
+    --search-list-grid-extended-shadow: 0 1px 3px rgb(from var(--shadow-color) r g b / 12%);
+    --search-list-grid-extended-speed: 0.3s;
     /* TABLET AND SMARTPHONE: THE THUMBNAIL STACKS ABOVE THE TEXT */
     --search-list-hit-columns-tablet: minmax(0, 1fr);
     --search-list-hit-row-gap-tablet: 10px;

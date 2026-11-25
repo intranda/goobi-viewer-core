@@ -24,6 +24,11 @@ package io.goobi.viewer.controller;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 // Jsoup is encapsulated here — callers must never import org.jsoup.* directly.
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
@@ -73,6 +78,9 @@ public final class HtmlSanitizer {
      * RFC 2606 and never collides with real content.
      */
     private static final String SANITIZER_BASE_URI = "https://placeholder.invalid/";
+
+    /** Parses and re-serialises annotation body JSON in {@link #cleanAnnotationBodyJson(String)}. */
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     /**
      * Patterns matching CSS inline-style attack vectors. Matched case-insensitively with
@@ -201,6 +209,49 @@ public final class HtmlSanitizer {
         // preserveRelativeLinks(true) without weakening the protocol filter.
         return Jsoup.clean(preprocessPlainTextNewlines(input), SANITIZER_BASE_URI, buildCommentSafelist(),
                 new Document.OutputSettings().prettyPrint(false));
+    }
+
+    /**
+     * Sanitizes the body JSON of a web annotation for the annotation lists, where the client parses the JSON and renders the {@code value}
+     * of a {@code text/html} body as HTML. The JSON is parsed first, the {@code value} of a {@code text/html} body is cleaned with
+     * {@link #cleanComment(String)}, and the result is serialized again, so the client parses exactly the JSON checked here. Sanitizing
+     * the JSON text itself is not enough: Jsoup decodes character references, so {@code &#92;u003cimg …} or {@code &quot;} pass as text
+     * and only become markup or new JSON keys after {@code JSON.parse}.
+     *
+     * @param json annotation body as JSON; may be {@code null}
+     * @return the re-serialized JSON with a sanitized HTML value; the input unchanged if it is not JSON (the client then renders it as
+     *         escaped plain text); {@code null} if input was {@code null}
+     * @should sanitize html value after decoding json escapes
+     * @should sanitize html value with bsol entity
+     * @should remove event handler from html value
+     * @should not let quot entity inject json keys
+     * @should leave plain text body unchanged
+     * @should return input unchanged if not json
+     */
+    public static String cleanAnnotationBodyJson(String json) {
+        if (json == null || json.isBlank()) {
+            return json;
+        }
+        JsonNode node;
+        try {
+            node = JSON_MAPPER.readTree(json);
+        } catch (JsonProcessingException e) {
+            return json;
+        }
+        if (node instanceof ObjectNode) {
+            ObjectNode body = (ObjectNode) node;
+            JsonNode format = body.get("format");
+            JsonNode value = body.get("value");
+            if (format != null && format.isTextual() && "text/html".equals(format.asText()) && value != null && value.isTextual()) {
+                body.put("value", cleanComment(value.asText()));
+            }
+        }
+        try {
+            return JSON_MAPPER.writeValueAsString(node);
+        } catch (JsonProcessingException e) {
+            // A tree that was just parsed always serializes; never fall back to the unchecked input
+            return "";
+        }
     }
 
     /**

@@ -182,8 +182,8 @@
                         firstItem: #{cc.attrs.firstItem},
                         lastItem: #{cc.attrs.lastItem},
                         currentItem: #{cc.attrs.itemActive},
-                        targetUrlPrefix: "#{cc.attrs.urlPrefix}",
-                        targetUrlSuffix: "/#{cc.attrs.urlSuffix}",
+                        targetUrlPrefix: "#{htmlSanitizer.escapeForJavaScript(cc.attrs.urlPrefix)}",
+                        targetUrlSuffix: "/#{htmlSanitizer.escapeForJavaScript(cc.attrs.urlSuffix)}",
                     };
                     function doClick(selector) {
                         let query = $(selector);

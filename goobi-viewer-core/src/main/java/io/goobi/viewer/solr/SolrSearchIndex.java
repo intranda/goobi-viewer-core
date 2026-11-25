@@ -58,6 +58,7 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.client.solrj.response.SolrPingResponse;
 import org.apache.solr.client.solrj.response.json.HeatmapJsonFacet;
 import org.apache.solr.client.solrj.response.json.NestableJsonFacet;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.SolrException;
@@ -608,7 +609,8 @@ public class SolrSearchIndex implements java.io.Closeable {
         SolrDocument ret = null;
         if (StringUtils.isNoneBlank(pi, divId)) {
             // logger.trace("getDocumentByIddoc: {}", iddoc); //NOSONAR Debug
-            String query = SolrConstants.PI_TOPSTRUCT + ":" + pi + SolrConstants.SOLR_QUERY_AND + SolrConstants.LOGID + ":" + divId;
+            String query = SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + SolrConstants.SOLR_QUERY_AND + SolrConstants.LOGID
+                    + ":" + ClientUtils.escapeQueryChars(divId);
             SolrDocumentList hits = search(query, 0, 1, null, null, null).getResults();
             if (hits != null && !hits.isEmpty()) {
                 ret = hits.get(0);

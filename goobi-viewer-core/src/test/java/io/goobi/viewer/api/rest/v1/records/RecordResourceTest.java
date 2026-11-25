@@ -26,10 +26,10 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_COMMENTS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYER;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYOUT_TAGS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYOUT_TAGS_INDEX;
-import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PODCAST_FEED;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_METADATA_SOURCE;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_NER_TAGS;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PODCAST_FEED;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RECORD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RIS_FILE;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RIS_TEXT;
@@ -89,6 +89,7 @@ class RecordResourceTest extends AbstractRestApiTest {
 
     /**
      * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getRISAsFile()}.
+     * 
      * @verifies return non null result
      * @see RecordResource#getRISAsFile
      */
@@ -109,6 +110,7 @@ class RecordResourceTest extends AbstractRestApiTest {
 
     /**
      * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getRISAsText()}.
+     * 
      * @verifies return non null result
      * @see RecordResource#getRISAsText()
      */
@@ -128,6 +130,7 @@ class RecordResourceTest extends AbstractRestApiTest {
 
     /**
      * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getTOCAsText()}.
+     * 
      * @verifies return non null result
      * @see RecordResource#getTOCAsText
      */
@@ -366,12 +369,10 @@ class RecordResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Requests with PIs containing illegal characters must return HTTP 400.
-     * Characters in the PI blocklist (ILLEGAL_CHARS) should be rejected by validatePi()
-     * in the constructor.
-     * Note: some characters like space (%20) or pipe (%7C) are rejected at the HTTP routing
-     * level before reaching our constructor; we test characters that are valid in URL paths
-     * but in the PI blocklist and do reach the constructor.
+     * Requests with PIs containing illegal characters must return HTTP 400. Characters in the PI blocklist (ILLEGAL_CHARS) should be rejected by
+     * validatePi() in the constructor. Note: some characters like space (%20) or pipe (%7C) are rejected at the HTTP routing level before reaching
+     * our constructor; we test characters that are valid in URL paths but in the PI blocklist and do reach the constructor.
+     * 
      * @verifies invalid pi returns 400
      * @see RecordResource#try
      */
@@ -392,8 +393,9 @@ class RecordResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Null PI must be rejected with BadRequestException, not silently accepted.
-     * This guards the fix that changed the condition from (pi != null && ...) to (pi == null || ...).
+     * Null PI must be rejected with BadRequestException, not silently accepted. This guards the fix that changed the condition from (pi != null &&
+     * ...) to (pi == null || ...).
+     * 
      * @verifies null pi throws bad request
      * @see RecordResource#validatePi
      */
@@ -405,6 +407,7 @@ class RecordResourceTest extends AbstractRestApiTest {
 
     /**
      * Valid PIs must pass validatePi without throwing.
+     * 
      * @verifies valid pi accepted
      * @see RecordResource#validatePi
      */
@@ -415,8 +418,9 @@ class RecordResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * getRISAsFile() must return HTTP 404 (not 500) when the PI does not exist in the Solr index.
-     * This guards against getFirstDoc() returning null and causing a NullPointerException.
+     * getRISAsFile() must return HTTP 404 (not 500) when the PI does not exist in the Solr index. This guards against getFirstDoc() returning null
+     * and causing a NullPointerException.
+     * 
      * @verifies return 404 when non existent pi
      * @see RecordResource#getRISAsFile
      */
@@ -430,8 +434,9 @@ class RecordResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * getRISAsText() must return HTTP 404 (not 500) when the PI does not exist in the Solr index.
-     * This guards against getFirstDoc() returning null and causing a NullPointerException.
+     * getRISAsText() must return HTTP 404 (not 500) when the PI does not exist in the Solr index. This guards against getFirstDoc() returning null
+     * and causing a NullPointerException.
+     * 
      * @verifies return 404 for given input
      * @see RecordResource#getRISAsText()
      */
@@ -487,4 +492,5 @@ class RecordResourceTest extends AbstractRestApiTest {
             }
         }
     }
+
 }

@@ -24,18 +24,28 @@ package io.goobi.viewer.api.rest.v1.annotations;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
+
+import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
 
 import de.intranda.api.annotation.wa.WebAnnotation;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.security.user.User;
 
 /**
  * @author florian
@@ -139,5 +149,93 @@ class AnnotationResourceTest extends AbstractRestApiTest {
                 .get()) {
             assertEquals(404, response.getStatus(), "Non-existent element ID should return 404");
         }
+    }
+
+    /**
+     * @return JSON of an annotation with a plain text body on page 1 of a record
+     */
+    private static String annotationJson() {
+        String canvas = DataManager.getInstance().getConfiguration().getRestApiUrl() + "records/PPN123/pages/1/canvas/";
+        return "{\"type\":\"Annotation\",\"motivation\":\"commenting\",\"body\":{\"type\":\"TextualBody\",\"format\":\"text/plain\","
+                + "\"value\":\"anonymous\"},\"target\":{\"id\":\"" + canvas + "\",\"type\":\"Canvas\"}}";
+    }
+
+    /**
+     * Stores an annotation without creator, as the annotation endpoints did for anonymous requests.
+     *
+     * @return the stored annotation
+     * @throws Exception
+     */
+    static CrowdsourcingAnnotation storeAnnotationWithoutCreator() throws Exception {
+        CrowdsourcingAnnotation anno = new CrowdsourcingAnnotation();
+        anno.setTargetPI("PPN123");
+        anno.setTargetPageOrder(1);
+        anno.setMotivation("commenting");
+        anno.setBody("{\"type\":\"TextualBody\",\"format\":\"text/plain\",\"value\":\"no creator\"}");
+        anno.setTarget("{\"id\":\"https://example.org/viewer/api/v1/records/PPN123/pages/1/canvas/\",\"type\":\"Canvas\"}");
+        return DataManager.getInstance().getDao().addAnnotation(anno);
+    }
+
+    /**
+     * @see AnnotationResource#addAnnotation(de.intranda.api.annotation.IncomingAnnotation)
+     * @verifies return 401 for anonymous request
+     */
+    @Test
+    void addAnnotation_shouldReturn401ForAnonymousRequest() {
+        try (Response response = target(urls.path(ANNOTATIONS).build()).request().post(Entity.json(annotationJson()))) {
+            assertEquals(401, response.getStatus(), response.readEntity(String.class));
+        }
+    }
+
+    /**
+     * @see AnnotationResource#addAnnotation(de.intranda.api.annotation.IncomingAnnotation)
+     * @verifies not store annotation for anonymous request
+     */
+    @Test
+    void addAnnotation_shouldNotStoreAnnotationForAnonymousRequest() throws Exception {
+        long before = DataManager.getInstance().getDao().getAnnotationCount(Collections.emptyMap());
+        try (Response response = target(urls.path(ANNOTATIONS).build()).request().post(Entity.json(annotationJson()))) {
+            response.readEntity(String.class);
+        }
+        assertEquals(before, DataManager.getInstance().getDao().getAnnotationCount(Collections.emptyMap()));
+    }
+
+    /**
+     * @see AnnotationResource#deleteAnnotation(Long)
+     * @verifies delete annotation without creator for superuser
+     */
+    @Test
+    void deleteAnnotation_shouldDeleteAnnotationWithoutCreatorForSuperuser() throws Exception {
+        CrowdsourcingAnnotation anno = storeAnnotationWithoutCreator();
+        User superuser = new User();
+        superuser.setId(1001L);
+        superuser.setSuperuser(true);
+        AnnotationResource resource = Mockito.spy(new AnnotationResource());
+        Mockito.doReturn(superuser).when(resource).getUser();
+
+        resource.deleteAnnotation(anno.getId());
+        assertNull(DataManager.getInstance().getDao().getAnnotation(anno.getId()));
+    }
+
+    /**
+     * @see AnnotationResource#deleteAnnotation(Long)
+     * @verifies refuse deletion of annotation without creator for non superuser
+     */
+    @Test
+    void deleteAnnotation_shouldRefuseDeletionOfAnnotationWithoutCreatorForNonSuperuser() throws Exception {
+        CrowdsourcingAnnotation anno = storeAnnotationWithoutCreator();
+        User user = new User();
+        user.setId(1002L);
+        AnnotationResource resource = Mockito.spy(new AnnotationResource());
+        Mockito.doReturn(user).when(resource).getUser();
+
+        Long id = anno.getId();
+        assertThrows(ServiceNotAllowedException.class, () -> resource.deleteAnnotation(id));
+        assertNotNull(DataManager.getInstance().getDao().getAnnotation(id));
+
+        // Anonymous
+        Mockito.doReturn(null).when(resource).getUser();
+        assertThrows(ServiceNotAllowedException.class, () -> resource.deleteAnnotation(id));
+        assertNotNull(DataManager.getInstance().getDao().getAnnotation(id));
     }
 }

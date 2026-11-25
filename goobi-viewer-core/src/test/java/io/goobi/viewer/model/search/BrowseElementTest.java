@@ -33,7 +33,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
@@ -662,6 +661,58 @@ class BrowseElementTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see BrowseElement#BrowseElement(StructElement,Map,Locale,String,Map,ThumbnailHandler,User)
+     * @verifies skip thumbnail access check if no placeholder image is configured
+     */
+    @Test
+    void BrowseElement_shouldSkipThumbnailAccessCheckIfNoPlaceholderImageIsConfigured() throws Exception {
+        Assertions.assertFalse(DataManager.getInstance().getLicenseTypeCache().hasImagePlaceholders());
+        SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
+        DataManager.getInstance().injectSearchIndex(spy);
+
+        BrowseElement be = createBrowseElementForTopStruct(PI_KLEIUNIV);
+
+        Assertions.assertNotNull(be.getThumbnailUrl());
+        Assertions.assertNull(be.getAccessPermissionThumbnail());
+        Assertions.assertNull(be.getAccessDeniedThumbnailUrl(Locale.ENGLISH));
+        // contains, not startsWith: for image files the access check query is wrapped in "(...) OR (group thumbnail clause)"
+        Mockito.verify(spy, Mockito.never())
+                .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
+    }
+
+    /**
+     * @see BrowseElement#BrowseElement(StructElement,Map,Locale,String,Map,ThumbnailHandler,User)
+     * @verifies check thumbnail access if a placeholder image is configured
+     */
+    @Test
+    void BrowseElement_shouldCheckThumbnailAccessIfAPlaceholderImageIsConfigured() throws Exception {
+        LicenseTypeCache licenseTypeCache = DataManager.getInstance().getLicenseTypeCache();
+        try {
+            licenseTypeCache.getAllLicenseTypes().get(0).getPlaceholderInfo("en").setMediaItem(new CMSMediaItem());
+            SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
+            DataManager.getInstance().injectSearchIndex(spy);
+
+            BrowseElement be = createBrowseElementForTopStruct(PI_KLEIUNIV);
+
+            Assertions.assertNotNull(be.getAccessPermissionThumbnail());
+            // contains, not startsWith: for image files the access check query is wrapped in "(...) OR (group thumbnail clause)"
+            Mockito.verify(spy, Mockito.atLeastOnce())
+                    .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
+        } finally {
+            // Reload the unmodified license types from the database
+            licenseTypeCache.invalidate();
+        }
+    }
+
+    private static BrowseElement createBrowseElementForTopStruct(String pi) throws Exception {
+        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
+        StructElement se = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
+        ThumbnailHandler thumbs =
+                new ThumbnailHandler(new IIIFUrlHandler(new ApiUrls(ApiUrls.API)), "http://localhost:8080/viewer/resources/images/");
+        return new BrowseElement(se, new HashMap<>(), Locale.ENGLISH, null, null, thumbs, null);
+    }
+
+    /**
      * @see BrowseElement#getIconMetadataListForLocale(Locale)
      * @verifies return only non blank icon line metadata
      */
@@ -696,53 +747,4 @@ class BrowseElementTest extends AbstractDatabaseAndSolrEnabledTest {
         return md;
     }
 
-    /**
-     * @see BrowseElement#BrowseElement(StructElement,Map,Locale,String,Map,ThumbnailHandler,User)
-     * @verifies skip thumbnail access check if no placeholder image is configured
-     */
-    @Test
-    void BrowseElement_shouldSkipThumbnailAccessCheckIfNoPlaceholderImageIsConfigured() throws Exception {
-        Assertions.assertFalse(DataManager.getInstance().getLicenseTypeCache().hasImagePlaceholders());
-        SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
-        DataManager.getInstance().injectSearchIndex(spy);
-
-        BrowseElement be = createBrowseElementForTopStruct(PI_KLEIUNIV);
-
-        Assertions.assertNotNull(be.getThumbnailUrl());
-        Assertions.assertNull(be.getAccessPermissionThumbnail());
-        Assertions.assertNull(be.getAccessDeniedThumbnailUrl(Locale.ENGLISH));
-        Mockito.verify(spy, Mockito.never())
-                .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
-    }
-
-    /**
-     * @see BrowseElement#BrowseElement(StructElement,Map,Locale,String,Map,ThumbnailHandler,User)
-     * @verifies check thumbnail access if a placeholder image is configured
-     */
-    @Test
-    void BrowseElement_shouldCheckThumbnailAccessIfAPlaceholderImageIsConfigured() throws Exception {
-        LicenseTypeCache licenseTypeCache = DataManager.getInstance().getLicenseTypeCache();
-        try {
-            licenseTypeCache.getAllLicenseTypes().get(0).getPlaceholderInfo("en").setMediaItem(new CMSMediaItem());
-            SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
-            DataManager.getInstance().injectSearchIndex(spy);
-
-            BrowseElement be = createBrowseElementForTopStruct(PI_KLEIUNIV);
-
-            Assertions.assertNotNull(be.getAccessPermissionThumbnail());
-            Mockito.verify(spy, Mockito.atLeastOnce())
-                    .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
-        } finally {
-            // Reload the unmodified license types from the database
-            licenseTypeCache.invalidate();
-        }
-    }
-
-    private static BrowseElement createBrowseElementForTopStruct(String pi) throws Exception {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
-        StructElement se = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
-        ThumbnailHandler thumbs =
-                new ThumbnailHandler(new IIIFUrlHandler(new ApiUrls(ApiUrls.API)), "http://localhost:8080/viewer/resources/images/");
-        return new BrowseElement(se, new HashMap<>(), Locale.ENGLISH, null, null, thumbs, null);
-    }
 }

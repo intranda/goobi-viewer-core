@@ -1657,12 +1657,26 @@ public class SearchBean implements SearchInterface, Serializable {
         this.searchStringInternal = searchStringInternal;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * The sort string comes from the URL. Values that are not plain sort fields (see {@link SearchHelper#isValidSortString(String)}) are replaced
+     * with the default sort (GVC-2026-45).
+     *
+     * @should use default sort for invalid sort string
+     * @should keep valid descending sort string
+     */
     @Override
     public void setSortString(final String sortString) {
-        logger.trace("setSortString: {}", sortString);
         String tempSortString = sortString;
-        if (StringUtils.isEmpty(tempSortString) || "-".equals(tempSortString)) {
+        if (StringUtils.isNotEmpty(tempSortString) && !"-".equals(tempSortString) && !SearchHelper.isValidSortString(tempSortString)) {
+            logger.warn("Invalid sort string replaced with the default sort: {}", tempSortString.replaceAll("[\n\r]", "_"));
+            tempSortString = "-";
+        }
+        logger.trace("setSortString: {}", tempSortString);
+        final boolean useDefault = StringUtils.isEmpty(tempSortString) || "-".equals(tempSortString);
+        if (useDefault) {
             String defaultSortField = DataManager.getInstance().getConfiguration().getDefaultSortField(BeanUtils.getLocale().getLanguage());
             if (StringUtils.isNotEmpty(defaultSortField)) {
                 tempSortString = defaultSortField;
@@ -1675,7 +1689,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 tempSortString = getOrCreateRandomSortSeed();
             }
             SearchSortingOption option = new SearchSortingOption(tempSortString);
-            option.setDefaultOption(StringUtils.isEmpty(sortString) || "-".equals(sortString)); // if the given sort string was empty, remember this
+            option.setDefaultOption(useDefault); // if the given sort string was empty or invalid, remember this
             setSearchSortingOption(option);
         } else {
             setSearchSortingOption(null);
@@ -1844,17 +1858,26 @@ public class SearchBean implements SearchInterface, Serializable {
     }
 
     /**
-     * 
+     * Sets the active advanced search template. The value comes from the URL (search context), so only configured template names are accepted;
+     * anything else is treated like "-", i.e. the default template (GVC-2026-45).
+     *
      * @param advancedSearchFieldTemplate Template name for advanced search fields
+     * @should set configured template name
+     * @should ignore unknown template name
      */
-    public void setAdvancedSearchFieldTemplate(String advancedSearchFieldTemplate) {
-        logger.trace("setAdvancedSearchFieldTemplate: {}", advancedSearchFieldTemplate);
-        if (advancedSearchFieldTemplate != null && advancedSearchFieldTemplate.equals(this.advancedSearchFieldTemplate)) {
+    public void setAdvancedSearchFieldTemplate(final String advancedSearchFieldTemplate) {
+        String template = advancedSearchFieldTemplate;
+        if (template != null && !"-".equals(template) && !isConfiguredAdvancedSearchTemplate(template)) {
+            logger.warn("Unknown advanced search template replaced with the default template: {}", template.replaceAll("[\n\r]", "_"));
+            template = "-";
+        }
+        logger.trace("setAdvancedSearchFieldTemplate: {}", template);
+        if (template != null && template.equals(this.advancedSearchFieldTemplate)) {
             return;
         }
 
-        if (advancedSearchFieldTemplate != null && !"-".equals(advancedSearchFieldTemplate)) {
-            this.advancedSearchFieldTemplate = advancedSearchFieldTemplate;
+        if (template != null && !"-".equals(template)) {
+            this.advancedSearchFieldTemplate = template;
             // Reset query items
             resetAdvancedSearchParameters();
             // Reset slider ranges
@@ -1875,6 +1898,15 @@ public class SearchBean implements SearchInterface, Serializable {
         // Reset query items and slider ranges if active group is used as item field template
         resetAdvancedSearchParameters();
         facets.resetSliderRange();
+    }
+
+    /**
+     * @param template Template name
+     * @return true if the given name is a configured advanced search template or the default template; false otherwise
+     */
+    private static boolean isConfiguredAdvancedSearchTemplate(String template) {
+        return DataManager.getInstance().getConfiguration().getAdvancedSearchTemplateNames().contains(template)
+                || template.equals(DataManager.getInstance().getConfiguration().getAdvancedSearchDefaultTemplateName());
     }
 
     /**

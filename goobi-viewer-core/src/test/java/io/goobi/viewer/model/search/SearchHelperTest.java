@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -204,7 +203,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies return empty suffix for localhost and include access conditions for regular IP range with listing privilege
      */
     @Test
-    void getPersonalFilterQuerySuffix_shouldReturnEmptySuffixForLocalhostAndIncludeAccessConditionsForRegularIPRangeWithListingPrivilege() throws Exception {
+    void getPersonalFilterQuerySuffix_shouldReturnEmptySuffixForLocalhostAndIncludeAccessConditionsForRegularIPRangeWithListingPrivilege()
+            throws Exception {
         {
             // Localhost with full access enabled
             String suffix = SearchHelper.getPersonalFilterQuerySuffix(DataManager.getInstance().getDao().getRecordLicenseTypes(), null, "127.0.0.1",
@@ -1000,10 +1000,9 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Regression test for the security fix preventing AccessCondition bypass on sessionless
-     * REST calls (e.g. POST /api/v1/index/query without a JSESSIONID cookie). Before the fix
-     * getFilterQuerySuffix returned null in this case, which caused getAllSuffixes() to silently
-     * skip the AccessCondition filter, leaking protected records.
+     * Regression test for the security fix preventing AccessCondition bypass on sessionless REST calls (e.g. POST /api/v1/index/query without a
+     * JSESSIONID cookie). Before the fix getFilterQuerySuffix returned null in this case, which caused getAllSuffixes() to silently skip the
+     * AccessCondition filter, leaking protected records.
      *
      * @see SearchHelper#getFilterQuerySuffix(HttpServletRequest, String)
      * @verifies compute personal filter suffix on the fly when no session is available
@@ -1026,8 +1025,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Companion regression test verifying the bypass is closed at the higher-level entry point
-     * actually used by REST endpoints (getAllSuffixes), not just the package-private helper.
+     * Companion regression test verifying the bypass is closed at the higher-level entry point actually used by REST endpoints (getAllSuffixes), not
+     * just the package-private helper.
      *
      * @see SearchHelper#getAllSuffixes(HttpServletRequest, boolean, boolean, boolean, String)
      * @verifies include AccessCondition filter in suffix when request has no session
@@ -2471,6 +2470,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * <<<<<<< HEAD
+     * 
      * @see SearchHelper#generateQueryParams(String)
      * @verifies build boost query from configured fields and factor
      */
@@ -2578,5 +2579,85 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     void buildGroupCooccurrenceBoostQuery_shouldReturnEmptyStringForFewerThanTwoMetadataFields() {
         List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"));
         Assertions.assertEquals("", SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept field names
+     */
+    @Test
+    void isValidSortString_shouldAcceptFieldNames() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("SORT_TITLE"));
+        Assertions.assertTrue(SearchHelper.isValidSortString("DATECREATED"));
+        Assertions.assertTrue(SearchHelper.isValidSortString("MD_YEARPUBLISH_UNTOKENIZED"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept descending prefix
+     */
+    @Test
+    void isValidSortString_shouldAcceptDescendingPrefix() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("!SORT_TITLE"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept multiple fields
+     */
+    @Test
+    void isValidSortString_shouldAcceptMultipleFields() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("SORT_CREATOR;!SORT_TITLE"));
+        // Grouping field without further sort fields (CMSRecordListContent)
+        Assertions.assertTrue(SearchHelper.isValidSortString("FACET_DC;"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept relevance and random seed
+     */
+    @Test
+    void isValidSortString_shouldAcceptRelevanceAndRandomSeed() {
+        Assertions.assertTrue(SearchHelper.isValidSortString(SolrConstants.SORT_RELEVANCE));
+        Assertions.assertTrue(SearchHelper.isValidSortString(SolrConstants.SORT_RANDOM));
+        Assertions.assertTrue(SearchHelper.isValidSortString("random_482913"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject function sorts
+     */
+    @Test
+    void isValidSortString_shouldRejectFunctionSorts() {
+        Assertions.assertFalse(SearchHelper.isValidSortString("strdist(\"-alert(document.domain)-\",PI_TOPSTRUCT,edit)"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("if(exists(query({!lucene v='*:*'})),A,B)"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("docfreq(FULLTEXT,'x')"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE asc"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject quotes and markup
+     */
+    @Test
+    void isValidSortString_shouldRejectQuotesAndMarkup() {
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_\"TITLE"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE'"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("<script>"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE;</script>"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("!!SORT_TITLE"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject empty fields
+     */
+    @Test
+    void isValidSortString_shouldRejectEmptyFields() {
+        Assertions.assertFalse(SearchHelper.isValidSortString(null));
+        Assertions.assertFalse(SearchHelper.isValidSortString(""));
+        Assertions.assertFalse(SearchHelper.isValidSortString("!"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_A;;SORT_B"));
+        Assertions.assertFalse(SearchHelper.isValidSortString(";SORT_A"));
     }
 }

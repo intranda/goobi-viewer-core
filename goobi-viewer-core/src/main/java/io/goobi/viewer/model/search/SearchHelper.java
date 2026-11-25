@@ -171,6 +171,8 @@ public final class SearchHelper {
 
     private static final Random RANDOM = new SecureRandom();
 
+    /** One sort field of a sort string: optional "!" for descending, then a Solr field name. */
+    private static final Pattern PATTERN_SORT_FIELD = Pattern.compile("^!?[A-Za-z_][A-Za-z0-9_]*$");
     /** Regex pattern for negations in brackets. */
     private static final Pattern PATTERN_NOT_BRACKETS = Pattern.compile("NOT\\([^()]*\\)");
     /** Regex pattern for negations not followed by brackets. */
@@ -4003,6 +4005,33 @@ public final class SearchHelper {
             }
         }
         return value;
+    }
+
+    /**
+     * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending
+     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected (GVC-2026-45).
+     *
+     * @param sortString semicolon-separated sort field string
+     * @return true if every sort field is a plain field name; false otherwise
+     * @should accept field names
+     * @should accept descending prefix
+     * @should accept multiple fields
+     * @should accept relevance and random seed
+     * @should reject function sorts
+     * @should reject quotes and markup
+     * @should reject empty fields
+     */
+    public static boolean isValidSortString(String sortString) {
+        if (StringUtils.isEmpty(sortString)) {
+            return false;
+        }
+        // Same split as parseSortString: a trailing ";" (e.g. grouping field without further sort fields) is allowed
+        for (String field : sortString.split(";")) {
+            if (!PATTERN_SORT_FIELD.matcher(field).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

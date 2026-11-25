@@ -2439,7 +2439,9 @@ public class ViewManager implements Serializable {
 
         if (accessPermissionPdf == null) {
             try {
-                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF);
+                // The record PDF contains all pages, which can be more restricted than the record itself
+                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF)
+                        && AccessConditionUtils.isAllPagesGrantedForPdf(getPi(), null, BeanUtils.getRequest());
             } catch (IndexUnreachableException e) {
                 logger.debug("IndexUnreachableException thrown here: {}", e.getMessage());
                 return false;
@@ -3328,7 +3330,7 @@ public class ViewManager implements Serializable {
             return DataManager.getInstance()
                     .getRestApiManager()
                     .getContentApiManager()
-                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).params(localPi, filenameEncoded).build())
+                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).paramsEncoded(localPi, filenameEncoded).build())
                     .map(url -> new LabeledLink(filename, url, 0))
                     .orElse(LabeledLink.EMPTY);
         } catch (IndexUnreachableException | URISyntaxException e) {

@@ -78,9 +78,17 @@ var viewerJS = (function (viewer) {
     function _frameCss(ring, inner) {
         return (
             // Double ring like the viewer; the player removes the outline of its sliders (WCAG 2.4.7)
-            '#app :focus-visible { outline: 2px solid ' + inner + '; outline-offset: -2px; box-shadow: 0 0 0 4px ' + ring + '; }' +
+            '#app :focus-visible { outline: 2px solid ' +
+            inner +
+            '; outline-offset: -2px; box-shadow: 0 0 0 4px ' +
+            ring +
+            '; }' +
             // Hidden controls mirror their focus on a visible element; drawn inside so scroll areas do not clip it
-            '#app [data-focus-proxy] { outline: 2px solid ' + ring + '; outline-offset: -2px; box-shadow: inset 0 0 0 4px ' + inner + '; }' +
+            '#app [data-focus-proxy] { outline: 2px solid ' +
+            ring +
+            '; outline-offset: -2px; box-shadow: inset 0 0 0 4px ' +
+            inner +
+            '; }' +
             // The default placeholder color has about 1.4:1 contrast (WCAG 1.4.3)
             '#app .input::placeholder { color: inherit; opacity: 0.75; }' +
             // Transcript tab on mobile (player breakpoint): search field above the "stop following" button
@@ -197,7 +205,10 @@ var viewerJS = (function (viewer) {
             }
             signature = current;
             const tokens = _readTokens(computed);
-            style.textContent = _frameCss(_toHex(computed.getPropertyValue('--outline-focus')) || tokens.contrast || '#000000', _toHex(computed.getPropertyValue('--outline-focus-inner')) || '#ffffff');
+            style.textContent = _frameCss(
+                _toHex(computed.getPropertyValue('--outline-focus')) || tokens.contrast || '#000000',
+                _toHex(computed.getPropertyValue('--outline-focus-inner')) || '#ffffff'
+            );
             const store = iframe.contentWindow && iframe.contentWindow.PODLOVE_STORE;
             if (retheme && store && Object.keys(tokens).length > 0) {
                 store.dispatch({ type: 'PLAYER_SET_THEME', payload: { version: 5, theme: { tokens: tokens } } });

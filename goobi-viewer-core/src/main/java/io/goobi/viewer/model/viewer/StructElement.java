@@ -425,6 +425,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     }
 
     /**
+     * 
      * Sets the anchor document that {@link #getParent()} uses instead of querying Solr.
      *
      * @param anchorDoc Solr document of the anchor; null if the anchor does not exist
@@ -432,6 +433,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     public void setPreloadedAnchorDoc(SolrDocument anchorDoc) {
         this.preloadedAnchorDoc = anchorDoc;
         this.anchorDocPreloaded = true;
+
     }
 
     /**

@@ -18,9 +18,10 @@
     </ui:define>
 
     <ui:define name="content">
+        <h:panelGroup rendered="#{userBean.admin}">
         <c:set
-            value="#{adminThemeEditBean.currentTheme}"
-            var="theme" />
+                value="#{adminThemeEditBean.currentTheme}"
+                var="theme" />
 
         <!-- TITLE -->
         <div class="admin__title-bar">
@@ -28,8 +29,8 @@
         </div>
         <viewerComponent:adminBreadcrumbs />
         <div
-            id="adminThemesEdit"
-            class="admin__content-inner-content">
+                id="adminThemesEdit"
+                class="admin__content-inner-content">
             <!-- WRAPPER -->
             <div class="admin__content-wrapper">
                 <!-- STICKY MAIN CONTENT -->
@@ -49,18 +50,18 @@
                                 </div>
                                 <div class="col-9 admin__form-input">
                                     <h:inputText
-                                        value="#{theme.label}"
-                                        id="mainThemeName"
-                                        required="true"
-                                        styleClass="form-control" />
+                                            value="#{theme.label}"
+                                            id="mainThemeName"
+                                            required="true"
+                                            styleClass="form-control" />
                                     <span class="admin__form-help-text">#{msg.admin__themes__general_name__help}</span>
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -68,9 +69,9 @@
 
                             <!-- LOGO UPLOAD -->
                             <h:panelGroup
-                                id="logoPanel"
-                                styleClass="form-group form-row position-relative"
-                                layout="block">
+                                    id="logoPanel"
+                                    styleClass="form-group form-row position-relative"
+                                    layout="block">
                                 <ui:fragment rendered="#{false}">
                                     <div class="admin__non-clickable-area-overlay" />
                                 </ui:fragment>
@@ -82,27 +83,27 @@
                                         <!-- ACTIONS -->
                                         <div class="cms-module__actions">
                                             <button
-                                                jsf:action="#{cmsBean.setSelectedMediaHolder(theme.logo)}"
-                                                class="btn #{theme.logo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
-                                                role="button">
+                                                    jsf:action="#{cmsBean.setSelectedMediaHolder(theme.logo)}"
+                                                    class="btn #{theme.logo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
+                                                    role="button">
                                                 <f:ajax
-                                                    execute="@this"
-                                                    render="mediaSelectPanel" />
+                                                        execute="@this"
+                                                        render="mediaSelectPanel" />
                                                 #{theme.logo.hasMediaItem() ? msg.cms_media_editFile :
                                                 msg.cms_selectMedia}
                                             </button>
                                             <button
-                                                jsf:rendered="#{theme.logo.hasMediaItem()}"
-                                                jsf:action="#{theme.logo.setMediaItem(null)}"
-                                                class="btn btn--clean delete"
-                                                role="button">
+                                                    jsf:rendered="#{theme.logo.hasMediaItem()}"
+                                                    jsf:action="#{theme.logo.setMediaItem(null)}"
+                                                    class="btn btn--clean delete"
+                                                    role="button">
                                                 <f:ajax render="logoPanel" />
                                                 #{msg.cms_selectMediaItem_deselect}
                                             </button>
                                             <ui:fragment rendered="#{theme.logo.hasMediaItem()}">
                                                 <img
-                                                    src="#{theme.logo.mediaItem.iconURI}"
-                                                    alt="" />
+                                                        src="#{theme.logo.mediaItem.iconURI}"
+                                                        alt="" />
                                             </ui:fragment>
                                         </div>
 
@@ -112,10 +113,10 @@
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -123,9 +124,9 @@
 
                             <!-- DARK MODE LOGO UPLOAD -->
                             <h:panelGroup
-                                id="logoDarkPanel"
-                                styleClass="form-group form-row position-relative"
-                                layout="block">
+                                    id="logoDarkPanel"
+                                    styleClass="form-group form-row position-relative"
+                                    layout="block">
                                 <ui:fragment rendered="#{false}">
                                     <div class="admin__non-clickable-area-overlay" />
                                 </ui:fragment>
@@ -137,27 +138,27 @@
                                         <!-- ACTIONS -->
                                         <div class="cms-module__actions">
                                             <button
-                                                jsf:action="#{cmsBean.setSelectedMediaHolder(theme.darkLogo)}"
-                                                class="btn #{theme.darkLogo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
-                                                role="button">
+                                                    jsf:action="#{cmsBean.setSelectedMediaHolder(theme.darkLogo)}"
+                                                    class="btn #{theme.darkLogo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
+                                                    role="button">
                                                 <f:ajax
-                                                    execute="@this"
-                                                    render="mediaSelectPanel" />
+                                                        execute="@this"
+                                                        render="mediaSelectPanel" />
                                                 #{theme.darkLogo.hasMediaItem() ? msg.cms_media_editFile :
                                                 msg.cms_selectMedia}
                                             </button>
                                             <button
-                                                jsf:rendered="#{theme.darkLogo.hasMediaItem()}"
-                                                jsf:action="#{theme.darkLogo.setMediaItem(null)}"
-                                                class="btn btn--clean delete"
-                                                role="button">
+                                                    jsf:rendered="#{theme.darkLogo.hasMediaItem()}"
+                                                    jsf:action="#{theme.darkLogo.setMediaItem(null)}"
+                                                    class="btn btn--clean delete"
+                                                    role="button">
                                                 <f:ajax render="logoDarkPanel" />
                                                 #{msg.cms_selectMediaItem_deselect}
                                             </button>
                                             <ui:fragment rendered="#{theme.darkLogo.hasMediaItem()}">
                                                 <img
-                                                    src="#{theme.darkLogo.mediaItem.iconURI}"
-                                                    alt="" />
+                                                        src="#{theme.darkLogo.mediaItem.iconURI}"
+                                                        alt="" />
                                             </ui:fragment>
                                         </div>
 
@@ -167,10 +168,10 @@
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -178,9 +179,9 @@
 
                             <!-- FULLSCREEN LOGO UPLOAD -->
                             <h:panelGroup
-                                id="fullscreenLogoPanel"
-                                styleClass="form-group form-row position-relative"
-                                layout="block">
+                                    id="fullscreenLogoPanel"
+                                    styleClass="form-group form-row position-relative"
+                                    layout="block">
                                 <ui:fragment rendered="#{false}">
                                     <div class="admin__non-clickable-area-overlay" />
                                 </ui:fragment>
@@ -192,27 +193,27 @@
                                         <!-- ACTIONS -->
                                         <div class="cms-module__actions">
                                             <button
-                                                jsf:action="#{cmsBean.setSelectedMediaHolder(theme.fullscreenLogo)}"
-                                                class="btn #{theme.fullscreenLogo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
-                                                role="button">
+                                                    jsf:action="#{cmsBean.setSelectedMediaHolder(theme.fullscreenLogo)}"
+                                                    class="btn #{theme.fullscreenLogo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
+                                                    role="button">
                                                 <f:ajax
-                                                    execute="@this"
-                                                    render="mediaSelectPanel" />
+                                                        execute="@this"
+                                                        render="mediaSelectPanel" />
                                                 #{theme.fullscreenLogo.hasMediaItem() ? msg.cms_media_editFile :
                                                 msg.cms_selectMedia}
                                             </button>
                                             <button
-                                                jsf:rendered="#{theme.fullscreenLogo.hasMediaItem()}"
-                                                jsf:action="#{theme.fullscreenLogo.setMediaItem(null)}"
-                                                class="btn btn--clean delete"
-                                                role="button">
+                                                    jsf:rendered="#{theme.fullscreenLogo.hasMediaItem()}"
+                                                    jsf:action="#{theme.fullscreenLogo.setMediaItem(null)}"
+                                                    class="btn btn--clean delete"
+                                                    role="button">
                                                 <f:ajax render="fullscreenLogoPanel" />
                                                 #{msg.cms_selectMediaItem_deselect}
                                             </button>
                                             <ui:fragment rendered="#{theme.fullscreenLogo.hasMediaItem()}">
                                                 <img
-                                                    src="#{theme.fullscreenLogo.mediaItem.iconURI}"
-                                                    alt="" />
+                                                        src="#{theme.fullscreenLogo.mediaItem.iconURI}"
+                                                        alt="" />
                                             </ui:fragment>
                                         </div>
 
@@ -222,10 +223,10 @@
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -233,9 +234,9 @@
 
                             <!-- DARK MODE FULLSCREEN LOGO UPLOAD -->
                             <h:panelGroup
-                                id="fullscreenLogoDarkPanel"
-                                styleClass="form-group form-row position-relative"
-                                layout="block">
+                                    id="fullscreenLogoDarkPanel"
+                                    styleClass="form-group form-row position-relative"
+                                    layout="block">
                                 <ui:fragment rendered="#{false}">
                                     <div class="admin__non-clickable-area-overlay" />
                                 </ui:fragment>
@@ -247,27 +248,27 @@
                                         <!-- ACTIONS -->
                                         <div class="cms-module__actions">
                                             <button
-                                                jsf:action="#{cmsBean.setSelectedMediaHolder(theme.darkFullscreenLogo)}"
-                                                class="btn #{theme.darkFullscreenLogo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
-                                                role="button">
+                                                    jsf:action="#{cmsBean.setSelectedMediaHolder(theme.darkFullscreenLogo)}"
+                                                    class="btn #{theme.darkFullscreenLogo.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
+                                                    role="button">
                                                 <f:ajax
-                                                    execute="@this"
-                                                    render="mediaSelectPanel" />
+                                                        execute="@this"
+                                                        render="mediaSelectPanel" />
                                                 #{theme.darkFullscreenLogo.hasMediaItem() ? msg.cms_media_editFile :
                                                 msg.cms_selectMedia}
                                             </button>
                                             <button
-                                                jsf:rendered="#{theme.darkFullscreenLogo.hasMediaItem()}"
-                                                jsf:action="#{theme.darkFullscreenLogo.setMediaItem(null)}"
-                                                class="btn btn--clean delete"
-                                                role="button">
+                                                    jsf:rendered="#{theme.darkFullscreenLogo.hasMediaItem()}"
+                                                    jsf:action="#{theme.darkFullscreenLogo.setMediaItem(null)}"
+                                                    class="btn btn--clean delete"
+                                                    role="button">
                                                 <f:ajax render="fullscreenLogoDarkPanel" />
                                                 #{msg.cms_selectMediaItem_deselect}
                                             </button>
                                             <ui:fragment rendered="#{theme.darkFullscreenLogo.hasMediaItem()}">
                                                 <img
-                                                    src="#{theme.darkFullscreenLogo.mediaItem.iconURI}"
-                                                    alt="" />
+                                                        src="#{theme.darkFullscreenLogo.mediaItem.iconURI}"
+                                                        alt="" />
                                             </ui:fragment>
                                         </div>
 
@@ -277,10 +278,10 @@
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -288,9 +289,9 @@
 
                             <!-- ICON UPLOAD -->
                             <h:panelGroup
-                                id="iconPanel"
-                                styleClass="form-group form-row position-relative"
-                                layout="block">
+                                    id="iconPanel"
+                                    styleClass="form-group form-row position-relative"
+                                    layout="block">
                                 <ui:fragment rendered="#{false}">
                                     <div class="admin__non-clickable-area-overlay" />
                                 </ui:fragment>
@@ -302,17 +303,17 @@
                                         <!-- ACTIONS -->
                                         <div class="cms-module__actions">
                                             <button
-                                                jsf:action="#{cmsBean.setSelectedMediaHolder(theme.icon)}"
-                                                class="btn #{theme.icon.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
-                                                role="button">
+                                                    jsf:action="#{cmsBean.setSelectedMediaHolder(theme.icon)}"
+                                                    class="btn #{theme.icon.hasMediaItem() ? 'btn--clean' : 'btn--default edit'}"
+                                                    role="button">
                                                 #{theme.icon.hasMediaItem() ? msg.cms_media_editFile :
                                                 msg.cms_selectMedia}
                                             </button>
                                             <button
-                                                jsf:rendered="#{theme.icon.hasMediaItem()}"
-                                                jsf:action="#{theme.icon.setMediaItem(null)}"
-                                                class="btn btn--clean delete"
-                                                role="button">
+                                                    jsf:rendered="#{theme.icon.hasMediaItem()}"
+                                                    jsf:action="#{theme.icon.setMediaItem(null)}"
+                                                    class="btn btn--clean delete"
+                                                    role="button">
                                                 <f:ajax render="iconPanel" />
                                                 #{msg.cms_selectMediaItem_deselect}
                                             </button>
@@ -327,10 +328,10 @@
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -341,8 +342,8 @@
                         <!-- TITLE -->
                         <div class="row">
                             <h2
-                                id="quickCSS"
-                                class="col-12">
+                                    id="quickCSS"
+                                    class="col-12">
                                 #{msg.admin__themes__css__title}
                             </h2>
                         </div>
@@ -355,19 +356,19 @@
                                 </div>
                                 <div class="col-9 admin__form-input">
                                     <h:inputTextarea
-                                        pt:data-codemirror="css"
-                                        rows="10"
-                                        value="#{theme.styleSheet}"
-                                        id="quickCSSInput"
-                                        styleClass="form-control" />
+                                            pt:data-codemirror="css"
+                                            rows="10"
+                                            value="#{theme.styleSheet}"
+                                            id="quickCSSInput"
+                                            styleClass="form-control" />
                                     <span class="admin__form-help-text">#{msg.admin__themes__css__help}</span>
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -378,8 +379,8 @@
                         <!-- TITLE -->
                         <div class="row">
                             <h2
-                                id="quickJS"
-                                class="col-12">
+                                    id="quickJS"
+                                    class="col-12">
                                 #{msg.admin__themes__javascript__title}
                             </h2>
                         </div>
@@ -392,19 +393,19 @@
                                 </div>
                                 <div class="col-9 admin__form-input">
                                     <h:inputTextarea
-                                        pt:data-codemirror="javascript"
-                                        rows="10"
-                                        value="#{theme.javascript}"
-                                        id="quickJSInput"
-                                        styleClass="form-control" />
+                                            pt:data-codemirror="javascript"
+                                            rows="10"
+                                            value="#{theme.javascript}"
+                                            id="quickJSInput"
+                                            styleClass="form-control" />
                                     <span class="admin__form-help-text">#{msg.admin__themes__javascript__help}</span>
                                 </div>
                                 <div class="col-1 admin__form-help-icon">
                                     <button
-                                        type="button"
-                                        class="btn btn--clean"
-                                        data-toggle="helptext"
-                                        aria-label="inline help icon">
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
                                         <util:icon icon="help" />
                                     </button>
                                 </div>
@@ -422,33 +423,33 @@
 
                             <!-- ACCOUNTS -->
                             <ui:repeat
-                                var="socialMediaAccount"
-                                value="#{adminThemeEditBean.socialMediaServices}">
+                                    var="socialMediaAccount"
+                                    value="#{adminThemeEditBean.socialMediaServices}">
                                 <div class="form-group form-row">
                                     <div class="col-2 control-label admin__form-label">
                                         <label for="handle#{socialMediaAccount}">#{msg[socialMediaAccount.labelKey]}:</label>
                                     </div>
                                     <div class="col-9 admin__form-input">
                                         <h:inputText
-                                            value="#{theme.getSocialMediaLink(socialMediaAccount).linkUrl}"
-                                            id="handle#{socialMediaAccount}"
-                                            styleClass="form-control">
+                                                value="#{theme.getSocialMediaLink(socialMediaAccount).linkUrl}"
+                                                id="handle#{socialMediaAccount}"
+                                                styleClass="form-control">
                                             <f:passThroughAttribute
-                                                name="aria-label"
-                                                value="#{msg[socialMediaAccount.helpKey]}" />
+                                                    name="aria-label"
+                                                    value="#{msg[socialMediaAccount.helpKey]}" />
                                         </h:inputText>
                                         <span class="admin__form-help-text">
                                             <h:outputText
-                                                escape="false"
-                                                value="#{msg[socialMediaAccount.helpKey]}" />
+                                                    escape="false"
+                                                    value="#{msg[socialMediaAccount.helpKey]}" />
                                         </span>
                                     </div>
                                     <div class="col-1 admin__form-help-icon">
                                         <button
-                                            type="button"
-                                            class="btn btn--clean"
-                                            data-toggle="helptext"
-                                            aria-label="inline help icon">
+                                                type="button"
+                                                class="btn btn--clean"
+                                                data-toggle="helptext"
+                                                aria-label="inline help icon">
                                             <util:icon icon="help" />
                                         </button>
                                     </div>
@@ -467,33 +468,33 @@
 
                             <!-- ACCOUNTS -->
                             <ui:repeat
-                                var="service"
-                                value="#{adminThemeEditBean.footerServices}">
+                                    var="service"
+                                    value="#{adminThemeEditBean.footerServices}">
                                 <div class="form-group form-row">
                                     <div class="col-2 control-label admin__form-label">
                                         <label for="service#{service}">#{msg[service.labelKey]}:</label>
                                     </div>
                                     <div class="col-9 admin__form-input">
                                         <h:inputText
-                                            value="#{theme.getFooterLink(service).linkUrl}"
-                                            id="service#{service}"
-                                            styleClass="form-control">
+                                                value="#{theme.getFooterLink(service).linkUrl}"
+                                                id="service#{service}"
+                                                styleClass="form-control">
                                             <f:passThroughAttribute
-                                                name="aria-label"
-                                                value="#{msg[service.helpKey]}" />
+                                                    name="aria-label"
+                                                    value="#{msg[service.helpKey]}" />
                                         </h:inputText>
                                         <span class="admin__form-help-text">
                                             <h:outputText
-                                                escape="false"
-                                                value="#{msg[service.helpKey]}" />
+                                                    escape="false"
+                                                    value="#{msg[service.helpKey]}" />
                                         </span>
                                     </div>
                                     <div class="col-1 admin__form-help-icon">
                                         <button
-                                            type="button"
-                                            class="btn btn--clean"
-                                            data-toggle="helptext"
-                                            aria-label="inline help icon">
+                                                type="button"
+                                                class="btn btn--clean"
+                                                data-toggle="helptext"
+                                                aria-label="inline help icon">
                                             <util:icon icon="help" />
                                         </button>
                                     </div>
@@ -504,14 +505,14 @@
                         <!-- FORM ACTIONS -->
                         <div class="admin__final-actions">
                             <h:commandButton
-                                styleClass="btn admin__cancel-button"
-                                value="#{msg.cancel}"
-                                immediate="true"
-                                action="pretty:adminThemes" />
+                                    styleClass="btn admin__cancel-button"
+                                    value="#{msg.cancel}"
+                                    immediate="true"
+                                    action="pretty:adminThemes" />
                             <h:commandButton
-                                styleClass="btn btn--success"
-                                value="#{msg.save}"
-                                action="#{adminThemeEditBean.saveTheme}" />
+                                    styleClass="btn btn--success"
+                                    value="#{msg.save}"
+                                    action="#{adminThemeEditBean.saveTheme}" />
                         </div>
                     </h:form>
                 </div>
@@ -531,8 +532,8 @@
                             </ui:fragment>
                             <ui:fragment rendered="#{userGroup.description eq ''}">
                                 <p
-                                    class="col-12 admin__boxed-entry-description-empty"
-                                    aria-disabled="true">
+                                        class="col-12 admin__boxed-entry-description-empty"
+                                        aria-disabled="true">
                                     (#{msg.admin__label__no_description_available})
                                 </p>
                             </ui:fragment>
@@ -550,14 +551,14 @@
                         <div class="admin-cms-media__select">
                             <ui:include src="/resources/cms/includes/mediaSelect.xhtml">
                                 <ui:param
-                                    name="mediaDisplayPanel"
-                                    value="logoPanel logoDarkPanel iconPanel fullscreenLogoPanel fullscreenLogoDarkPanel" />
+                                        name="mediaDisplayPanel"
+                                        value="logoPanel logoDarkPanel iconPanel fullscreenLogoPanel fullscreenLogoDarkPanel" />
                                 <ui:param
-                                    name="fileTypes"
-                                    value="#{cmsMediaBean.getImageTypes()}" />
+                                        name="fileTypes"
+                                        value="#{cmsMediaBean.getImageTypes()}" />
                                 <ui:param
-                                    name="fileTypeValidator"
-                                    value="#{cmsMediaBean.getImageFilter()}" />
+                                        name="fileTypeValidator"
+                                        value="#{cmsMediaBean.getImageFilter()}" />
                             </ui:include>
                         </div>
                     </div>
@@ -574,5 +575,6 @@
                 });
             });
         </script>
+        </h:panelGroup>
     </ui:define>
 </ui:composition>

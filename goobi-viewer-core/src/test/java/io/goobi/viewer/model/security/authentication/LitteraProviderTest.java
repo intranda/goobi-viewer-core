@@ -21,9 +21,7 @@
  */
 package io.goobi.viewer.model.security.authentication;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 
 import jakarta.ws.rs.core.MediaType;
@@ -33,13 +31,9 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mockserver.client.MockServerClient;
-import org.mockserver.integration.ClientAndServer;
-import org.mockserver.model.Header;
-import org.mockserver.model.HttpRequest;
-import org.mockserver.model.HttpResponse;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.TestServlet;
 
 /**
  * @author florian
@@ -52,8 +46,6 @@ class LitteraProviderTest extends AbstractDatabaseEnabledTest {
     private static String user_pw = "test";
     private static String user_pw_invalid = "bla";
 
-    private static final int SERVERPORT = 1080;
-    private static final String SERVERURL = "127.0.0.1";
     private static final String RESPONSE_USER_VALID =
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + "<Response authenticationSuccessful=\"true\" />";
     private static final String RESPONSE_USER_INVALID =
@@ -61,48 +53,37 @@ class LitteraProviderTest extends AbstractDatabaseEnabledTest {
 
     private LitteraProvider provider;
 
-    //    private static ClientAndProxy proxy;
-    private static ClientAndServer mockServer;
-    private static MockServerClient serverClient;
+    private static TestServlet server;
 
     @BeforeAll
-    public static void startProxy() {
-        mockServer = ClientAndServer.startClientAndServer(SERVERPORT);
-
-        serverClient = new MockServerClient(SERVERURL, SERVERPORT);
+    public static void startProxy() throws IOException {
+        server = new TestServlet();
 
         //active user
-        serverClient
-                .when(HttpRequest.request().withPath("/externauth").withQueryStringParameter("id", user_id).withQueryStringParameter("pw", user_pw))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", MediaType.TEXT_XML)).withBody(RESPONSE_USER_VALID));
+        server.when(r -> isAuthRequest(r, user_id, user_pw), MediaType.TEXT_XML, RESPONSE_USER_VALID);
 
         //wrong login name
-        serverClient.when(
-                HttpRequest.request().withPath("/externauth").withQueryStringParameter("id", user_id_invalid).withQueryStringParameter("pw", user_pw))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", MediaType.TEXT_XML)).withBody(RESPONSE_USER_INVALID));
+        server.when(r -> isAuthRequest(r, user_id_invalid, user_pw), MediaType.TEXT_XML, RESPONSE_USER_INVALID);
 
         //wrong password
-        serverClient.when(
-                HttpRequest.request().withPath("/externauth").withQueryStringParameter("id", user_id).withQueryStringParameter("pw", user_pw_invalid))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", MediaType.TEXT_XML)).withBody(RESPONSE_USER_INVALID));
+        server.when(r -> isAuthRequest(r, user_id, user_pw_invalid), MediaType.TEXT_XML, RESPONSE_USER_INVALID);
 
     }
 
+    private static boolean isAuthRequest(TestServlet.Request request, String id, String pw) {
+        return "/externauth".equals(request.path()) && request.hasQueryParameter("id", id) && request.hasQueryParameter("pw", pw);
+    }
+
     @AfterAll
-    public static void stopProxy() throws Exception {
-        serverClient.stop();
-        mockServer.stop();
-        Path logFile = Paths.get("mockserver.log");
-        if (Files.isRegularFile(logFile)) {
-            Files.delete(logFile);
-        }
+    public static void stopProxy() {
+        server.close();
     }
 
     @Override
     @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
-        provider = new LitteraProvider("external", "", "http://" + SERVERURL + ":" + SERVERPORT + "/externauth", "", 1000l);
+        provider = new LitteraProvider("external", "", server.getBaseUrl() + "/externauth", "", 1000l);
     }
 
     /**

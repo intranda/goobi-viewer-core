@@ -4505,6 +4505,18 @@ class ConfigurationTest extends AbstractTest {
 
     /**
      * @verifies return configured values
+     * @see Configuration#getAuthorityDataAllowedHosts()
+     */
+    @Test
+    void getAuthorityDataAllowedHosts_shouldReturnConfiguredValues() {
+        List<String> hosts = DataManager.getInstance().getConfiguration().getAuthorityDataAllowedHosts();
+        assertEquals(2, hosts.size());
+        assertTrue(hosts.contains("d-nb.info"));
+        assertTrue(hosts.contains("normdata.example.org"));
+    }
+
+    /**
+     * @verifies return configured values
      * @see Configuration#getHttpHeaderLoginRedirectWhitelist()
      */
     @Test
