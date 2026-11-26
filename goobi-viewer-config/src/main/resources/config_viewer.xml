@@ -2552,7 +2552,8 @@
             <discloseContentLocation>false</discloseContentLocation>
         </iiif>
 
-        <!-- Configure a secure token here that can be used to authenticate for secured REST-api endpoints -->
+        <!-- Configure a secure token here that can be used to authenticate for secured REST-api endpoints.
+             Clients must send it in the HTTP header 'token'; a token in the URL query is not accepted. -->
         <authorization>
             <token>test</token>
         </authorization>
