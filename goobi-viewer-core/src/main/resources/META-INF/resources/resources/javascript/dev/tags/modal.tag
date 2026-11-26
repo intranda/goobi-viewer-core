@@ -2,12 +2,12 @@
 
 	<div class="modal fade {modalClass}" id="{modalId}" tabindex="-1" ref="modal"
 		role="dialog"
-		aria-labelledby="{modalTitle}"
+		aria-labelledby="{modalId}-title"
 		aria-hidden="true">
 		<div class="modal-dialog modal-dialog-centered" role="document">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h1 class="modal-title">{modalTitle}</h1>
+					<h2 id="{modalId}-title" class="modal-title">{modalTitle}</h2>
 					<button class="fancy-close" data-dismiss="modal"
 						aria-label="Close">
 						<span aria-hidden="true">x</span>

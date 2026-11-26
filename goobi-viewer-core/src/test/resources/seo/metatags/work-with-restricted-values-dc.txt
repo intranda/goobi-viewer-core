@@ -1,0 +1,6 @@
+
+<link rel="schema.DCTERMS" href="http://purl.org/dc/terms/" />
+<link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
+<meta name="DC.title" content="Beispieltitel gesperrt" />
+<meta name="DC.creator" content="Mustermann, Max" />
+<meta name="DC.source" content="Mustermann, Max: Beispieltitel gesperrt." />

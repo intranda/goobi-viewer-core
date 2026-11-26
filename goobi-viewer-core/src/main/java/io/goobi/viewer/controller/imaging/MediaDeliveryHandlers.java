@@ -324,6 +324,9 @@ public class MediaDeliveryHandlers {
     }
 
     private static boolean isInPublicMediaFolder(URI uri, Configuration config) {
+        if (uri.isOpaque()) {
+            return false;
+        }
         try {
             Path path = PathConverter.getPath(uri);
             if (path == null || !path.isAbsolute()) {
@@ -332,7 +335,7 @@ public class MediaDeliveryHandlers {
             Path normalized = path.normalize();
             return normalized.startsWith(Paths.get(config.getViewerHome() + config.getCmsMediaFolder()).toAbsolutePath().normalize())
                     || normalized.startsWith(Paths.get(config.getViewerHome() + config.getTempMediaFolder()).toAbsolutePath().normalize());
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return false;
         }
     }

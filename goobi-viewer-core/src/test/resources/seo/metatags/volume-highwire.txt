@@ -1,0 +1,4 @@
+
+<meta name="citation_title" content="Beispielreihe: Dritter Band" />
+<meta name="citation_issn" content="1234-5679" />
+<meta name="citation_volume" content="3" />

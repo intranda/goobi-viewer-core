@@ -263,7 +263,8 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     @Test
     void isAllowedExternalImageUrl_shouldRejectOtherSchemesAndMalformedUrls() {
         for (String url : Arrays.asList(null, "", "s3://bucket/foo.jpg", "jar:file:///opt/foo.jar!/foo.jpg", "ftp://93.184.216.34/foo.jpg",
-                "http:///foo.jpg", "http://unresolvable-host.invalid/foo.jpg", "00000001.tif")) {
+                "http:///foo.jpg", "http://unresolvable-host.invalid/foo.jpg", "00000001.tif", "file:foo.jpg",
+                "file:///opt/digiverso/viewer/cms_media/%00foo.jpg")) {
             assertFalse(MediaDeliveryHandlers.isAllowedExternalImageUrl(url, SERVLET_PATH, config), String.valueOf(url));
         }
     }

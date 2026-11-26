@@ -924,6 +924,23 @@
     </collectionArchives>
 
 
+    <!-- metadataRoles: Maps the semantic roles title, creator, date, description, publisher, place, language, urn, doi, isbn, issn,
+         volume and license to Solr metadata fields (first field with a valid value wins;
+         for creator all listed fields are collected). Only list roles whose fields differ on this instance; a listed role replaces the built-in
+         field list completely. Built-in defaults:
+         title: MD_TITLE; creator: MD_CREATOR, MD_AUTHOR; date: MD_YEARPUBLISH, MD_DATECREATED;
+         description: MD_INFORMATION, MD_ABSTRACT, MD_CONTENTDESCRIPTION, MD_DESCRIPTION, MD_SCOPECONTENT, MD_RECORDDESCRIPTION;
+         publisher: MD_PUBLISHER; place: MD_PLACEPUBLISH; language: MD_LANGUAGE; urn: URN; doi: MD_PI_DOI, MD_PI_DOI_URL;
+         isbn: MD_ISBN; issn: MD_ISSN; volume: CURRENTNO; license: MD_ACCESSLICENSE, MD_USEANDREPRODUCTIONLICENSE -->
+    <!--
+    <metadataRoles>
+        <role name="description">
+            <field>MD_SCOPE</field>
+            <field>MD_INFORMATION</field>
+        </role>
+    </metadataRoles>
+    -->
+
     <metadata>
         <!-- metadataView: Each metadata view creates a metadata view for a record.
              Each view contains a whitelist with metadata fields, that are displayed
@@ -2535,7 +2552,8 @@
             <discloseContentLocation>false</discloseContentLocation>
         </iiif>
 
-        <!-- Configure a secure token here that can be used to authenticate for secured REST-api endpoints -->
+        <!-- Configure a secure token here that can be used to authenticate for secured REST-api endpoints.
+             Clients must send it in the HTTP header 'token'; a token in the URL query is not accepted. -->
         <authorization>
             <token>test</token>
         </authorization>
@@ -2855,8 +2873,10 @@
 
 
     <!-- settings for the developer backend page, allowing the download of instance-specific data for development purposes
-    and publishing the theme git repository to the viewer instance -->
-    <developer>
+    and publishing the theme git repository to the viewer instance.
+    The <developer> element cannot be changed through the config editor; edit it on the server.
+    developer/@enabled: If true, the developer page and its actions are available to superusers. Default is false. -->
+    <developer enabled="false">
         <!-- these scripts utilize a variable system using '{xyz}' expressions representing values from the viewer configuration file. The following variables are used:
         {config-folder-path}: The path to the viewer configuration folder, usually '/opt/digiverso/viewer/config/'
         {theme-path}: The path given by the configuration in viewer/theme/rootPath

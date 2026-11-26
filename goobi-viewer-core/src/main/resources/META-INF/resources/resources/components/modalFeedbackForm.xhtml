@@ -15,14 +15,16 @@
             id="feedbackModal"
             tabindex="-1"
             role="dialog"
-            aria-label="#msg.feedbackTitle"
+            aria-labelledby="feedbackModalTitle"
             aria-hidden="true">
             <div
                 class="modal-dialog modal-dialog-centered"
                 role="document">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h1 class="modal-title">#{msg.feedbackTitle}</h1>
+                        <h2
+                            id="feedbackModalTitle"
+                            class="modal-title">#{msg.feedbackTitle}</h2>
                         <button
                             type="button"
                             class="fancy-close"
