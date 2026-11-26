@@ -24,10 +24,15 @@ package io.goobi.viewer.api.rest.v1.authentication;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Path;
+
+import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.Test;
+
+import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 
@@ -50,5 +55,52 @@ class UserAvatarResourceTest extends AbstractRestApiTest {
                 .get()) {
             assertEquals(404, response.getStatus(), "Should return status 404");
         }
+    }
+
+    /**
+     * Checks that the avatar resource offers no upload method.
+     *
+     * @see UserAvatarResource
+     */
+    @Test
+    void post_shouldReturn405() {
+        String url = urls.path(USERS_USER_AVATAR_IMAGE).params(1l).build();
+        try (Response response = target(url)
+                .request()
+                .post(Entity.entity("x", MediaType.MULTIPART_FORM_DATA))) {
+            assertEquals(405, response.getStatus());
+        }
+    }
+
+    /**
+     * @see UserAvatarResource#getAvatarFilePath(String, Long)
+     * @verifies return path with canonical extension for image file name
+     */
+    @Test
+    void getAvatarFilePath_shouldReturnPathWithCanonicalExtensionForImageFileName() {
+        Path path = UserAvatarResource.getAvatarFilePath("Avatar.JPEG", 7L);
+        assertEquals("user_7." + ImageFileFormat.JPG.getFileExtension(), path.getFileName().toString());
+        assertEquals(UserAvatarResource.getUserAvatarFolder(), path.getParent());
+    }
+
+    /**
+     * @see UserAvatarResource#getAvatarFilePath(String, Long)
+     * @verifies throw IllegalArgumentException for non image extension
+     */
+    @Test
+    void getAvatarFilePath_shouldThrowIllegalArgumentExceptionForNonImageExtension() {
+        assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath("a.jsp", 7L));
+        assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath("noextension", 7L));
+        assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath(null, 7L));
+    }
+
+    /**
+     * @see UserAvatarResource#getAvatarFilePath(String, Long)
+     * @verifies throw IllegalArgumentException for supported non avatar format
+     */
+    @Test
+    void getAvatarFilePath_shouldThrowIllegalArgumentExceptionForSupportedNonAvatarFormat() {
+        assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath("a.pdf", 7L));
+        assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath("a.gif", 7L));
     }
 }
