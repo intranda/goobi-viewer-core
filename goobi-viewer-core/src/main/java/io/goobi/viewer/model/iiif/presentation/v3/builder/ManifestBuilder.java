@@ -565,7 +565,7 @@ public class ManifestBuilder extends AbstractBuilder {
         }
 
         if (DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingPDF()) {
-            URI uri = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_PDF).params(ele.getPi(), escapeURI(page.getFileName())).buildURI();
+            URI uri = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_PDF).paramsEncoded(ele.getPi(), escapeURI(page.getFileName())).buildURI();
             LinkingProperty pdf =
                     new LinkingProperty(LinkingTarget.PDF, createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingPDF()));
             LabeledResource resource = pdf.getResource(uri);
@@ -578,7 +578,7 @@ public class ManifestBuilder extends AbstractBuilder {
 
         if (DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingAlto() && page.isAltoAvailable()) {
             URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_ALTO)
-                    .params(ele.getPi(), Path.of(escapeURI(page.getAltoFileName())).getFileName())
+                    .paramsEncoded(ele.getPi(), Path.of(escapeURI(page.getAltoFileName())).getFileName())
                     .buildURI();
             LinkingProperty alto =
                     new LinkingProperty(LinkingTarget.ALTO, createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingAlto()));
@@ -593,10 +593,14 @@ public class ManifestBuilder extends AbstractBuilder {
         }
 
         if (DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingPlaintext() && page.isFulltextAvailable()) {
-            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
-                    .params(ele.getPi(),
-                            Path.of(Optional.ofNullable(page.getFulltextFileName()).orElse(escapeURI(page.getAltoFileName()))).getFileName())
-                    .buildURI();
+            // The full-text file name is a raw value and is encoded by params(); the ALTO fallback is already encoded by escapeURI()
+            URI uri = page.getFulltextFileName() != null
+                    ? urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
+                            .params(ele.getPi(), Path.of(page.getFulltextFileName()).getFileName())
+                            .buildURI()
+                    : urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
+                            .paramsEncoded(ele.getPi(), Path.of(escapeURI(page.getAltoFileName())).getFileName())
+                            .buildURI();
             LinkingProperty text = new LinkingProperty(LinkingTarget.PLAINTEXT,
                     createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingPlaintext()));
             LabeledResource resource = text.getResource(uri);

@@ -14,14 +14,16 @@
             id="accessTicketModal"
             tabindex="-1"
             role="dialog"
-            aria-label=""
+            aria-labelledby="accessTicketModalTitle"
             aria-hidden="true">
             <div
                 class="modal-dialog modal-dialog-centered"
                 role="document">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h1 class="modal-title">#{msg.access_tickets__unlock}</h1>
+                        <h2
+                            id="accessTicketModalTitle"
+                            class="modal-title">#{msg.access_tickets__unlock}</h2>
                         <button
                             type="button"
                             class="fancy-close"

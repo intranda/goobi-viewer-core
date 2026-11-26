@@ -1,19 +1,11 @@
 <ui:composition
     xmlns="http://www.w3.org/1999/xhtml"
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
-    <ui:fragment rendered="#{activeDocumentBean.recordLoaded}">
-        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.allowsImageView}">
-            <meta
-                name="twitter:card"
-                content="summary_large_image" />
-            <meta
-                name="twitter:image"
-                content="#{activeDocumentBean.viewManager.currentPage.getImageUrl(750)}" />
-        </ui:fragment>
-        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.video}">
-            <meta
-                name="twitter:card"
-                content="player" />
+    <ui:fragment rendered="#{seoBean.renderSocialTags}">
+        <meta
+            name="twitter:card"
+            content="#{seoBean.twitterCard}" />
+        <ui:fragment rendered="#{seoBean.twitterCard == 'player'}">
             <meta
                 name="twitter:player"
                 content="#{navigationHelper.applicationUrl}video/#{activeDocumentBean.viewManager.pi}/#{activeDocumentBean.viewManager.currentImageOrder}/" />
@@ -23,18 +15,26 @@
             <meta
                 name="twitter:player:height"
                 content="200" />
+        </ui:fragment>
+        <ui:fragment rendered="#{not empty seoBean.ogImage}">
             <meta
                 name="twitter:image"
-                content="#{activeDocumentBean.viewManager.currentPage.getImageUrl(750)}" />
+                content="#{seoBean.ogImage}" />
         </ui:fragment>
-        <meta
-            name="twitter:title"
-            content="#{activeDocumentBean.viewManager.currentStructElement.label}" />
-        <meta
-            name="twitter:description"
-            content="#{activeDocumentBean.titleBarLabel}" />
-        <meta
-            name="twitter:site"
-            content="#{configurationBean.twitterName}" />
+        <ui:fragment rendered="#{not empty seoBean.ogTitle}">
+            <meta
+                name="twitter:title"
+                content="#{seoBean.ogTitle}" />
+        </ui:fragment>
+        <ui:fragment rendered="#{not empty seoBean.description}">
+            <meta
+                name="twitter:description"
+                content="#{seoBean.description}" />
+        </ui:fragment>
+        <ui:fragment rendered="#{not empty configurationBean.twitterName}">
+            <meta
+                name="twitter:site"
+                content="#{configurationBean.twitterName}" />
+        </ui:fragment>
     </ui:fragment>
 </ui:composition>

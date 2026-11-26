@@ -15,14 +15,16 @@
             id="contentUploadModal"
             tabindex="-1"
             role="dialog"
-            aria-label="#msg.contentUploadTitle"
+            aria-labelledby="contentUploadModalTitle"
             aria-hidden="true">
             <div
                 class="modal-dialog modal-dialog-centered"
                 role="document">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h1 class="modal-title">#{msg.user__upload_content}</h1>
+                        <h2
+                            id="contentUploadModalTitle"
+                            class="modal-title">#{msg.user__upload_content}</h2>
                         <button
                             type="button"
                             class="fancy-close"

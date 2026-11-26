@@ -40,6 +40,7 @@ import org.json.JSONObject;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.IndexerTools;
+import io.goobi.viewer.controller.JsonTools;
 import io.goobi.viewer.controller.PrettyUrlTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.ArchiveConnectionException;
@@ -229,12 +230,7 @@ public class ArchiveBean implements Serializable {
         boolean ownConfig = archiveConfig != null && Objects.equals(archiveConfig.getPi(), currentResource);
         config.put("catalogType", (ownConfig ? archiveConfig.getCatalogType() : CMSArchiveConfig.CatalogType.CARD).name());
         config.put("msg", new JSONObject(translations));
-        return config.toString()
-                .replace("&", "\\u0026")
-                .replace("<", "\\u003c")
-                .replace(">", "\\u003e")
-                .replace("\u2028", "\\u2028")
-                .replace("\u2029", "\\u2029");
+        return JsonTools.escapeForScriptElement(config.toString());
     }
 
     public void toggleEntryExpansion(ArchiveEntry entry) {

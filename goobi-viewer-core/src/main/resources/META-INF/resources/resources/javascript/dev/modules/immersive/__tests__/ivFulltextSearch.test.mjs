@@ -1,6 +1,6 @@
 // media/__tests__/ivFulltextSearch.test.mjs
 import { jest } from '@jest/globals';
-import { parseSearchHits, search, nextIndex, prevIndex } from '../ivFulltextSearch.mjs';
+import { parseSearchHits, search, nextIndex, prevIndex } from '../data/ivFulltextSearch.mjs';
 
 describe('parseSearchHits', () => {
     const list = {
@@ -16,6 +16,10 @@ describe('parseSearchHits', () => {
             { page: 19, rect: { x: 10, y: 20, w: 30, h: 40 }, snippet: 'der Ring' },
             { page: 5, rect: null, snippet: 'auf der Farm' },
         ]);
+    });
+    test('takes the snippet from an Open Annotation text body (chars) as well', () => {
+        const list = { resources: [{ resource: { '@type': 'cnt:ContentAsText', chars: 'Gotha.' }, on: 'http://x/records/AC1/pages/390/canvas/' }] };
+        expect(parseSearchHits(list)[0].snippet).toBe('Gotha.');
     });
     test('malformed/empty input → []', () => {
         expect(parseSearchHits(null)).toEqual([]);
@@ -37,6 +41,17 @@ describe('parseSearchHits', () => {
             hits: [{ '@type': 'search:Hit', annotations: 'anno1', match: 'Ring', before: 'a', after: 'b' }],
         };
         expect(parseSearchHits(withContext)[0]).toMatchObject({ match: 'Ring', before: 'a', after: 'b' });
+    });
+    test('passes through layoutTag and styleClass of hits in annotation blocks', () => {
+        const list = {
+            resources: [
+                { '@id': 'a', resource: { value: 'Adelung' }, on: 'x/pages/2/canvas/#xywh=1,2,3,4', layoutTag: 'gr_jacob_grimm', styleClass: 'alto-tag-color-1' },
+                { '@id': 'b', resource: { value: 'die' }, on: 'x/pages/2/canvas/#xywh=5,6,7,8' },
+            ],
+        };
+        const [anno, printed] = parseSearchHits(list);
+        expect([anno.layoutTag, anno.styleClass]).toEqual(['gr_jacob_grimm', 'alto-tag-color-1']);
+        expect([printed.layoutTag, printed.styleClass]).toEqual([undefined, undefined]);
     });
     test('resolves page and rect from `on` given as an object with @id', () => {
         const list = { resources: [{ resource: { value: 'x' }, on: { '@id': 'http://x/records/AC1/pages/9/canvas/#xywh=1,2,3,4' } }] };
@@ -135,9 +150,9 @@ describe('search (paged fetch, injected fetchFn)', () => {
         await expect(search('PI', 'http://api', 'w', fetchFn, 5)).resolves.toEqual([]);
     });
 
-    test('returns [] when the first page response is not ok', async () => {
+    test('rejects when the first page response is not ok (a server error is not "no hits")', async () => {
         const fetchFn = jest.fn().mockResolvedValue({ ok: false, status: 500 });
-        await expect(search('PI', 'http://api', 'w', fetchFn, 5)).resolves.toEqual([]);
+        await expect(search('PI', 'http://api', 'w', fetchFn, 5)).rejects.toThrow('HTTP 500');
         expect(fetchFn).toHaveBeenCalledTimes(1);
     });
 

@@ -45,6 +45,7 @@ import org.omnifaces.cdi.PushContext;
 
 import com.ocpsoft.pretty.PrettyContext;
 
+import io.goobi.viewer.api.rest.v2.auth.AuthorizationFlowResource;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.controller.NetTools;
@@ -1096,8 +1097,33 @@ public class UserBean implements Serializable {
         return origin;
     }
 
+    /**
+     * Returns the external origin and clears it, so that it only applies to the login that the external client started.
+     *
+     * @return the origin, or null if none is set
+     * @should return origin and clear it
+     */
+    public String consumeOrigin() {
+        String ret = origin;
+        origin = null;
+        return ret;
+    }
+
+    /**
+     * Sets the external origin of an IIIF Auth client that opened the login page. The value comes from the URL and is written into the script of
+     * the login complete page, so only a plain origin (scheme, host, optional port) is accepted; anything else clears the origin.
+     *
+     * @param origin origin from the request
+     * @should accept valid origin
+     * @should reject origin with quotes or markup
+     * @should reject origin with path
+     */
     public void setOrigin(String origin) {
-        logger.debug("setOrigin: {}", origin);
+        if (StringUtils.isNotEmpty(origin) && !AuthorizationFlowResource.isValidOrigin(origin)) {
+            logger.warn("Rejected invalid origin.");
+            this.origin = null;
+            return;
+        }
         this.origin = origin;
     }
 

@@ -145,7 +145,7 @@ public class ImageHandler {
         } else if (isExternalUrl(filepath)) {
             return filepath;
         } else if (urls != null) {
-            ApiPath path = this.urls.path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_INFO).params(escPi, escFilename);
+            ApiPath path = this.urls.path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_INFO).paramsEncoded(escPi, escFilename);
             if (pageType != null) {
                 path = path.query("pageType", pageType.name());
             }
@@ -218,7 +218,7 @@ public class ImageHandler {
             apiUri = fileUri;
         } else {
             //create internal imageInformation uri
-            apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).params(page.getPi(), fileUri).buildURI();
+            apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(page.getPi(), fileUri).buildURI();
         }
 
         ViewAttributes viewAttributes = new ViewAttributes(page, docStruct, pageType);
@@ -241,7 +241,7 @@ public class ImageHandler {
 
         boolean access = page.isAccessPermissionImage();
         ImageInformation info =
-                (Version.v2 == RestApiManager.getVersionToUseForIIIF()) ? new ImageInformation(apiUri) : new ImageInformation3(apiUri);
+                (Version.v2 == RestApiManager.getVersionToUseForIIIF()) ? new ImageInformation3(apiUri) : new ImageInformation(apiUri);
         info.setWidth(width);
         info.setHeight(height);
 

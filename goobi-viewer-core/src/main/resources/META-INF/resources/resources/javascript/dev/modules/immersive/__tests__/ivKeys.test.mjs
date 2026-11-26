@@ -3,7 +3,7 @@
  * listener, handlers consulted in priority order, first consumer wins.
  */
 import { jest } from '@jest/globals';
-import { createKeyDispatcher, registerViewerNavKeys, readCharKeysEnabled, writeCharKeysEnabled, pageStorage } from '../ivKeys.mjs';
+import { createKeyDispatcher, registerViewerNavKeys, KEY_PRIORITY, readCharKeysEnabled, writeCharKeysEnabled, pageStorage } from '../shared/ivKeys.mjs';
 
 describe('createKeyDispatcher', () => {
     test('consults handlers in priority order and stops at the first consumer', () => {
@@ -92,7 +92,6 @@ describe('registerViewerNavKeys', () => {
     test('resets on 0 and zooms on the +/- keys of either layout', () => {
         expect(dispatch('0')).toBe(true);
         expect(viewer.resetView).toHaveBeenCalledTimes(1);
-        // German '+' and US 'Shift+=' both arrive as '+' / '='; both zoom in
         expect(dispatch('+')).toBe(true);
         expect(dispatch('=')).toBe(true);
         expect(viewer.zoomIn).toHaveBeenCalledTimes(2);
@@ -120,6 +119,14 @@ describe('registerViewerNavKeys', () => {
         expect(viewer.rotateRight).toHaveBeenCalledTimes(2);
     });
 
+    test('Caps Lock does not flip the rotation: plain R rotates right, Shift+R left', () => {
+        expect(dispatch('R')).toBe(true);
+        expect(viewer.rotateRight).toHaveBeenCalledTimes(1);
+        expect(viewer.rotateLeft).not.toHaveBeenCalled();
+        expect(dispatch('R', { shiftKey: true })).toBe(true);
+        expect(viewer.rotateLeft).toHaveBeenCalledTimes(1);
+    });
+
     test('ignores the zoom keys when the record forbids zooming', () => {
         viewer.allowZoom = false;
         expect(dispatch('+')).toBe(false);
@@ -127,7 +134,6 @@ describe('registerViewerNavKeys', () => {
         expect(dispatch('ArrowUp', { shiftKey: true })).toBe(false);
         expect(viewer.zoomIn).not.toHaveBeenCalled();
         expect(viewer.zoomOut).not.toHaveBeenCalled();
-        // paging stays available without zoom rights
         expect(dispatch('ArrowRight')).toBe(true);
         expect(viewer.next).toHaveBeenCalledTimes(1);
     });
@@ -253,7 +259,7 @@ describe('single-character shortcuts switch', () => {
     test('a key event without a key, as autofill sends it, is left alone', () => {
         document.body.innerHTML = '<div data-immersive-image tabindex="-1"></div>';
         const keys = createKeyDispatcher();
-        registerViewerNavKeys(keys, viewerStub(), document.querySelector('[data-immersive-image]'), 50, () => false);
+        registerViewerNavKeys(keys, viewerStub(), document.querySelector('[data-immersive-image]'), KEY_PRIORITY.viewerNav, () => false);
         expect(() => keys.handleEvent({ target: document.body })).not.toThrow();
     });
 
@@ -261,7 +267,7 @@ describe('single-character shortcuts switch', () => {
         document.body.innerHTML = '<div data-immersive-image tabindex="-1"></div>';
         const keys = createKeyDispatcher();
         const viewer = viewerStub();
-        registerViewerNavKeys(keys, viewer, document.querySelector('[data-immersive-image]'), 50, () => false);
+        registerViewerNavKeys(keys, viewer, document.querySelector('[data-immersive-image]'), KEY_PRIORITY.viewerNav, () => false);
         const press = (key, extra = {}) => keys.handleEvent({ key, target: document.body, ...extra });
 
         ['0', 'r', 'R', '+', '-'].forEach((key) => expect(press(key)).toBe(false));
@@ -273,5 +279,67 @@ describe('single-character shortcuts switch', () => {
         expect(viewer.next).toHaveBeenCalled();
         expect(press('ArrowUp', { shiftKey: true })).toBe(true);
         expect(viewer.zoomIn).toHaveBeenCalled();
+    });
+});
+
+describe('createKeyDispatcher dispatch stability', () => {
+    test('a handler that unregisters itself during dispatch does not make the next one skip', () => {
+        const keys = createKeyDispatcher();
+        const second = jest.fn(() => true);
+        const unregister = keys.register(10, () => {
+            unregister();
+            return false;
+        });
+        keys.register(20, second);
+        expect(keys.handleEvent({ key: 'x' })).toBe(true);
+        expect(second).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('createKeyDispatcher teardown', () => {
+    test('register returns an unregister function', () => {
+        const keys = createKeyDispatcher();
+        const off = keys.register(10, () => true);
+        expect(keys.handleEvent({ key: 'x' })).toBe(true);
+        off();
+        expect(keys.handleEvent({ key: 'x' })).toBe(false);
+    });
+
+    test('attach never binds twice; detach removes the document listener', () => {
+        const keys = createKeyDispatcher();
+        const seen = jest.fn(() => true);
+        keys.register(10, seen);
+        keys.attach(document);
+        keys.attach(document);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+        expect(seen).toHaveBeenCalledTimes(1);
+        keys.detach();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+        expect(seen).toHaveBeenCalledTimes(1);
+    });
+
+    test('registerViewerNavKeys returns a handle whose destroy unregisters the keys', () => {
+        const keys = createKeyDispatcher();
+        const viewer = { next: jest.fn(), prev: jest.fn(), allowZoom: true };
+        const nav = registerViewerNavKeys(keys, viewer, null);
+        expect(keys.handleEvent({ key: 'ArrowRight', target: document.body })).toBe(true);
+        nav.destroy();
+        expect(keys.handleEvent({ key: 'ArrowRight', target: document.body })).toBe(false);
+        expect(viewer.next).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('KEY_PRIORITY', () => {
+    test('is one ascending ladder without duplicates, and the viewer keys default to their slot', () => {
+        const values = Object.values(KEY_PRIORITY);
+        expect(values).toEqual([...values].sort((a, b) => a - b));
+        expect(new Set(values).size).toBe(values.length);
+        const keys = createKeyDispatcher();
+        const order = [];
+        keys.register(KEY_PRIORITY.viewerNav + 1, () => (order.push('after'), false));
+        registerViewerNavKeys(keys, { next: jest.fn(), allowZoom: true }, null);
+        keys.register(KEY_PRIORITY.viewerNav - 1, () => (order.push('before'), false));
+        keys.handleEvent({ key: 'ArrowRight', target: document.body });
+        expect(order).toEqual(['before']);
     });
 });

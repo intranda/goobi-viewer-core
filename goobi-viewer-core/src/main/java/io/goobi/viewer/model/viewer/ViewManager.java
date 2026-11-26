@@ -57,6 +57,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -67,6 +68,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.jdom2.JDOMException;
 import org.json.JSONObject;
@@ -85,6 +87,7 @@ import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -147,6 +150,7 @@ import io.goobi.viewer.model.toc.TOC;
 import io.goobi.viewer.model.transkribus.TranskribusJob;
 import io.goobi.viewer.model.transkribus.TranskribusSession;
 import io.goobi.viewer.model.transkribus.TranskribusUtils;
+import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.variables.VariableReplacer;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
@@ -198,9 +202,10 @@ public class ViewManager implements Serializable {
     /** Top level document. */
     private StructElement topStructElement;
 
-    // Cached result of getHighwirePressMetaTags() — topStructElement and downloadResources are
-    // stable for the lifetime of this ViewManager, so the output never changes.
-    private String highwireMetaTagsCache = null;
+    // Highwire tags together with the language they were built for, kept in one immutable value so that concurrent requests
+    // of one session in different languages cannot pair a language with the other language's tags. Unsynchronized on purpose:
+    // a lost update only means one more computation.
+    private CachedMetaTags highwireMetaTagsCache = null;
 
     /** Currently selected document. */
     private StructElement currentStructElement;
@@ -210,6 +215,8 @@ public class ViewManager implements Serializable {
 
     /** Table of contents object. Volatile so that the post-lock write in ActiveDocumentBean.update() is immediately visible to all threads. */
     private volatile TOC toc; //NOSONAR S3077: set once post-lock, safe publication
+    /** Lazily built TOCs of the groups this record belongs to, keyed by GROUPID_* field. Independent of {@link #toc}. */
+    private final Map<String, TOC> groupTocs = new ConcurrentHashMap<>();
 
     /**
      * @deprecated image rotation is done solely in browser frontend
@@ -2434,7 +2441,9 @@ public class ViewManager implements Serializable {
 
         if (accessPermissionPdf == null) {
             try {
-                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF);
+                // The record PDF contains all pages, which can be more restricted than the record itself
+                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF)
+                        && AccessConditionUtils.isAllPagesGrantedForPdf(getPi(), null, BeanUtils.getRequest());
             } catch (IndexUnreachableException e) {
                 logger.debug("IndexUnreachableException thrown here: {}", e.getMessage());
                 return false;
@@ -2975,6 +2984,58 @@ public class ViewManager implements Serializable {
         return toc;
     }
 
+    /**
+     * Returns the table of contents of the group this record belongs to via the given group field, e.g. all episodes of the podcast an episode
+     * belongs to ({@code GROUPID_PODCAST}). The first element is the group itself, followed by all members the current request may list, sorted by
+     * the matching GROUPORDER_* field. The record's own TOC ({@link #getToc()}) is not affected. The result is built on first access and cached.
+     *
+     * @param groupIdField Solr field holding the group identifier (GROUPID_*)
+     * @return TOC of the group; null if the record does not belong to a group via this field or the group is not found or not accessible
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @throws DAOException
+     * @throws ViewerConfigurationException
+     * @should return toc of group for member
+     * @should return null if record is no member
+     * @should return cached toc
+     */
+    public TOC getGroupToc(String groupIdField)
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        if (groupIdField == null || !groupIdField.startsWith(SolrConstants.PREFIX_GROUPID) || topStructElement == null
+                || topStructElement.getGroupMemberships() == null) {
+            return null;
+        }
+        String groupPi = topStructElement.getGroupMemberships().get(groupIdField);
+        if (StringUtils.isBlank(groupPi)) {
+            return null;
+        }
+        TOC cached = groupTocs.get(groupIdField);
+        if (cached != null) {
+            return cached;
+        }
+
+        String query = new StringBuilder("+").append(SolrConstants.PI)
+                .append(':')
+                .append(ClientUtils.escapeQueryChars(groupPi))
+                .append(" +")
+                .append(SolrConstants.DOCTYPE)
+                .append(':')
+                .append(DocType.GROUP)
+                .append(SearchHelper.getAllSuffixes())
+                .toString();
+        SolrDocument groupDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        if (groupDoc == null) {
+            logger.debug("Group {} referenced in {} of {} not found or not accessible", groupPi, groupIdField, pi);
+            return null;
+        }
+        StructElement group = new StructElement((String) groupDoc.getFieldValue(SolrConstants.IDDOC), groupDoc);
+        TOC groupToc = new TOC();
+        groupToc.generate(group, false, getMimeType(), 1);
+        // Concurrent first calls may build the TOC twice; the first stored instance wins
+        TOC existing = groupTocs.putIfAbsent(groupIdField, groupToc);
+        return existing != null ? existing : groupToc;
+    }
+
     public void setToc(TOC toc) {
         this.toc = toc;
     }
@@ -3111,6 +3172,11 @@ public class ViewManager implements Serializable {
         return this.getMediaType().isWebArchive()
                 || StringUtils.isNotBlank(this.topStructElement.getMetadataValue(SolrConstants.MD_WEBARCHIVE_IDENTIFIER));
 
+    }
+
+    public boolean isPodcastEpisode() {
+        return this.topStructElement != null
+                && PodloveEpisodeResourceBuilder.DOCSTRCT_PODCAST_EPISODE.equalsIgnoreCase(this.topStructElement.getDocStructType());
     }
 
     public Long getPageCountWithAlto() throws IndexUnreachableException, PresentationException {
@@ -3266,7 +3332,7 @@ public class ViewManager implements Serializable {
             return DataManager.getInstance()
                     .getRestApiManager()
                     .getContentApiManager()
-                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).params(localPi, filenameEncoded).build())
+                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).paramsEncoded(localPi, filenameEncoded).build())
                     .map(url -> new LabeledLink(filename, url, 0))
                     .orElse(LabeledLink.EMPTY);
         } catch (IndexUnreachableException | URISyntaxException e) {
@@ -3433,29 +3499,55 @@ public class ViewManager implements Serializable {
     /**
      * Generates DC meta tags for the head of a HTML page.
      *
-     * @return String with tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should return empty string if access ticket required
      */
     public String getDublinCoreMetaTags() {
-        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement);
+        if (isRecordAccessTicketRequired()) {
+            return "";
+        }
+        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement, IPolyglott.getCurrentLocale());
     }
 
     /**
-     * getHighwirePressMetaTags.
+     * Generates Highwire Press meta tags for the head of a HTML page in the current language.
      *
      * @return String with tags
      */
     public String getHighwirePressMetaTags() {
-        if (highwireMetaTagsCache == null) {
-            // topStructElement and downloadResources are stable for the lifetime of this ViewManager,
-            // so the result is computed once and reused to avoid a repeated Solr call for the anchor.
-            try {
-                highwireMetaTagsCache = MetadataTools.generateHighwirePressMetaTags(this.topStructElement, getDownloadResources());
-            } catch (IndexUnreachableException | ViewerConfigurationException | PresentationException e) {
-                logger.error(e.getMessage(), e);
-                highwireMetaTagsCache = "";
-            }
+        return getHighwirePressMetaTags(IPolyglott.getCurrentLocale());
+    }
+
+    /**
+     * Generates Highwire Press meta tags for the given language.
+     *
+     * <p>topStructElement, anchorStructElement and downloadResources are stable for the lifetime of this ViewManager, so the result is
+     * computed once per language.
+     *
+     * @param locale language of the tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should recompute after language change
+     * @should return cached tags for same language
+     * @should return empty string if access ticket required
+     * @should not serve cached tags while access ticket required
+     */
+    String getHighwirePressMetaTags(Locale locale) {
+        if (isRecordAccessTicketRequired()) {
+            return "";
         }
-        return highwireMetaTagsCache;
+        CachedMetaTags cached = highwireMetaTagsCache;
+        if (cached != null && Objects.equals(cached.locale(), locale)) {
+            return cached.tags();
+        }
+        String tags;
+        try {
+            tags = MetadataTools.generateHighwirePressMetaTags(this.topStructElement, this.anchorStructElement, getDownloadResources(), locale);
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.error(e.getMessage(), e);
+            tags = "";
+        }
+        highwireMetaTagsCache = new CachedMetaTags(locale, tags);
+        return tags;
     }
 
     /**
@@ -4621,5 +4713,14 @@ public class ViewManager implements Serializable {
                 .map(urls -> urls.path(ApiUrls.RECORDS_RECORD, ApiUrls.RECORDS_WEBARCHIVE).params(this.pi).buildURI())
                 .orElse(null);
 
+    }
+
+    /**
+     * Meta tags built for one language.
+     *
+     * @param locale language the tags were built for
+     * @param tags generated tags
+     */
+    private record CachedMetaTags(Locale locale, String tags) implements Serializable {
     }
 }

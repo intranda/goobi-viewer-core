@@ -16,16 +16,24 @@
 package io.goobi.viewer.managedbeans;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.managedbeans.tabledata.TableDataProvider.SortOrder;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.clients.ClientApplication;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 
@@ -74,6 +82,149 @@ class AdminClientsBeanTest {
         assertEquals(2, pageList.size());
         assertEquals("Name_10", pageList.get(1).getName());
         assertEquals("Name_100", pageList.get(0).getName());
+    }
+
+    /**
+     * @see AdminClientsBean#setSelectedClientId(Long)
+     * @verifies select client for superuser
+     */
+    @Test
+    void setSelectedClientId_shouldSelectClientForSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        ClientApplication client = createClient(5);
+        Mockito.when(dao.getClientApplication(5L)).thenReturn(client);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
+            bean.setSelectedClientId(5L);
+        }
+        assertSame(client, bean.getSelectedClient());
+    }
+
+    /**
+     * @see AdminClientsBean#setSelectedClientId(Long)
+     * @verifies not select client for non superuser
+     */
+    @Test
+    void setSelectedClientId_shouldNotSelectClientForNonSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        Mockito.when(dao.getClientApplication(5L)).thenReturn(createClient(5));
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
+            bean.setSelectedClientId(5L);
+        }
+        assertNull(bean.getSelectedClient());
+        verify(dao, never()).getClientApplication(anyLong());
+    }
+
+    /**
+     * @see AdminClientsBean#accept(ClientApplication)
+     * @verifies not grant access for non superuser
+     */
+    @Test
+    void accept_shouldNotGrantAccessForNonSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        ClientApplication client = createClient(5);
+        client.setAccessStatus(AccessStatus.REQUESTED);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
+            bean.accept(client);
+        }
+        assertEquals(AccessStatus.REQUESTED, client.getAccessStatus());
+        verify(dao, never()).saveClientApplication(any());
+    }
+
+    /**
+     * @see AdminClientsBean#save(ClientApplication)
+     * @verifies save client for superuser
+     */
+    @Test
+    void save_shouldSaveClientForSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        ClientApplication client = createClient(5);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
+            bean.save(client);
+        }
+        verify(dao).saveClientApplication(client);
+    }
+
+    /**
+     * @see AdminClientsBean#save(ClientApplication)
+     * @verifies not save client for non superuser
+     */
+    @Test
+    void save_shouldNotSaveClientForNonSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
+            bean.save(createClient(5));
+        }
+        verify(dao, never()).saveClientApplication(any());
+    }
+
+    /**
+     * @see AdminClientsBean#delete(ClientApplication)
+     * @verifies delete client for superuser
+     */
+    @Test
+    void delete_shouldDeleteClientForSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        ClientApplication client = createClient(5);
+        client.setId(5L);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
+            bean.delete(client);
+        }
+        verify(dao).deleteClientApplication(5L);
+    }
+
+    /**
+     * @see AdminClientsBean#delete(ClientApplication)
+     * @verifies not delete client for non superuser
+     */
+    @Test
+    void delete_shouldNotDeleteClientForNonSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        ClientApplication client = createClient(5);
+        client.setId(5L);
+        // No user bean at all, as for an anonymous request
+        try (MockedStatic<BeanUtils> beanUtils = Mockito.mockStatic(BeanUtils.class)) {
+            beanUtils.when(BeanUtils::getUserBean).thenReturn(null);
+            bean.delete(client);
+        }
+        verify(dao, never()).deleteClientApplication(anyLong());
+    }
+
+    /**
+     * @see AdminClientsBean#reject(ClientApplication)
+     * @verifies not delete client for non superuser
+     */
+    @Test
+    void reject_shouldNotDeleteClientForNonSuperuser() throws DAOException {
+        IDAO dao = Mockito.mock(IDAO.class);
+        AdminClientsBean bean = new AdminClientsBean(dao, 10);
+        ClientApplication client = createClient(5);
+        client.setId(5L);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
+            bean.reject(client);
+        }
+        verify(dao, never()).deleteClientApplication(anyLong());
+    }
+
+    /**
+     * Mocks {@link BeanUtils#getUserBean()} with a user bean whose {@link UserBean#isAdmin()} returns the given value. The caller must close the
+     * returned mock.
+     *
+     * @param admin true for a superuser
+     * @return Static mock of {@link BeanUtils}
+     */
+    private static MockedStatic<BeanUtils> mockUserBean(boolean admin) {
+        UserBean userBean = Mockito.mock(UserBean.class);
+        Mockito.when(userBean.isAdmin()).thenReturn(admin);
+        MockedStatic<BeanUtils> beanUtils = Mockito.mockStatic(BeanUtils.class);
+        beanUtils.when(BeanUtils::getUserBean).thenReturn(userBean);
+        return beanUtils;
     }
 
     /**

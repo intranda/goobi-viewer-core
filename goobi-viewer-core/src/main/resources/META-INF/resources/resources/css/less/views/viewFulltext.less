@@ -32,6 +32,15 @@
             max-width: 100%;
         }
     }
+
+    /* ALTO */
+    &__alto {
+        padding: 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: 0;
+        background-color: var(--bg-subtle);
+        color: var(--fg-default);
+    }
     /* POPOVER BUTTON */
     &__popover-button {
         display: flex;
@@ -100,6 +109,56 @@
     }
 }
 
+/* ALTO LAYOUT */
+.alto-fulltext {
+    &__page {
+        display: flex;
+        align-items: flex-start;
+        gap: 1.5rem;
+
+        & + & {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-strong);
+        }
+    }
+
+    &__main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    &__margin {
+        flex: 0 0 22%;
+        max-width: 22%;
+        color: var(--fg-secondary);
+        font-size: 0.85em;
+        font-style: italic;
+    }
+}
+
+.alto-block {
+    margin: 0 0 0.75rem 0;
+
+    &:last-child {
+        margin-bottom: 0;
+    }
+}
+
+.alto-tag {
+    &--underline {
+        text-decoration-line: underline;
+    }
+
+    &--strikethrough {
+        text-decoration-line: line-through;
+    }
+
+    &--underline&--strikethrough {
+        text-decoration-line: underline line-through;
+    }
+}
+
 /* BREAKPOINT FOR LARGE DESKTOPS */
 @media screen and (max-width: @largeBreakpoint) {
 }
@@ -110,6 +169,14 @@
 
 /* BREAKPOINT FOR TABLETS */
 @media screen and (max-width: @smallBreakpoint) {
+    .alto-fulltext__page {
+        flex-direction: column;
+    }
+
+    .alto-fulltext__margin {
+        flex-basis: auto;
+        max-width: 100%;
+    }
 }
 
 /* BREAKPOINT FOR SMARTPHONES */

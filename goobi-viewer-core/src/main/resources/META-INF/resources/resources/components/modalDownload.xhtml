@@ -38,16 +38,14 @@
             id="#{cc.attrs.modalId}"
             tabindex="-1"
             role="dialog"
-            aria-labelledby="#{cc.attrs.modalId}__heading #{cc.attrs.modalId}__title"
+            aria-labelledby="#{cc.attrs.modalId}__heading #{cc.attrs.modalId}-title"
             aria-hidden="true">
             <div class="modal-dialog">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h1
-                            id="#{cc.attrs.modalId}__title"
-                            class="modal-title">
-                            #{cc.attrs.title}
-                        </h1>
+                        <h2
+                            id="#{cc.attrs.modalId}-title"
+                            class="modal-title">#{cc.attrs.title}</h2>
                         <button
                             type="button"
                             class="fancy-close"

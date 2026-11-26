@@ -5,8 +5,8 @@
  * leave it on <body>).
  */
 import { jest } from '@jest/globals';
-import { setupShortcutsModal } from '../ivShortcutsModal.mjs';
-import { createKeyDispatcher } from '../ivKeys.mjs';
+import { setupShortcutsModal } from '../ui/ivShortcutsModal.mjs';
+import { createKeyDispatcher } from '../shared/ivKeys.mjs';
 
 function mountMarkup(storage) {
     document.body.innerHTML = `
@@ -20,8 +20,9 @@ function mountMarkup(storage) {
         <input id="someInput" type="text" />`;
     const keys = createKeyDispatcher();
     const closePanels = jest.fn();
-    setupShortcutsModal(closePanels, keys, storage);
+    const modal = setupShortcutsModal(closePanels, keys, storage);
     return {
+        modal,
         charKeysToggle: document.querySelector('[data-immersive-shortcuts-char-keys]'),
         keys,
         closePanels,
@@ -144,5 +145,25 @@ describe('setupShortcutsModal', () => {
         charKeysToggle.checked = false;
         charKeysToggle.dispatchEvent(new Event('change'));
         expect(trigger.hasAttribute('data-char-keys-off')).toBe(true);
+    });
+});
+
+describe('setupShortcutsModal teardown', () => {
+    test('destroy detaches the trigger and the dispatcher handler', () => {
+        const { modal, keys, overlay, trigger } = mountMarkup();
+        modal.destroy();
+        trigger.click();
+        expect(overlay.hidden).toBe(true);
+        expect(keys.handleEvent(question())).toBe(false);
+    });
+
+    test('destroy also stops following the single-character switch', () => {
+        const data = {};
+        const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { modal, trigger } = mountMarkup(storage);
+        modal.destroy();
+        data['goobi.viewer.immersive.charKeys'] = 'off';
+        window.dispatchEvent(new Event('storage'));
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(false);
     });
 });

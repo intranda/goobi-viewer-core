@@ -284,4 +284,76 @@ class PersistentAnnotationTest extends AbstractDatabaseEnabledTest {
         assertEquals(one, other);
         assertEquals(one.hashCode(), other.hashCode());
     }
+
+    /**
+     * @param creatorId id of the annotation's creator; null for an annotation without creator
+     * @return annotation with the given creator
+     */
+    private static CrowdsourcingAnnotation annotationWithCreator(Long creatorId) {
+        CrowdsourcingAnnotation anno = new CrowdsourcingAnnotation();
+        if (creatorId != null) {
+            User owner = new User();
+            owner.setId(creatorId);
+            anno.setCreator(owner);
+        }
+        return anno;
+    }
+
+    /**
+     * @param id user id
+     * @param superuser whether the user is a superuser
+     * @return user
+     */
+    private static User user(Long id, boolean superuser) {
+        User user = new User();
+        user.setId(id);
+        user.setSuperuser(superuser);
+        return user;
+    }
+
+    /**
+     * @see PersistentAnnotation#mayDelete(User)
+     * @verifies return true for creator
+     */
+    @Test
+    void mayDelete_shouldReturnTrueForCreator() {
+        Assertions.assertTrue(annotationWithCreator(11L).mayDelete(user(11L, false)));
+    }
+
+    /**
+     * @see PersistentAnnotation#mayDelete(User)
+     * @verifies return true for superuser if annotation has no creator
+     */
+    @Test
+    void mayDelete_shouldReturnTrueForSuperuserIfAnnotationHasNoCreator() {
+        Assertions.assertTrue(annotationWithCreator(null).mayDelete(user(12L, true)));
+    }
+
+    /**
+     * @see PersistentAnnotation#mayDelete(User)
+     * @verifies return false for other user if annotation has no creator
+     */
+    @Test
+    void mayDelete_shouldReturnFalseForOtherUserIfAnnotationHasNoCreator() {
+        Assertions.assertFalse(annotationWithCreator(null).mayDelete(user(12L, false)));
+    }
+
+    /**
+     * @see PersistentAnnotation#mayDelete(User)
+     * @verifies return false for other user
+     */
+    @Test
+    void mayDelete_shouldReturnFalseForOtherUser() {
+        Assertions.assertFalse(annotationWithCreator(11L).mayDelete(user(12L, false)));
+    }
+
+    /**
+     * @see PersistentAnnotation#mayDelete(User)
+     * @verifies return false if user is null
+     */
+    @Test
+    void mayDelete_shouldReturnFalseIfUserIsNull() {
+        Assertions.assertFalse(annotationWithCreator(11L).mayDelete(null));
+        Assertions.assertFalse(annotationWithCreator(null).mayDelete(null));
+    }
 }

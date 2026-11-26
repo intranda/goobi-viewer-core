@@ -27,9 +27,12 @@ import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.io.File;
 import java.io.IOException;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
@@ -43,8 +46,10 @@ import de.intranda.digiverso.ocr.alto.model.structureclasses.lineelements.Word;
 import de.intranda.digiverso.ocr.alto.model.structureclasses.logical.Tag;
 import de.intranda.digiverso.ocr.alto.utils.AltoCoords;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.model.ner.ElementReference;
 import io.goobi.viewer.api.rest.model.ner.NERTag;
 import io.goobi.viewer.api.rest.model.ner.TagCount;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -248,15 +253,36 @@ class ALTOToolsTest extends AbstractTest {
     }
 
     /**
+     * @see ALTOTools#getFulltextHtml(String,String,Locale)
      * @verifies include authority data URI attributes in output
      */
     @Test
-    void getFulltext_shouldIncludeAuthorityDataURIAttributesInOutput() throws Exception {
+    void getFulltextHtml_shouldIncludeAuthorityDataURIAttributesInOutput() throws Exception {
         File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
         Assertions.assertTrue(file.isFile());
-        String text = ALTOTools.getFulltext(file.toPath(), StringTools.DEFAULT_ENCODING);
+        // Named-entity button markup lives on the HTML display path (getFulltextHtml), not the plain-text path.
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+        String text = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, null);
         Assertions.assertNotNull(text);
         Assertions.assertTrue(text.contains("data-entity-authority-data-uri="));
+    }
+
+    /**
+     * The plain-text extraction path must not carry any HTML markup (no NER buttons, no layout spans).
+     *
+     * @see ALTOTools#getFulltext(String,String,boolean)
+     * @verifies return plain text without markup
+     */
+    @Test
+    void getFulltext_shouldReturnPlainTextWithoutMarkup() throws Exception {
+        File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+        String text = ALTOTools.getFulltext(alto, StringTools.DEFAULT_ENCODING, false);
+        Assertions.assertNotNull(text);
+        Assertions.assertFalse(text.contains("<button"), text);
+        Assertions.assertFalse(text.contains("view-fulltext__entity-action-button"), text);
+        Assertions.assertFalse(text.contains("<span"), text);
     }
 
     /**
@@ -273,7 +299,8 @@ class ALTOToolsTest extends AbstractTest {
     void enrich_shouldEnrichEveryWordThatReferencesANamedEntityTag() throws Exception {
         File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
         Assertions.assertTrue(file.isFile());
-        String text = ALTOTools.getFulltext(file.toPath(), StringTools.DEFAULT_ENCODING);
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+        String text = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, null);
         Assertions.assertNotNull(text);
         int buttonCount = StringUtils.countMatches(text, "view-fulltext__entity-action-button");
         Assertions.assertTrue(buttonCount >= 2,
@@ -294,7 +321,7 @@ class ALTOToolsTest extends AbstractTest {
         File file = new File("src/test/resources/data/alto_ner_multiword.xml");
         Assertions.assertTrue(file.isFile());
         String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
-        String text = ALTOTools.getFulltext(alto, StringTools.DEFAULT_ENCODING, false);
+        String text = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, null);
         Assertions.assertNotNull(text);
 
         // Each word of the multi-word entity becomes its own button showing its own content.
@@ -307,6 +334,100 @@ class ALTOToolsTest extends AbstractTest {
         // Three words of the person entity plus the single-word location entity.
         int buttonCount = StringUtils.countMatches(text, "view-fulltext__entity-action-button");
         Assertions.assertEquals(4, buttonCount, "Expected 4 word-level entity buttons, found " + buttonCount + ": " + text);
+    }
+
+    /**
+     * Regression guard: words referenced only by layout tags (e.g. gr_unterstrichen) must not be turned into
+     * named-entity buttons. They receive layout markup (a span) instead.
+     *
+     * @see NamedEntityEnricher#enrich(String, de.intranda.digiverso.ocr.alto.model.structureclasses.lineelements.LineElement)
+     * @verifies not enrich words referenced only by layout tags
+     */
+    @Test
+    void enrich_shouldNotEnrichWordsReferencedOnlyByLayoutTags() throws Exception {
+        File file = new File("src/test/resources/data/alto_layouttags.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+        String text = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, null);
+        Assertions.assertNotNull(text);
+        // The fixture carries only layout tags (no NamedEntityTag), so no entity buttons must be produced ...
+        Assertions.assertFalse(text.contains("view-fulltext__entity-action-button"), text);
+        // ... but the underlined words must still receive layout markup (style class comes from the test config's
+        // altoLayoutTags mapping: gr_unterstrichen -> test-underline).
+        Assertions.assertTrue(text.contains("test-underline"), text);
+    }
+
+    /**
+     * @see ALTOTools#getLayoutTags(String,String,String,Collection)
+     * @verifies return layout tags with references
+     * @verifies filter by label
+     */
+    @Test
+    void getLayoutTags_shouldReturnLayoutTagsWithReferencesAndFilterByLabel() throws Exception {
+        File file = new File("src/test/resources/data/alto_layouttags.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+
+        List<TagCount> all = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, null, Collections.emptySet());
+        Assertions.assertNotNull(all);
+        Set<String> values = new LinkedHashSet<>();
+        for (TagCount tc : all) {
+            values.add(tc.getValue());
+            // each label aggregates its occurrences as references with coordinates + content
+            Assertions.assertFalse(tc.getReferences().isEmpty());
+            Assertions.assertEquals(tc.getReferences().size(), tc.getCounter().intValue());
+        }
+        Assertions.assertTrue(values.contains("gr_jacob_grimm"), values.toString());
+        Assertions.assertTrue(values.contains("gr_unterstrichen"), values.toString());
+        Assertions.assertTrue(values.contains("gr_wilhelm_grimm"), values.toString());
+        // one distinct TagCount per label (occurrences merged), not one per occurrence
+        Assertions.assertEquals(values.size(), all.size());
+
+        // Label filter returns only the requested label
+        List<TagCount> underlinedOnly = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, "gr_unterstrichen", Collections.emptySet());
+        Assertions.assertEquals(1, underlinedOnly.size());
+        Assertions.assertEquals("gr_unterstrichen", underlinedOnly.get(0).getValue());
+        Assertions.assertTrue(underlinedOnly.get(0).getCounter() > 1);
+    }
+
+    /**
+     * A word tag marks a drawn line: the ALTO carries the same LABEL on the mark itself
+     * ({@code <GraphicalElement>}) and on every word the mark runs across, so only the marks are occurrences.
+     *
+     * @see ALTOTools#getLayoutTags(String,String,String,Collection)
+     * @verifies keep only graphical references for word tags
+     * @verifies keep references of word tags without graphical reference
+     * @verifies not filter labels that are no word tags
+     */
+    @Test
+    void getLayoutTags_shouldKeepOnlyMarksForWordTags() throws Exception {
+        File file = new File("src/test/resources/data/alto_layouttags.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+        Set<String> wordTagLabels = Set.of("gr_unterstrichen", "gr_durchgestrichen");
+
+        // The fixture attaches gr_unterstrichen to 10 GraphicalElements and to the 14 words they run across.
+        List<TagCount> unfiltered = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, "gr_unterstrichen", Collections.emptySet());
+        Assertions.assertEquals(24, unfiltered.get(0).getCounter().intValue());
+
+        List<TagCount> underlines = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, "gr_unterstrichen", wordTagLabels);
+        Assertions.assertEquals(1, underlines.size());
+        Assertions.assertEquals(10, underlines.get(0).getCounter().intValue());
+        for (ElementReference reference : underlines.get(0).getReferences()) {
+            Assertions.assertEquals("GraphicalElement", reference.getElementType(), reference.getId());
+        }
+
+        // gr_durchgestrichen is a word tag too, but the fixture records no mark for it: its word reference remains.
+        List<TagCount> struck = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, "gr_durchgestrichen", wordTagLabels);
+        Assertions.assertEquals(1, struck.size());
+        Assertions.assertEquals(1, struck.get(0).getCounter().intValue());
+        Assertions.assertEquals("s-151", struck.get(0).getReferences().get(0).getId());
+        Assertions.assertEquals("String", struck.get(0).getReferences().get(0).getElementType());
+
+        // Annotation tags are untouched by the filter.
+        List<TagCount> jacob = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, "gr_jacob_grimm", wordTagLabels);
+        Assertions.assertEquals(1, jacob.size());
+        Assertions.assertEquals(7, jacob.get(0).getCounter().intValue());
     }
 
     /**
@@ -372,5 +493,95 @@ class ALTOToolsTest extends AbstractTest {
         Assertions.assertFalse(coords.isEmpty());
         // Original: 1133,2549,1263,2584 → scaled ×0.5: 566,1274,631,1292
         Assertions.assertEquals("566,1274,631,1292", coords.get(0));
+    }
+
+    /**
+     * @see ALTOTools#translateAnnotationTagNames(Map,Locale)
+     * @verifies translate names that match a message key
+     */
+    @Test
+    void translateAnnotationTagNames_shouldTranslateNamesThatMatchAMessageKey() {
+        Map<String, AnnotationStyle> tags = Map.of("hand_x", new AnnotationStyle("alto-annotation--x", "MD_AUTHOR"));
+        Map<String, AnnotationStyle> ret = ALTOTools.translateAnnotationTagNames(tags, Locale.GERMAN);
+        Assertions.assertEquals("Autor", ret.get("hand_x").name());
+        Assertions.assertEquals("alto-annotation--x", ret.get("hand_x").styleClass());
+    }
+
+    /**
+     * @see ALTOTools#translateAnnotationTagNames(Map,Locale)
+     * @verifies keep literal names without a message key
+     */
+    @Test
+    void translateAnnotationTagNames_shouldKeepLiteralNamesWithoutAMessageKey() {
+        Map<String, AnnotationStyle> tags = Map.of(
+                "hand_a", new AnnotationStyle("alto-annotation--a", "Andere Handschrift"),
+                "hand_b", new AnnotationStyle("alto-annotation--b", "Einweisungszeichen"));
+        Map<String, AnnotationStyle> ret = ALTOTools.translateAnnotationTagNames(tags, Locale.GERMAN);
+        Assertions.assertEquals("Andere Handschrift", ret.get("hand_a").name());
+        Assertions.assertEquals("Einweisungszeichen", ret.get("hand_b").name());
+    }
+
+    /**
+     * @see ALTOTools#translateAnnotationTagNames(Map,Locale)
+     * @verifies pass null names through unchanged
+     */
+    @Test
+    void translateAnnotationTagNames_shouldPassNullNamesThroughUnchanged() {
+        Map<String, AnnotationStyle> tags = Map.of("hand_x", new AnnotationStyle("alto-annotation--x", null));
+        Map<String, AnnotationStyle> ret = ALTOTools.translateAnnotationTagNames(tags, Locale.GERMAN);
+        Assertions.assertNull(ret.get("hand_x").name());
+    }
+
+    /**
+     * @see ALTOTools#getLayoutTags(String,String,String,Collection)
+     * @verifies ignore layout tags without label
+     */
+    @Test
+    void getLayoutTags_shouldIgnoreLayoutTagsWithoutLabel() throws Exception {
+        File file = new File("src/test/resources/data/alto_layouttags.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING)
+                .replace("<LayoutTag ID=\"RT-2\" LABEL=\"gr_unterstrichen\"/>", "<LayoutTag ID=\"RT-2\"/>");
+        Assertions.assertTrue(alto.contains("<LayoutTag ID=\"RT-2\"/>"));
+
+        List<TagCount> all = ALTOTools.getLayoutTags(alto, StringTools.DEFAULT_ENCODING, null, Collections.emptySet());
+        for (TagCount tc : all) {
+            Assertions.assertTrue(StringUtils.isNotEmpty(tc.getValue()), "tag without label must be skipped: " + all);
+        }
+        // RT-10 and RT-11 still carry the label
+        Assertions.assertTrue(all.stream().anyMatch(tc -> "gr_unterstrichen".equals(tc.getValue())), all.toString());
+    }
+
+    /**
+     * @see ALTOTools#getFulltextHtml(String,String,Locale)
+     * @verifies translate annotation names for the given locale
+     */
+    @Test
+    void getFulltextHtml_shouldTranslateAnnotationNamesForTheGivenLocale() throws Exception {
+        File file = new File("src/test/resources/data/alto_layouttags.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
+        // config_viewer.test.xml maps gr_jacob_oder_wilhelm_grimm to the message key ADDRESS
+        String german = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, Locale.GERMAN);
+        Assertions.assertTrue(german.contains("title=\"Adresse\""), german);
+        String english = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, Locale.ENGLISH);
+        Assertions.assertTrue(english.contains("title=\"Address\""), english);
+    }
+
+    /**
+     * @see ALTOTools#getFulltextHtml(String,String,Locale)
+     * @verifies escape entity attribute values
+     */
+    @Test
+    void getFulltextHtml_shouldEscapeEntityAttributeValues() throws Exception {
+        File file = new File("src/test/resources/data/alto_ner_multiword.xml");
+        Assertions.assertTrue(file.isFile());
+        String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING)
+                .replace("URI=\"https://d-nb.info/gnd/118756559\"", "URI=\"https://d-nb.info/gnd/118756559&quot;x\"");
+        Assertions.assertTrue(alto.contains("&quot;x"));
+        String text = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, null);
+        Assertions.assertNotNull(text);
+        Assertions.assertTrue(text.contains("118756559&quot;x"), text);
+        Assertions.assertFalse(text.contains("118756559\"x"), text);
     }
 }

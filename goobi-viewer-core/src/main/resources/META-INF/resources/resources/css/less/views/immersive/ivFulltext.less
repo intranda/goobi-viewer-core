@@ -3,6 +3,9 @@
    style declarations for viewImmersive.xhtml (fulltext panel and text-image highlights)
    ==============================================================*/
 
+@immersive-stroke-min-height: 5px;
+@immersive-stroke-radius: 2px;
+
 .immersive {
     /* PANEL */
     &__panel-fulltext {
@@ -25,6 +28,12 @@
             color: var(--fg-default);
             opacity: 0.75;
         }
+
+        &.-error {
+            color: var(--fg-danger);
+            font-style: normal;
+            opacity: 1;
+        }
     }
 
     &__fulltext-loader {
@@ -45,14 +54,22 @@
 
     /* HIGHLIGHT */
     &__highlight {
-        border: 2px solid var(--border-brand);
+        border: 2px solid var(--_alto-tag-color, var(--_alto-type-color, var(--border-brand)));
         background-color: transparent;
         pointer-events: none;
         border-radius: 1px;
         transition: background-color @immersive-transition;
 
         &.-active {
-            background-color: rgb(from var(--bg-highlight) r g b / 35%);
+            background-color: var(--_alto-tag-fill, var(--_alto-type-fill, rgb(from var(--bg-highlight) r g b / 35%)));
+        }
+
+        /* DRAWN STROKE */
+        &.-stroke {
+            min-height: @immersive-stroke-min-height;
+            border: 0;
+            border-radius: @immersive-stroke-radius;
+            background-color: color-mix(in srgb, var(--_alto-tag-color, var(--_alto-type-color, var(--fg-brand))) var(--alto-stroke-fill-alpha), transparent);
         }
     }
 
@@ -79,7 +96,7 @@
     &__fulltext-line {
         display: block;
         border-radius: 2px;
-        transition: background-color 0.1s ease;
+        transition: background-color @immersive-transition;
 
         &.is-linked-active {
             background-color: rgb(from var(--color-ocr-line) r g b / 0.16);
@@ -88,7 +105,7 @@
 
     &__fulltext-word {
         border-radius: 2px;
-        transition: background-color 0.1s ease;
+        transition: background-color @immersive-transition;
 
         /* WORD CHIP */
         &.is-linked-active {
@@ -114,7 +131,6 @@
     &__text-region-block {
         border-width: 1px;
         border-style: dashed;
-        border-color: rgb(from var(--color-ocr-block) r g b / 0.5);
 
         &.is-linked-active {
             border-color: var(--color-ocr-block);
@@ -124,7 +140,6 @@
 
     &__text-region-line {
         border-width: 1px;
-        border-color: rgb(from var(--color-ocr-line) r g b / 0.25);
 
         &.is-linked-active {
             border-color: var(--color-ocr-line);
@@ -141,12 +156,21 @@
         }
     }
 
+    /* FULLTEXT TOOLBAR */
+    &__fulltext-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px 14px;
+        margin: 10px 0 12px;
+    }
+
     /* FULLTEXT LEGEND */
     &__fulltext-legend {
         display: flex;
         flex-wrap: wrap;
         gap: 4px 14px;
-        margin: 10px 0 12px;
+        margin: 0;
         color: var(--fg-default);
         font-size: var(--font-size-caption);
     }
@@ -180,6 +204,10 @@
         border-color: var(--color-ocr-word);
         background-color: rgb(from var(--color-ocr-word) r g b / 0.9);
     }
+}
+
+/* BREAKPOINT FOR LARGE DESKTOPS */
+@media screen and (max-width: @largeBreakpoint) {
 }
 
 /* BREAKPOINT FOR DESKTOPS */

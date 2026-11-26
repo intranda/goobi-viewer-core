@@ -36,6 +36,7 @@ import de.intranda.metadata.multilanguage.IMetadataValue;
 import de.intranda.metadata.multilanguage.MultiLanguageMetadataValue;
 import de.intranda.metadata.multilanguage.SimpleMetadataValue;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.PrettyUrlTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -140,9 +141,21 @@ public class CmsRecordNoteEditBean implements Serializable, IPolyglott {
         return returnUrl;
     }
 
-    
+    /**
+     * Sets the URL of the cancel link from the {@code from} URL parameter. Only URLs of this viewer or of a whitelisted redirect host are
+     * accepted; anything else, such as a {@code javascript:} URL, keeps the default return URL.
+     *
+     * @param returnUrl URL to return to
+     * @should accept url of this viewer
+     * @should ignore javascript url
+     */
     public void setReturnUrl(String returnUrl) {
-        this.returnUrl = returnUrl;
+        String applicationUrl = BeanUtils.getServletPathWithHostAsUrlFromJsfContext();
+        if (StringUtils.isNotEmpty(applicationUrl) && NetTools.isRedirectUrlAllowed(returnUrl, applicationUrl + "/")) {
+            this.returnUrl = returnUrl;
+        } else {
+            logger.warn("Rejected return URL.");
+        }
     }
 
     /**

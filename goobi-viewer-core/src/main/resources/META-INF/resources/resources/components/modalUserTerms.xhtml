@@ -14,18 +14,16 @@
                 id="#{cc.attrs.id}"
                 tabindex="-1"
                 role="dialog"
-                aria-labelledby="userTermsModal__title"
+                aria-labelledby="#{cc.attrs.id}-title"
                 aria-hidden="true">
                 <div
                     class="modal-dialog modal-dialog-centered"
                     role="document">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h1
-                                id="userTermsModal__title"
-                                class="modal-title">
-                                #{termsOfUseBean.getTitle()}
-                            </h1>
+                            <h2
+                                id="#{cc.attrs.id}-title"
+                                class="modal-title">#{termsOfUseBean.getTitle()}</h2>
                         </div>
                         <div class="modal-body">
                             <div class="modal__user-terms-text mb-3">

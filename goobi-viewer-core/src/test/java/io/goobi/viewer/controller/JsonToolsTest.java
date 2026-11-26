@@ -174,4 +174,45 @@ class JsonToolsTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals("gotcha", JsonTools.getNestedValue(new JSONObject(inObjectInArray), "catch"));
 
     }
+
+    /**
+     * @see JsonTools#escapeForScriptElement(String)
+     * @verifies escape markup characters
+     */
+    @Test
+    void escapeForScriptElement_shouldEscapeMarkupCharacters() {
+        String escaped = JsonTools.escapeForScriptElement("{\"id\":\"</script><script>a&&b</script>\"}");
+        Assertions.assertEquals("{\"id\":\"\\u003c/script\\u003e\\u003cscript\\u003ea\\u0026\\u0026b\\u003c/script\\u003e\"}", escaped);
+        // Still the same JSON value after parsing
+        Assertions.assertEquals("</script><script>a&&b</script>", new JSONObject(escaped).getString("id"));
+    }
+
+    /**
+     * @see JsonTools#escapeForScriptElement(String)
+     * @verifies escape line and paragraph separators
+     */
+    @Test
+    void escapeForScriptElement_shouldEscapeLineAndParagraphSeparators() {
+        Assertions.assertEquals("{\"id\":\"a\\u2028b\\u2029c\"}", JsonTools.escapeForScriptElement("{\"id\":\"a\u2028b\u2029c\"}"));
+    }
+
+    /**
+     * @see JsonTools#escapeForScriptElement(String)
+     * @verifies leave other content unchanged
+     */
+    @Test
+    void escapeForScriptElement_shouldLeaveOtherContentUnchanged() {
+        String json = "{\"messageId\":\"17\",\"profile\":\"invalidRequest\",\"text\":\"Ä \\\"quoted\\\" / \\\\\"}";
+        Assertions.assertEquals(json, JsonTools.escapeForScriptElement(json));
+        Assertions.assertEquals("", JsonTools.escapeForScriptElement(""));
+    }
+
+    /**
+     * @see JsonTools#escapeForScriptElement(String)
+     * @verifies return null if json is null
+     */
+    @Test
+    void escapeForScriptElement_shouldReturnNullIfJsonIsNull() {
+        Assertions.assertNull(JsonTools.escapeForScriptElement(null));
+    }
 }

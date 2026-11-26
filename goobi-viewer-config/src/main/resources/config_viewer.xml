@@ -47,6 +47,45 @@
     <!-- altoCrowdsourcingFolder: contains ALTO files from crowdsourcing -->
     <altoCrowdsourcingFolder>alto_crowd</altoCrowdsourcingFolder>
 
+    <!-- altoLayoutTags (optional): maps ALTO <LayoutTag> LABELs to the markup used when rendering full-text from
+         ALTO. There are no built-in mappings, because LayoutTag LABELs are specific to how a collection's ALTO was
+         produced; configure the labels your ALTO actually uses. The immersive view's layout-tag panel lists the
+         declared tags in exactly the order they appear below, wordTag and annotationTag mixed as you write them;
+         labels an ALTO carries without being declared here follow at the end, the most frequent first.
+         - @printedLabel: LABEL marking printed-text blocks; anchors detection of handwritten margin annotations
+                          (blocks outside the printed-text column are shown in a side column). Omit to disable.
+         - wordTag:       word-level layout tag; @type states its semantic meaning (one of "underline",
+                          "strikethrough" or "mark" - the latter for drawn-line marking) and is rendered by both
+                          the classic full-text and the immersive view without any theme CSS. @styleClass
+                          (optional) picks the tag's colour in the immersive view: one of the eight colour slots
+                          alto-tag-color-1 ... alto-tag-color-8 (palette in the theme, see
+                          views/immersive/ivLayoutTagColors.less); without it the tag keeps the default colour of
+                          its type. A declared word tag also determines what the immersive view's layout-tag panel
+                          counts and highlights: the drawn strokes (ALTO <GraphicalElement>), not the words they run
+                          across - pages whose ALTO records no stroke keep their word references.
+         - annotationTag: annotation-author tag; @styleClass (optional) picks the colour slot the immersive view uses for the
+                          author's blocks, margin notes and highlights (see wordTag). The display name is looked up
+                          in the messages under the label itself; @name (optional) names another message key, or
+                          a literal, for labels that cannot serve as key. Any other class works as well when the
+                          theme defines its colour itself.
+         - group:         (optional) a display group of the immersive view's layout-tag panel: its entry offers
+                          one checkbox that selects every tag carrying this group's @key in its @group attribute
+                          (wordTag and annotationTag alike); the hit list and the highlights keep one row and one
+                          colour per tag. @key doubles as the message key of the group's display name, @name
+                          (optional) names another key or a literal. @styleClass (optional) colours the group's
+                          entry like a tag's class does - without one the entry shows no colour dot, as any tag
+                          without a class. Indexing and the ALTO files stay untouched.
+         Example (replace the placeholder LABELs with the ones your ALTO uses):
+    <altoLayoutTags printedLabel="printed">
+        <group key="marks" styleClass="alto-tag-color-7" />
+        <wordTag label="underlined" type="underline" group="marks" />
+        <wordTag label="struckthrough" type="strikethrough" group="marks" />
+        <wordTag label="marked" type="mark" group="marks" />
+        <annotationTag label="annotator_a" styleClass="alto-tag-color-1" />
+        <annotationTag label="annotator_b" styleClass="alto-tag-color-2" name="Annotator B" />
+    </altoLayoutTags>
+    -->
+
     <!-- abbyyFolder: contains ABBYY XML files -->
     <abbyyFolder>abbyy</abbyyFolder>
 
@@ -61,6 +100,9 @@
 
     <!-- cmdiFolder: contains CMDI metadata/fulltext files -->
     <cmdiFolder>cmdi</cmdiFolder>
+
+    <!-- transcriptFolder: contains JSON transcript files (e.g. of podcast episodes) -->
+    <transcriptFolder>transcript</transcriptFolder>
 
     <!-- annotationFolder: contains JSON files of annotations for indexing -->
     <annotationFolder>annotations</annotationFolder>
@@ -456,7 +498,12 @@
             <!-- <viewFulltext></viewFulltext> -->
             <!-- <term></term> -->
             <!-- <browse></browse> -->
-            <viewFullscreen exit="pretty:image3">fullscreen</viewFullscreen>
+            <!-- @useImmersive decides which records the fullscreen view (/fullscreen/) renders in the immersive layout
+                 instead of the classic one - the object view's fullscreen button then leads straight into it. Values:
+                 * "off"        - never, the classic fullscreen view is always used (default)
+                 * "alto"       - only records whose ALTO carries layout tags (see altoLayoutTags)
+                 * "all"        - every record -->
+            <viewFullscreen exit="pretty:image3" useImmersive="off">fullscreen</viewFullscreen>
             <!-- <sites></sites> -->
         </pageTypes>
 
@@ -593,6 +640,10 @@
                 <field initialElementNumber="3" sortOrder="alphabetical_raw_asc">MD_CREATOR</field>
                 <field initialElementNumber="3" sortOrder="alphabetical_raw_asc">MD_PLACEPUBLISH</field>
                 <!-- <field type="query" initialElementNumber="3">DC_DYNAMIC</field> -->
+                <!-- ALTO layout-tag facet (values indexed per page from <LayoutTag>). Labels are collection-specific;
+                     add message-bundle keys for the raw values (e.g. gr_jacob_grimm=Jacob Grimm) or set
+                     translateLabels="false" to show the raw values. -->
+                <field initialElementNumber="3" sortOrder="alphabetical_raw_asc">MD_LAYOUTTAG</field>
                 <!-- <field initialElementNumber="3" sortOrder="alphabetical_asc" displayValueFilter="false">FULLTEXTAVAILABLE</field> -->
                 <!-- <field initialElementNumber="3" sortOrder="alphabetical_asc" displayValueFilter="false">BOOL_IMAGEAVAILABLE</field> -->
                 <!-- <field labelField="MD_LABEL">MD_VALUE</field> -->
@@ -873,6 +924,23 @@
     </collectionArchives>
 
 
+    <!-- metadataRoles: Maps the semantic roles title, creator, date, description, publisher, place, language, urn, doi, isbn, issn,
+         volume and license to Solr metadata fields (first field with a valid value wins;
+         for creator all listed fields are collected). Only list roles whose fields differ on this instance; a listed role replaces the built-in
+         field list completely. Built-in defaults:
+         title: MD_TITLE; creator: MD_CREATOR, MD_AUTHOR; date: MD_YEARPUBLISH, MD_DATECREATED;
+         description: MD_INFORMATION, MD_ABSTRACT, MD_CONTENTDESCRIPTION, MD_DESCRIPTION, MD_SCOPECONTENT, MD_RECORDDESCRIPTION;
+         publisher: MD_PUBLISHER; place: MD_PLACEPUBLISH; language: MD_LANGUAGE; urn: URN; doi: MD_PI_DOI, MD_PI_DOI_URL;
+         isbn: MD_ISBN; issn: MD_ISSN; volume: CURRENTNO; license: MD_ACCESSLICENSE, MD_USEANDREPRODUCTIONLICENSE -->
+    <!--
+    <metadataRoles>
+        <role name="description">
+            <field>MD_SCOPE</field>
+            <field>MD_INFORMATION</field>
+        </role>
+    </metadataRoles>
+    -->
+
     <metadata>
         <!-- metadataView: Each metadata view creates a metadata view for a record.
              Each view contains a whitelist with metadata fields, that are displayed
@@ -892,6 +960,20 @@
              Examples are:
              <metadataView index="1" label="label_metadata_codicological" url="_codicological" condition="MD_CODICOLOGICAL_UNIQUEIDENTIFIER">
              <metadataView index="2" label="label_metadata_special" url="_special" condition="MD_SPECIAL_FIELD:value">
+
+             Each <metadata> element (in metadataView and metadataList) may define an optional icon:
+             - icon: name of a Tabler icon (resources/icons/), either as file name (e.g. "info-circle") or as React
+               component name (e.g. "IconInfoCircle"). A React name ending in "Filled" (e.g. "IconInfoCircleFilled")
+               selects the filled variant.
+             - iconFilled: "true" selects the filled variant for file names (default: "false").
+             Metadata with an icon (and singleString="true", the default) are not displayed in the regular list, but together
+             on a single line below it (search hits, metadata view, sidebar metadata widget). Each entry shows the icon and the
+             value only; the label is used as tooltip. Use a value pattern (value="message key" with {0}) to add text to the
+             value, e.g. the message numEpisodesValue ("{0} Folgen") for the number of episodes.
+             Example:
+             <metadata label="numEpisodes" value="numEpisodesValue" icon="IconInfoCircleFilled">
+                 <param type="numvolumes" />
+             </metadata>
         -->
         <metadataView index="0" location="sidebar">
             <template name="_DEFAULT">
@@ -1355,6 +1437,28 @@
                     <param type="numvolumes" />
                 </metadata>
             </template>
+            <!-- Podcast group documents (DOCSTRCT "podcast"); their members are episodes -->
+            <template name="podcast">
+                <metadata label="MD_CREATOR">
+                    <param type="field" key="MD_CREATOR" />
+                </metadata>
+                <metadata label="MD_YEARPUBLISH">
+                    <param type="field" key="MD_YEARPUBLISH" />
+                </metadata>
+                <metadata label="MD_PLACEPUBLISH">
+                    <param type="field" key="MD_PLACEPUBLISH" />
+                </metadata>
+                <metadata label="MD_SHELFMARK">
+                    <param type="field" key="MD_SHELFMARK" />
+                </metadata>
+                <metadata label="UGCTERMS">
+                    <param type="field" key="UGCTERMS" />
+                </metadata>
+                <!-- Number of episodes for podcasts (live count) -->
+                <metadata label="numEpisodes">
+                    <param type="numvolumes" />
+                </metadata>
+            </template>
         </metadataList>
 
         <!-- metadataList[@type="sidebar"]: defines metadata that are displayed in the sidebar. -->
@@ -1610,6 +1714,22 @@
                 <field>URI</field>
             </template>
         </normdataList>
+
+        <!-- authorityData: sources of the authority data (norm data) pop-ups. The authority resolver (/api/v1/authority/resolver) only fetches
+             records from these hosts (exact match, http/https on the default port, no user info); any other URL is refused with HTTP 400.
+             Add the hosts of further authority data sources here; the list replaces the defaults below. If the element is missing, the
+             defaults d-nb.info, viaf.org, www.viaf.org, geonames.org, www.geonames.org, sws.geonames.org and kulturnav.org apply. -->
+        <authorityData>
+            <allowedHosts>
+                <host>d-nb.info</host>
+                <host>viaf.org</host>
+                <host>www.viaf.org</host>
+                <host>geonames.org</host>
+                <host>www.geonames.org</host>
+                <host>sws.geonames.org</host>
+                <host>kulturnav.org</host>
+            </allowedHosts>
+        </authorityData>
 
         <!-- browsingMenu/@enabled: if true, the browsing section is displayed. Default is true. -->
         <browsingMenu enabled="true">
@@ -2800,4 +2920,5 @@
             <unit>minutes</unit>
         </deleteAfter>
     </externalResource>
+
 </config>

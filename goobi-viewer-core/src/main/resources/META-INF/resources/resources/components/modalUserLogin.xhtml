@@ -24,7 +24,7 @@
             class="modal user-login-modal #{alwaysVisible ? 'show':'fade'}"
             tabindex="-1"
             role="dialog"
-            aria-labelledby="#{cc.attrs.id}__title"
+            aria-labelledby="#{cc.attrs.id}-title #{cc.attrs.id}-title-create-account"
             aria-hidden="#{cc.attrs.ariaHidden == true ? true : false}">
             <div
                 class="modal-dialog modal-dialog-centered user-login-modal__outer-wrapper"
@@ -34,12 +34,12 @@
                     <!-- MODAL LEFT SIDE -->
                     <div class="user-login-modal__left">
                         <div class="modal-header">
-                            <h1
-                                id="#{cc.attrs.id}__title"
-                                class="modal-title user-login-modal__header-title">
-                                #{msg.login__header_title}
-                            </h1>
-                            <h1 class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h1>
+                            <h2
+                                id="#{cc.attrs.id}-title"
+                                class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h2>
+                            <h2
+                                id="#{cc.attrs.id}-title-create-account"
+                                class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h2>
                         </div>
                         <div class="modal-body">
                             <!-- USER LOGIN -->

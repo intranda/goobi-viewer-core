@@ -331,6 +331,7 @@ public class Search implements Serializable {
      * @should populate DC unfiltered facet
      * @should populate year range facets
      * @should populate unfiltered facets for always apply fields
+     * @should skip range and unfiltered facet queries if no such fields are configured
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
@@ -641,6 +642,9 @@ public class Search implements Serializable {
             Map<String, String> params) throws PresentationException, IndexUnreachableException {
         logger.trace("populateRanges");
         List<String> rangeFacetFields = collectRangeFacetFields();
+        if (rangeFacetFields.isEmpty()) {
+            return;
+        }
 
         List<String> activeFilterQueries = facets.generateFacetFilterQueries(false);
         if (StringUtils.isNotEmpty(customFilterQuery)) {
@@ -679,6 +683,9 @@ public class Search implements Serializable {
             Map<String, String> params, Locale locale) throws PresentationException, IndexUnreachableException {
         logger.trace("populateUnfilteredFacets");
         List<String> unfilteredFacetFields = collectUnfilteredFacetFields();
+        if (unfilteredFacetFields.isEmpty()) {
+            return;
+        }
 
         List<String> activeFilterQueries = new ArrayList<>(2);
         if (StringUtils.isNotEmpty(customFilterQuery)) {
@@ -1193,11 +1200,19 @@ public class Search implements Serializable {
      * Setter for the field <code>sortString</code>.
      *
      * @param sortString the serialized sort order string (prefix "!" for descending)
+     * @should ignore invalid sort string
      */
     public void setSortString(String sortString) {
         if (StringUtils.isNotBlank(sortString)) {
             String s = sortString.replaceAll("[\n\r]", "_"); //NOSONAR sortString is guaranteed non-null inside the StringUtils.isNotBlank guard
             logger.trace("setSortString: {}", s);
+            if (!"-".equals(sortString) && !SearchHelper.isValidSortString(sortString)) {
+                // Defence in depth (GVC-2026-45): the sort string is written into the paginator script and sent to Solr
+                logger.warn("Invalid sort string ignored: {}", s);
+                this.sortString = null;
+                sortFields = SearchHelper.parseSortString(null, null);
+                return;
+            }
         }
         this.sortString = sortString;
         sortFields = SearchHelper.parseSortString(this.sortString, null);

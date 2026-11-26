@@ -146,6 +146,13 @@ public class AdminThemesBean implements Serializable {
         return subThemeNames;
     }
 
+    /**
+     * Returns the theme configuration of the current main theme or sub-theme.
+     *
+     * @return the theme configuration, or null if there is none for the current theme
+     * @throws DAOException if the theme cannot be loaded
+     * @should return null for theme that is neither main theme nor existing sub-theme
+     */
     public ThemeConfiguration getCurrentTheme() throws DAOException {
         // getNavigationHelper() returns null outside a FacesContext; without a theme name there is no current theme (java:S2259)
         NavigationHelper navigationHelper = BeanUtils.getNavigationHelper();
@@ -153,6 +160,22 @@ public class AdminThemesBean implements Serializable {
             return null;
         }
         String themeName = navigationHelper.getThemeOrSubtheme();
+        return loadKnownTheme(themeName);
+    }
+
+    /**
+     * Loads the theme configuration of the given name if it belongs to the main theme or an existing sub-theme.
+     *
+     * <p>Theme configurations stored under any other name are never returned, so their content cannot reach a page.
+     *
+     * @param themeName name of the theme configuration
+     * @return the theme configuration, or null if the name is blank, unknown or has no stored configuration
+     * @throws DAOException if the theme cannot be loaded
+     */
+    private ThemeConfiguration loadKnownTheme(String themeName) throws DAOException {
+        if (StringUtils.isBlank(themeName) || !(themeName.equals(mainThemeName) || subThemeNames.contains(themeName))) {
+            return null;
+        }
         return DataManager.getInstance().getDao().getTheme(themeName);
     }
 
@@ -294,7 +317,7 @@ public class AdminThemesBean implements Serializable {
             return false;
         }
         try {
-            ThemeConfiguration theme = DataManager.getInstance().getDao().getTheme(themeName);
+            ThemeConfiguration theme = loadKnownTheme(themeName);
             return theme != null && StringUtils.isNotBlank(theme.getStyleSheet());
         } catch (DAOException e) {
             logger.error("Unable to load theme '{}': {}", themeName, e.toString());
@@ -307,7 +330,7 @@ public class AdminThemesBean implements Serializable {
             return false;
         }
         try {
-            ThemeConfiguration theme = DataManager.getInstance().getDao().getTheme(themeName);
+            ThemeConfiguration theme = loadKnownTheme(themeName);
             return theme != null && StringUtils.isNotBlank(theme.getJavascript());
         } catch (DAOException e) {
             logger.error("Unable to load theme '{}': {}", themeName, e.toString());
@@ -319,15 +342,24 @@ public class AdminThemesBean implements Serializable {
         if (StringUtils.isBlank(themeName)) {
             return "";
         }
-        ThemeConfiguration theme = DataManager.getInstance().getDao().getTheme(themeName);
+        ThemeConfiguration theme = loadKnownTheme(themeName);
         return theme != null ? StringUtils.defaultString(theme.getStyleSheet()) : "";
     }
 
+    /**
+     * Returns the custom JavaScript of the given theme.
+     *
+     * @param themeName name of the main theme or a sub-theme
+     * @return the JavaScript, or an empty string if there is none
+     * @throws DAOException if the theme cannot be loaded
+     * @should return javascript of existing sub-theme
+     * @should return empty string for theme that is neither main theme nor existing sub-theme
+     */
     public String getJavascript(String themeName) throws DAOException {
         if (StringUtils.isBlank(themeName)) {
             return "";
         }
-        ThemeConfiguration theme = DataManager.getInstance().getDao().getTheme(themeName);
+        ThemeConfiguration theme = loadKnownTheme(themeName);
         return theme != null ? StringUtils.defaultString(theme.getJavascript()) : "";
     }
 }

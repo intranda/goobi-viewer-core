@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -1013,5 +1014,118 @@ class HtmlSanitizerTest {
         assertTrue(output.contains("Vorwort."), output);
         assertTrue(output.contains("Europa"), output);
         assertTrue(output.contains("in vielen Punkten"), output);
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanFulltextWithNamedEntities(String)
+     * @verifies preserve alto layout markup
+     */
+    @Test
+    void cleanFulltextWithNamedEntities_shouldPreserveAltoLayoutMarkup() {
+        String input = "<div class=\"alto-fulltext\"><div class=\"alto-fulltext__page\">"
+                + "<aside class=\"alto-fulltext__margin alto-fulltext__margin--left\">"
+                + "<p class=\"alto-block alto-annotation alto-annotation--jacob-grimm\" data-author=\"gr_jacob_grimm\""
+                + " title=\"Jacob Grimm\">cf. Adelung</p></aside>"
+                + "<div class=\"alto-fulltext__main\"><p class=\"alto-block\">Es war ein "
+                + "<span class=\"alto-tag alto-tag--underline\">buch</span> gefunden</p></div></div></div>";
+        String output = HtmlSanitizer.cleanFulltextWithNamedEntities(input);
+        assertTrue(output.contains("<div class=\"alto-fulltext\""), output);
+        assertTrue(output.contains("<aside class=\"alto-fulltext__margin alto-fulltext__margin--left\""), output);
+        assertTrue(output.contains("data-author=\"gr_jacob_grimm\""), output);
+        assertTrue(output.contains("title=\"Jacob Grimm\""), output);
+        assertTrue(output.contains("<span class=\"alto-tag alto-tag--underline\""), output);
+        assertTrue(output.contains("cf. Adelung"), output);
+        assertTrue(output.contains("gefunden"), output);
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanFulltextWithNamedEntities(String)
+     * @verifies strip style attribute on span
+     */
+    @Test
+    void cleanFulltextWithNamedEntities_shouldStripStyleAttributeOnSpan() {
+        String output = HtmlSanitizer.cleanFulltextWithNamedEntities(
+                "<span class=\"alto-tag\" style=\"position:fixed;top:0\">x</span>");
+        assertFalse(output.contains("style"), output);
+        assertTrue(output.contains("<span class=\"alto-tag\""), output);
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanAnnotationBodyJson(String)
+     * @verifies sanitize html value after decoding json escapes
+     */
+    @Test
+    void cleanAnnotationBodyJson_shouldSanitizeHtmlValueAfterDecodingJsonEscapes() {
+        String result = HtmlSanitizer.cleanAnnotationBodyJson(
+                "{\"type\":\"TextualBody\",\"format\":\"text/html\",\"value\":\"&#92;u003cimg src=x onerror=alert(1)&#92;u003e\"}");
+        // The client runs JSON.parse on this text and assigns the value to innerHTML
+        String value = new JSONObject(result).getString("value");
+        assertFalse(value.contains("<"), value);
+        assertTrue(value.contains("u003cimg"), value);
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanAnnotationBodyJson(String)
+     * @verifies sanitize html value with bsol entity
+     */
+    @Test
+    void cleanAnnotationBodyJson_shouldSanitizeHtmlValueWithBsolEntity() {
+        String result = HtmlSanitizer.cleanAnnotationBodyJson(
+                "{\"type\":\"TextualBody\",\"format\":\"text/html\",\"value\":\"&bsol;u003cimg src=x onerror=alert(1)&bsol;u003e\"}");
+        String value = new JSONObject(result).getString("value");
+        assertFalse(value.contains("<"), value);
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanAnnotationBodyJson(String)
+     * @verifies remove event handler from html value
+     */
+    @Test
+    void cleanAnnotationBodyJson_shouldRemoveEventHandlerFromHtmlValue() {
+        String result = HtmlSanitizer.cleanAnnotationBodyJson(
+                "{\"type\":\"TextualBody\",\"format\":\"text/html\",\"value\":\"<img src=x onerror=alert(1)><b>bold</b>\"}");
+        String value = new JSONObject(result).getString("value");
+        assertFalse(value.contains("onerror"), value);
+        assertFalse(value.contains("<img"), value);
+        assertTrue(value.contains("<b>bold</b>"), value);
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanAnnotationBodyJson(String)
+     * @verifies not let quot entity inject json keys
+     */
+    @Test
+    void cleanAnnotationBodyJson_shouldNotLetQuotEntityInjectJsonKeys() {
+        String value = "x&quot;,&quot;format&quot;:&quot;text/html";
+        String result = HtmlSanitizer.cleanAnnotationBodyJson(
+                "{\"type\":\"TextualBody\",\"format\":\"text/plain\",\"value\":\"" + value + "\"}");
+        JSONObject json = new JSONObject(result);
+        assertEquals("text/plain", json.getString("format"));
+        assertEquals(3, json.length(), result);
+        assertEquals(value, json.getString("value"));
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanAnnotationBodyJson(String)
+     * @verifies leave plain text body unchanged
+     */
+    @Test
+    void cleanAnnotationBodyJson_shouldLeavePlainTextBodyUnchanged() {
+        String result = HtmlSanitizer.cleanAnnotationBodyJson(
+                "{\"type\":\"TextualBody\",\"format\":\"text/plain\",\"value\":\"a < b & <i>c</i>\"}");
+        JSONObject json = new JSONObject(result);
+        assertEquals("TextualBody", json.getString("type"));
+        assertEquals("text/plain", json.getString("format"));
+        assertEquals("a < b & <i>c</i>", json.getString("value"));
+    }
+
+    /**
+     * @see HtmlSanitizer#cleanAnnotationBodyJson(String)
+     * @verifies return input unchanged if not json
+     */
+    @Test
+    void cleanAnnotationBodyJson_shouldReturnInputUnchangedIfNotJson() {
+        assertEquals("just some <b>text</b>", HtmlSanitizer.cleanAnnotationBodyJson("just some <b>text</b>"));
+        assertNull(HtmlSanitizer.cleanAnnotationBodyJson(null));
     }
 }

@@ -153,7 +153,7 @@ class RecordFileResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getSourceFile_shouldReturnStatus404ForPathTraversalAttempt() {
-        String url = urls.path(RECORDS_FILES, RECORDS_FILES_SOURCE).params(PI, "/../../../../..//etc/passwd").build();
+        String url = urls.path(RECORDS_FILES, RECORDS_FILES_SOURCE).paramsEncoded(PI, "/../../../../..//etc/passwd").build();
         try (Response response = target(url)
                 .request()
                 .get()) {
