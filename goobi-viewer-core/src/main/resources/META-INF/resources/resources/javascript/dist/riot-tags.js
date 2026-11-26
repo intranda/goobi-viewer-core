@@ -1809,6 +1809,45 @@ this.initArea = function(layer, shape) {
     this.onLayerDrawn({layer: feature});
 }.bind(this)
 
+this.translateDrawTools = function(container) {
+    let shapes = ["polygon", "rectangle", "circle"];
+    let keys = shapes.map(shape => "maps__draw_" + shape).concat(["maps__draw_hint_start", "maps__draw_hint_polygon_start", "maps__draw_hint_polygon_next", "maps__draw_hint_polygon_end", "maps__draw_hint_release", "maps__draw_finish", "maps__draw_undo", "maps__search_in_view", "cancel"]);
+    viewerJS.translator.addTranslations(keys).then(() => {
+        let translate = key => viewerJS.translator.translate(key);
+        if(this.viewAreaButton) {
+            this.viewAreaButton.setAttribute("title", translate("maps__search_in_view"));
+            this.viewAreaButton.setAttribute("aria-label", translate("maps__search_in_view"));
+        }
+        shapes.forEach(shape => {
+            let button = container.querySelector(".leaflet-draw-draw-" + shape);
+            if(button) {
+                button.setAttribute("title", translate("maps__draw_" + shape));
+                let hidden = button.querySelector(".sr-only");
+                if(hidden) {
+                    hidden.textContent = translate("maps__draw_" + shape);
+                }
+            }
+        });
+        let local = L.drawLocal.draw;
+        local.toolbar.actions.title = local.toolbar.actions.text = translate("cancel");
+        local.toolbar.finish.title = local.toolbar.finish.text = translate("maps__draw_finish");
+        local.toolbar.undo.title = local.toolbar.undo.text = translate("maps__draw_undo");
+        local.handlers.circle.tooltip.start = local.handlers.rectangle.tooltip.start = translate("maps__draw_hint_start");
+        local.handlers.simpleshape.tooltip.end = translate("maps__draw_hint_release");
+        local.handlers.polygon.tooltip.start = translate("maps__draw_hint_polygon_start");
+        let modes = this.drawControl?._toolbars?.draw?._modes || {};
+        ["rectangle", "circle"].forEach(shape => {
+            let handler = modes[shape]?.handler;
+            if(handler) {
+                handler._initialLabelText = translate("maps__draw_hint_start");
+                handler._endLabelText = translate("maps__draw_hint_release");
+            }
+        });
+        local.handlers.polygon.tooltip.cont = translate("maps__draw_hint_polygon_next");
+        local.handlers.polygon.tooltip.end = translate("maps__draw_hint_polygon_end");
+    });
+}.bind(this)
+
 this.initMapDraw = function(geomap, drawLayer) {
 
     let drawnItems = new L.FeatureGroup();
@@ -1839,6 +1878,10 @@ this.initMapDraw = function(geomap, drawLayer) {
     });
 
     geomap.map.addControl(drawControl);
+    this.drawControl = drawControl;
+    geomap.enableKeyboardEditing();
+    this.initViewAreaControl(geomap);
+    this.translateDrawTools(geomap.map.getContainer());
 
     let edited = new rxjs.Subject();
     edited.pipe(rxjs.operators.debounceTime(300)).subscribe(e => this.onLayerEdited(e));
@@ -1859,11 +1902,35 @@ this.initMapDraw = function(geomap, drawLayer) {
     return drawnItems;
 }.bind(this)
 
+this.initViewAreaControl = function(geomap) {
+    let control = L.control({position: "topleft"});
+    control.onAdd = () => {
+        let bar = L.DomUtil.create("div", "leaflet-bar geo-map__view-area");
+        this.viewAreaButton = L.DomUtil.create("a", "geo-map__view-area-button", bar);
+        this.viewAreaButton.href = "#";
+        this.viewAreaButton.setAttribute("role", "button");
+        L.DomEvent.disableClickPropagation(bar);
+        L.DomEvent.on(this.viewAreaButton, "click", event => {
+            L.DomEvent.preventDefault(event);
+            this.searchInMapView();
+        });
+        return bar;
+    };
+    control.addTo(geomap.map);
+}.bind(this)
+
+this.searchInMapView = function() {
+    this.onLayerDeleted();
+    let bounds = this.geoMap.map.getBounds().pad(-0.05);
+    this.onLayerDrawn({layer: new L.Rectangle(bounds, this.drawLayer.config.style)});
+}.bind(this)
+
 this.onLayerDeleted = function(e) {
     if(this.searchLayer) {
         if(this.drawnItems) {
         	this.drawnItems.removeLayer(this.searchLayer);
         }
+        this.searchLayer.remove();
         this.searchLayer = undefined;
     }
     this.notifyFeatureSet(undefined);
