@@ -34,7 +34,7 @@
 	<label if="{!loading && manifests.length == 0}">{translate("hitsZero")}</label>
 	<div each="{manifest in manifests}" class="timematrix__content">
 			<div class="timematrix__img">
-			<a href="{getViewerUrl(manifest)}"> <img ref="image" src="{getImageUrl(manifest)}"
+			<a href="{getViewerUrl(manifest)}" onmouseenter="{showFullTitle}"> <img ref="image" src="{getImageUrl(manifest)}"
 				class="timematrix__image" data-viewer-thumbnail="thumbnail"  alt="" aria-hidden="true"
 				data-viewer-access-denied-url="{getAccessDeniedThumbnailUrl(manifest)}"
 				onLoad="$(this).parents('.timematrix__img').css('background', 'transparent')" />
@@ -141,6 +141,63 @@
 	    		    return null;
 	    		} 
 	    }
+	    
+	    /**
+	     * Gives the link the full title as tooltip while the tile cuts the title off.
+	     * @param {MouseEvent} event - mouseenter on the link of a tile
+	     */
+	    showFullTitle(event) {
+	        event.preventUpdate = true;
+	        let link = event.currentTarget;
+	        let text = link.querySelector(".timetext");
+	        if(text && text.scrollHeight > text.clientHeight + 1) {
+	            link.setAttribute("title", text.textContent);
+	        } else {
+	            link.removeAttribute("title");
+	        }
+	    }
+	    
+	    /**
+	     * Escape hides the title of the tile under the pointer or the focus, so the image behind it can be seen.
+	     * The title returns once neither pointer nor focus are on the tile.
+	     * @param {KeyboardEvent} event - keydown anywhere on the page
+	     */
+	    dismissTitles(event) {
+	        if(event.key !== "Escape") {
+	            return;
+	        }
+	        let focused = document.activeElement ? document.activeElement.closest(".timematrix__img") : null;
+	        let hovered = this.root.querySelector(".timematrix__img:hover");
+	        new Set([focused, hovered]).forEach(tile => {
+	            if(!tile || !this.root.contains(tile) || tile.classList.contains("-dismissed")) {
+	                return;
+	            }
+	            let restore = leave => {
+	                let stillFocused = leave.type === "mouseleave" && tile.contains(document.activeElement);
+	                let stillHovered = leave.type === "focusout" && tile.matches(":hover");
+	                if(stillFocused || stillHovered) {
+	                    return;
+	                }
+	                tile.classList.remove("-dismissed");
+	                tile.removeEventListener("mouseleave", restore);
+	                tile.removeEventListener("focusout", restore);
+	            };
+	            tile.classList.add("-dismissed");
+	            tile.addEventListener("mouseleave", restore);
+	            tile.addEventListener("focusout", restore);
+	        });
+	    }
+	    
+	    bindDismissKey() {
+	        document.addEventListener("keydown", this.dismissTitles);
+	    }
+	    
+	    unbindDismissKey() {
+	        document.removeEventListener("keydown", this.dismissTitles);
+	    }
+	    
+	    this.on("mount", this.bindDismissKey);
+	    this.on("unmount", this.unbindDismissKey);
 	    
 	    hasTitle(manifest) {
 	        return manifest.label != undefined;
