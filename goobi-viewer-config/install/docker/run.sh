@@ -63,7 +63,8 @@ if [[ -z "${API_TOKEN:-}" ]]; then
 	API_TOKEN="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
 	echo "No API Token specified, using random token as fallback."
 fi
-sed -i "s|<token>[^<]*</token>|<token>${API_TOKEN}</token>|" "${WEBAPP_DIR}/WEB-INF/classes/config_viewer.xml"
+API_TOKEN_ESCAPED="$(printf '%s' "$API_TOKEN" | sed 's/[\\|&]/\\&/g')"
+sed -i "/<webapi>/,/<\/webapi>/{/<authorization>/,/<\/authorization>/s|<token>[^<]*</token>|<token>${API_TOKEN_ESCAPED}</token>|}" "${WEBAPP_DIR}/WEB-INF/classes/config_viewer.xml"
 
 set -u
 
