@@ -644,6 +644,45 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchBean#generateAdvancedSearchMainQuery()
+     * @verifies include both range bounds in query info
+     */
+    @Test
+    void generateAdvancedSearchMainQuery_shouldIncludeBothRangeBoundsInQueryInfo() {
+        searchBean.resetAdvancedSearchParameters();
+
+        // CALENDAR_DAY is searched as a range even without range/datepicker config (e.g. calendar TocView search)
+        SearchQueryItem item = searchBean.getAdvancedSearchQueryGroup().getQueryItems().get(0);
+        item.setOperator(SearchItemOperator.AND);
+        item.setField(SolrConstants.CALENDAR_DAY);
+        item.setValue("01.01.1995");
+        item.setValue2("31.12.1995");
+
+        searchBean.generateAdvancedSearchMainQuery();
+        String info = searchBean.getAdvancedSearchQueryInfo();
+        Assertions.assertTrue(info.contains("[01.01.1995 - 31.12.1995]"), info);
+    }
+
+    /**
+     * @see SearchBean#generateAdvancedSearchMainQuery()
+     * @verifies include both range bounds in query info for NOT item
+     */
+    @Test
+    void generateAdvancedSearchMainQuery_shouldIncludeBothRangeBoundsInQueryInfoForNOTItem() {
+        searchBean.resetAdvancedSearchParameters();
+
+        SearchQueryItem item = searchBean.getAdvancedSearchQueryGroup().getQueryItems().get(0);
+        item.setOperator(SearchItemOperator.NOT);
+        item.setField(SolrConstants.CALENDAR_DAY);
+        item.setValue("01.01.1995");
+        item.setValue2("31.12.1995");
+
+        searchBean.generateAdvancedSearchMainQuery();
+        String info = searchBean.getAdvancedSearchQueryInfo();
+        Assertions.assertTrue(info.contains("[01.01.1995 - 31.12.1995]"), info);
+    }
+
+    /**
      * @see SearchBean#generateAdvancedSearchMainQuery(boolean)
      * @verifies add multiple facets for the same field correctly
      */
@@ -1682,5 +1721,52 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
         searchBean.getFacets().setGeoFacetFeature(geoJson);
 
         Assertions.assertTrue(searchBean.isHasAvailableFacetFields());
+    }
+
+    /**
+     * @see SearchBean#setSortString(String)
+     * @verifies use default sort for invalid sort string
+     */
+    @Test
+    void setSortString_shouldUseDefaultSortForInvalidSortString() {
+        SearchBean defaultBean = new SearchBean();
+        defaultBean.setSortString("-");
+
+        searchBean.setSortString("strdist(\"-gvc45-\",PI_TOPSTRUCT,edit)");
+        Assertions.assertEquals(defaultBean.getSortString(), searchBean.getSortString());
+        Assertions.assertFalse(searchBean.getSortString().contains("\""));
+        Assertions.assertTrue(searchBean.getSearchSortingOption() == null || searchBean.getSearchSortingOption().isDefaultOption());
+    }
+
+    /**
+     * @see SearchBean#setSortString(String)
+     * @verifies keep valid descending sort string
+     */
+    @Test
+    void setSortString_shouldKeepValidDescendingSortString() {
+        searchBean.setSortString("!SORT_TITLE");
+        Assertions.assertEquals("!SORT_TITLE", searchBean.getSortString());
+        Assertions.assertFalse(searchBean.getSearchSortingOption().isDefaultOption());
+    }
+
+    /**
+     * @see SearchBean#setAdvancedSearchFieldTemplate(String)
+     * @verifies set configured template name
+     */
+    @Test
+    void setAdvancedSearchFieldTemplate_shouldSetConfiguredTemplateName() {
+        searchBean.setAdvancedSearchFieldTemplate("person");
+        Assertions.assertEquals("person", searchBean.getAdvancedSearchFieldTemplate());
+    }
+
+    /**
+     * @see SearchBean#setAdvancedSearchFieldTemplate(String)
+     * @verifies ignore unknown template name
+     */
+    @Test
+    void setAdvancedSearchFieldTemplate_shouldIgnoreUnknownTemplateName() {
+        searchBean.setAdvancedSearchFieldTemplate("\"-alert(1)-\"");
+        Assertions.assertEquals(DataManager.getInstance().getConfiguration().getAdvancedSearchDefaultTemplateName(),
+                searchBean.getAdvancedSearchFieldTemplate());
     }
 }

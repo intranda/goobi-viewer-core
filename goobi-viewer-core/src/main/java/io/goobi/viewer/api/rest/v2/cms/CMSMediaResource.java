@@ -31,6 +31,7 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_FILES_FILE_ICO;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_FILES_FILE_PDF;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_FILES_FILE_SVG;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_FILES_FILE_VIDEO;
+import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_FILES_FILE_WEBP;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_ITEM_BY_FILE;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_ITEM_BY_ID;
 
@@ -98,8 +99,6 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RestApiException;
 import io.goobi.viewer.managedbeans.CmsBean;
-import io.goobi.viewer.managedbeans.UserBean;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.model.cms.CMSCategory;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
@@ -295,6 +294,44 @@ public class CMSMediaResource {
     @ApiResponse(responseCode = "404", description = "ICO media file not found")
     @MediaResourceBinding
     public static StreamingOutput getIcoContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
+            throws ContentNotFoundException {
+        String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
+        Path path = Paths.get(
+                DataManager.getInstance().getConfiguration().getViewerHome(),
+                DataManager.getInstance().getConfiguration().getCmsMediaFolder(),
+                decFilename);
+        if (Files.exists(path)) {
+            return new StreamingOutput() {
+
+                @Override
+                public void write(OutputStream out) throws IOException, WebApplicationException {
+                    try (InputStream in = Files.newInputStream(path)) {
+                        IOUtils.copy(in, out);
+                    }
+                }
+            };
+        }
+        throw new ContentNotFoundException(FILE_NOT_FOUND_MESSAGE.replace("{}", path.toString()));
+    }
+
+    /**
+     * Serves a CMS media WebP file as-is. WebP is not supported by the IIIF image server, so these files bypass
+     * {@link CMSMediaImageResource3}.
+     *
+     * @param filename name of the WebP file in the CMS media folder
+     * @param response servlet response
+     * @return {@link StreamingOutput} writing the file content
+     * @throws ContentNotFoundException if the file does not exist
+     */
+    @GET
+    @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_WEBP)
+    @Produces("image/webp")
+    @CORSBinding
+    @Operation(tags = { "media" }, summary = "Get CMS media file content as WebP")
+    @ApiResponse(responseCode = "200", description = "WebP file content")
+    @ApiResponse(responseCode = "404", description = "WebP media file not found")
+    @MediaResourceBinding
+    public static StreamingOutput getWebpContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
             throws ContentNotFoundException {
         String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
         Path path = Paths.get(
@@ -526,7 +563,7 @@ public class CMSMediaResource {
     public Response getInvalidFilename(
             @PathParam("filename") String filename) throws IllegalRequestException {
         throw new IllegalRequestException("Invalid filename: must have a supported file extension"
-                + " (jpg, png, tif, gif, jp2, pdf, svg, ico, mp4, webm, mp3, ogg, html)");
+                + " (jpg, png, tif, gif, jp2, webp, pdf, svg, ico, mp4, webm, mp3, ogg, html)");
     }
 
     /**
@@ -539,6 +576,8 @@ public class CMSMediaResource {
      * @return an ACCEPTED response if the upload was successful, a FORBIDDEN response if no user is registered in the html session or the user does
      *         not have rights to upload media, or a CONFLICT response if a file of the same name already exists in the cms media foler
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should refuse upload by user without cms rights
+     * @should refuse upload without user
      */
     @Hidden
     @POST
@@ -589,7 +628,8 @@ public class CMSMediaResource {
      */
     private Response writeMediaFile(InputStream uploadedInputStream, Path cmsMediaFolder, Path mediaFile) throws RestApiException {
         try {
-            Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(getUser().orElse(null));
+            User user = UserLoggedInFilter.getCurrentUser(servletRequest).orElse(null);
+            Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(user);
             // Idempotent and atomic; replaces previous exists()+createDirectory() pattern
             // and additionally creates missing intermediate directories.
             Files.createDirectories(cmsMediaFolder);
@@ -598,9 +638,7 @@ public class CMSMediaResource {
             if (Files.exists(mediaFile)) {
                 //re-uploading existing file. Replace file in existing MediaItem
                 item = DataManager.getInstance().getDao().getCMSMediaItemByFilename(mediaFile.getFileName().toString());
-                if (item != null) {
-                    logger.error("Found existing media file without mediaItem entry in database. Deleting file");
-                }
+                checkMayReplace(user, item, mediaFile);
             }
             // Defense-in-depth (CWE-59): use OS-enforced NOFOLLOW open via the helper.
             // The previous Files.copy(...) call followed symlinks at the target and could
@@ -651,17 +689,43 @@ public class CMSMediaResource {
     }
 
     /**
+     * Checks whether the given user may replace an existing media file: the existing media item must belong to a category of the user, and a
+     * file without media item may only be replaced by users with rights for all categories.
+     *
+     * @param user current user (a CMS user, see {@link #getRequiredCategoryForUser(User)})
+     * @param item existing media item of the file; null if the file has no media item
+     * @param mediaFile existing media file
+     * @throws DAOException if the categories cannot be loaded
+     * @throws AccessDeniedException if the user may not replace the file
+     */
+    private static void checkMayReplace(User user, CMSMediaItem item, Path mediaFile) throws DAOException, AccessDeniedException {
+        if (item == null) {
+            logger.warn("Found existing media file without media item entry in database: {}", mediaFile.getFileName());
+            if (!user.hasPrivilegeForAllCategories()) {
+                throw new AccessDeniedException("The user " + user + " may not replace the file " + mediaFile.getFileName());
+            }
+        } else if (!item.mayBeReplacedBy(user)) {
+            throw new AccessDeniedException("The user " + user + " may not replace the media item " + item.getId());
+        }
+    }
+
+    /**
      * Return an Optional containing a {@link CMSCategory} for which the user has access rights if the user in a CmsAdmin but has limited category
      * rights If the user has unlimited category rights, return an empty optional.
      *
-     * @param user the logged-in user to check category rights for
+     * @param user the logged-in user to check category rights for; may be null
      * @return Optional<CMSCategory>
      * @throws DAOException
-     * @throws AccessDeniedException if the user is not allowed to use any categories whatsoever
+     * @throws AccessDeniedException if there is no user, the user has no CMS rights or is not allowed to use any categories whatsoever
      */
     private static Optional<CMSCategory> getRequiredCategoryForUser(User user) throws DAOException, AccessDeniedException {
-
-        if (user != null && !user.hasPrivilegeForAllCategories()) {
+        if (user == null) {
+            throw new AccessDeniedException("No user found; media files may only be uploaded by logged-in CMS users");
+        }
+        if (!user.isCmsAdmin()) {
+            throw new AccessDeniedException("The user " + user + " has no permission to upload media files");
+        }
+        if (!user.hasPrivilegeForAllCategories()) {
             List<CMSCategory> allowedCategories = user.getAllowedCategories(DataManager.getInstance().getDao().getAllCategories());
             if (!allowedCategories.isEmpty()) {
                 return Optional.of(allowedCategories.get(0));
@@ -686,26 +750,6 @@ public class CMSMediaResource {
             item.addMetadata(metadata);
         }
         return item;
-    }
-
-    /**
-     * Determines the current User using the UserBean instance stored in the session store. If no session is available, no UserBean could be found or
-     * no user is logged in, NULL is returned
-     *
-     * @return Optional<User>
-     */
-    private static Optional<User> getUser() {
-        UserBean userBean = BeanUtils.getUserBean();
-        if (userBean == null) {
-            logger.trace("Unable to get user: No UserBean found in session store.");
-            return Optional.empty();
-        }
-        User user = userBean.getUser();
-        if (user == null) {
-            logger.trace("Unable to get user: No user found in session store UserBean instance");
-            return Optional.empty();
-        }
-        return Optional.of(user);
     }
 
     /**

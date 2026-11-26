@@ -38,6 +38,8 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
 import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
@@ -52,6 +54,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.tags.Tag;
 
+@Execution(ExecutionMode.CONCURRENT)
 class OpenApiSpecGeneratorTest {
 
     private static final String EXTERNAL_IMAGES_BASE = "/images/external/{filename}";
@@ -153,8 +156,7 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Operations whose success response legitimately has no body: the endpoint answers with a bare
-     * status code, so there is no schema to declare.
+     * Operations whose success response legitimately has no body: the endpoint answers with a bare status code, so there is no schema to declare.
      */
     private static final Set<String> SUCCESS_WITHOUT_BODY = Set.of(
             "v1 POST /users/{userId}/avatar");
@@ -196,8 +198,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Fails with the offending parameters when an operation parameter has no description. Parameters are
-     * the only place Scalar can explain query and path values, and Spectral's default ruleset does not check them.
+     * Fails with the offending parameters when an operation parameter has no description. Parameters are the only place Scalar can explain query and
+     * path values, and Spectral's default ruleset does not check them.
      *
      * @param version "v1" or "v2"
      */
@@ -222,9 +224,9 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Component schemas that no {@code $ref} in the spec points to. Names are removed as the corresponding schemas
-     * become referenced; what remains are interfaces Swagger registers from return types although the operation
-     * declares a concrete schema, plus a type whose serializer diverges from its Java shape.
+     * Component schemas that no {@code $ref} in the spec points to. Names are removed as the corresponding schemas become referenced; what remains
+     * are interfaces Swagger registers from return types although the operation declares a concrete schema, plus a type whose serializer diverges
+     * from its Java shape.
      */
     private static final Set<String> KNOWN_UNREFERENCED_SCHEMAS = Set.of(
             "IAnnotationCollection",
@@ -250,10 +252,10 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Fails with the orphaned schema names when a component schema is never referenced by a {@code $ref} anywhere in the
-     * spec — the condition Spectral reports as "oas3-unused-component". Serializing the model and scanning the JSON for
-     * {@code $ref} properties mirrors what Spectral does (discriminator mappings are plain strings and count for neither)
-     * and catches references from parameters, bodies, responses and nested schemas alike.
+     * Fails with the orphaned schema names when a component schema is never referenced by a {@code $ref} anywhere in the spec — the condition
+     * Spectral reports as "oas3-unused-component". Serializing the model and scanning the JSON for {@code $ref} properties mirrors what Spectral does
+     * (discriminator mappings are plain strings and count for neither) and catches references from parameters, bodies, responses and nested schemas
+     * alike.
      *
      * @param version "v1" or "v2"
      */
@@ -276,14 +278,14 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Minimum length of an operation description. Anything shorter is a stub that repeats the summary rather than
-     * telling an API consumer something new.
+     * Minimum length of an operation description. Anything shorter is a stub that repeats the summary rather than telling an API consumer something
+     * new.
      */
     private static final int MIN_DESCRIPTION_LENGTH = 40;
 
     /**
-     * Operations whose summary already says everything an API consumer needs, so that any description would only
-     * rephrase it. Each entry needs a comment naming the reason; the set is expected to stay empty.
+     * Operations whose summary already says everything an API consumer needs, so that any description would only rephrase it. Each entry needs a
+     * comment naming the reason; the set is expected to stay empty.
      */
     private static final Set<String> SUMMARY_IS_SUFFICIENT = Set.of();
 
@@ -306,9 +308,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Fails with the offending operations when one has no description, when the description merely repeats the summary,
-     * or when it is too short to say anything beyond it — the condition Spectral reports as "operation-description",
-     * tightened so that a stub cannot satisfy it.
+     * Fails with the offending operations when one has no description, when the description merely repeats the summary, or when it is too short to
+     * say anything beyond it — the condition Spectral reports as "operation-description", tightened so that a stub cannot satisfy it.
      *
      * @param version "v1" or "v2"
      */
@@ -373,8 +374,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Fails with the offending tag names when an operation uses a tag that the spec does not declare
-     * globally, the condition Spectral reports as "operation-tag-defined".
+     * Fails with the offending tag names when an operation uses a tag that the spec does not declare globally, the condition Spectral reports as
+     * "operation-tag-defined".
      *
      * @param version "v1" or "v2"
      */
@@ -395,9 +396,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Fails with the offending operations when one has no 2xx/3xx response at all, or when one of its
-     * 2xx responses has no content schema. 3xx responses are redirects and 204 is No Content, so neither
-     * carries a body.
+     * Fails with the offending operations when one has no 2xx/3xx response at all, or when one of its 2xx responses has no content schema. 3xx
+     * responses are redirects and 204 is No Content, so neither carries a body.
      *
      * @param version "v1" or "v2"
      */
@@ -464,8 +464,8 @@ class OpenApiSpecGeneratorTest {
 
     /**
      * The 13 operations for which the API token is the decisive prerequisite: the 12 reachable via {@code @AuthorizationBinding} plus
-     * {@code POST /tasks}, which enforces the token programmatically. The two sibling {@code /tasks} GETs are absent on purpose —
-     * they filter their result or answer 404 rather than rejecting, so a requirement would be a false promise.
+     * {@code POST /tasks}, which enforces the token programmatically. The two sibling {@code /tasks} GETs are absent on purpose — they filter their
+     * result or answer 404 rather than rejecting, so a requirement would be a false promise.
      */
     private static final Set<String> TOKEN_PROTECTED_V1_OPERATIONS = Set.of(
             "DELETE /cache",
@@ -534,9 +534,9 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * An operation demanding credentials has to document what happens without them. 403 counts as well as 401: some
-     * endpoints reject anonymous callers non-committally rather than inviting a retry with credentials, for instance
-     * {@code DELETE /annotations/annotation_{id}}, whose ServiceNotAllowedException maps to 403.
+     * An operation demanding credentials has to document what happens without them. 403 counts as well as 401: some endpoints reject anonymous
+     * callers non-committally rather than inviting a retry with credentials, for instance {@code DELETE /annotations/annotation_{id}}, whose
+     * ServiceNotAllowedException maps to 403.
      *
      * @see OpenApiSpecGenerator#buildOpenApi(String)
      * @verifies declare a rejection response for every operation with a security requirement
@@ -558,8 +558,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Spectral cannot be relied on here: {@code oas3-operation-security-defined} carries no severity and therefore only warns, while
-     * the lint run fails on errors only. A mismatch between reference and declaration would pass the build unnoticed.
+     * Spectral cannot be relied on here: {@code oas3-operation-security-defined} carries no severity and therefore only warns, while the lint run
+     * fails on errors only. A mismatch between reference and declaration would pass the build unnoticed.
      *
      * @see OpenApiSpecGenerator#buildOpenApi(String)
      * @verifies reference only declared security schemes
@@ -574,7 +574,10 @@ class OpenApiSpecGeneratorTest {
                             ? Map.of() : openApi.getComponents().getSecuritySchemes();
             openApi.getPaths().forEach((path, pathItem) -> pathItem.readOperationsMap().forEach((method, operation) -> {
                 if (operation.getSecurity() != null) {
-                    operation.getSecurity().stream().flatMap(req -> req.keySet().stream()).filter(name -> !declared.containsKey(name))
+                    operation.getSecurity()
+                            .stream()
+                            .flatMap(req -> req.keySet().stream())
+                            .filter(name -> !declared.containsKey(name))
                             .forEach(name -> offenders.add(version + " " + method.name() + " " + path + " -> " + name));
                 }
             }));
@@ -598,9 +601,9 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * No operation of the published v2 resource set references either scheme, yet the token and the logged-in filter guard v2
-     * requests all the same. Both are declared so that the spec stays valid the moment a class carrying a security requirement
-     * joins {@link io.goobi.viewer.api.rest.v2.OpenApiResource#getResourceClasses()}.
+     * No operation of the published v2 resource set references either scheme, yet the token and the logged-in filter guard v2 requests all the same.
+     * Both are declared so that the spec stays valid the moment a class carrying a security requirement joins
+     * {@link io.goobi.viewer.api.rest.v2.OpenApiResource#getResourceClasses()}.
      *
      * @see OpenApiSpecGenerator#buildOpenApi(String)
      * @verifies declare the token and the bearer security scheme for v2
@@ -616,10 +619,10 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * The ten operations whose decisive prerequisite is a user or admin identity: nine carrying a logged-in binding
-     * plus {@code DELETE /annotations/annotation_{id}}, which enforces it programmatically. The endpoints reading the
-     * bearer only to identify an optional user — bookmarks, annotations reads, {@code GET /users/current}, avatars —
-     * are absent on purpose: they answer anonymous callers with less content instead of rejecting them.
+     * The ten operations whose decisive prerequisite is a user or admin identity: nine carrying a logged-in binding plus {@code DELETE
+     * /annotations/annotation_{id}}, which enforces it programmatically. The endpoints reading the bearer only to identify an optional user —
+     * bookmarks, annotations reads, {@code GET /users/current}, avatars — are absent on purpose: they answer anonymous callers with less content
+     * instead of rejecting them.
      */
     private static final Set<String> BEARER_PROTECTED_V1_OPERATIONS = Set.of(
             "GET /collections/{field}/{collection}/archive",
@@ -631,6 +634,7 @@ class OpenApiSpecGeneratorTest {
             "GET /temp/files/{folder}/{filename}/{region}/{size}/{rotation}/{quality}.{format}",
             "GET /temp/files/{folder}/{filename}/full.pdf",
             "GET /temp/files/{folder}/{filename}/full.gif",
+            "POST /annotations",
             "DELETE /annotations/annotation_{id}");
 
     /**
@@ -683,8 +687,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * Guards the applier contract directly instead of counting generated schemas: replacing the components map rather than adding to
-     * it would silently drop every model schema.
+     * Guards the applier contract directly instead of counting generated schemas: replacing the components map rather than adding to it would
+     * silently drop every model schema.
      *
      * @see OpenApiResource#applyTokenSecurityScheme(OpenAPI)
      * @verifies add the scheme to existing components without replacing them

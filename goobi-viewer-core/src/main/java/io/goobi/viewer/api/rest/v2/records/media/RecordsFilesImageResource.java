@@ -47,15 +47,15 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Region;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
-import io.goobi.viewer.api.rest.bindings.ContentBinding;
-import io.goobi.viewer.api.rest.bindings.ImageBinding;
-import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
-import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
 import io.goobi.viewer.api.rest.filters.FilterTools;
@@ -70,6 +70,7 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
+import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -216,7 +217,8 @@ public class RecordsFilesImageResource {
         logger.trace("getPdf: {}/{}", pi, filename);
         filename = FilenameUtils.getBaseName(filename);
         filename = pi + "_" + filename + ".pdf";
-        response.addHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, NetTools.HTTP_HEADER_VALUE_ATTACHMENT_FILENAME + filename + "\"");
+        response.addHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, ClientApplicationManager.isClientApplicationRequest(request)
+                ? NetTools.HTTP_HEADER_VALUE_INLINE : NetTools.HTTP_HEADER_VALUE_ATTACHMENT_FILENAME + filename + "\"");
 
         if (context.getProperty("param:metsSource") != null) {
             try {
@@ -349,7 +351,8 @@ public class RecordsFilesImageResource {
         ImageInformation info = support.imageInformation(imageURI, resourceURI);
         try {
             // Add auth services if access not granted
-            if (!AccessConditionUtils.checkAccessPermissionForImage(request.getSession(), pi, filename, NetTools.getIpAddress(request)).isGranted()) {
+            if (!AccessConditionUtils.checkAccessPermissionForImage(request.getSession(false), pi, filename, NetTools.getIpAddress(request))
+                    .isGranted()) {
                 for (Service service : AuthorizationFlowTools.getAuthServices(pi, filename)) {
                     info.addService(service);
                 }
@@ -365,8 +368,6 @@ public class RecordsFilesImageResource {
     }
 
     /**
-     * Returns the IIIF image information of the image as xml.
-     *
      * @return IIIF image information
      * @throws ContentLibException if access is denied or the image cannot be found or read
      */
@@ -423,12 +424,31 @@ public class RecordsFilesImageResource {
     }
 
     /**
-     * Validates the PI and returns it unchanged. Throws {@link BadRequestException} (HTTP 400)
-     * if the PI contains characters that are illegal in java.net.URI paths or Solr queries.
+     * Validates the PI and returns it unchanged. Throws {@link BadRequestException} (HTTP 400) if the PI contains characters that are illegal in
+     * java.net.URI paths or Solr queries. ======= Validates the PI and returns it unchanged. Throws {@link BadRequestException} (HTTP 400) if the PI
+     * contains characters that are illegal in java.net.URI paths or Solr queries. >>>>>>> refs/heads/develop
      *
+     * <<<<<<< HEAD =======
+     * <p>
+     * Declared static so it can be invoked inside the super() constructor call.
+     *
+     * >>>>>>> refs/heads/develop
+     * 
      * @param pi persistent identifier to validate
      * @return the unchanged pi if valid
      */
+    /**
+     * @param filename requested filename (path parameter)
+     * @return the unchanged filename if it is valid
+     * @throws BadRequestException if the filename could be used to leave the record's media folder
+     * @see io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource#requireValidFilename(String)
+     * @should reject path separators and dot segments
+     * @should accept regular filenames
+     */
+    public static String requireValidFilename(String filename) {
+        return io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource.requireValidFilename(filename);
+    }
+
     static String requireValidPi(String pi) {
         if (!PIValidator.validatePi(pi)) {
             throw new BadRequestException("Invalid record identifier: " + pi);

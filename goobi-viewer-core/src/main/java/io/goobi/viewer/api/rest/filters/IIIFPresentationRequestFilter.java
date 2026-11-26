@@ -29,8 +29,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -49,8 +49,8 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.Provider;
 
 /**
- * JAX-RS request filter for all IIIF Presentation resources. Checks the
- * {@link io.goobi.viewer.model.security.IPrivilegeHolder#PRIV_GENERATE_IIIF_MANIFEST} privilege for the request.
+ * JAX-RS request filter for all IIIF Presentation resources. Checks the {@link io.goobi.viewer.model.security.IPrivilegeHolder#PRIV_LIST} privilege
+ * for the request.
  */
 @Provider
 @IIIFPresentationBinding
@@ -74,7 +74,8 @@ public class IIIFPresentationRequestFilter implements ContainerRequestFilter {
             }
         } catch (ServiceNotAllowedException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e, false)).build();
+            Response response =
+                    Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e)).build();
             request.abortWith(response);
         }
     }
@@ -122,7 +123,8 @@ public class IIIFPresentationRequestFilter implements ContainerRequestFilter {
      * @throws ServiceNotAllowedException
      */
     private void filterForAccessConditions(String pi, String logId) throws ServiceNotAllowedException {
-        logger.trace("filterForAccessConditions: {}", servletRequest.getSession().getId());
+        logger.trace("filterForAccessConditions: {}",
+                Optional.ofNullable(servletRequest.getSession(false)).map(s -> s.getId()).orElse("[no session]"));
 
         boolean access = false;
         try {

@@ -3,28 +3,28 @@
    style declarations for viewFulltext.xhtml 
    ==============================================================*/
 /* VIEW FULLTEXT */
-/* BLOCK */
 .view-fulltext {
-    /* ELEMENT */
-    &__wrapper {
-    }
+    /* BOX */
     &__box {
         pre {
             padding: 10px;
-            border: 1px solid @middlegray;
+            border: 1px solid var(--border-strong);
             border-radius: 0;
-            background-color: @lightgray;
+            background-color: var(--bg-subtle);
+            color: var(--fg-default);
             white-space: pre-wrap;
             & > br:first-child {
                 display: none;
             }
         }
     }
+    /* CONTENT */
     &__content {
         padding: 10px;
-        border: 1px solid #ccc;
+        border: 1px solid var(--border-strong);
         border-radius: 0;
-        background-color: #eee;
+        background-color: var(--bg-subtle);
+        color: var(--fg-default);
         & > :first-child {
             margin-top: 0;
         }
@@ -32,20 +32,31 @@
             max-width: 100%;
         }
     }
+
+    /* ALTO */
+    &__alto {
+        padding: 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: 0;
+        background-color: var(--bg-subtle);
+        color: var(--fg-default);
+    }
+    /* POPOVER BUTTON */
     &__popover-button {
         display: flex;
         align-items: center;
         gap: 8px;
-        color: #222;
+        color: var(--fg-default);
         vertical-align: baseline;
         background: transparent;
         padding: 0;
         border: none;
         &:hover {
-            color: #222;
+            color: var(--fg-default);
             text-decoration: none;
         }
     }
+    /* ENTITY ACTION BUTTON */
     &__entity-action-button {
         background: transparent;
         display: inline;
@@ -57,6 +68,7 @@
     }
 }
 
+/* POPOVER */
 .view-fulltext__popover-button {
     display: inline-flex;
     align-items: center;
@@ -68,32 +80,82 @@
     height: 1rem;
 }
 
-// ENTITY COLORING
+/* ENTITY COLORING */
 [data-entity-type='person'] {
-    color: #0174df;
+    color: var(--fg-entity-person);
     &:hover,
     &:focus,
     &:active {
-        color: #0174df;
+        color: var(--fg-entity-person);
     }
 }
 
 [data-entity-type='location'] {
-    color: #ff8000;
+    color: var(--fg-entity-location);
     &:hover,
     &:focus,
     &:active {
-        color: #ff8000;
+        color: var(--fg-entity-location);
     }
 }
 
 [data-entity-type='corporation'],
 [data-entity-type='institution'] {
-    color: #298a08;
+    color: var(--fg-entity-institution);
     &:hover,
     &:focus,
     &:active {
-        color: #298a08;
+        color: var(--fg-entity-institution);
+    }
+}
+
+/* ALTO LAYOUT */
+.alto-fulltext {
+    &__page {
+        display: flex;
+        align-items: flex-start;
+        gap: 1.5rem;
+
+        & + & {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-strong);
+        }
+    }
+
+    &__main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    &__margin {
+        flex: 0 0 22%;
+        max-width: 22%;
+        color: var(--fg-secondary);
+        font-size: 0.85em;
+        font-style: italic;
+    }
+}
+
+.alto-block {
+    margin: 0 0 0.75rem 0;
+
+    &:last-child {
+        margin-bottom: 0;
+    }
+}
+
+.alto-tag {
+    &--underline {
+        text-decoration-line: underline;
+    }
+
+    &--strikethrough {
+        text-decoration-line: line-through;
+    }
+
+    &--underline&--strikethrough {
+        text-decoration-line: underline line-through;
     }
 }
 
@@ -107,6 +169,14 @@
 
 /* BREAKPOINT FOR TABLETS */
 @media screen and (max-width: @smallBreakpoint) {
+    .alto-fulltext__page {
+        flex-direction: column;
+    }
+
+    .alto-fulltext__margin {
+        flex-basis: auto;
+        max-width: 100%;
+    }
 }
 
 /* BREAKPOINT FOR SMARTPHONES */

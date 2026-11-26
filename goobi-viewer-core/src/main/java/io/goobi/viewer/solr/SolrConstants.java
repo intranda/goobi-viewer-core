@@ -184,6 +184,8 @@ public final class SolrConstants {
     public static final String FILENAME_OGG = "FILENAME_OGG";
     /** Constant <code>FILENAME_MEI="FILENAME_MEI"</code>. */
     public static final String FILENAME_MEI = "FILENAME_MEI";
+    /** Constant <code>FILENAME_JSON="FILENAME_JSON"</code>. File name of a JSON transcript (e.g. of a podcast episode). */
+    public static final String FILENAME_JSON = "FILENAME_JSON";
     /** Constant <code>FILENAME_TEI="FILENAME_TEI"</code>. */
     public static final String FILENAME_TEI = "FILENAME_TEI";
     /** Constant <code>FILENAME_WEBM="FILENAME_WEBM"</code>. */
@@ -334,6 +336,8 @@ public final class SolrConstants {
     /** Constant <code>FACET_DC="FACET_DC"</code>. */
     public static final String FACET_DC = "FACET_DC";
 
+    /** Multi-valued field holding the ALTO layout-tag LABELs occurring on a page. */
+    public static final String MD_LAYOUTTAG = "MD_LAYOUTTAG";
     /** Constant <code>MD_TEXT="MD_TEXT"</code>. */
     public static final String MD_TEXT = "MD_TEXT"; //content of UGC docs
     /** Constant <code>MD_BODY="MD_BODY"</code>. */

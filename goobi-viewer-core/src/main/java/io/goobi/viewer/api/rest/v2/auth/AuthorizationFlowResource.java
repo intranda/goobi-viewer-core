@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Paths;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -57,6 +58,8 @@ import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
+import io.goobi.viewer.faces.validators.LogIdValidator;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -115,13 +118,18 @@ public class AuthorizationFlowResource {
                     + ")"
                     + "(?::[0-9]+)?$");
 
+    /**
+     * Allowed client-generated message IDs: letters, digits and {@code . _ : -}, up to 128 characters. Covers counters, timestamps and UUIDs while
+     * keeping markup and quotes out of the HTML page that echoes the ID (GVC-2026-42).
+     */
+    private static final Pattern VALID_MESSAGE_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
+
     @Context
     private HttpServletRequest servletRequest;
     @Context
     private HttpServletResponse servletResponse;
 
-    public AuthorizationFlowResource(@Context
-    HttpServletRequest request) {
+    public AuthorizationFlowResource(@Context HttpServletRequest request) {
     }
 
     /**
@@ -135,7 +143,7 @@ public class AuthorizationFlowResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(hidden = true)
     public AuthProbeService2 getServiceDescription() {
-        logger.debug("session id from request: {}", servletRequest.getSession().getId());
+        logger.debug("session id from request: {}", Optional.ofNullable(servletRequest.getSession()).map(s -> s.getId()).orElse("[no session]"));
         return AuthorizationFlowTools.getAuthServicesEmbedded("PPN123", "00000001.xml");
     }
 
@@ -151,8 +159,7 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 login service — redirects the user to the viewer login page")
     @ApiResponse(responseCode = "302", description = "Redirect to the login page")
     @ApiResponse(responseCode = "400", description = "Origin parameter missing or could not be stored in session")
-    public Response loginService(@QueryParam("origin")
-    String origin) {
+    public Response loginService(@QueryParam("origin") String origin) {
         logger.debug("loginService");
         servletRequest.getSession(true); // Force session creation
         debugRequest();
@@ -180,10 +187,15 @@ public class AuthorizationFlowResource {
     /**
      * Token service. Issues a bearer token, if conditions are met.
      * 
-     * @param messageId Client-generated message ID; Must be included in the response
+     * @param messageId Client-generated message ID; Must be included in the response. Must match {@link #VALID_MESSAGE_ID}, because it is echoed
+     *            in an HTML page (GVC-2026-42)
      * @param origin Mandatory origin parameter from the client
-     * @return {@link Response}
+     * @return {@link Response}; 400 if origin or messageId are malformed
      * @throws JsonProcessingException
+     * @should return 400 for message id with markup
+     * @should return 400 for message id with markup and valid origin
+     * @should echo valid message id in invalid request response
+     * @should echo valid message id in invalid origin response
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_ACCESS_TOKEN)
@@ -191,19 +203,24 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 token service — issues a bearer token for authenticated users")
     @ApiResponse(responseCode = "200",
             description = "HTML page with postMessage containing either a bearer token or an error object")
-    public Response accessTokenService(@QueryParam("messageId")
-    String messageId, @QueryParam("origin")
-    String origin)
+    @ApiResponse(responseCode = "400",
+            description = "origin is not a valid origin, or messageId contains characters other than letters, digits and . _ : -")
+    public Response accessTokenService(@QueryParam("messageId") String messageId, @QueryParam("origin") String origin)
             throws JsonProcessingException {
         logger.debug("accessTokenService");
         // debugRequest();
-        logger.debug("messageId: {}", messageId);
-        logger.debug("origin: {}", origin);
 
         if (StringUtils.isNotEmpty(origin) && !isValidOrigin(origin)) {
             logger.debug("origin invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "origin invalid").build();
         }
+        // messageId is echoed in an HTML page with an inline script (GVC-2026-42)
+        if (StringUtils.isNotEmpty(messageId) && !isValidMessageId(messageId)) {
+            logger.debug("messageId invalid");
+            return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "messageId invalid").build();
+        }
+        logger.debug("messageId: {}", messageId);
+        logger.debug("origin: {}", origin);
 
         if (StringUtils.isNotEmpty(messageId) && StringUtils.isNotEmpty(origin)) {
             // Validate origin
@@ -216,7 +233,7 @@ public class AuthorizationFlowResource {
             }
 
             // Check whether someone actually logged in
-            if (BeanUtils.getUserFromSession(servletRequest.getSession()) == null) {
+            if (BeanUtils.getUserFromSession(servletRequest.getSession(false)) == null) {
                 logger.debug("Not logged in");
                 AuthAccessTokenError2 error = new AuthAccessTokenError2(messageId, Profile.MISSING_ASPECT);
                 for (Locale locale : ViewerResourceBundle.getAllLocales()) {
@@ -238,16 +255,17 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Builds a postMessage response body.
-     * 
+     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it (GVC-2026-42).
+     *
      * @param jsonMsg JSON content
      * @param origin Client origin
      * @return {@link String}
+     * @should escape markup in json
      */
-    private static String getTokenServiceResponseBody(String jsonMsg, String origin) {
+    static String getTokenServiceResponseBody(String jsonMsg, String origin) {
         StringBuilder sb = new StringBuilder();
         sb.append("<html><body><script>window.parent.postMessage(")
-                .append(jsonMsg)
+                .append(JsonTools.escapeForScriptElement(jsonMsg))
                 .append(",'")
                 .append(escapeForJsString(origin))
                 .append("'")
@@ -268,12 +286,25 @@ public class AuthorizationFlowResource {
     }
 
     /**
+     * Returns true if the given value matches the {@link #VALID_MESSAGE_ID} pattern.
+     *
+     * @param messageId candidate message ID
+     * @return true if non-null and well-formed
+     * @should accept common client message ids
+     * @should reject markup quotes whitespace and overlong values
+     */
+    static boolean isValidMessageId(String messageId) {
+        return messageId != null && VALID_MESSAGE_ID.matcher(messageId).matches();
+    }
+
+    /**
      * Escapes characters that could break out of a single-quoted JavaScript string literal or terminate the surrounding {@code <script>} block.
      * Defense in depth: callers in this class already pass values validated against {@link #VALID_ORIGIN}, but this guards against future callers and
      * against null input.
      *
      * @param s value to escape; may be null
      * @return escaped value, or empty string if input was null
+     * @should escape line and paragraph separators
      */
     static String escapeForJsString(String s) {
         if (s == null) {
@@ -309,9 +340,9 @@ public class AuthorizationFlowResource {
                     break;
                 default:
                     if (c == 0x2028) {
-                        out.append("\u2028");
+                        out.append("\\u2028");
                     } else if (c == 0x2029) {
-                        out.append("\u2029");
+                        out.append("\\u2029");
                     } else {
                         out.append(c);
                     }
@@ -426,13 +457,8 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for image/text resources")
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
-    public Response handleProbePreflight(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "Content file name")
-            @PathParam("filename")
-            String filename, @HeaderParam("Origin")
-            String origin) {
+    public Response handleProbePreflight(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "Content file name") @PathParam("filename") String filename, @HeaderParam("Origin") String origin) {
         return handleProbePreflightCommon(origin, pi + "/" + filename);
     }
 
@@ -450,13 +476,8 @@ public class AuthorizationFlowResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for an image or text resource")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
-    public Response probeResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "Content file name")
-            @PathParam("filename")
-            String filename, @HeaderParam("Origin")
-            String origin)
+    public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "Content file name") @PathParam("filename") String filename, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         // Sanitize path parameters before logging to prevent log injection (Sonar S5145)
         logger.debug("probeResource: {}/{}", pi.replaceAll("[\r\n]", "_"), filename.replaceAll("[\r\n]", "_"));
@@ -507,13 +528,8 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for page PDF resources")
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
-    public Response handleProbePreflight(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "Page number")
-            @PathParam("order")
-            int order, @HeaderParam("Origin")
-            String origin) {
+    public Response handleProbePreflight(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "Page number") @PathParam("order") int order, @HeaderParam("Origin") String origin) {
         return handleProbePreflightCommon(origin, "pdf/" + pi + "/" + order);
     }
 
@@ -531,13 +547,8 @@ public class AuthorizationFlowResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for a page PDF")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
-    public Response probeResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "Page number")
-            @PathParam("order")
-            int order, @HeaderParam("Origin")
-            String origin)
+    public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "Page number") @PathParam("order") int order, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: pdf/{}/{}", pi, order);
         // debugRequest();
@@ -577,10 +588,7 @@ public class AuthorizationFlowResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for METS resolver download")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
-    public Response probeResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi, @HeaderParam("Origin")
-    String origin)
+    public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: resolver/{}", pi);
         // debugRequest();
@@ -623,14 +631,9 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for record-level privilege checks")
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
-    public Response handleProbePreflightRecordResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "Privilege name")
-            @PathParam("privilege")
-            String privilege,
-            @HeaderParam("Origin")
-            String origin) {
+    public Response handleProbePreflightRecordResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "Privilege name") @PathParam("privilege") String privilege,
+            @HeaderParam("Origin") String origin) {
         return handleProbePreflightCommon(origin, pi + "/privilege/" + privilege);
     }
 
@@ -648,14 +651,9 @@ public class AuthorizationFlowResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks a named privilege for a record")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
-    public Response probeRecordResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "Privilege name")
-            @PathParam("privilege")
-            String privilege,
-            @HeaderParam("Origin")
-            String origin)
+    public Response probeRecordResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "Privilege name") @PathParam("privilege") String privilege,
+            @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: resolver/{}", pi);
         // debugRequest();
@@ -699,17 +697,10 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for section-level privilege checks")
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
-    public Response handleProbePreflightStructureResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "structure log id")
-            @PathParam("logid")
-            String logId,
-            @Parameter(description = "Privilege name")
-            @PathParam("privilege")
-            String privilege,
-            @HeaderParam("Origin")
-            String origin) {
+    public Response handleProbePreflightStructureResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "structure log id") @PathParam("logid") String logId,
+            @Parameter(description = "Privilege name") @PathParam("privilege") String privilege,
+            @HeaderParam("Origin") String origin) {
         return handleProbePreflightCommon(origin, pi + "/section/" + logId + "/privilege/" + privilege);
     }
 
@@ -728,17 +719,10 @@ public class AuthorizationFlowResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks a named privilege for a structural section of a record")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
-    public Response probeRecordStructureResource(@Parameter(description = "Record identifier")
-    @PathParam("pi")
-    String pi,
-            @Parameter(description = "structure log id")
-            @PathParam("logid")
-            String logId,
-            @Parameter(description = "Privilege name")
-            @PathParam("privilege")
-            String privilege,
-            @HeaderParam("Origin")
-            String origin)
+    public Response probeRecordStructureResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
+            @Parameter(description = "structure log id") @PathParam("logid") String logId,
+            @Parameter(description = "Privilege name") @PathParam("privilege") String privilege,
+            @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: resolver/{}", pi);
         // debugRequest();
@@ -749,6 +733,11 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/" + pi + "/section/" + logId + "/privilege/" + privilege + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
+            // Malformed identifiers must not reach the Solr access check query (GVC-2026-31)
+            if (!PIValidator.validatePi(pi) || !LogIdValidator.validateLogId(logId)) {
+                logger.debug("Invalid record or section identifier in probe request");
+                return false;
+            }
             String key = pi + "/section/" + logId + "/privilege/" + privilege;
             Boolean access = token.hasPermission(key);
             if (access == null) {
@@ -860,7 +849,7 @@ public class AuthorizationFlowResource {
      */
     private void debugRequest() {
         if (servletRequest != null) {
-            if (servletRequest.getSession() != null) {
+            if (servletRequest.getSession(false) != null) {
                 logger.debug("session id from request: {}", servletRequest.getSession().getId());
             }
             Cookie[] cookies = servletRequest.getCookies();

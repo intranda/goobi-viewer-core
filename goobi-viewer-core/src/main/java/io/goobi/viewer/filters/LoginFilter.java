@@ -23,15 +23,15 @@ package io.goobi.viewer.filters;
 
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
-import jakarta.servlet.Filter;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletResponse;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -47,6 +47,14 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.servlets.utils.ServletUtils;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Filters class for redirecting from protected pages that either require a user login or superuser privileges to the login page.
@@ -55,13 +63,21 @@ public class LoginFilter implements Filter {
 
     private static final Logger logger = LogManager.getLogger(LoginFilter.class);
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should redirect anonymous request to admin view behind dot segments
+     * @should redirect anonymous request to admin view with jsf resource path parameter
+     * @should redirect anonymous pretty request with jsf resource string in segment
+     * @should let anonymous request to shared bookmark list pass
+     */
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         // Create new personal filter query suffix
 
-        if (httpRequest.getSession().getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX) == null) {
+        if (httpRequest.getSession(false) != null
+                && httpRequest.getSession(false).getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX) == null) {
             try {
                 SearchHelper.updateFilterQuerySuffix(httpRequest, IPrivilegeHolder.PRIV_LIST);
             } catch (IndexUnreachableException e) {
@@ -80,19 +96,20 @@ public class LoginFilter implements Filter {
             requestURI = prettyContext.getRequestURL().toURL();
             fullRequestURI = ServletUtils.getServletPathWithHostAsUrlFromRequest(httpRequest) + prettyContext.getRequestURL().toURL();
         }
-        if (!isRestrictedUri(requestURI)) {
+        List<String> decisionPaths = getDecisionPaths(httpRequest, prettyContext);
+        if (decisionPaths.stream().noneMatch(LoginFilter::isRestrictedUri)) {
             chain.doFilter(request, response); // continue
             return;
         }
 
         // logger.trace("request uri: {}", requestURI);
         // logger.trace("Checking session ID {} for user object", httpRequest.getSession().getId());
-        User user = (User) httpRequest.getSession().getAttribute("user");
+        User user = (User) Optional.ofNullable(httpRequest.getSession(false)).map(s -> s.getAttribute("user")).orElse(null);
         if (user == null) {
             logger.debug("No user found, redirecting to login...");
             ((HttpServletResponse) response).sendRedirect(
                     ServletUtils.getServletPathWithHostAsUrlFromRequest(httpRequest) + "/login/?from=" + URLEncoder.encode(fullRequestURI, "UTF-8"));
-        } else if (httpRequest.getRequestURI().contains("/admin")) {
+        } else if (httpRequest.getRequestURI().contains("/admin") || decisionPaths.stream().anyMatch(p -> p.contains("/admin"))) {
             try {
                 if (user.isSuperuser() || user.isHasCmsPrivilege(IPrivilegeHolder.PRIV_CMS_PAGES)
                         || CrowdsourcingTools.isUserOwnsAnyCampaigns(user) || CommentManager.isUserHasAccessToCommentGroups(user)) {
@@ -108,6 +125,85 @@ public class LoginFilter implements Filter {
         } else {
             chain.doFilter(request, response); // continue
         }
+    }
+
+    /**
+     * Returns the normalised paths on which the access decision for the given request is based.
+     *
+     * <p>The raw request URI cannot be used: the servlet container ignores path parameters (<code>;x</code>) and resolves dot segments
+     * (also <code>..;</code> and encoded forms) before it selects the resource, so a raw URI can look harmless while it reaches a restricted
+     * view. A request is restricted if any of the returned paths is restricted.
+     *
+     * <p>The paths are the pretty URL without path parameters, the same with dot segments resolved, and the path the container serves. The
+     * served path is left out only when PrettyFaces forwards a matched pretty URL to its view, because the mapping, not the view path, defines
+     * the access rule there (e.g. shared bookmark lists use a user backend view).
+     *
+     * @param request current request
+     * @param prettyContext PrettyFaces context of the request; may be null
+     * @return list of paths without context path
+     * @should strip path parameters from pretty url
+     * @should resolve dot segments in pretty url
+     * @should include served path for direct requests
+     * @should omit served path for pretty forwards
+     */
+    static List<String> getDecisionPaths(HttpServletRequest request, PrettyContext prettyContext) {
+        List<String> ret = new ArrayList<>(3);
+        boolean prettyForward = false;
+        if (prettyContext != null && prettyContext.getRequestURL() != null) {
+            String prettyPath = stripPathParameters(prettyContext.getRequestURL().toURL());
+            ret.add(prettyPath);
+            ret.add(resolveDotSegments(prettyPath));
+            prettyForward = prettyContext.isPrettyRequest() && DispatcherType.FORWARD.equals(request.getDispatcherType());
+        }
+        if (!prettyForward) {
+            ret.add(StringUtils.defaultString(request.getServletPath()) + StringUtils.defaultString(request.getPathInfo()));
+        }
+        return ret;
+    }
+
+    /**
+     * Removes path parameters (everything from <code>;</code> to the end of a segment) from every segment of the given path.
+     *
+     * @param path decoded path
+     * @return path without path parameters
+     */
+    static String stripPathParameters(String path) {
+        if (path == null || path.indexOf(';') < 0) {
+            return path;
+        }
+        return Arrays.stream(path.split("/", -1))
+                .map(segment -> segment.indexOf(';') >= 0 ? segment.substring(0, segment.indexOf(';')) : segment)
+                .collect(Collectors.joining("/"));
+    }
+
+    /**
+     * Resolves <code>.</code> and <code>..</code> segments of the given path the way the servlet container does.
+     *
+     * @param path decoded path without path parameters
+     * @return path without dot segments
+     */
+    static String resolveDotSegments(String path) {
+        if (path == null) {
+            return null;
+        }
+        String[] segments = path.split("/", -1);
+        Deque<String> resolved = new ArrayDeque<>(segments.length);
+        for (int i = 0; i < segments.length; i++) {
+            String segment = segments[i];
+            boolean last = i == segments.length - 1;
+            if (".".equals(segment) || "..".equals(segment)) {
+                if ("..".equals(segment) && resolved.size() > 1) {
+                    resolved.removeLast();
+                }
+                if (last) {
+                    // A trailing dot segment leaves a directory path, as "/a/b/.." becomes "/a/"
+                    resolved.addLast("");
+                }
+            } else {
+                resolved.addLast(segment);
+            }
+        }
+        return String.join("/", resolved);
     }
 
     /**
@@ -127,6 +223,10 @@ public class LoginFilter implements Filter {
      * @should return false for bookmarks send list uris
      * @should return false for user account activation uris
      * @should return false for user password reset uris
+     * @should return true for campaign uris with any campaign id
+     * @should return true for bookmarks exception path not at start
+     * @should return true for jsf resource string outside resource prefix
+     * @should return false for jsf resource uris
      */
     public static boolean isRestrictedUri(final String uri) {
         if (uri == null) {
@@ -156,18 +256,19 @@ public class LoginFilter implements Filter {
                 }
 
                 //any URIs leading to campaign annotation/review
-                if (localUri.matches(".*/campaigns/\\d+/(review|annotate)/.*")) { //NOSONAR no catastrophic backtracking detected
+                // Any campaign id segment: the id is parsed with Long.parseLong, which also accepts a sign and non-ASCII digits
+                if (localUri.matches(".*/campaigns/[^/]+/(review|annotate)/.*")) { //NOSONAR no catastrophic backtracking detected
                     return true;
                 }
 
                 //make an exception for session bookmarks search list or share key
-                if (localUri.contains("bookmarks/search/") || localUri.contains("bookmarks/session/") || localUri.contains("bookmarks/key/")
-                        || localUri.contains("bookmarks/send/") || localUri.contains("bookmarks/search/session")) {
+                if (localUri.startsWith("/bookmarks/search/") || localUri.startsWith("/bookmarks/session/") || localUri.startsWith("/bookmarks/key/")
+                        || localUri.startsWith("/bookmarks/send/")) {
                     return false;
                 }
                 // Never restrict JSF resource requests — their URLs may contain path segments like
                 // "crowdsourcing" that would otherwise match the /crowd guard below.
-                if (localUri.contains("jakarta.faces.resource") || localUri.contains("javax.faces.resource")) {
+                if (localUri.startsWith("/jakarta.faces.resource/") || localUri.startsWith("/javax.faces.resource/")) {
                     return false;
                 }
                 // Regular URLs

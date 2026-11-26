@@ -11,7 +11,7 @@ riot.tag2('adminmediaupload', '<div class="admin-cms-media__upload-wrapper"><div
         if(this.opts.fileTypes) {
             this.fileTypes = this.opts.fileTypes;
         } else {
-        	this.fileTypes = 'jpg, png, tif, jp2, gif, pdf, svg, ico, mp4';
+        	this.fileTypes = 'jpg, png, tif, jp2, gif, webp, pdf, svg, ico, mp4';
         }
 
         this.on('mount', function () {
@@ -403,7 +403,7 @@ this.msg = function(key) {
 
 });
 
-riot.tag2('bookmarklistloggedin', '<ul if="{opts.bookmarks.config.userLoggedIn}" class="{mainClass}-small-list list"><li class="{mainClass}-entry" each="{bookmarkList in getBookmarkLists()}"><div class="login-navigation__bookmarks-name"><a href="{opts.bookmarks.getBookmarkListUrl(bookmarkList.id)}">{bookmarkList.name}</a></div><div class="login-navigation__bookmarks-icon-list icon-list"><a href="{searchListUrl(bookmarkList)}" data-toggle="tooltip" data-placement="top" data-original-title="" title="{msg(\'action__search_in_bookmarks\')}"><svg class="admin-cms-media__upload-icon" viewbox="0 0 24 24" width="18" height="18" aria-hidden="true"><use riot-href="{getIconHref(\'search\')}"></use></svg></a><a href="{miradorUrl(bookmarkList)}" target="_blank" title="{msg(\'viewMiradorComparison\')}"><svg class="admin-cms-media__upload-icon" viewbox="0 0 24 24" width="18" height="18" aria-hidden="true"><use riot-href="{getIconHref(\'grid-dots\')}"></use></svg></a><span title="{msg(\'admin__crowdsourcing_campaign_statistics_numRecords\')}" class="{mainClass}-counter">{bookmarkList.numItems}</span></div></li><li class="{mainClass}-entry"><a class="login-navigation__bookmarks-overview-link" href="{allBookmarksUrl()}" data-toggle="tooltip" data-placement="top" data-original-title="" title="{msg(\'bookmarkList_overview_all\')}">{msg(\'bookmarkList_overview_all\')} </a></li></ul>', '', '', function(opts) {
+riot.tag2('bookmarklistloggedin', '<ul if="{opts.bookmarks.config.userLoggedIn}" id="userBookmarkListsMenu" class="{mainClass}-small-list list"><li class="{mainClass}-entry" each="{bookmarkList in getBookmarkLists()}"><a class="{mainClass}-link" href="{opts.bookmarks.getBookmarkListUrl(bookmarkList.id)}"><span class="{mainClass}-name">{bookmarkList.name}</span></a><a class="{mainClass}-action" href="{searchListUrl(bookmarkList)}" title="{msg(\'action__search_in_bookmarks\')}" aria-label="{msg(\'action__search_in_bookmarks\')}: {bookmarkList.name}"><svg class="icon-svg {mainClass}-action-icon" viewbox="0 0 24 24" aria-hidden="true" focusable="false"><use riot-href="{getIconHref(\'search\')}"></use></svg></a><a class="{mainClass}-action" href="{miradorUrl(bookmarkList)}" target="_blank" title="{msg(\'viewMiradorComparison\')}" aria-label="{msg(\'viewMiradorComparison\')}: {bookmarkList.name}"><svg class="icon-svg {mainClass}-action-icon" viewbox="0 0 24 24" aria-hidden="true" focusable="false"><use riot-href="{getIconHref(\'grid-dots\')}"></use></svg></a><span class="{mainClass}-counter" title="{msg(\'admin__crowdsourcing_campaign_statistics_numRecords\')}"><span class="sr-only">{msg(\'admin__crowdsourcing_campaign_statistics_numRecords\')}: </span>{bookmarkList.numItems} </span></li><li class="{mainClass}-entry"><a class="{mainClass}-overview-link" href="{allBookmarksUrl()}"><span class="{mainClass}-name">{msg(\'bookmarkList_overview_all\')} ({opts.bookmarks.getBookmarkListsCount()})</span><svg class="icon-svg {mainClass}-overview-icon" viewbox="0 0 24 24" aria-hidden="true" focusable="false"><use riot-href="{getIconHref(\'arrow-right\')}"></use></svg></a></li></ul>', '', '', function(opts) {
 
 
 const ensureTrailingSlash = value => value.endsWith('/') ? value : `${value}/`;
@@ -801,7 +801,8 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 		})
 
 		this.generateCompleteYearMap = function(datamap) {
-			let keys = Array.from(datamap.keys());
+
+			let keys = Array.from(datamap.keys()).sort((a, b) => parseInt(a) - parseInt(b));
 			let startYear = parseInt(keys[0]);
 			let endYear = parseInt(keys[keys.length-1]);
 			let yearMap = new Map();
@@ -815,8 +816,11 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 		this.drawInitialRange = function() {
 			var points = this.chart.getDatasetMeta(0).data;
 			if(points && points.length){
-				let startYearIndex = this.yearList.indexOf(this.startYear);
-				let endYearIndex = this.yearList.indexOf(this.endYear);
+
+				let startYearIndex = this.yearList.findIndex(y => y >= this.startYear);
+				if(startYearIndex < 0) startYearIndex = this.yearList.length - 1;
+				let endYearIndex = this.yearList.findLastIndex(y => y <= this.endYear);
+				if(endYearIndex < 0) endYearIndex = 0;
 				let x1 = points[startYearIndex].x;
 				let x2 = points[endYearIndex].x;
 				this.drawRect(x1, x2, this.refs.draw);

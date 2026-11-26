@@ -22,17 +22,24 @@
 package io.goobi.viewer.model.metadata;
 
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.intranda.digiverso.normdataimporter.NormDataImporter;
@@ -43,6 +50,7 @@ import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.model.viewer.PhysicalResource;
 import io.goobi.viewer.model.viewer.StringPair;
@@ -60,6 +68,12 @@ public final class MetadataTools {
 
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(MetadataTools.class);
+
+    /** Placeholder logged for authority data URLs without a parseable host. */
+    static final String NO_HOST_FOR_LOGGING = "(no host)";
+
+    /** Maximum number of owner IDDOCs per SHAPE metadata query. */
+    static final int SHAPE_OWNER_CHUNK_SIZE = 500;
 
     private static final String FIELD_MD_CREATOR = "MD_CREATOR";
     private static final String FIELD_MD_INFORMATION = "MD_INFORMATION";
@@ -316,26 +330,53 @@ public final class MetadataTools {
     }
 
     /**
-     * generateRIS.
+     * generateRIS. For anchors, the number of volumes (NV) is the live count of the anchor's volumes rather than the stored NUMVOLUMES field, so it
+     * is current even if the anchor has not been re-indexed since a volume was added or removed.
      *
      * @param se structural element to generate RIS output for.
      * @return the RIS-formatted bibliographic reference string for the given structure element, or null if se is null
+     * @should use live volume count for anchors
      */
     public static String generateRIS(StructElement se) {
         if (se == null) {
             return null;
         }
 
-        return generateRIS(se.getDocStructType(), se.getMetadataFields());
+        Long numVolumes = null;
+        if (se.isAnchor()) {
+            try {
+                numVolumes = SearchHelper.getVolumeCount(se.getPi());
+            } catch (PresentationException | IndexUnreachableException e) {
+                logger.warn("Could not count volumes for anchor '{}', omitting NV from RIS export: {}", se.getPi(), e.getMessage());
+            }
+        }
+
+        return generateRIS(se.getDocStructType(), se.getMetadataFields(), numVolumes);
     }
 
     /**
-     * 
+     * Generates RIS without a number of volumes (NV) entry.
+     *
      * @param docstructType logical document structure type (e.g. "monograph", "article")
      * @param metadataFields map of metadata field names to their values
      * @return Generated RIS string; null of no docstructType given
      */
     public static String generateRIS(String docstructType, Map<String, List<String>> metadataFields) {
+        return generateRIS(docstructType, metadataFields, null);
+    }
+
+    /**
+     * Generates RIS from the given metadata fields. The stored NUMVOLUMES field is ignored; the number of volumes (NV) is taken from
+     * <code>numVolumes</code> instead, which callers compute live for anchors.
+     *
+     * @param docstructType logical document structure type (e.g. "monograph", "article")
+     * @param metadataFields map of metadata field names to their values
+     * @param numVolumes number of volumes to export as NV; null to omit NV
+     * @return Generated RIS string; null of no docstructType given
+     * @should ignore stored NUMVOLUMES field
+     * @should add NV entry for given volume count
+     */
+    public static String generateRIS(String docstructType, Map<String, List<String>> metadataFields, Long numVolumes) {
         if (docstructType == null) {
             return null;
         }
@@ -398,9 +439,6 @@ public final class MetadataTools {
                 case "NUMPAGES":
                     risTag = "SP";
                     break;
-                case "NUMVOLUMES":
-                    risTag = "NV";
-                    break;
                 case "PI_TOPSTRUCT":
                     risTag = "CN";
                     break;
@@ -427,6 +465,9 @@ public final class MetadataTools {
 
         }
 
+        if (numVolumes != null) {
+            result.append("NV  - ").append(numVolumes).append("\r\n");
+        }
         result.append("ER  - \r\n");
 
         return result.toString();
@@ -670,13 +711,60 @@ public final class MetadataTools {
     }
 
     /**
+     * Loads the SHAPE metadata documents of several owner documents with a single Solr query.
+     *
+     * @param ownerIddocs IDDOC values of the owner documents
+     * @return map of owner IDDOC to its SHAPE documents; owners without shapes map to an empty list
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @should map shape docs to their owners
+     * @should map owners without shapes to empty list
+     * @should return empty map for empty input
+     * @should split large owner lists into several queries
+     */
+    public static Map<String, List<SolrDocument>> getShapeMetadataByOwner(Collection<String> ownerIddocs)
+            throws PresentationException, IndexUnreachableException {
+        Map<String, List<SolrDocument>> ret = new HashMap<>();
+        if (ownerIddocs == null || ownerIddocs.isEmpty()) {
+            return ret;
+        }
+        for (String iddoc : ownerIddocs) {
+            ret.put(iddoc, new ArrayList<>());
+        }
+        // Chunked to stay below Solr's maxBooleanClauses limit (default 1024)
+        List<String> owners = new ArrayList<>(ret.keySet());
+        for (int from = 0; from < owners.size(); from += SHAPE_OWNER_CHUNK_SIZE) {
+            List<String> chunk = owners.subList(from, Math.min(from + SHAPE_OWNER_CHUNK_SIZE, owners.size()));
+            String query = "+" + SolrConstants.DOCTYPE + ':' + DocType.METADATA.name() + " +" + SolrConstants.METADATATYPE + ':'
+                    + MetadataGroupType.SHAPE.name() + " +" + SolrConstants.IDDOC_OWNER + ":("
+                    + chunk.stream().map(iddoc -> '"' + iddoc + '"').collect(Collectors.joining(" OR ")) + ')';
+            for (SolrDocument doc : DataManager.getInstance().getSearchIndex().search(query, SolrSearchIndex.MAX_HITS, null, null)) {
+                List<SolrDocument> shapeDocs = ret.get(String.valueOf(doc.getFirstValue(SolrConstants.IDDOC_OWNER)));
+                if (shapeDocs != null) {
+                    shapeDocs.add(doc);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
      * Retrieves authority data record from the given URL, using proxy configuration, if configured.
-     * 
+     * <p>
+     * Only URLs whose host is in {@link io.goobi.viewer.controller.Configuration#getAuthorityDataAllowedHosts()} are fetched, so that the URL
+     * (which may come from a request) cannot make the server send requests to internal services (GVC-2026-41).
+     *
      * @param url Authority data record URL
-     * @return {@link Record} if found; null otherwise
+     * @return {@link Record} if found; null if not found or if the URL is not an allowed authority data URL
+     * @should return null and not fetch if url not allowed
      */
     public static Record getAuthorityDataRecord(String url) {
         if (StringUtils.isEmpty(url)) {
+            return null;
+        }
+        if (!isAuthorityDataUrlAllowed(url)) {
+            logger.warn("Refusing to fetch authority data from host '{}', which is not in metadata.authorityData.allowedHosts.",
+                    getAuthorityDataUrlHostForLogging(url));
             return null;
         }
 
@@ -693,5 +781,119 @@ public final class MetadataTools {
         }
 
         return NormDataImporter.getSingleRecord(url, proxyUrl, proxyPort);
+    }
+
+    /**
+     * Checks whether the given URL may be fetched as an authority data record, using the configured authority data hosts.
+     *
+     * @param url Authority data record URL
+     * @return true if the URL is an http(s) URL on the default port whose host is a configured authority data host; false otherwise
+     * @see #isAuthorityDataUrlAllowed(String, Collection)
+     */
+    public static boolean isAuthorityDataUrlAllowed(String url) {
+        return isAuthorityDataUrlAllowed(url, DataManager.getInstance().getConfiguration().getAuthorityDataAllowedHosts());
+    }
+
+    /**
+     * Checks whether the given URL may be fetched as an authority data record. The URL must use http or https, must not contain user info,
+     * must use the scheme's default port and its host must equal (case-insensitively) one of the given host names. Subdomains, IP addresses
+     * and hosts that merely contain an allowed name are refused.
+     * <p>
+     * Characters that are illegal in URIs but occur in authority URLs (e.g. {@code |} in VIAF source IDs) are percent-encoded before parsing, as
+     * the HTTP client would otherwise reject the URL; this does not change the host.
+     *
+     * @param url Authority data record URL
+     * @param allowedHosts host names from which authority data may be fetched
+     * @return true if the URL may be fetched; false otherwise
+     * @should accept allowed gnd viaf and geonames urls
+     * @should accept url with query string
+     * @should accept host case insensitively
+     * @should reject internal hosts
+     * @should reject user info
+     * @should reject host suffix and prefix variants
+     * @should reject non default port
+     * @should reject non http schemes
+     * @should reject allowed host in path or query
+     * @should reject unparseable urls
+     * @should reject everything if no hosts allowed
+     */
+    public static boolean isAuthorityDataUrlAllowed(String url, Collection<String> allowedHosts) {
+        if (StringUtils.isBlank(url) || allowedHosts == null || allowedHosts.isEmpty()) {
+            return false;
+        }
+        URI uri;
+        try {
+            uri = new URI(encodeIllegalUriCharacters(url.trim()));
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        boolean https = "https".equalsIgnoreCase(scheme);
+        if (!https && !"http".equalsIgnoreCase(scheme)) {
+            return false;
+        }
+        // getHost() is null for registry-based authorities (e.g. "127.0.0.1_x:8983"), which the HTTP client might still resolve
+        if (uri.getHost() == null || uri.getRawUserInfo() != null) {
+            return false;
+        }
+        int port = uri.getPort();
+        if (port != -1 && port != (https ? 443 : 80)) {
+            return false;
+        }
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        for (String allowedHost : allowedHosts) {
+            if (allowedHost != null && host.equals(allowedHost.trim().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Returns the host (and the port, if one is given) of the given authority data URL for log messages, so that administrators can see which
+     * host to add to {@code metadata.authorityData.allowedHosts}. Only the host parsed by {@link URI} is returned, never the raw input, so the
+     * result cannot contain line breaks or other characters that could forge log entries.
+     *
+     * @param url Authority data record URL
+     * @return lower-case host, followed by {@code :port} if the URL has an explicit port; {@code (no host)} if no host can be parsed
+     * @should return host and port
+     * @should return no host placeholder for unparseable urls
+     * @should not return control characters
+     */
+    public static String getAuthorityDataUrlHostForLogging(String url) {
+        if (StringUtils.isBlank(url)) {
+            return NO_HOST_FOR_LOGGING;
+        }
+        URI uri;
+        try {
+            uri = new URI(encodeIllegalUriCharacters(url.trim()));
+        } catch (URISyntaxException e) {
+            return NO_HOST_FOR_LOGGING;
+        }
+        if (uri.getHost() == null) {
+            return NO_HOST_FOR_LOGGING;
+        }
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        return uri.getPort() == -1 ? host : host + ":" + uri.getPort();
+    }
+
+    /**
+     * Percent-encodes characters that are not allowed anywhere in a URI, so that {@link URI} can parse authority URLs that contain them.
+     *
+     * @param url URL to encode
+     * @return url with control characters, space, {@code "}, {@code <}, {@code >}, backslash, {@code ^}, {@code `}, braces and {@code |}
+     *         percent-encoded
+     */
+    private static String encodeIllegalUriCharacters(String url) {
+        StringBuilder sb = new StringBuilder(url.length());
+        for (char c : url.toCharArray()) {
+            if (c <= 0x20 || c == 0x7F || "\"<>\\^`{|}".indexOf(c) >= 0) {
+                sb.append('%').append(String.format("%02X", (int) c));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 }

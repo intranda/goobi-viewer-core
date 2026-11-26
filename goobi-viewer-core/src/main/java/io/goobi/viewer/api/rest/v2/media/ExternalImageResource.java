@@ -21,8 +21,8 @@
  */
 package io.goobi.viewer.api.rest.v2.media;
 
-import static io.goobi.viewer.api.rest.v2.ApiUrls.EXTERNAL_IMAGES;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
+import static io.goobi.viewer.api.rest.v2.ApiUrls.EXTERNAL_IMAGES;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -44,17 +44,19 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Region;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
+import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ContentBinding;
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
-import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
-import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -62,6 +64,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -96,8 +99,24 @@ public class ExternalImageResource {
     private ContentLibException initializationException;
 
     /**
-     * Creates a new ExternalImageResource instance.
+     * Rejects image urls which must not be fetched and delivered without a record access check, e.g. urls of this viewer instance, of internal hosts
+     * or file urls outside of the public media folders.
      *
+     * @param imageUrl the decoded image url
+     * @param request current HTTP servlet request
+     * @return the unchanged imageUrl if it is allowed
+     * @throws ForbiddenException if the url is not allowed
+     */
+    static String checkImageUrlAllowed(String imageUrl, HttpServletRequest request) {
+        if (!MediaDeliveryHandlers.isAllowedExternalImageUrl(imageUrl, ServletUtils.getServletPathWithHostAsUrlFromRequest(request),
+                DataManager.getInstance().getConfiguration())) {
+            logger.debug("Rejected request for external image url {}", imageUrl);
+            throw new ForbiddenException("Delivering this image url is not allowed");
+        }
+        return imageUrl;
+    }
+
+    /**
      * @param context JAX-RS container request context
      * @param request current HTTP servlet request
      * @param response current HTTP servlet response
@@ -154,8 +173,6 @@ public class ExternalImageResource {
     }
 
     /**
-     * Redirects to the canonical {@code info.json} url of this external image resource.
-     *
      * @return a 303 redirect response
      * @throws ContentLibException if the resource uri could not be built
      * @should redirect to info json with status 303

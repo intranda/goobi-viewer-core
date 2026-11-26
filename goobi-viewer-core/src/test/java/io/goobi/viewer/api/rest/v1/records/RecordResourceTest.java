@@ -24,6 +24,9 @@ package io.goobi.viewer.api.rest.v1.records;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_ANNOTATIONS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_COMMENTS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYER;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYOUT_TAGS;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LAYOUT_TAGS_INDEX;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PODCAST_FEED;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_METADATA_SOURCE;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_NER_TAGS;
@@ -38,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.List;
 
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -275,6 +279,80 @@ class RecordResourceTest extends AbstractRestApiTest {
         }
     }
 
+    /**
+     * @verifies return tag groups for record
+     * @see RecordResource#getLayoutTags(Integer,Integer,Integer,String)
+     */
+    @Test
+    void getLayoutTags_shouldReturnTagGroupsForRecord() {
+        String url = urls.path(RECORDS_RECORD, RECORDS_LAYOUT_TAGS).params(PI_NER).build();
+        try (Response response = target(url)
+                .queryParam("start", 1)
+                .queryParam("end", 3)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .get()) {
+            assertEquals(200, response.getStatus(), "Should return status 200: " + response.getStatusInfo().getReasonPhrase());
+            String entity = response.readEntity(String.class);
+            assertNotNull(entity);
+            JSONObject doc = new JSONObject(entity);
+            assertEquals(PI_NER, doc.getString("pi"));
+            assertEquals(3, doc.getJSONArray("pages").length());
+        }
+    }
+
+    /**
+     * @verifies return 400 for step below one
+     * @see RecordResource#getLayoutTags(Integer,Integer,Integer,String)
+     */
+    @Test
+    void getLayoutTags_shouldReturn400ForStepBelowOne() {
+        String url = urls.path(RECORDS_RECORD, RECORDS_LAYOUT_TAGS).params(PI_NER).build();
+        try (Response response = target(url)
+                .queryParam("step", 0)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .get()) {
+            assertEquals(400, response.getStatus(), "Should return status 400: " + response.getStatusInfo().getReasonPhrase());
+        }
+    }
+
+    /**
+     * @verifies return index with page count
+     * @see RecordResource#getLayoutTagIndex()
+     */
+    @Test
+    void getLayoutTagIndex_shouldReturnIndexWithPageCount() {
+        String url = urls.path(RECORDS_RECORD, RECORDS_LAYOUT_TAGS_INDEX).params(PI_NER).build();
+        try (Response response = target(url)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .get()) {
+            assertEquals(200, response.getStatus(), "Should return status 200: " + response.getStatusInfo().getReasonPhrase());
+            String entity = response.readEntity(String.class);
+            assertNotNull(entity);
+            JSONObject doc = new JSONObject(entity);
+            assertEquals(PI_NER, doc.getString("pi"));
+            assertEquals(322, doc.getInt("pageCount"));
+            assertNotNull(doc.getJSONArray("tags"));
+        }
+    }
+
+    /**
+     * @verifies return 404 for unknown record
+     * @see RecordResource#getLayoutTagIndex()
+     */
+    @Test
+    void getLayoutTagIndex_shouldReturn404ForUnknownRecord() {
+        String url = urls.path(RECORDS_RECORD, RECORDS_LAYOUT_TAGS_INDEX).params("PPN_does_not_exist").build();
+        try (Response response = target(url)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .get()) {
+            assertEquals(404, response.getStatus(), "Should return status 404: " + response.getStatusInfo().getReasonPhrase());
+        }
+    }
+
     //    @Test
     void testGetRequiredPrivilege() throws Exception {
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
@@ -364,6 +442,49 @@ class RecordResourceTest extends AbstractRestApiTest {
                 .accept(MediaType.TEXT_PLAIN)
                 .get()) {
             assertEquals(404, response.getStatus(), "Non-existent PI should return HTTP 404, not 500");
+        }
+    }
+
+    /**
+     * @verifies return 400 for start or end below one
+     * @see RecordResource#getLayoutTags(Integer,Integer,Integer,String)
+     */
+    @Test
+    void getLayoutTags_shouldReturn400ForStartOrEndBelowOne() {
+        String url = urls.path(RECORDS_RECORD, RECORDS_LAYOUT_TAGS).params(PI_NER).build();
+        try (Response response = target(url).queryParam("start", 0).request().accept(MediaType.APPLICATION_JSON).get()) {
+            assertEquals(400, response.getStatus(), "Should return status 400: " + response.getStatusInfo().getReasonPhrase());
+        }
+        try (Response response = target(url).queryParam("end", -1).request().accept(MediaType.APPLICATION_JSON).get()) {
+            assertEquals(400, response.getStatus(), "Should return status 400: " + response.getStatusInfo().getReasonPhrase());
+        }
+    }
+
+    /**
+     * @see RecordResource#getNERTags(Integer,Integer,Integer,String)
+     */
+    @Test
+    void getNERTags_shouldReturn400ForStartEndOrStepBelowOne() {
+        String url = urls.path(RECORDS_RECORD, RECORDS_NER_TAGS).params(PI_NER).build();
+        for (String param : List.of("start", "end", "step")) {
+            try (Response response = target(url).queryParam(param, 0).request().accept(MediaType.APPLICATION_JSON).get()) {
+                assertEquals(400, response.getStatus(), param + "=0 should return status 400: " + response.getStatusInfo().getReasonPhrase());
+            }
+        }
+    }
+
+    /**
+     * @see RecordResource#getPodcastFeed()
+     * @verifies return 404 for unknown show
+     */
+    @Test
+    void getPodcastFeed_shouldReturn404ForUnknownShow() {
+        try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_PODCAST_FEED).params("NONEXISTENT_PODCAST_99999").build())
+                .request()
+                .get()) {
+            assertEquals(404, response.getStatus());
+            // Distinguishes the builder's 404 from Jersey's 404 for an unmapped path
+            assertTrue(response.readEntity(String.class).contains("No podcast found"));
         }
     }
 }

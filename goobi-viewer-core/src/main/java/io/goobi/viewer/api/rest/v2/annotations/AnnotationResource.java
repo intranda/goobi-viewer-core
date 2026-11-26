@@ -49,6 +49,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.bindings.UserLoggedInBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.goobi.viewer.api.rest.resourcebuilders.AnnotationsResourceBuilder;
@@ -66,6 +67,7 @@ import io.goobi.viewer.model.security.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.Consumes;
@@ -131,8 +133,7 @@ public class AnnotationResource {
     @ApiResponse(responseCode = "200", description = "A page of annotations from the annotation collection")
     @ApiResponse(responseCode = "400", description = "The page number is less than 1 or not a number")
     @ApiResponse(responseCode = "500", description = "The annotations could not be read from the database")
-    public AnnotationPage getAnnotationCollectionPage(@PathParam("page")
-    Integer page)
+    public AnnotationPage getAnnotationCollectionPage(@PathParam("page") Integer page)
             throws ContentLibException, DAOException {
         AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, servletRequest);
         return builder.getWebAnnotationPage(page);
@@ -150,9 +151,7 @@ public class AnnotationResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "annotations" }, summary = "Get an annotation by its identifier")
     @ApiResponse(responseCode = "404", description = "No annotation found for the given id")
-    public IAnnotation getAnnotation(@Parameter(description = "Identifier of the annotation")
-    @PathParam("id")
-    Long id)
+    public IAnnotation getAnnotation(@Parameter(description = "Identifier of the annotation") @PathParam("id") Long id)
             throws DAOException, ContentLibException {
         AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, servletRequest);
         return builder.getWebAnnotation(id).orElseThrow(() -> new ContentNotFoundException("Not annotation with id = " + id + "found"));
@@ -170,28 +169,34 @@ public class AnnotationResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "annotations" }, summary = "Get an annotation by its identifier")
     @ApiResponse(responseCode = "404", description = "No comment annotation found for the given id")
-    public IAnnotation getComment(@Parameter(description = "Identifier of the annotation")
-    @PathParam("id")
-    Long id)
+    public IAnnotation getComment(@Parameter(description = "Identifier of the annotation") @PathParam("id") Long id)
             throws DAOException, ContentLibException {
         AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, servletRequest);
         return builder.getCommentWebAnnotation(id).orElseThrow(() -> new ContentNotFoundException("Not annotation with id = " + id + "found"));
     }
 
     /**
+     * Persists an incoming annotation. Requires a logged-in user (session or bearer token), who is recorded as the annotation's creator;
+     * anonymous requests are refused with 401 before the body is read.
      *
      * @param anno incoming annotation to persist
      * @return {@link IAnnotation}
      * @throws DAOException
+     * @should return 401 for anonymous request
+     * @should not store annotation for anonymous request
      */
     @POST
     @Consumes({ MediaType.APPLICATION_JSON })
     @Produces({ MediaType.APPLICATION_JSON })
-    @Operation(tags = { "annotations" }, summary = "Create a new annotation")
+    @Operation(tags = { "annotations" }, summary = "Create a new annotation",
+            description = "Requires a logged-in user, who is recorded as the annotation's creator.")
     @ApiResponse(responseCode = "200", description = "The created annotation")
+    @ApiResponse(responseCode = "401", description = "Not logged in")
     @ApiResponse(responseCode = "501",
             description = "Persisting this kind of annotation or its target is not implemented."
                     + " Only W3C Web Annotations targeting a manifest, canvas or part of a canvas may be persisted")
+    @UserLoggedInBinding
+    @SecurityRequirement(name = UserLoggedInFilter.SECURITY_SCHEME_BEARER)
     public IAnnotation addAnnotation(IncomingAnnotation anno) throws DAOException {
         AnnotationConverter converter = new AnnotationConverter(urls);
         CrowdsourcingAnnotation pAnno = createPersistentAnnotation(anno);
@@ -204,22 +209,24 @@ public class AnnotationResource {
     }
 
     /**
+     * Deletes an annotation. Only the annotation creator or a superuser may delete; an annotation with no recorded creator may only be
+     * deleted by a superuser.
      *
      * @param id database identifier of the annotation to delete
      * @return {@link IAnnotation}
      * @throws DAOException
      * @throws ContentLibException
+     * @should delete annotation without creator for superuser
      */
     @DELETE
     @Path(ANNOTATIONS_ANNOTATION)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "annotations" }, summary = "Delete an existing annotation")
     @ApiResponse(responseCode = "200", description = "Return the deleted annotation")
-    @ApiResponse(responseCode = "403", description = "Not allowed to delete this annotation — it was created by another user")
+    @ApiResponse(responseCode = "403",
+            description = "Not allowed to delete this annotation (not logged in, not the creator, or no creator and not a superuser)")
     @ApiResponse(responseCode = "404", description = "Annotation not found by the given id")
-    public IAnnotation deleteAnnotation(@Parameter(description = "Identifier of the annotation")
-    @PathParam("id")
-    Long id)
+    public IAnnotation deleteAnnotation(@Parameter(description = "Identifier of the annotation") @PathParam("id") Long id)
             throws DAOException, ContentLibException {
         AnnotationConverter converter = new AnnotationConverter(urls);
         CrowdsourcingAnnotation pAnno = DataManager.getInstance().getDao().getAnnotation(id);
@@ -228,24 +235,15 @@ public class AnnotationResource {
         }
 
         IAnnotation anno = converter.getAsWebAnnotation(pAnno);
-        User creator = pAnno.getCreator();
-        if (creator != null) {
-            User user = getUser();
-            if (user == null) {
-                throw new ServiceNotAllowedException("May not delete annotations made by a user if not logged in");
-            } else if (!user.getId().equals(creator.getId()) && !user.isSuperuser()) {
-                throw new ServiceNotAllowedException("May not delete annotations made by another user if not logged in as admin");
-            } else {
-                try {
-                    new SqlAnnotationDeleter(DataManager.getInstance().getDao()).delete(pAnno);
-                } catch (IOException e) {
-                    throw new DAOException(e.toString());
-                }
-            }
-            return anno;
+        if (!pAnno.mayDelete(getUser())) {
+            throw new ServiceNotAllowedException("Not allowed to delete this annotation");
         }
-        throw new ServiceNotAllowedException("Must be logged in to delete annotations");
-
+        try {
+            new SqlAnnotationDeleter(DataManager.getInstance().getDao()).delete(pAnno);
+        } catch (IOException e) {
+            throw new DAOException(e.toString());
+        }
+        return anno;
     }
 
     /**
@@ -297,7 +295,7 @@ public class AnnotationResource {
         } catch (DAOException e) {
             logger.warn("Error getting user from authorization token", e);
         }
-        UserBean userBean = BeanUtils.getUserBeanFromSession(servletRequest.getSession());
+        UserBean userBean = BeanUtils.getUserBeanFromSession(servletRequest.getSession(false));
         if (userBean != null) {
             return userBean.getUser();
         }

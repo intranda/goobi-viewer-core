@@ -3,10 +3,8 @@
    style declarations for searchList.xhtml
    ==============================================================*/
 /* SEARCH LIST GRID */
-/* BLOCK */
 
 .search-list {
-    /* ELEMENT */
     /* HITS */
     &__hits {
         &.grid {
@@ -14,17 +12,27 @@
                 &__hit-result-group-heading {
                     margin: 5px 0px;
                 }
+                /* TILE: IMAGE BAND ABOVE, TITLE BELOW, THE EXTRA HEIGHT FALLS BELOW THE TITLE */
                 &__hit-inner-structure {
                     display: flex;
-                    flex-direction: column-reverse;
+                    flex: 1 1 auto;
+                    flex-direction: column;
+                    justify-content: flex-start;
+                    align-items: stretch;
                     gap: 0;
+                }
+                &__hit-header {
+                    display: flex;
+                    flex: 1 1 auto;
+                    flex-direction: column;
                 }
                 &__hit-info-wrapper {
                     padding: 1rem;
                 }
-                &__hit-options-wrapper {
-                    display: none;
-                }
+            }
+            /* WITHOUT A PREVIEW THE TITLE CENTRES */
+            .search-list__hit:not(:has(.search-list__hit-thumbnail)) .search-list__hit-inner-structure {
+                justify-content: center;
             }
             .search-list__hits-list {
                 > h2.search-list__hit-result-group-heading:nth-child(n + 2) {
@@ -33,14 +41,15 @@
             }
             .search-list__hits-list-items {
                 display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
-                grid-gap: 10px;
-                // grid-auto-rows: minmax(300px, auto);
-                // grid-auto-flow: dense;
+                grid-template-columns: repeat(auto-fill, minmax(var(--search-list-grid-column-min), 1fr));
+                gap: var(--search-list-grid-gap);
             }
             .search-list__hit {
+                display: flex;
+                flex-direction: column;
                 margin: 0;
                 padding: 0;
+                overflow: hidden;
                 .row,
                 [class*='col-'] {
                     float: none;
@@ -65,19 +74,24 @@
             .search-list__hit-archive-link {
                 display: none;
             }
-            .search-list__thumb-bookmark-wrapper {
-                right: 10px;
-                top: 5px;
-            }
             .search-list__hit-thumbnail {
+                aspect-ratio: var(--search-list-grid-thumbnail-ratio);
                 min-height: 175px;
                 background-repeat: no-repeat;
                 background-position: center top;
                 background-size: cover;
-                flex: 0 0 100%;
+                flex: 0 0 auto;
                 a {
                     display: block;
-                    height: 175px;
+                    height: var(--search-list-grid-thumbnail-link-height);
+                }
+                /* NO STACKED EFFECT IN GRID */
+                a.stackedThumbEffect {
+                    margin-left: 0;
+                }
+                .stacked-thumbnail-before,
+                .stacked-thumbnail-after {
+                    display: none;
                 }
             }
             .search-list__hit-title {
@@ -104,13 +118,19 @@
                 overflow: hidden;
                 line-height: 1.45;
             }
+            .search-list__hit-title-text {
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 3;
+                overflow: hidden;
+            }
             .search-list__hit-thumbnail img,
             .search-list__hit-metadata-first,
             .search-list__hit-docstruct,
             .search-list__hit-content {
-                .mx-hidden;
+                .mx-hidden();
             }
-            // EXTRA METADATA LIST FOR GRID STYLING
+            /* EXTRA METADATA LIST FOR GRID */
             .search-list__hit-info-wrapper.-extraMetadataForGrid {
                 display: block !important;
                 visibility: visible !important;
@@ -123,28 +143,154 @@
                     .search-list__hit-text-label {
                         display: none;
                     }
-                    .search-list__hit-text {
-                        //						font-size: 13px;
-                        //						display: flex;
-                        //						flex-direction: column;
-                        .search-list__hit-text-value {
-                            max-width: 100%;
-                            width: 100%;
-                        }
+                }
+            }
+        }
+        /* EXTENDED GRID (USED WITH .grid) */
+        &.grid-extended {
+            /* MASONRY (LAYOUT BY JS) */
+            .search-list__hits-list-items {
+                grid-auto-rows: 1px;
+                column-gap: var(--search-list-grid-gap);
+                row-gap: 0;
+                /* FALLBACK WITHOUT JS */
+                &:not(.-laidOut) {
+                    grid-auto-rows: auto;
+                    row-gap: var(--search-list-grid-gap);
+                }
+            }
+            /* CARD */
+            /* the card clips its children (overflow: hidden from .grid), so the radius belongs here */
+            .search-list__hit {
+                align-self: start;
+                height: var(--search-list-grid-extended-height-small);
+                border: 0;
+                border-radius: var(--search-list-grid-extended-radius);
+                box-shadow: var(--search-list-grid-extended-shadow);
+                /* a background behind the image would shine through at the rounded corners */
+                &:not(:has(.search-list__hit-thumbnail)) {
+                    background-color: var(--search-list-grid-extended-box-bg);
+                }
+                &:has(.search-list__hit-title-link:focus-visible) {
+                    outline: 3px solid var(--outline-focus);
+                    outline-offset: 2px;
+                }
+            }
+            /* HEADER FILLS THE CARD */
+            .search-list__hit-header {
+                position: absolute;
+                inset: 0;
+                z-index: 0;
+            }
+            .search-list__hit-inner-structure {
+                position: static;
+                justify-content: flex-end;
+            }
+            .search-list__hit-thumb-wrapper {
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                transition: transform calc(var(--search-list-grid-extended-speed) * 2) ease;
+            }
+            .search-list__hit-thumbnail {
+                position: absolute;
+                inset: 0;
+                aspect-ratio: auto;
+                min-height: 0;
+                background-position: center top;
+            }
+            /* TITLE BOX */
+            .search-list__hit-info-wrapper {
+                padding: var(--search-list-grid-extended-box-padding);
+                background-color: var(--search-list-grid-extended-box-bg);
+            }
+            .search-list__hit-options-wrapper {
+                z-index: 2;
+            }
+            .search-list__hit-title {
+                position: static;
+                &.-extraMetadataForGrid {
+                    h3 a {
+                        min-height: 0;
                     }
                 }
             }
-            a[data-toggle='hit-content'],
-            button[data-toggle='hit-content'] {
-                //		display: none;
+            .search-list__hit-title-heading {
+                padding-bottom: 0;
+            }
+            .search-list__hit-title h3 a,
+            .search-list__hit-title-link {
+                text-align: left;
+            }
+            /* CLICKABLE CARD */
+            .search-list__hit-title-link {
+                &::after {
+                    content: '';
+                    position: absolute;
+                    inset: 0;
+                    z-index: 1;
+                }
+                &:focus-visible {
+                    outline: none;
+                }
+            }
+            /* EXTRA METADATA ON HOVER */
+            .search-list__hit-info-wrapper.-extraMetadataForGrid .search-list__hit-metadata-second {
+                display: grid !important;
+                grid-template-rows: 0fr;
+                opacity: 0;
+                transition:
+                    grid-template-rows var(--search-list-grid-extended-speed) ease,
+                    opacity var(--search-list-grid-extended-speed) ease;
+            }
+            /* MAX LINES */
+            .search-list__hit-metadata-second-inner {
+                --_row-height: calc(var(--font-size-body-small) * 1.4 + 0.25rem);
+                /* gap between title and list; inside the clipped area so it collapses with the list */
+                --_title-gap: 1rem;
+                margin: 0;
+                overflow: hidden;
+                min-height: 0;
+                max-height: calc(var(--search-list-grid-extended-details-lines) * var(--_row-height) + var(--_title-gap));
+                dd:first-of-type {
+                    padding-top: calc(0.25rem + var(--_title-gap));
+                }
+                dd {
+                    margin: 0;
+                    padding-top: 0.25rem;
+                    font-size: var(--font-size-body-small);
+                    line-height: 1.4;
+                    color: var(--fg-muted);
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+            }
+            .search-list__hit:hover,
+            .search-list__hit:focus-within {
+                .search-list__hit-metadata-second {
+                    grid-template-rows: 1fr;
+                    opacity: 1;
+                }
+                .search-list__hit-thumb-wrapper {
+                    transform: scale(1.04);
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .search-list__hit-metadata-second,
+                .search-list__hit-thumb-wrapper {
+                    transition: none !important;
+                }
             }
         }
     }
 }
-@{RTL} {
-    .search-list__thumb-bookmark-wrapper {
-        right: unset;
-        left: 20px;
+
+/* TOOLS IN THE TILE CORNER, ABOVE TABLET ONLY */
+@media (min-width: (@smallBreakpoint + 1)) {
+    .search-list__hits.grid .search-list__hit-options-wrapper {
+        top: 5px;
+        right: 5px;
     }
 }
 
@@ -158,6 +304,46 @@
 
 /* BREAKPOINT FOR TABLETS */
 @media screen and (max-width: @smallBreakpoint) {
+    /* EXTENDED GRID: STACKED CARDS (IMAGE ABOVE, TITLE BOX BELOW), NO MASONRY */
+    .search-list__hits.grid-extended {
+        /* read by the masonry JS, which then leaves the cards in the normal flow (unset = masonry) */
+        --_search-list-grid-extended-masonry: 0;
+        /* all cards equally high: 1fr rows take the height of the tallest card */
+        .search-list__hits-list-items,
+        .search-list__hits-list-items:not(.-laidOut) {
+            grid-auto-rows: 1fr;
+        }
+        .search-list__hit {
+            align-self: stretch;
+            height: auto;
+            background-color: var(--search-list-grid-extended-box-bg);
+        }
+        /* image at the top, the title box fills the remaining height */
+        .search-list__hit-inner-structure {
+            justify-content: flex-start;
+        }
+        .search-list__hit-info-wrapper {
+            flex: 1 1 auto;
+        }
+        .search-list__hit-header {
+            position: static;
+        }
+        .search-list__hit-thumb-wrapper {
+            position: relative;
+            inset: auto;
+            z-index: auto;
+        }
+        .search-list__hit-thumbnail {
+            position: relative;
+            inset: auto;
+            aspect-ratio: var(--search-list-grid-extended-stacked-thumbnail-ratio);
+        }
+        /* no hover on touch devices: the extra metadata is always shown */
+        .search-list__hit-info-wrapper.-extraMetadataForGrid .search-list__hit-metadata-second {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+    }
 }
 
 /* BREAKPOINT FOR SMARTPHONES */

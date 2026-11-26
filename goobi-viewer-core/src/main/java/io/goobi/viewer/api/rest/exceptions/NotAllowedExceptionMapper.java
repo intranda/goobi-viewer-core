@@ -23,6 +23,8 @@ package io.goobi.viewer.api.rest.exceptions;
 
 import java.util.Set;
 
+import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import jakarta.ws.rs.NotAllowedException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
@@ -31,14 +33,10 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
-import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
-
 /**
- * Maps {@link NotAllowedException} (HTTP 405) to a JSON response that includes the required
- * {@code Allow} header listing supported HTTP methods for the requested path, as mandated by
- * RFC 9110 §15.5.6. The more general {@link WebApplicationExceptionMapper} would otherwise
- * discard the {@code Allow} header embedded in the exception's response.
+ * Maps {@link NotAllowedException} (HTTP 405) to a JSON response that includes the required {@code Allow} header listing supported HTTP methods for
+ * the requested path, as mandated by RFC 9110 §15.5.6. The more general {@link WebApplicationExceptionMapper} would otherwise discard the
+ * {@code Allow} header embedded in the exception's response.
  */
 @Provider
 @ViewerRestServiceBinding
@@ -54,7 +52,7 @@ public class NotAllowedExceptionMapper implements ExceptionMapper<NotAllowedExce
 
         Response.ResponseBuilder builder = Response.status(Status.METHOD_NOT_ALLOWED)
                 .type(MediaType.APPLICATION_JSON)
-                .entity(new ErrorMessage(Status.METHOD_NOT_ALLOWED.getStatusCode(), exception, false));
+                .entity(new ErrorMessage(Status.METHOD_NOT_ALLOWED.getStatusCode(), exception));
 
         if (!allowHeader.isEmpty()) {
             builder.header(HttpHeaders.ALLOW, allowHeader);

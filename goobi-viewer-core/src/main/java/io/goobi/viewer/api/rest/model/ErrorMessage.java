@@ -80,6 +80,10 @@ public class ErrorMessage implements IResponseMessage {
         this.stackTrace = null;
     }
 
+    public ErrorMessage(int statusCode, Throwable e) {
+        this(statusCode, e.getMessage(), null);
+    }
+
     /**
      * Getter for the field <code>status</code>.
      *

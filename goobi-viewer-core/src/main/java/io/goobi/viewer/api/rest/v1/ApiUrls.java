@@ -77,12 +77,16 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String RECORDS_COMMENTS = "/comments";
     public static final String RECORDS_COMMENTS_COMMENT = "/comments/{id}";
     public static final String RECORDS_JSON = "/json/{template}";
+    public static final String RECORDS_PODLOVE_EPISODE = "/podlove/episode.json";
+    public static final String RECORDS_PODCAST_FEED = "/podcast/feed.rss";
     public static final String RECORDS_METADATA_SOURCE = "/metadata/source";
     public static final String RECORDS_MANIFEST = "/manifest";
     public static final String RECORDS_MANIFEST_AUTOCOMPLETE = "/manifest/autocomplete";
     public static final String RECORDS_MANIFEST_SEARCH = "/manifest/search";
     public static final String RECORDS_LAYER = "/layers/{name}";
     public static final String RECORDS_NER_TAGS = "/ner/tags";
+    public static final String RECORDS_LAYOUT_TAGS = "/layout/tags";
+    public static final String RECORDS_LAYOUT_TAGS_INDEX = "/layout/tags/index";
     public static final String RECORDS_PLAINTEXT = "/plaintext";
     public static final String RECORDS_PLAINTEXT_ZIP = "/plaintext.zip";
     public static final String RECORDS_ALTO = "/alto";
@@ -120,6 +124,7 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String RECORDS_PAGES_COMMENTS = "/{pageNo}/comments";
     public static final String RECORDS_PAGES_COMMENTS_COMMENT = "/{pageNo}/comments/{id}";
     public static final String RECORDS_PAGES_TEXT = "/{pageNo}/text";
+    public static final String RECORDS_PAGES_LAYOUT = "/{pageNo}/text/layout";
 
     public static final String RECORDS_FILES = "/records/{pi}/files";
     public static final String RECORDS_FILES_PLAINTEXT = "/plaintext/{filename}";
@@ -131,6 +136,8 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String RECORDS_FILES_MEI = "/mei";
 
     public static final String RECORDS_FILES_SOURCE = "/source/{filename}";
+    public static final String RECORDS_FILES_TRANSCRIPT = "/transcript/{filename}";
+    public static final String RECORDS_FILES_TRANSCRIPT_VTT = "/transcript/vtt/{filename}";
     public static final String RECORDS_FILES_MEDIA = "/media/{filename}";
     public static final String RECORDS_FILES_AUDIO = "/audio/{mimetype}/{filename}";
     public static final String RECORDS_FILES_VIDEO = "/video/{mimetype}/{filename}";
@@ -151,6 +158,12 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String RECORDS_FILES_3D_AUXILIARY_FILE_1_ALT = "/{subfolder}//{auxfilename}";
     public static final String RECORDS_FILES_3D_AUXILIARY_FILE_2 = "/{subfolder}/{subsubfolder}/{auxfilename}";
     public static final String RECORDS_FILES_3D_AUXILIARY_FILE_2_ALT = "//{subfolder}/{subsubfolder}/{auxfilename}";
+
+    public static final String ARCHIVES_CARDCATALOG = "/archives/{pi}/cardcatalog";
+    public static final String ARCHIVES_CARDCATALOG_BOUNDARIES = "/drawers/{drawerId}/boundaries";
+    public static final String ARCHIVES_CARDCATALOG_ENTRIES = "/drawers/{drawerId}/entries";
+    public static final String ARCHIVES_CARDCATALOG_DRAWER_REGISTER = "/drawers/{drawerId}/register";
+    public static final String ARCHIVES_CARDCATALOG_LOOKUP = "/lookup";
 
     public static final String COLLECTIONS = "/collections/{field}";
     public static final String COLLECTIONS_COLLECTION = "/{collection}";
@@ -245,6 +258,7 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String CMS_MEDIA_FILES_FILE_HTML = "/files/{filename: [^\\/]*\\.([hH][tT][mM][lL])}";
     public static final String CMS_MEDIA_FILES_FILE_SVG = "/files/{filename: [^\\/]*\\.([sS][vV][gG])}";
     public static final String CMS_MEDIA_FILES_FILE_ICO = "/files/{filename: [^\\/]*\\.([iI][cC][oO])}";
+    public static final String CMS_MEDIA_FILES_FILE_WEBP = "/files/{filename: [^\\/]*\\.([wW][eE][bB][pP])}";
     public static final String CMS_MEDIA_FILES_FILE_AUDIO =
             "/files/{filename: .*\\.([mM][pP]3|[mM][pP][eE][gG]|[wW][aA][vV]|[oO][gG][gG]|[wW][mM][aA])}";
     public static final String CMS_MEDIA_FILES_FILE_VIDEO =

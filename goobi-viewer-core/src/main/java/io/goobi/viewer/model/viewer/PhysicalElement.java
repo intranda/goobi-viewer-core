@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,6 +74,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.managedbeans.ActiveDocumentBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -180,6 +182,10 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     private String altoText;
     /** ALTO file charset (determined when loading). */
     private String altoCharset;
+    /** Sanitized HTML rendering of the ALTO full-text — cached, as JSF evaluates the getter several times per render. */
+    private String altoFulltextHtml;
+    /** Locale the cached HTML was rendered for; the annotation author names in it are translated. */
+    private Locale altoFulltextHtmlLocale;
     /** Format of the loaded word coordinates XML document. */
     private CoordsFormat wordCoordsFormat = CoordsFormat.UNCHECKED;
     /** Data repository name for the record to which this page belongs. */
@@ -792,7 +798,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
         HttpServletRequest request = BeanUtils.getRequest();
         return AccessConditionUtils
-                .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession() : null, getPi(), filename,
+                .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession(false) : null, getPi(), filename,
                         IPrivilegeHolder.PRIV_VIEW_IMAGES, NetTools.getIpAddress(request))
                 .isGranted();
     }
@@ -852,7 +858,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
         HttpServletRequest request = BeanUtils.getRequest();
         return AccessConditionUtils
-                .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession() : null, getPi(), filename,
+                .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession(false) : null, getPi(), filename,
                         IPrivilegeHolder.PRIV_VIEW_FULLTEXT, NetTools.getIpAddress(request))
                 .isGranted();
     }
@@ -913,7 +919,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
             HttpServletRequest request = BeanUtils.getRequest();
             return AccessConditionUtils
-                    .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession() : null, getPi(), filename,
+                    .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession(false) : null, getPi(), filename,
                             IPrivilegeHolder.PRIV_VIEW_FULLTEXT, NetTools.getIpAddress(request))
                     .isGranted();
         } catch (FileNotFoundException | IndexUnreachableException | DAOException e) {
@@ -993,22 +999,28 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         }
         if (StringUtils.isNotEmpty(altoText)) {
             wordCoordsFormat = CoordsFormat.ALTO;
-            String text = ALTOTools.getFulltext(altoText, altoCharset, false);
-            if (StringUtils.isNotEmpty(text)) {
-                // Sanitize the ALTO-produced HTML (which carries NamedEntityEnricher button
-                // markup) through the dedicated allowlist that permits only the <button> tag
-                // and its known attribute set. No <mark> here because Solr-highlight placeholder
-                // substitution (SearchHelper.replaceHighlightingPlaceholders) only runs on the
-                // snippet path (BrowseElement.fulltext), not on page-level fulltext rendering.
-                // Log a warning when the sanitizer had to remove markup, matching the previous
-                // regex-based behavior.
-                String cleanText = HtmlSanitizer.cleanFulltextWithNamedEntities(text);
-                if (cleanText.length() < text.length()) {
-                    text = cleanText;
-                    logger.warn("Disallowed markup found and removed from full-text in {}, page {}", pi, getOrder());
+            Locale locale = BeanUtils.getLocale();
+            if (altoFulltextHtml == null || !Objects.equals(altoFulltextHtmlLocale, locale)) {
+                String text = ALTOTools.getFulltextHtml(altoText, altoCharset, locale);
+                if (StringUtils.isNotEmpty(text)) {
+                    // Sanitize the ALTO-produced HTML (which carries NamedEntityEnricher button
+                    // markup) through the dedicated allowlist that permits the <button> tag and the
+                    // structural layout markup (div/aside/p/span/br) with their known attribute
+                    // sets. No <mark> here because Solr-highlight placeholder substitution
+                    // (SearchHelper.replaceHighlightingPlaceholders) only runs on the snippet path
+                    // (BrowseElement.fulltext), not on page-level fulltext rendering. Log a warning
+                    // when the sanitizer had to remove markup, matching the previous regex-based
+                    // behavior.
+                    String cleanText = HtmlSanitizer.cleanFulltextWithNamedEntities(text);
+                    if (cleanText.length() < text.length()) {
+                        text = cleanText;
+                        logger.warn("Disallowed markup found and removed from full-text in {}, page {}", pi, getOrder());
+                    }
                 }
+                altoFulltextHtml = text;
+                altoFulltextHtmlLocale = locale;
             }
-            return text;
+            return altoFulltextHtml;
         }
         wordCoordsFormat = CoordsFormat.NONE;
         if (fullText == null) {
@@ -1254,7 +1266,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public String getImageToPdfUrl() throws IndexUnreachableException {
-        return BeanUtils.getImageDeliveryBean().getPdf().getPdfUrl(BeanUtils.getActiveDocumentBean().getCurrentElement(), this);
+        // ActiveDocumentBean is null outside of JSF if the request has no session
+        ActiveDocumentBean adb = BeanUtils.getActiveDocumentBean();
+        return BeanUtils.getImageDeliveryBean().getPdf().getPdfUrl(adb != null ? adb.getCurrentElement() : null, this);
     }
 
     /**
@@ -1493,7 +1507,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         } else if (FacesContext.getCurrentInstance() != null && FacesContext.getCurrentInstance().getExternalContext() != null) {
             HttpServletRequest request = (HttpServletRequest) FacesContext.getCurrentInstance().getExternalContext().getRequest();
             return AccessConditionUtils
-                    .checkAccessPermissionForImage(request != null ? request.getSession() : null, pi, fileName, NetTools.getIpAddress(request))
+                    .checkAccessPermissionForImage(request != null ? request.getSession(false) : null, pi, fileName, NetTools.getIpAddress(request))
                     .isGranted();
         } else {
             logger.trace("FacesContext not found");
@@ -1627,7 +1641,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         if (FacesContext.getCurrentInstance() != null && FacesContext.getCurrentInstance().getExternalContext() != null) {
             HttpServletRequest request = (HttpServletRequest) FacesContext.getCurrentInstance().getExternalContext().getRequest();
             AccessPermission access =
-                    AccessConditionUtils.checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession() : null, pi,
+                    AccessConditionUtils.checkAccessPermissionByIdentifierAndFileNameWithSessionMap(
+                            request != null ? request.getSession(false) : null, pi,
                             fileName,
                             IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES, NetTools.getIpAddress(request));
             // logger.trace("Born digital access for page {} is granted: {}", order, access.isGranted()); //NOSONAR Debug
@@ -1679,7 +1694,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         }
 
         return AccessConditionUtils
-                .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession() : null, pi, fileName,
+                .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request != null ? request.getSession(false) : null, pi, fileName,
                         IPrivilegeHolder.PRIV_VIEW_FULLTEXT, NetTools.getIpAddress(request))
                 .isGranted();
     }
@@ -1943,8 +1958,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     }
 
     /**
-     * Builds containedStructElements from docs. Must be called while holding {@code lock}.
-     * Pass a non-null shapeDocsByIddoc to skip per-element Solr shape queries.
+     * Builds containedStructElements from docs. Must be called while holding {@code lock}. Pass a non-null shapeDocsByIddoc to skip per-element Solr
+     * shape queries.
      */
     private void buildContainedStructElements(List<SolrDocument> docs, Map<String, List<SolrDocument>> shapeDocsByIddoc)
             throws PresentationException, IndexUnreachableException {

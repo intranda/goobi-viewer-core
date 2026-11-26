@@ -57,6 +57,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -67,6 +68,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.jdom2.JDOMException;
 import org.json.JSONObject;
@@ -85,6 +87,7 @@ import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -125,6 +128,7 @@ import io.goobi.viewer.model.citation.CitationLink.CitationLinkLevel;
 import io.goobi.viewer.model.citation.CitationList;
 import io.goobi.viewer.model.citation.CitationProcessorWrapper;
 import io.goobi.viewer.model.citation.CitationTools;
+import io.goobi.viewer.model.cms.CMSArchiveConfig;
 import io.goobi.viewer.model.job.download.DownloadOption;
 import io.goobi.viewer.model.media.webarchives.WebArchiveReader;
 import io.goobi.viewer.model.metadata.ComplexMetadata;
@@ -209,6 +213,8 @@ public class ViewManager implements Serializable {
 
     /** Table of contents object. Volatile so that the post-lock write in ActiveDocumentBean.update() is immediately visible to all threads. */
     private volatile TOC toc; //NOSONAR S3077: set once post-lock, safe publication
+    /** Lazily built TOCs of the groups this record belongs to, keyed by GROUPID_* field. Independent of {@link #toc}. */
+    private final Map<String, TOC> groupTocs = new ConcurrentHashMap<>();
 
     /**
      * @deprecated image rotation is done solely in browser frontend
@@ -253,6 +259,8 @@ public class ViewManager implements Serializable {
     private String citationStyle = null;
     private CitationProcessorWrapper citationProcessorWrapper;
     private ArchiveResource archiveResource = null;
+
+    private CMSArchiveConfig.CatalogType archiveCatalogType = null;
     private Pair<Optional<String>, Optional<String>> archiveTreeNeighbours = Pair.of(Optional.empty(), Optional.empty());
     private List<CopyrightIndicatorStatus> copyrightIndicatorStatuses = null;
     private CopyrightIndicatorLicense copyrightIndicatorLicense = null;
@@ -321,6 +329,10 @@ public class ViewManager implements Serializable {
                 DataManager.getInstance().getArchiveManager().updateArchiveList();
                 this.archiveResource = DataManager.getInstance().getArchiveManager().loadArchiveForEntry(archiveId);
                 this.archiveTreeNeighbours = DataManager.getInstance().getArchiveManager().findIndexedNeighbours(archiveId);
+                if (this.archiveResource != null) {
+                    this.archiveCatalogType =
+                            DataManager.getInstance().getCardCatalogManager().getCatalogType(this.archiveResource.getResourceId()).orElse(null);
+                }
             }
         } catch (ArchiveException e) {
             logger.error("Error creating archive link for {}: {}", this.pi, e.getMessage());
@@ -329,6 +341,20 @@ public class ViewManager implements Serializable {
 
     public Pair<Optional<String>, Optional<String>> getArchiveTreeNeighbours() {
         return archiveTreeNeighbours;
+    }
+
+    /**
+     * @return true if the archive containing this record's linked EAD node is flagged as a card catalog
+     */
+    public boolean isCardCatalogArchive() {
+        return archiveCatalogType != null;
+    }
+
+    /**
+     * @return catalog type of the archive containing this record's linked EAD node; null if that archive has no catalog view
+     */
+    public CMSArchiveConfig.CatalogType getArchiveCatalogType() {
+        return archiveCatalogType;
     }
 
     public List<ArchiveEntry> getArchiveHierarchyForIdentifier(String identifier) {
@@ -388,10 +414,11 @@ public class ViewManager implements Serializable {
     /**
      * Returns the docstruct type that governs calendar applicability for the given record.
      *
-     * <p>Calendar applicability follows the parent record's docstruct (e.g. "Newspaper"), not the issue's or volume's own docstruct
-     * ("NewspaperIssue" etc.). Anchor children carry that parent in {@code anchorStructElement}; records tied to their parent by a
-     * {@code GROUPID_*} field alone have no anchor struct element, so the group record is looked up in the index instead. Anchors and group
-     * records are themselves the parent and use their own docstruct.
+     * <p>
+     * Calendar applicability follows the parent record's docstruct (e.g. "Newspaper"), not the issue's or volume's own docstruct ("NewspaperIssue"
+     * etc.). Anchor children carry that parent in {@code anchorStructElement}; records tied to their parent by a {@code GROUPID_*} field alone have
+     * no anchor struct element, so the group record is looked up in the index instead. Anchors and group records are themselves the parent and use
+     * their own docstruct.
      *
      * @param topStructElement top struct element of the record; may not be null
      * @param anchorStructElement anchor struct element, or null if the record is not an anchor child
@@ -588,7 +615,7 @@ public class ViewManager implements Serializable {
      */
     private String getImageInfo(PhysicalElement page, PageType pageType) {
         try {
-            ImageInformation info = imageDeliveryBean.getImages().getImageInformation(page, pageType);
+            ImageInformation info = imageDeliveryBean.getImages().getImageInformation(page, getTopStructElement(), pageType);
             if (info.getWidth() * info.getHeight() == 0) {
                 String filePath = page.getFilepath();
                 if (ImageHandler.isExternalUrl(filePath) && ImageHandler.isImageUrl(filePath, false)) {
@@ -1265,11 +1292,10 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Returns the number of volumes belonging to this anchor record. The value is queried live from Solr (the current
-     * count of ISWORK records referencing this anchor via PI_PARENT) rather than read from the anchor's stored
-     * NUMVOLUMES field, so it is correct even if the anchor has not been re-indexed since a volume was added or removed.
-     * The result is cached for the lifetime of this ViewManager instance (one query per opened record). Non-anchor
-     * records always return 0.
+     * Returns the number of volumes belonging to this anchor record. The value is queried live from Solr (the current count of ISWORK records
+     * referencing this anchor via PI_PARENT) rather than read from the anchor's stored NUMVOLUMES field, so it is correct even if the anchor has not
+     * been re-indexed since a volume was added or removed. The result is cached for the lifetime of this ViewManager instance (one query per opened
+     * record). Non-anchor records always return 0.
      *
      * @return the current number of volumes; 0 for non-anchor records
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
@@ -2413,7 +2439,9 @@ public class ViewManager implements Serializable {
 
         if (accessPermissionPdf == null) {
             try {
-                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF);
+                // The record PDF contains all pages, which can be more restricted than the record itself
+                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF)
+                        && AccessConditionUtils.isAllPagesGrantedForPdf(getPi(), null, BeanUtils.getRequest());
             } catch (IndexUnreachableException e) {
                 logger.debug("IndexUnreachableException thrown here: {}", e.getMessage());
                 return false;
@@ -2954,6 +2982,58 @@ public class ViewManager implements Serializable {
         return toc;
     }
 
+    /**
+     * Returns the table of contents of the group this record belongs to via the given group field, e.g. all episodes of the podcast an episode
+     * belongs to ({@code GROUPID_PODCAST}). The first element is the group itself, followed by all members the current request may list, sorted by
+     * the matching GROUPORDER_* field. The record's own TOC ({@link #getToc()}) is not affected. The result is built on first access and cached.
+     *
+     * @param groupIdField Solr field holding the group identifier (GROUPID_*)
+     * @return TOC of the group; null if the record does not belong to a group via this field or the group is not found or not accessible
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @throws DAOException
+     * @throws ViewerConfigurationException
+     * @should return toc of group for member
+     * @should return null if record is no member
+     * @should return cached toc
+     */
+    public TOC getGroupToc(String groupIdField)
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        if (groupIdField == null || !groupIdField.startsWith(SolrConstants.PREFIX_GROUPID) || topStructElement == null
+                || topStructElement.getGroupMemberships() == null) {
+            return null;
+        }
+        String groupPi = topStructElement.getGroupMemberships().get(groupIdField);
+        if (StringUtils.isBlank(groupPi)) {
+            return null;
+        }
+        TOC cached = groupTocs.get(groupIdField);
+        if (cached != null) {
+            return cached;
+        }
+
+        String query = new StringBuilder("+").append(SolrConstants.PI)
+                .append(':')
+                .append(ClientUtils.escapeQueryChars(groupPi))
+                .append(" +")
+                .append(SolrConstants.DOCTYPE)
+                .append(':')
+                .append(DocType.GROUP)
+                .append(SearchHelper.getAllSuffixes())
+                .toString();
+        SolrDocument groupDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        if (groupDoc == null) {
+            logger.debug("Group {} referenced in {} of {} not found or not accessible", groupPi, groupIdField, pi);
+            return null;
+        }
+        StructElement group = new StructElement((String) groupDoc.getFieldValue(SolrConstants.IDDOC), groupDoc);
+        TOC groupToc = new TOC();
+        groupToc.generate(group, false, getMimeType(), 1);
+        // Concurrent first calls may build the TOC twice; the first stored instance wins
+        TOC existing = groupTocs.putIfAbsent(groupIdField, groupToc);
+        return existing != null ? existing : groupToc;
+    }
+
     public void setToc(TOC toc) {
         this.toc = toc;
     }
@@ -3090,6 +3170,11 @@ public class ViewManager implements Serializable {
         return this.getMediaType().isWebArchive()
                 || StringUtils.isNotBlank(this.topStructElement.getMetadataValue(SolrConstants.MD_WEBARCHIVE_IDENTIFIER));
 
+    }
+
+    public boolean isPodcastEpisode() {
+        return this.topStructElement != null
+                && PodloveEpisodeResourceBuilder.DOCSTRCT_PODCAST_EPISODE.equalsIgnoreCase(this.topStructElement.getDocStructType());
     }
 
     public Long getPageCountWithAlto() throws IndexUnreachableException, PresentationException {
@@ -3245,7 +3330,7 @@ public class ViewManager implements Serializable {
             return DataManager.getInstance()
                     .getRestApiManager()
                     .getContentApiManager()
-                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).params(localPi, filenameEncoded).build())
+                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).paramsEncoded(localPi, filenameEncoded).build())
                     .map(url -> new LabeledLink(filename, url, 0))
                     .orElse(LabeledLink.EMPTY);
         } catch (IndexUnreachableException | URISyntaxException e) {

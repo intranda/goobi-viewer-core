@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TimeZone;
@@ -84,6 +86,7 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.servlets.utils.ServletUtils;
+import io.goobi.viewer.solr.SolrTools;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
@@ -1114,10 +1117,37 @@ public class NavigationHelper implements Serializable {
     }
 
     /**
-     * resetTheme.
+     * Applies the sub-theme given in the URL if it is one of the existing sub-themes.
+     *
+     * <p>Values that are not a value of the configured discriminator field in the index are treated like an absent parameter, so a theme
+     * configuration stored under any other name can never be selected through the URL.
+     *
+     * @param subTheme sub-theme name from the request
+     * @should apply existing sub-theme
+     * @should ignore unknown sub-theme
+     * @should ignore sub-theme if no discriminator field is configured
      */
     public void applySubThemeFromUrl(String subTheme) {
-        setSubThemeDiscriminatorValue(StringUtils.defaultString(subTheme));
+        setSubThemeDiscriminatorValue(resolveExistingSubTheme(subTheme));
+    }
+
+    /**
+     * Returns the existing sub-theme matching the given name.
+     *
+     * @param subTheme requested sub-theme name
+     * @return the given name, or an empty string if no sub-theme of that name exists
+     */
+    private static String resolveExistingSubTheme(String subTheme) {
+        if (StringUtils.isBlank(subTheme)) {
+            return "";
+        }
+        try {
+            // Exact match on purpose: the database lookup of theme configurations ignores case and trailing spaces
+            return SolrTools.getExistingSubthemes().contains(subTheme) ? subTheme : "";
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.warn("Cannot validate sub-theme, ignoring it: {}", e.getMessage());
+            return "";
+        }
     }
 
     public String getSubThemeQueryParam() {
@@ -1130,9 +1160,16 @@ public class NavigationHelper implements Serializable {
         return "";
     }
 
+    /**
+     * Returns the query string that keeps the given sub-theme on the next page.
+     *
+     * @param subtheme sub-theme name
+     * @return the query string, or an empty string if no sub-theme is given
+     * @should url encode sub-theme name
+     */
     public static String getSubThemeQueryParam(String subtheme) {
         if (StringUtils.isNotBlank(subtheme) && !"-".equals(subtheme)) {
-            return "?subtheme=" + subtheme;
+            return "?subtheme=" + URLEncoder.encode(subtheme, StandardCharsets.UTF_8);
         } else {
             return "";
         }
@@ -1695,10 +1732,21 @@ public class NavigationHelper implements Serializable {
     /**
      * Get the {@link PageType} for the page name from {@link NavigationHelper#getCurrentPage()}.
      *
+     * @param includeConfiguredValues if true (default), allow finding the PageType be the values returned by
+     *            {@link Configuration#getPageType(PageType)}. Otherwise only the actual values of the {@link PageType} enum are resolved
+     * @return the PageType corresponding to the current page name
+     */
+    public PageType getCurrentPageType(boolean includeConfiguredValues) {
+        return PageType.getByName(getCurrentPage(), includeConfiguredValues);
+    }
+
+    /**
+     * Get the {@link PageType} for the page name from {@link NavigationHelper#getCurrentPage()}.
+     *
      * @return the PageType corresponding to the current page name
      */
     public PageType getCurrentPageType() {
-        return PageType.getByName(getCurrentPage());
+        return getCurrentPageType(true);
     }
 
     /**
@@ -1759,7 +1807,7 @@ public class NavigationHelper implements Serializable {
     }
 
     public String getExitUrl() {
-        return getExitUrl(getCurrentPageType());
+        return getExitUrl(getCurrentPageType(false));
     }
 
     /**
@@ -2041,12 +2089,21 @@ public class NavigationHelper implements Serializable {
      * @return JSON with translations for the given message keys
      */
     public String getTranslationsAsJson(List<String> keys) {
-        JSONObject json = new JSONObject();
+        return new JSONObject(getTranslations(keys)).toString();
+    }
+
+    /**
+     * Translations of the given keys for the current locale, keyed by message key.
+     *
+     * @param keys message keys to translate
+     * @return key to translation map in key order
+     */
+    public Map<String, String> getTranslations(List<String> keys) {
+        Map<String, String> ret = new LinkedHashMap<>();
         for (String key : keys) {
-            String translation = ViewerResourceBundle.getTranslation(key, locale);
-            json.put(key, translation);
+            ret.put(key, ViewerResourceBundle.getTranslation(key, locale));
         }
-        return json.toString();
+        return ret;
     }
 
     public List<Integer> getRange(long from, long to) {

@@ -52,6 +52,7 @@ import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
 import io.goobi.viewer.controller.json.JsonMetadataConfiguration;
 import io.goobi.viewer.controller.model.ViewAttributes;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.citation.CitationLink;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkLevel;
@@ -326,6 +327,114 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getFulltextFragmentLength_shouldReturnCorrectValue() {
         assertEquals(50, DataManager.getInstance().getConfiguration().getFulltextFragmentLength());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutPrintedLabel()
+     * @verifies return configured value
+     */
+    @Test
+    void getAltoLayoutPrintedLabel_shouldReturnConfiguredValue() {
+        assertEquals("gr_printed_test", DataManager.getInstance().getConfiguration().getAltoLayoutPrintedLabel());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutWordTags()
+     * @verifies return configured word tags
+     */
+    @Test
+    void getAltoLayoutWordTags_shouldReturnConfiguredWordTags() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        assertEquals("test-underline", config.getAltoLayoutWordTags().get("gr_unterstrichen"));
+        assertEquals("test-strike", config.getAltoLayoutWordTags().get("gr_durchgestrichen"));
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutWordTagTypes()
+     * @verifies return configured word tag types
+     */
+    @Test
+    void getAltoLayoutWordTagTypes_shouldReturnConfiguredWordTagTypes() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        assertEquals("underline", config.getAltoLayoutWordTagTypes().get("gr_unterstrichen"));
+        assertEquals("strikethrough", config.getAltoLayoutWordTagTypes().get("gr_durchgestrichen"));
+        // a type-only entry (no styleClass) feeds the immersive view but not the classic word markup
+        assertEquals("mark", config.getAltoLayoutWordTagTypes().get("test_angestrichen"));
+        assertNull(config.getAltoLayoutWordTags().get("test_angestrichen"));
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutTagOrder()
+     * @verifies return labels in document order
+     */
+    @Test
+    void getAltoLayoutTagOrder_shouldReturnLabelsInDocumentOrder() {
+        // the annotation tag sits between the word tags in config_viewer.test.xml, so element type must not group
+        assertEquals(List.of("gr_unterstrichen", "gr_jacob_grimm", "gr_wilhelm_grimm_test", "gr_durchgestrichen", "test_angestrichen",
+                "gr_jacob_oder_wilhelm_grimm"),
+                DataManager.getInstance().getConfiguration().getAltoLayoutTagOrder());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutAnnotationTags()
+     * @verifies return configured annotation tags
+     */
+    @Test
+    void getAltoLayoutAnnotationTags_shouldReturnConfiguredAnnotationTags() {
+        AnnotationStyle jacob = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().get("gr_jacob_grimm");
+        assertNotNull(jacob);
+        assertEquals("test-jacob", jacob.styleClass());
+        assertEquals("Jacob (test)", jacob.name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutAnnotationTags()
+     * @verifies default the name to the label
+     */
+    @Test
+    void getAltoLayoutAnnotationTags_shouldDefaultTheNameToTheLabel() {
+        AnnotationStyle wilhelm = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().get("gr_wilhelm_grimm_test");
+        assertNotNull(wilhelm);
+        assertEquals("test-wilhelm", wilhelm.styleClass());
+        assertEquals("gr_wilhelm_grimm_test", wilhelm.name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutAnnotationTags()
+     * @verifies accept an annotation tag without style class
+     */
+    @Test
+    void getAltoLayoutAnnotationTags_shouldAcceptAnAnnotationTagWithoutStyleClass() {
+        AnnotationStyle unstyled = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().get("gr_jacob_oder_wilhelm_grimm");
+        assertNotNull(unstyled);
+        assertNull(unstyled.styleClass());
+        assertEquals("ADDRESS", unstyled.name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutTagGroupStyles()
+     * @verifies return configured group styles
+     */
+    @Test
+    void getAltoLayoutTagGroupStyles_shouldReturnConfiguredGroupStyles() {
+        Map<String, AnnotationStyle> styles = DataManager.getInstance().getConfiguration().getAltoLayoutTagGroupStyles();
+        assertEquals(1, styles.size());
+        assertEquals("test-marks", styles.get("test_marks").styleClass());
+        // without @name the key doubles as message key
+        assertEquals("test_marks", styles.get("test_marks").name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutTagGroups()
+     * @verifies return configured groups
+     */
+    @Test
+    void getAltoLayoutTagGroups_shouldReturnConfiguredGroups() {
+        Map<String, String> groups = DataManager.getInstance().getConfiguration().getAltoLayoutTagGroups();
+        assertEquals("test_marks", groups.get("gr_unterstrichen"));
+        assertEquals("test_marks", groups.get("gr_durchgestrichen"));
+        assertNull(groups.get("test_angestrichen"));
+        assertNull(groups.get("gr_jacob_grimm"));
     }
 
     /**
@@ -2637,6 +2746,15 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getTranscriptFolder()
+     * @verifies return correct value
+     */
+    @Test
+    void getTranscriptFolder_shouldReturnCorrectValue() {
+        assertEquals("transcript", DataManager.getInstance().getConfiguration().getTranscriptFolder());
+    }
+
+    /**
      * @see Configuration#getAnnotationFolder()
      * @verifies return correct value
      */
@@ -3110,6 +3228,25 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getRecordTargetPageType_shouldReturnNullIfDocstructNotFound() {
         assertNull(DataManager.getInstance().getConfiguration().getRecordTargetPageType("notfound"));
+    }
+
+    /**
+     * @see Configuration#getUseImmersiveViewForFullscreenCondition()
+     * @verifies return correct value
+     */
+    @Test
+    void getUseImmersiveViewForFullscreenCondition_shouldReturnCorrectValue() {
+        assertEquals("alto", DataManager.getInstance().getConfiguration().getUseImmersiveViewForFullscreenCondition());
+    }
+
+    /**
+     * @see Configuration#getUseImmersiveViewForFullscreenCondition()
+     * @verifies return off if not configured
+     */
+    @Test
+    void getUseImmersiveViewForFullscreenCondition_shouldReturnOffIfNotConfigured() {
+        Configuration config = new Configuration(new File("src/test/resources/config_viewer_no_local_access.test.xml").getAbsolutePath());
+        assertEquals("off", config.getUseImmersiveViewForFullscreenCondition());
     }
 
     /**
@@ -3949,6 +4086,35 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getMetadataFromSubnodeConfig(HierarchicalConfiguration,boolean,int)
+     * @verifies load icon attributes correctly
+     */
+    @Test
+    void getMetadataFromSubnodeConfig_shouldLoadIconAttributesCorrectly() {
+        List<HierarchicalConfiguration<ImmutableNode>> metadataConfig =
+                DataManager.getInstance().getConfiguration().getLocalConfigurationsAt("metadata.metadataView(0).template(0).metadata(4)");
+        assertFalse(metadataConfig.isEmpty());
+        Metadata md = Configuration.getMetadataFromSubnodeConfig(metadataConfig.get(0), false, 0);
+        // React-style name
+        assertTrue(md.isHasIcon());
+        assertEquals("info-circle", md.getIcon());
+        assertTrue(md.isIconFilled());
+
+        // File name style with iconFilled on a nested metadata element
+        metadataConfig = DataManager.getInstance().getConfiguration().getLocalConfigurationsAt("metadata.metadataView(1).template(0).metadata(1)");
+        assertFalse(metadataConfig.isEmpty());
+        Metadata childMd = Configuration.getMetadataFromSubnodeConfig(metadataConfig.get(0), false, 0).getChildMetadata().get(0);
+        assertEquals("user", childMd.getIcon());
+        assertTrue(childMd.isIconFilled());
+
+        // No icon configured
+        metadataConfig = DataManager.getInstance().getConfiguration().getLocalConfigurationsAt("metadata.metadataView(1).template(0).metadata(1)");
+        Metadata parentMd = Configuration.getMetadataFromSubnodeConfig(metadataConfig.get(0), false, 0);
+        assertFalse(parentMd.isHasIcon());
+        assertFalse(parentMd.isIconFilled());
+    }
+
+    /**
      * @see Configuration#getMetadataFromSubnodeConfig(HierarchicalConfiguration,boolean)
      * @verifies load parameters correctly
      */
@@ -4257,6 +4423,18 @@ class ConfigurationTest extends AbstractTest {
 
     /**
      * @verifies return configured values
+     * @see Configuration#getAuthorityDataAllowedHosts()
+     */
+    @Test
+    void getAuthorityDataAllowedHosts_shouldReturnConfiguredValues() {
+        List<String> hosts = DataManager.getInstance().getConfiguration().getAuthorityDataAllowedHosts();
+        assertEquals(2, hosts.size());
+        assertTrue(hosts.contains("d-nb.info"));
+        assertTrue(hosts.contains("normdata.example.org"));
+    }
+
+    /**
+     * @verifies return configured values
      * @see Configuration#getHttpHeaderLoginRedirectWhitelist()
      */
     @Test
@@ -4321,6 +4499,51 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getArchivesLazyLoadingThreshold_shouldReturnCorrectValue() {
         assertEquals(100, DataManager.getInstance().getConfiguration().getArchivesLazyLoadingThreshold());
+    }
+
+    /**
+     * @see Configuration#getCardCatalogRegisterThreshold()
+     * @verifies return correct value
+     */
+    @Test
+    void getCardCatalogRegisterThreshold_shouldReturnCorrectValue() {
+        assertEquals(2000, DataManager.getInstance().getConfiguration().getCardCatalogRegisterThreshold());
+    }
+
+    /**
+     * @see Configuration#getCardCatalogZoomFactor()
+     * @verifies return correct value
+     */
+    @Test
+    void getCardCatalogZoomFactor_shouldReturnCorrectValue() {
+        assertEquals(4, DataManager.getInstance().getConfiguration().getCardCatalogZoomFactor());
+    }
+
+    /**
+     * @see Configuration#getCardCatalogListPageSize()
+     * @verifies return correct value
+     */
+    @Test
+    void getCardCatalogListPageSize_shouldReturnCorrectValue() {
+        assertEquals(10, DataManager.getInstance().getConfiguration().getCardCatalogListPageSize());
+    }
+
+    /**
+     * @see Configuration#getCardCatalogFullViewThreshold()
+     * @verifies return correct value
+     */
+    @Test
+    void getCardCatalogFullViewThreshold_shouldReturnCorrectValue() {
+        assertEquals(12, DataManager.getInstance().getConfiguration().getCardCatalogFullViewThreshold());
+    }
+
+    /**
+     * @see Configuration#getCardCatalogRegisterChunkSize()
+     * @verifies return correct value
+     */
+    @Test
+    void getCardCatalogRegisterChunkSize_shouldReturnCorrectValue() {
+        assertEquals(50, DataManager.getInstance().getConfiguration().getCardCatalogRegisterChunkSize());
     }
 
     /**

@@ -128,5 +128,18 @@ class RecordSectionResourceTest extends AbstractRestApiTest {
         }
     }
 
-
+    /**
+     * @verifies return 400 for invalid section identifier
+     */
+    @Test
+    void getRange_shouldReturn400ForInvalidSectionIdentifier() {
+        // GVC-2026-31: section IDs must not carry Solr query syntax
+        String url = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_RANGE).params(PI, "x'or'1'='1").build();
+        try (Response response = target(url)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .get()) {
+            assertEquals(400, response.getStatus(), "Should return status 400");
+        }
+    }
 }

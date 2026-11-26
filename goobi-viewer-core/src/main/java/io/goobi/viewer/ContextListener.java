@@ -41,6 +41,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
+import io.goobi.viewer.api.rest.v1.search.SearchResultResource;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.IndexerTools;
 import io.goobi.viewer.controller.imaging.SourceImagePrewarmService;
@@ -181,6 +182,10 @@ public class ContextListener implements ServletContextListener {
         SearchBean.shutdown();
         logger.info("SearchBean executor stopped.");
 
+        logger.info("Shutting down search export executor...");
+        SearchResultResource.shutdown();
+        logger.info("Search export executor stopped.");
+
         logger.info("Shutting down UserEndpoint timers...");
         UserEndpoint.shutdown();
         logger.info("UserEndpoint timers stopped.");
@@ -265,5 +270,9 @@ public class ContextListener implements ServletContextListener {
                 logger.error("Error deregistering JDBC driver", e);
             }
         }
+
+        // Without log4j-jakarta-web nothing stops the LoggerContext on undeploy, so its scheduler threads
+        // (Log4j2-TF-*-Scheduled-*) would outlive the webapp. Must stay last: logging after this is dropped.
+        LogManager.shutdown();
     }
 }

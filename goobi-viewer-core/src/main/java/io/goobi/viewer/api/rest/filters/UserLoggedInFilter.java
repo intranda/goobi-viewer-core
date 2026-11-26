@@ -31,6 +31,7 @@ import io.goobi.viewer.api.rest.bindings.UserLoggedInBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.SecurityManager;
 import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserToken;
@@ -54,8 +55,8 @@ public class UserLoggedInFilter implements ContainerRequestFilter {
     private static final Logger logger = LogManager.getLogger(UserLoggedInFilter.class);
 
     /**
-     * Key of the OpenAPI security scheme describing the {@code Authorization: Bearer} token accepted here and by
-     * {@link AdminLoggedInFilter}. An identifier, not a header name: generated clients and tooling bind to it.
+     * Key of the OpenAPI security scheme describing the {@code Authorization: Bearer} token accepted here and by {@link AdminLoggedInFilter}. An
+     * identifier, not a header name: generated clients and tooling bind to it.
      */
     public static final String SECURITY_SCHEME_BEARER = "bearer";
 
@@ -114,7 +115,7 @@ public class UserLoggedInFilter implements ContainerRequestFilter {
     }
 
     public static boolean isUserLoggedIn(HttpServletRequest request) {
-        return BeanUtils.getUserFromSession(request.getSession()) != null;
+        return BeanUtils.getUserFromSession(request.getSession(false)) != null;
     }
 
     public static Optional<UserToken> getUserToken(HttpServletRequest request) throws DAOException {
@@ -137,5 +138,35 @@ public class UserLoggedInFilter implements ContainerRequestFilter {
      */
     public static Optional<UserToken> getValidUserToken(HttpServletRequest request) throws DAOException {
         return getUserToken(request).filter(t -> !t.isExpired());
+    }
+
+    /**
+     * Returns the user of the given request the same way this filter authenticates it: the user of a valid bearer token, otherwise the user
+     * of the HTTP session. Resources behind {@link UserLoggedInBinding} must use this instead of the session-scoped {@code UserBean} alone,
+     * which knows no bearer-token users.
+     *
+     * <p>A request that carries a bearer token is judged by the token only: an expired or unknown token, or one of an inactive or suspended
+     * user, yields no user, even if the request also has a session.
+     *
+     * @param request current HTTP request; may be null
+     * @return the current user, or an empty optional if there is none
+     * @throws DAOException if the token cannot be looked up
+     * @should return token user for valid bearer token
+     * @should return session user without bearer token
+     * @should return empty for inactive token user
+     * @should return empty without token and session
+     */
+    public static Optional<User> getCurrentUser(HttpServletRequest request) throws DAOException {
+        if (request == null) {
+            return Optional.empty();
+        }
+        Optional<UserToken> token = getUserToken(request);
+        if (token.isPresent()) {
+            return token.filter(t -> !t.isExpired())
+                    .map(UserToken::getUser)
+                    .filter(user -> user.isActive() && !user.isSuspended());
+        }
+        UserBean userBean = BeanUtils.getUserBeanFromSession(request.getSession(false));
+        return Optional.ofNullable(userBean).map(UserBean::getUser);
     }
 }

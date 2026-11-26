@@ -63,7 +63,7 @@ class PrerenderPdfMessageHandlerTest {
         List<Path> imageFiles = FileTools.listFiles(imageFolder, FileTools.IMAGE_NAME_FILTER);
         assertEquals(17, imageFiles.size());
 
-        ContentServerConfiguration contentServerConfig = ContentServerConfiguration.getInstance(contentServerConfigPath.toString());
+        ContentServerConfiguration contentServerConfig = ContentServerConfiguration.getInstance();
         ProcessDataResolver processDataResolver = Mockito.mock(ProcessDataResolver.class);
         Mockito.when(processDataResolver.getDataFolders(pi, "media", "pdf", "alto")).thenReturn(Map.of("media", imageFolder, "pdf", pdfFolder));
 

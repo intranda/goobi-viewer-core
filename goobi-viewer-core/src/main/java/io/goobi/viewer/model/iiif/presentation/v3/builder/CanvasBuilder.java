@@ -391,7 +391,7 @@ public class CanvasBuilder extends AbstractBuilder {
                 canvas.addMedia(mediaId, imageResource);
             } else {
                 String escFilename = StringTools.encodeUrl(filename);
-                String imageId = imageUrlManager.path(ApiUrls.RECORDS_FILES_IMAGE).params(page.getPi(), escFilename).build();
+                String imageId = imageUrlManager.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(page.getPi(), escFilename).build();
                 ImageResource imageResource = new ImageResource(imageId, thumbWidth, thumbHeight);
                 // Use pre-fetched permissions when available; fall back to per-page check for single-canvas builds
                 boolean access = pagePermissions.isEmpty() ? page.isAccessPermissionImage()
@@ -436,7 +436,7 @@ public class CanvasBuilder extends AbstractBuilder {
 
         if (page.isHasImage() && DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingPDF()) {
             URI uri = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_PDF)
-                    .params(page.getPi(), StringTools.encodeUrl(page.getFileName()))
+                    .paramsEncoded(page.getPi(), StringTools.encodeUrl(page.getFileName()))
                     .buildURI();
             LinkingProperty pdf =
                     new LinkingProperty(LinkingTarget.PDF, createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingPDF()));
@@ -451,7 +451,7 @@ public class CanvasBuilder extends AbstractBuilder {
         }
 
         if (StringUtils.isNotBlank(page.getAltoFileName()) && DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingAlto()) {
-            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_ALTO).params(page.getPi(), getFilename(page.getAltoFileName())).buildURI();
+            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_ALTO).paramsEncoded(page.getPi(), getFilename(page.getAltoFileName())).buildURI();
             LinkingProperty alto =
                     new LinkingProperty(LinkingTarget.ALTO, createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingAlto()));
             LabeledResource resource = alto.getResource(uri);
@@ -468,13 +468,15 @@ public class CanvasBuilder extends AbstractBuilder {
 
         if (StringUtils.isNotBlank(page.getFulltextFileName())
                 && DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingPlaintext()) {
-            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT).params(page.getPi(), getFilename(page.getFulltextFileName())).buildURI();
+            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
+                    .paramsEncoded(page.getPi(), getFilename(page.getFulltextFileName()))
+                    .buildURI();
             LinkingProperty text = new LinkingProperty(LinkingTarget.PLAINTEXT,
                     createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingPlaintext()));
             canvas.addRendering(text.getResource(uri));
         } else if (StringUtils.isNotBlank(page.getAltoFileName())
                 && DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingPlaintext()) {
-            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT).params(page.getPi(), getFilename(page.getAltoFileName())).buildURI();
+            URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT).paramsEncoded(page.getPi(), getFilename(page.getAltoFileName())).buildURI();
             LinkingProperty text = new LinkingProperty(LinkingTarget.PLAINTEXT,
                     createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingPlaintext()));
             LabeledResource resource = text.getResource(uri);

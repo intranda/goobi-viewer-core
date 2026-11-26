@@ -36,24 +36,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import jakarta.inject.Inject;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DefaultValue;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.Status;
-import jakarta.ws.rs.core.StreamingOutput;
-
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -69,15 +51,15 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
-import io.goobi.viewer.api.rest.bindings.ImageBinding;
-import io.goobi.viewer.api.rest.bindings.PdfBinding;
-import io.goobi.viewer.api.rest.bindings.CORSBinding;
-import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.CSRFGuarded;
-import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
@@ -94,10 +76,26 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.SchemaProperty;
 import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DefaultValue;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.StreamingOutput;
 
 /**
- * REST resource for uploading user avatar images and serving them through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and
- * as original gif.
+ * REST resource for uploading user avatar images and serving them through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as
+ * original gif.
  *
  * @author Florian Alpers
  */
@@ -143,18 +141,12 @@ public class UserAvatarResource {
      * @should not extend the content server image resource
      */
     public UserAvatarResource(
-            @Context
-            ContainerRequestContext context,
-            @Context
-            HttpServletRequest request,
-            @Context
-            HttpServletResponse response,
+            @Context ContainerRequestContext context,
+            @Context HttpServletRequest request,
+            @Context HttpServletResponse response,
             @Parameter(description = "User id",
-                    schema = @Schema(minimum = "1", maximum = "9223372036854775807"))
-            @PathParam("userId")
-            Long userId,
-            @Context
-            ContentServerCacheManager cacheManager) throws WebApplicationException, ViewerConfigurationException {
+                    schema = @Schema(minimum = "1", maximum = "9223372036854775807")) @PathParam("userId") Long userId,
+            @Context ContentServerCacheManager cacheManager) throws WebApplicationException, ViewerConfigurationException {
         try {
             this.imageURI = ImageLocator.resolveImageUri("", ImageLocator.decode(getMediaFileUrl(userId).toString()));
         } catch (IllegalRequestException e) {
@@ -439,14 +431,10 @@ public class UserAvatarResource {
     @ApiResponse(responseCode = "413",
             description = "Upload exceeds the maximum avatar size (mirrors the JSF maxsize attribute)")
     @ApiResponse(responseCode = "500", description = "Internal server error during file upload")
-    public Response uploadAvatarFile(@DefaultValue("true")
-    @FormDataParam("enabled")
-    boolean enabled,
-            @FormDataParam("filename")
-            String uploadFilename,
-            @FormDataParam("file")
-            InputStream uploadedInputStream, @Parameter(hidden = true) @FormDataParam("file")
-            FormDataContentDisposition fileDetail) {
+    public Response uploadAvatarFile(@DefaultValue("true") @FormDataParam("enabled") boolean enabled,
+            @FormDataParam("filename") String uploadFilename,
+            @FormDataParam("file") InputStream uploadedInputStream,
+            @Parameter(hidden = true) @FormDataParam("file") FormDataContentDisposition fileDetail) {
 
         if (uploadedInputStream == null) {
             return Response.status(Status.NOT_ACCEPTABLE).entity("Upload stream is null").build();
@@ -531,7 +519,7 @@ public class UserAvatarResource {
         } catch (DAOException e) {
             logger.warn("Error getting user from authorization token", e);
         }
-        UserBean userBean = BeanUtils.getUserBeanFromSession(servletRequest.getSession());
+        UserBean userBean = BeanUtils.getUserBeanFromSession(servletRequest.getSession(false));
         if (userBean == null) {
             logger.trace("Unable to get user: No UserBean found in session store.");
             return Optional.empty();

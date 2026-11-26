@@ -28,7 +28,6 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -242,9 +241,9 @@ public class SearchBean implements SearchInterface, Serializable {
     private Random random = new SecureRandom();
 
     /**
-     * Random sort field generated for the currently active search, cached and reused (instead of re-rolled on every request) so that
-     * reloading, paging through or returning to a randomly sorted hit list keeps the same order. Cleared in
-     * {@link #resetSearchParameters(boolean, boolean)}, i.e. whenever a genuinely new search is started.
+     * Random sort field generated for the currently active search, cached and reused (instead of re-rolled on every request) so that reloading,
+     * paging through or returning to a randomly sorted hit list keeps the same order. Cleared in {@link #resetSearchParameters(boolean, boolean)},
+     * i.e. whenever a genuinely new search is started.
      */
     private String randomSortSeed;
 
@@ -832,6 +831,8 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws IndexUnreachableException
      * @should construct query correctly
      * @should construct query info correctly
+     * @should include both range bounds in query info
+     * @should include both range bounds in query info for NOT item
      * @should add multiple facets for the same field correctly
      * @should add multiple facets for the same field correctly if field already in current facets
      * @should only add identical facets once
@@ -976,7 +977,7 @@ public class SearchBean implements SearchInterface, Serializable {
                     } else {
                         // Session bookmark list
                         Optional<BookmarkList> obs =
-                                DataManager.getInstance().getBookmarkManager().getBookmarkList(BeanUtils.getRequest().getSession());
+                                DataManager.getInstance().getBookmarkManager().getBookmarkList(BeanUtils.getSession());
                         if (obs.isPresent()) {
                             itemQuery = obs.get().getFilterQuery();
                         }
@@ -996,38 +997,12 @@ public class SearchBean implements SearchInterface, Serializable {
                     String infoFieldLabel =
                             SearchHelper.SEARCH_FILTER_ALL.getField().equals(item.getField()) ? item.getLabel() : item.getField();
                     sbInfo.append('(').append(ViewerResourceBundle.getTranslation(infoFieldLabel, BeanUtils.getLocale())).append(": ");
-                    switch (line.getOperator()) {
-                        case AND:
-                            if (SolrConstants.BOOKMARKS.equals(item.getField()) && !userBean.isLoggedIn()) {
-                                // Session bookmark list value
-                                sbInfo.append(ViewerResourceBundle.getTranslation("bookmarkList_session", BeanUtils.getLocale()));
-                            } else if (item.isRange()) {
-                                sbInfo.append('[').append(item.getValue()).append(" - ").append(item.getValue2()).append(']');
-                            } else {
-                                if (item.isDisplaySelectItems()) {
-                                    sbInfo.append(ViewerResourceBundle.getTranslation(item.getValue(), BeanUtils.getLocale()));
-                                } else {
-                                    sbInfo.append(item.getValue());
-                                }
-                            }
-                            break;
-                        case NOT:
-                            if (item.isDisplaySelectItems()) {
-                                sbInfo.append(ViewerResourceBundle.getTranslation(item.getValue(), BeanUtils.getLocale()));
-                            } else {
-                                sbInfo.append(item.getValue());
-                            }
-                            break;
-                        default:
-                            if (item.isRange()) {
-                                sbInfo.append('[').append(item.getValue()).append(" - ").append(item.getValue2()).append(']');
-                            } else {
-                                if (item.isDisplaySelectItems()) {
-                                    sbInfo.append(ViewerResourceBundle.getTranslation(item.getValue(), BeanUtils.getLocale()));
-                                } else {
-                                    sbInfo.append(item.getValue());
-                                }
-                            }
+                    if (SearchItemOperator.AND == line.getOperator() && SolrConstants.BOOKMARKS.equals(item.getField())
+                            && !userBean.isLoggedIn()) {
+                        // Session bookmark list value
+                        sbInfo.append(ViewerResourceBundle.getTranslation("bookmarkList_session", BeanUtils.getLocale()));
+                    } else {
+                        appendQueryInfoValue(sbInfo, item);
                     }
                     sbInfo.append(')');
                 }
@@ -1098,6 +1073,22 @@ public class SearchBean implements SearchInterface, Serializable {
         logger.debug("advanced query: {}", sb);
 
         return sb.toString();
+    }
+
+    /**
+     * Appends the human-readable value of the given query item to the advanced search query info.
+     *
+     * @param sbInfo Query info builder to append to
+     * @param item Query item whose value(s) to append
+     */
+    private static void appendQueryInfoValue(StringBuilder sbInfo, SearchQueryItem item) {
+        if (item.isRangeQuery()) {
+            sbInfo.append('[').append(item.getValue()).append(" - ").append(item.getValue2()).append(']');
+        } else if (item.isDisplaySelectItems()) {
+            sbInfo.append(ViewerResourceBundle.getTranslation(item.getValue(), BeanUtils.getLocale()));
+        } else {
+            sbInfo.append(item.getValue());
+        }
     }
 
     /**
@@ -1660,12 +1651,26 @@ public class SearchBean implements SearchInterface, Serializable {
         this.searchStringInternal = searchStringInternal;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * The sort string comes from the URL. Values that are not plain sort fields (see {@link SearchHelper#isValidSortString(String)}) are replaced
+     * with the default sort (GVC-2026-45).
+     *
+     * @should use default sort for invalid sort string
+     * @should keep valid descending sort string
+     */
     @Override
     public void setSortString(final String sortString) {
-        logger.trace("setSortString: {}", sortString);
         String tempSortString = sortString;
-        if (StringUtils.isEmpty(tempSortString) || "-".equals(tempSortString)) {
+        if (StringUtils.isNotEmpty(tempSortString) && !"-".equals(tempSortString) && !SearchHelper.isValidSortString(tempSortString)) {
+            logger.warn("Invalid sort string replaced with the default sort: {}", tempSortString.replaceAll("[\n\r]", "_"));
+            tempSortString = "-";
+        }
+        logger.trace("setSortString: {}", tempSortString);
+        final boolean useDefault = StringUtils.isEmpty(tempSortString) || "-".equals(tempSortString);
+        if (useDefault) {
             String defaultSortField = DataManager.getInstance().getConfiguration().getDefaultSortField(BeanUtils.getLocale().getLanguage());
             if (StringUtils.isNotEmpty(defaultSortField)) {
                 tempSortString = defaultSortField;
@@ -1678,7 +1683,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 tempSortString = getOrCreateRandomSortSeed();
             }
             SearchSortingOption option = new SearchSortingOption(tempSortString);
-            option.setDefaultOption(StringUtils.isEmpty(sortString) || "-".equals(sortString)); // if the given sort string was empty, remember this
+            option.setDefaultOption(useDefault); // if the given sort string was empty or invalid, remember this
             setSearchSortingOption(option);
         } else {
             setSearchSortingOption(null);
@@ -1847,17 +1852,26 @@ public class SearchBean implements SearchInterface, Serializable {
     }
 
     /**
-     * 
+     * Sets the active advanced search template. The value comes from the URL (search context), so only configured template names are accepted;
+     * anything else is treated like "-", i.e. the default template (GVC-2026-45).
+     *
      * @param advancedSearchFieldTemplate Template name for advanced search fields
+     * @should set configured template name
+     * @should ignore unknown template name
      */
-    public void setAdvancedSearchFieldTemplate(String advancedSearchFieldTemplate) {
-        logger.trace("setAdvancedSearchFieldTemplate: {}", advancedSearchFieldTemplate);
-        if (advancedSearchFieldTemplate != null && advancedSearchFieldTemplate.equals(this.advancedSearchFieldTemplate)) {
+    public void setAdvancedSearchFieldTemplate(final String advancedSearchFieldTemplate) {
+        String template = advancedSearchFieldTemplate;
+        if (template != null && !"-".equals(template) && !isConfiguredAdvancedSearchTemplate(template)) {
+            logger.warn("Unknown advanced search template replaced with the default template: {}", template.replaceAll("[\n\r]", "_"));
+            template = "-";
+        }
+        logger.trace("setAdvancedSearchFieldTemplate: {}", template);
+        if (template != null && template.equals(this.advancedSearchFieldTemplate)) {
             return;
         }
 
-        if (advancedSearchFieldTemplate != null && !"-".equals(advancedSearchFieldTemplate)) {
-            this.advancedSearchFieldTemplate = advancedSearchFieldTemplate;
+        if (template != null && !"-".equals(template)) {
+            this.advancedSearchFieldTemplate = template;
             // Reset query items
             resetAdvancedSearchParameters();
             // Reset slider ranges
@@ -1878,6 +1892,15 @@ public class SearchBean implements SearchInterface, Serializable {
         // Reset query items and slider ranges if active group is used as item field template
         resetAdvancedSearchParameters();
         facets.resetSliderRange();
+    }
+
+    /**
+     * @param template Template name
+     * @return true if the given name is a configured advanced search template or the default template; false otherwise
+     */
+    private static boolean isConfiguredAdvancedSearchTemplate(String template) {
+        return DataManager.getInstance().getConfiguration().getAdvancedSearchTemplateNames().contains(template)
+                || template.equals(DataManager.getInstance().getConfiguration().getAdvancedSearchDefaultTemplateName());
     }
 
     /**
@@ -2455,7 +2478,7 @@ public class SearchBean implements SearchInterface, Serializable {
             } else {
                 // Session bookmark list
                 Optional<BookmarkList> bookmarkList =
-                        DataManager.getInstance().getBookmarkManager().getBookmarkList(BeanUtils.getRequest().getSession());
+                        DataManager.getInstance().getBookmarkManager().getBookmarkList(BeanUtils.getSession());
                 if (bookmarkList.isPresent() && !bookmarkList.get().getItems().isEmpty()) {
                     ret.add(new StringPair(bookmarkList.get().getName(),
                             ViewerResourceBundle.getTranslation("bookmarkList_session", locale)));

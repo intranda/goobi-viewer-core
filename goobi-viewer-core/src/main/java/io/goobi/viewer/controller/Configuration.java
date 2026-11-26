@@ -39,6 +39,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,6 +74,7 @@ import io.goobi.viewer.controller.model.LabeledValue;
 import io.goobi.viewer.controller.model.ManifestLinkConfiguration;
 import io.goobi.viewer.controller.model.ProviderConfiguration;
 import io.goobi.viewer.controller.model.ViewAttributes;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.managedbeans.DownloadBean;
@@ -80,10 +82,10 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.citation.CitationLink;
 import io.goobi.viewer.model.cms.Highlight;
-import io.goobi.viewer.model.export.bagit.ArchiveContentType;
-import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.export.ExportFieldConfiguration;
 import io.goobi.viewer.model.export.ExportFormat;
+import io.goobi.viewer.model.export.bagit.ArchiveContentType;
+import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.job.ITaskType;
 import io.goobi.viewer.model.job.TaskType;
 import io.goobi.viewer.model.job.download.DownloadOption;
@@ -134,6 +136,10 @@ import jakarta.faces.model.SelectItem;
 public class Configuration extends AbstractConfiguration {
 
     private static final Logger logger = LogManager.getLogger(Configuration.class);
+
+    /** Authority data hosts used when {@code metadata.authorityData.allowedHosts} is not configured. */
+    public static final List<String> DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS = List.of("d-nb.info", "viaf.org", "www.viaf.org", "geonames.org",
+            "www.geonames.org", "sws.geonames.org", "kulturnav.org");
 
     public static final String CONFIG_FILE_NAME = "config_viewer.xml";
 
@@ -842,6 +848,7 @@ public class Configuration extends AbstractConfiguration {
      * @param indentation indentation level for nested metadata
      * @return the resulting {@link Metadata} instance
      * @should load metadata config attributes correctly
+     * @should load icon attributes correctly
      * @should load parameters correctly
      * @should load replace rules correctly
      * @should load child metadata configurations recursively
@@ -865,6 +872,8 @@ public class Configuration extends AbstractConfiguration {
         String labelField = sub.getString("[@labelField]");
         String sortField = sub.getString("[@sortField]");
         String separator = sub.getString("[@separator]");
+        String icon = sub.getString("[@icon]");
+        boolean iconFilled = sub.getBoolean("[@iconFilled]", false);
         String filterQuery = sub.getString("filterQuery", "");
         List<HierarchicalConfiguration<ImmutableNode>> params = sub.configurationsAt("param");
         List<MetadataParameter> paramList = null;
@@ -886,6 +895,8 @@ public class Configuration extends AbstractConfiguration {
                 .setLabelField(labelField)
                 .setSortField(sortField)
                 .setSeparator(separator)
+                .setIcon(icon)
+                .setIconFilled(iconFilled)
                 .setIndentation(indentation)
                 .setFilterQuery(filterQuery);
 
@@ -2034,6 +2045,163 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * Layout-tag LABEL identifying printed text in ALTO documents, used to anchor margin-annotation detection in the fulltext view.
+     *
+     * @return the configured printed-text label, or an empty string if not configured (margin detection disabled)
+     * @should return configured value
+     * @should return empty string if not configured
+     */
+    public String getAltoLayoutPrintedLabel() {
+        return getLocalString("altoLayoutTags[@printedLabel]", "");
+    }
+
+    /**
+     * LABELs of the {@code <wordTag>} and {@code <annotationTag>} elements in the order they are declared inside {@code <altoLayoutTags>}, element
+     * types not grouped — the immersive view's layout-tag panel lists its entries in this order, so it is the same for every record.
+     *
+     * @return the declared LABELs in document order; empty if none are configured
+     * @should return labels in document order
+     */
+    public List<String> getAltoLayoutTagOrder() {
+        List<HierarchicalConfiguration<ImmutableNode>> children;
+        try {
+            children = getConfigLocal().childConfigurationsAt("altoLayoutTags");
+            if (children == null || children.isEmpty()) {
+                children = getConfig().childConfigurationsAt("altoLayoutTags");
+            }
+        } catch (IllegalArgumentException e) {
+            children = getConfig().childConfigurationsAt("altoLayoutTags");
+        }
+        List<String> ret = new ArrayList<>(children.size());
+        for (HierarchicalConfiguration<ImmutableNode> child : children) {
+            String label = child.getString(XML_PATH_ATTRIBUTE_LABEL);
+            if (StringUtils.isNotEmpty(label) && !ret.contains(label)) {
+                ret.add(label);
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of word-level ALTO layout-tag LABEL to an additional CSS class applied verbatim to the enclosing span in the fulltext view — an
+     * optional hook for theme CSS. The semantic markup itself is derived from {@link #getAltoLayoutWordTagTypes()}.
+     *
+     * @return an ordered map of label to CSS style class; empty if none configured (callers fall back to defaults)
+     * @should return configured word tags
+     */
+    public Map<String, String> getAltoLayoutWordTags() {
+        Map<String, String> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt("altoLayoutTags.wordTag");
+        if (tags != null) {
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String styleClass = tag.getString("[@styleClass]");
+                if (StringUtils.isNotEmpty(label) && StringUtils.isNotEmpty(styleClass)) {
+                    ret.put(label, styleClass);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of word/line-level ALTO layout-tag LABEL to its semantic type ({@code underline}, {@code strikethrough} or {@code mark}), used by the
+     * immersive view to render word markup and drawn-line overlays and by the fulltext view to derive the {@code alto-tag--<type>} markup classes,
+     * for arbitrary customer label vocabularies.
+     *
+     * @return an ordered map of label to semantic type; empty if none configured (callers fall back to defaults)
+     * @should return configured word tag types
+     */
+    public Map<String, String> getAltoLayoutWordTagTypes() {
+        Map<String, String> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt("altoLayoutTags.wordTag");
+        if (tags != null) {
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String type = tag.getString("[@type]");
+                if (StringUtils.isNotEmpty(label) && StringUtils.isNotEmpty(type)) {
+                    ret.put(label, type);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Display groups of ALTO layout tags declared as {@code <group key="…" styleClass="…" name="…"/>} inside {@code <altoLayoutTags>}: the
+     * style class colours the group's entry in the immersive view's layout-tag panel (without one the entry shows no colour dot), the
+     * optional name names a message key or literal for the display name (default: the key itself).
+     *
+     * @return an ordered map of group key to {@link AnnotationStyle}; empty if no group is declared
+     * @should return configured group styles
+     */
+    public Map<String, AnnotationStyle> getAltoLayoutTagGroupStyles() {
+        Map<String, AnnotationStyle> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> groups = getLocalConfigurationsAt("altoLayoutTags.group");
+        if (groups != null) {
+            for (HierarchicalConfiguration<ImmutableNode> group : groups) {
+                String key = group.getString("[@key]");
+                if (StringUtils.isNotEmpty(key)) {
+                    ret.put(key, new AnnotationStyle(group.getString("[@styleClass]"), group.getString("[@name]", key)));
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of ALTO layout-tag LABEL (word and annotation tags alike) to the key of the display group it belongs to. The immersive view's
+     * layout-tag panel offers the tags of a group as one entry whose checkbox selects them all; the hit list keeps one row per tag. The key
+     * doubles as message key of the group's display name unless a {@code <group>} declares another (see {@link #getAltoLayoutTagGroupStyles()}).
+     *
+     * @return an ordered map of label to group key; empty if no tag declares a group
+     * @should return configured groups
+     */
+    public Map<String, String> getAltoLayoutTagGroups() {
+        Map<String, String> ret = new LinkedHashMap<>();
+        for (String path : List.of("altoLayoutTags.wordTag", "altoLayoutTags.annotationTag")) {
+            List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt(path);
+            if (tags == null) {
+                continue;
+            }
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String group = tag.getString("[@group]");
+                if (StringUtils.isNotEmpty(label) && StringUtils.isNotEmpty(group)) {
+                    ret.put(label, group);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Mapping of ALTO handwriting-author layout-tag LABEL to its {@link AnnotationStyle} (CSS class + display name), used to style and label
+     * handwritten annotation blocks in the fulltext view. Without a configured name the label itself serves as display name, so it doubles as message
+     * key.
+     *
+     * @return an ordered map of label to annotation style; empty if none configured (callers fall back to defaults)
+     * @should return configured annotation tags
+     * @should default the name to the label
+     * @should accept an annotation tag without style class
+     */
+    public Map<String, AnnotationStyle> getAltoLayoutAnnotationTags() {
+        Map<String, AnnotationStyle> ret = new LinkedHashMap<>();
+        List<HierarchicalConfiguration<ImmutableNode>> tags = getLocalConfigurationsAt("altoLayoutTags.annotationTag");
+        if (tags != null) {
+            for (HierarchicalConfiguration<ImmutableNode> tag : tags) {
+                String label = tag.getString("[@label]");
+                String styleClass = tag.getString("[@styleClass]");
+                String name = tag.getString("[@name]", label);
+                if (StringUtils.isNotEmpty(label)) {
+                    ret.put(label, new AnnotationStyle(StringUtils.isNotEmpty(styleClass) ? styleClass : null, name));
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
      * isAdvancedSearchEnabled.
      *
      * @should return correct value
@@ -2782,6 +2950,26 @@ public class Configuration extends AbstractConfiguration {
      */
     public String getCmdiFolder() {
         return getLocalString("cmdiFolder", "cmdi");
+    }
+
+    /**
+     * getTranscriptFolder.
+     *
+     * @should return correct value
+     * @return the configured folder name for JSON transcript files (e.g. of podcast episodes)
+     */
+    public String getTranscriptFolder() {
+        return getLocalString("transcriptFolder", "transcript");
+    }
+
+    /**
+     * getTranscriptFolder.
+     *
+     * @should return correct value
+     * @return the configured folder containing video transcript text files (e.g. of podcast episodes)
+     */
+    public String getVttFolder() {
+        return getLocalString("vttFolder", "vtt");
     }
 
     /**
@@ -4882,6 +5070,19 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * Returns the condition under which the fullscreen view renders the immersive layout instead of the classic one.
+     *
+     * <p>Accepted values are {@code all} (every record), {@code alto} (only records whose ALTO carries layout tags) and {@code off} (never).
+     *
+     * @return the configured condition token; "off" if not configured
+     * @should return correct value
+     * @should return off if not configured
+     */
+    public String getUseImmersiveViewForFullscreenCondition() {
+        return getLocalString("viewer.pageTypes." + PageType.viewFullscreen.name() + "[@useImmersive]", "off");
+    }
+
+    /**
      * getFulltextPercentageWarningThreshold.
      *
      * @should return correct value
@@ -4993,9 +5194,9 @@ public class Configuration extends AbstractConfiguration {
     /**
      * Returns the cache policy for dynamic pages.
      *
-     * <p>Accepted values are {@code no-cache} (emit {@code private, no-cache}), {@code no-store}
-     * and {@code off} (emit no header at all). Account-bound paths are always {@code no-store},
-     * regardless of this setting.
+     * <p>
+     * Accepted values are {@code no-cache} (emit {@code private, no-cache}), {@code no-store} and {@code off} (emit no header at all). Account-bound
+     * paths are always {@code no-store}, regardless of this setting.
      *
      * @return configured policy token
      * @should return correct value
@@ -5851,8 +6052,8 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
-     * Returns the effective set of enabled archive content types for a single collection, resolving the {@code <default>} block for the
-     * given field and merging the matching {@code <collection name="…" field="…">} sparse override on top of it.
+     * Returns the effective set of enabled archive content types for a single collection, resolving the {@code <default>} block for the given field
+     * and merging the matching {@code <collection name="…" field="…">} sparse override on top of it.
      *
      * @param field the collection Solr field (e.g. {@code DC}); may not be null
      * @param collectionName the collection name; when null or with no matching override, the pure default is returned
@@ -5973,9 +6174,10 @@ public class Configuration extends AbstractConfiguration {
      * Timeout in seconds for generating a search result export before it is aborted. Read from the {@code timeout} attribute of the
      * {@code <search><export>} element and applied to every export format (Excel, CSV and XSLT-based formats such as RIS).
      *
-     * <p>The setting previously lived at {@code <export><excel><timeout>}, but the dedicated {@code <excel>} element was replaced by
-     * {@code <format name="excel">} during the export config normalization; the timeout therefore moved to the shared {@code <export>}
-     * element so it keeps working and now governs all formats, not just Excel.
+     * <p>
+     * The setting previously lived at {@code <export><excel><timeout>}, but the dedicated {@code <excel>} element was replaced by
+     * {@code <format name="excel">} during the export config normalization; the timeout therefore moved to the shared {@code <export>} element so it
+     * keeps working and now governs all formats, not just Excel.
      *
      * @return the configured export timeout in seconds; 120 if not set
      * @should return correct value
@@ -6802,6 +7004,51 @@ public class Configuration extends AbstractConfiguration {
 
     /**
      *
+     * @return the total number of cards up to which a from-to register is computed for a card catalog
+     * @should return correct value
+     */
+    public int getCardCatalogRegisterThreshold() {
+        return getLocalInt("archives.cardCatalog[@registerThreshold]", 100000);
+    }
+
+    /**
+     *
+     * @return the number of intervals one card catalog zoom step is divided into
+     * @should return correct value
+     */
+    public int getCardCatalogZoomFactor() {
+        return getLocalInt("archives.cardCatalog[@zoomFactor]", 8);
+    }
+
+    /**
+     *
+     * @return the number of cards one card catalog list step moves up or down
+     * @should return correct value
+     */
+    public int getCardCatalogListPageSize() {
+        return getLocalInt("archives.cardCatalog[@listPageSize]", 16);
+    }
+
+    /**
+     *
+     * @return the interval width at or below which the card catalog switches from zoom mode to full view
+     * @should return correct value
+     */
+    public int getCardCatalogFullViewThreshold() {
+        return getLocalInt("archives.cardCatalog[@fullViewThreshold]", 16);
+    }
+
+    /**
+     *
+     * @return the number of cards covered by one computed card catalog register range
+     * @should return correct value
+     */
+    public int getCardCatalogRegisterChunkSize() {
+        return getLocalInt("archives.cardCatalog[@registerChunkSize]", 100);
+    }
+
+    /**
+     *
      * @return true if user-generated content annotations should be displayed below the image, false otherwise
      */
     public boolean isDisplayUserGeneratedContentBelowImage() {
@@ -7080,6 +7327,17 @@ public class Configuration extends AbstractConfiguration {
      */
     public List<String> getProxyWhitelist() {
         return getLocalList("proxy.whitelist.host");
+    }
+
+    /**
+     * Returns the host names from which authority data records may be fetched through the authority resolver (GVC-2026-41). Host names are
+     * matched exactly; if none are configured, {@link #DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS} applies.
+     *
+     * @return the list of host names allowed as authority data sources
+     * @should return configured values
+     */
+    public List<String> getAuthorityDataAllowedHosts() {
+        return getLocalList("metadata.authorityData.allowedHosts.host", DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS);
     }
 
     /**

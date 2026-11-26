@@ -46,6 +46,9 @@
 		<!-- Gates offline OpenAPI generation + Spectral validation. Defaults to the JS-test
 		     gate so it runs in CI (-DskipTests=false) and is skipped in default local builds. -->
 		<skipOpenApiValidation>${skipJsTests}</skipOpenApiValidation>
+		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and in-memory H2
+		     database, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
+		<test.forkCount>2</test.forkCount>
 		<frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
 		<frontend.node.version>v22.13.1</frontend.node.version>
 		<skipDependencyCheck>true</skipDependencyCheck>
@@ -91,27 +94,27 @@
 		<buildDate>${maven.build.timestamp}</buildDate>
 
 		<!-- intranda libraries -->
-		<alto.version>1.8.0</alto.version>
-		<ics.version>4.9.999-SNAPSHOT</ics.version>
+		<ics.version>5.0-SNAPSHOT</ics.version>
+		<alto.version>1.9.0</alto.version>
 		<tei-conversion.version>1.4.0</tei-conversion.version>
 		<intranda-content-view.version>0.7.2</intranda-content-view.version>
-		<iiif-api-model.version>3.3.0</iiif-api-model.version>
-		<normdataimporter.version>2.1.5</normdataimporter.version>
+		<iiif-api-model.version>3.3.1</iiif-api-model.version>
+		<normdataimporter.version>2.1.6</normdataimporter.version>
 
 		<!-- other libraries -->
-		<activemq.version>6.3.2</activemq.version>
+		<activemq.version>6.4.0</activemq.version>
 		<angus-mail.version>2.0.5</angus-mail.version>
-		<citationstyles.version>26.8</citationstyles.version>
-		<citeproc-java.version>3.5.2</citeproc-java.version>
+		<citationstyles.version>26.11</citationstyles.version>
+		<citeproc-java.version>3.5.3</citeproc-java.version>
 		<commons-collections4.version>4.6.0</commons-collections4.version>
 		<commons-net.version>3.13.0</commons-net.version>
 		<commons-text.version>1.15.0</commons-text.version>
 		<cron-expression-descriptor.version>1.2.10</cron-expression-descriptor.version>
-		<dbunit.version>3.5.2</dbunit.version>
-		<eclipselink.version>4.0.9</eclipselink.version>
+		<dbunit.version>3.5.3</dbunit.version>
+		<eclipselink.version>4.0.10</eclipselink.version>
 		<h2.version>2.4.240</h2.version>
 		<httpmime.version>4.5.14</httpmime.version>
-		<icu.version>78.3</icu.version>
+		<icu.version>79.1</icu.version>
 		<jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
 		<jakarta.el.version>6.0.1</jakarta.el.version>
 		<jakarta.enterprise.version>4.1.0</jakarta.enterprise.version>
@@ -128,17 +131,16 @@
 		<jakarta.websocket.version>2.2.0</jakarta.websocket.version>
 		<jakarta.ws.rs-api.version>3.1.0</jakarta.ws.rs-api.version>
 		<jakarta.xml.bind-api.version>4.0.5</jakarta.xml.bind-api.version>
-		<java-jwt.version>4.6.1</java-jwt.version>
-		<jwks-rsa.version>0.24.1</jwks-rsa.version>
+		<java-jwt.version>4.6.2</java-jwt.version>
+		<jwks-rsa.version>0.24.2</jwks-rsa.version>
 		<jaxen.version>2.0.6</jaxen.version>
 		<jaxb-runtime.version>4.0.9</jaxb-runtime.version>
 		<jersey.version>3.1.12</jersey.version>
 		<jersey-guava.version>2.26-b03</jersey-guava.version>
-		<jsoup.version>1.23.2</jsoup.version>
+		<jsoup.version>1.24.1</jsoup.version>
 		<mariadb-java-client.version>3.5.10</mariadb-java-client.version>
-		<mockserver.version>7.6.0</mockserver.version>
-		<!-- mockserver-netty 7.5.0 requires the Netty 4.2.x line; see dependencyManagement below -->
-		<netty.version>4.2.19.Final</netty.version>
+		<!-- see dependencyManagement below -->
+		<netty.version>4.2.21.Final</netty.version>
 		<omnifaces.version>4.7.13</omnifaces.version>
 		<openpdf.version>2.2.4</openpdf.version>
 		<poi.version>5.5.1</poi.version>
@@ -146,18 +148,18 @@
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
 		<rome.version>2.1.0</rome.version>
-		<spring.version>7.0.9</spring.version>
+		<spring.version>7.1.0</spring.version>
 		<slf4j.version>2.0.20</slf4j.version>
-		<swagger.version>2.2.55</swagger.version>
+		<swagger.version>2.2.56</swagger.version>
 		<tomcat.version>10.1.31</tomcat.version>
 		<weld-servlet-shaded.version>5.1.7.Final</weld-servlet-shaded.version>
 		<xmlParserAPIs.version>2.6.2</xmlParserAPIs.version>
 		<xml-apis.version>1.4.01</xml-apis.version>
-		<zookeeper.version>3.9.6</zookeeper.version>
+		<zookeeper.version>3.9.7</zookeeper.version>
 		<sf-geojson.version>3.3.3</sf-geojson.version>
 	</properties>
 
-	<!-- Force all transitive Netty artifacts (pulled in by mockserver-netty, test scope) to a single
+	<!-- Force all transitive Netty artifacts (pulled in by the AWS SDK via ics and by ZooKeeper via solr-solrj) to a single
 	     consistent, patched version instead of relying on Maven's nearest-wins mediation, which would
 	     otherwise mix versions across the Netty submodules and leave old CVEs open (CVE-2026-44891,
 	     CVE-2026-55831, CVE-2026-55833 etc., fixed as of 4.1.136.Final/4.2.16.Final). -->
@@ -229,14 +231,6 @@
 			<version>${ics.version}</version>
 			<exclusions>
 				<exclusion>
-					<groupId>com.fasterxml.jackson.core</groupId>
-					<artifactId>*</artifactId>
-				</exclusion>
-				<exclusion>
-					<groupId>com.fasterxml.jackson.dataformat</groupId>
-					<artifactId>*</artifactId>
-				</exclusion>
-				<exclusion>
 					<groupId>com.lowagie</groupId>
 					<artifactId>itext</artifactId>
 				</exclusion>
@@ -249,24 +243,8 @@
 					<artifactId>jersey-container-servlet-core</artifactId>
 				</exclusion>
 				<exclusion>
-					<groupId>jakarta.servlet</groupId>
-					<artifactId>jakarta.servlet-api</artifactId>
-				</exclusion>
-				<exclusion>
-					<groupId>xml-apis</groupId>
-					<artifactId>xml-apis</artifactId>
-				</exclusion>
-				<exclusion>
-					<groupId>jakarta.ws.rs</groupId>
-					<artifactId>jakarta.ws.rs-api</artifactId>
-				</exclusion>
-				<exclusion>
 					<groupId>joda-time</groupId>
 					<artifactId>joda-time</artifactId>
-				</exclusion>
-				<exclusion>
-					<groupId>org.slf4j</groupId>
-					<artifactId>slf4j-api</artifactId>
 				</exclusion>
 				<exclusion>
 					<groupId>com.twelvemonkeys.imageio</groupId>
@@ -672,46 +650,6 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<groupId>org.mock-server</groupId>
-			<artifactId>mockserver-core</artifactId>
-			<version>${mockserver.version}</version>
-			<scope>test</scope>
-			<exclusions>
-				<exclusion>
-					<groupId>javax.servlet</groupId>
-					<artifactId>javax.servlet-api</artifactId>
-				</exclusion>
-				<exclusion>
-					<groupId>org.slf4j</groupId>
-					<artifactId>slf4j-api</artifactId>
-				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>org.mock-server</groupId>
-			<artifactId>mockserver-client-java</artifactId>
-			<version>${mockserver.version}</version>
-			<scope>test</scope>
-			<exclusions>
-				<exclusion>
-					<groupId>org.slf4j</groupId>
-					<artifactId>slf4j-api</artifactId>
-				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>org.mock-server</groupId>
-			<artifactId>mockserver-netty</artifactId>
-			<version>${mockserver.version}</version>
-			<scope>test</scope>
-			<exclusions>
-				<exclusion>
-					<groupId>org.slf4j</groupId>
-					<artifactId>slf4j-api</artifactId>
-				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
 			<groupId>org.omnifaces</groupId>
 			<artifactId>omnifaces</artifactId>
 			<version>${omnifaces.version}</version>
@@ -1102,6 +1040,8 @@
 							<ignoredNonTestScopedDependencies>
 								<!-- jersey-container-servlet-core is falsely declared as unused blocking maven install (windows developer system only) -->
 								<ignoredNonTestScopedDependency>org.glassfish.jersey.containers:jersey-container-servlet-core</ignoredNonTestScopedDependency>
+								<!-- swagger-core-jakarta is needed at runtime by swagger-jaxrs2-jakarta; only test sources reference its classes directly -->
+								<ignoredNonTestScopedDependency>io.swagger.core.v3:swagger-core-jakarta</ignoredNonTestScopedDependency>
 							</ignoredNonTestScopedDependencies>
 						</configuration>
 					</execution>
@@ -1116,11 +1056,15 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<skipTests>${skipTests}</skipTests>
+					<forkCount>${test.forkCount}</forkCount>
+					<reuseForks>true</reuseForks>
 					<excludes>
 						<exclude>**/Abstract*.java</exclude>
 					</excludes>
 					<systemPropertyVariables>
 						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
+						<!-- Random free port for the Jersey/Grizzly test containers, so REST tests in parallel forks don't collide on 9998 -->
+						<jersey.config.test.container.port>0</jersey.config.test.container.port>
 					</systemPropertyVariables>
 					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
 				</configuration>

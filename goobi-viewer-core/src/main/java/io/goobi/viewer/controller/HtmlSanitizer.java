@@ -24,6 +24,11 @@ package io.goobi.viewer.controller;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 // Jsoup is encapsulated here — callers must never import org.jsoup.* directly.
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
@@ -73,6 +78,9 @@ public final class HtmlSanitizer {
      * RFC 2606 and never collides with real content.
      */
     private static final String SANITIZER_BASE_URI = "https://placeholder.invalid/";
+
+    /** Parses and re-serialises annotation body JSON in {@link #cleanAnnotationBodyJson(String)}. */
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     /**
      * Patterns matching CSS inline-style attack vectors. Matched case-insensitively with
@@ -204,6 +212,49 @@ public final class HtmlSanitizer {
     }
 
     /**
+     * Sanitizes the body JSON of a web annotation for the annotation lists, where the client parses the JSON and renders the {@code value}
+     * of a {@code text/html} body as HTML. The JSON is parsed first, the {@code value} of a {@code text/html} body is cleaned with
+     * {@link #cleanComment(String)}, and the result is serialized again, so the client parses exactly the JSON checked here. Sanitizing
+     * the JSON text itself is not enough: Jsoup decodes character references, so {@code &#92;u003cimg …} or {@code &quot;} pass as text
+     * and only become markup or new JSON keys after {@code JSON.parse}.
+     *
+     * @param json annotation body as JSON; may be {@code null}
+     * @return the re-serialized JSON with a sanitized HTML value; the input unchanged if it is not JSON (the client then renders it as
+     *         escaped plain text); {@code null} if input was {@code null}
+     * @should sanitize html value after decoding json escapes
+     * @should sanitize html value with bsol entity
+     * @should remove event handler from html value
+     * @should not let quot entity inject json keys
+     * @should leave plain text body unchanged
+     * @should return input unchanged if not json
+     */
+    public static String cleanAnnotationBodyJson(String json) {
+        if (json == null || json.isBlank()) {
+            return json;
+        }
+        JsonNode node;
+        try {
+            node = JSON_MAPPER.readTree(json);
+        } catch (JsonProcessingException e) {
+            return json;
+        }
+        if (node instanceof ObjectNode) {
+            ObjectNode body = (ObjectNode) node;
+            JsonNode format = body.get("format");
+            JsonNode value = body.get("value");
+            if (format != null && format.isTextual() && "text/html".equals(format.asText()) && value != null && value.isTextual()) {
+                body.put("value", cleanComment(value.asText()));
+            }
+        }
+        try {
+            return JSON_MAPPER.writeValueAsString(node);
+        } catch (JsonProcessingException e) {
+            // A tree that was just parsed always serializes; never fall back to the unchecked input
+            return "";
+        }
+    }
+
+    /**
      * Sanitize user-authored content for consumers that must emit plain text (no HTML markup),
      * for example IIIF Search hit selectors whose {@code prefix}/{@code suffix} fields are
      * plain text per the W3C Web Annotation spec, or any other non-HTML JSON payload that may
@@ -283,13 +334,15 @@ public final class HtmlSanitizer {
     }
 
     /**
-     * Sanitize page-level fulltext output produced by the ALTO reading pipeline (see
-     * {@link io.goobi.viewer.controller.ALTOTools#getFulltext(String, String, boolean)} and the
-     * {@code NamedEntityEnricher} it pipes through). Allows only the {@code <button>} tag with
+     * Sanitize page-level fulltext output produced by the ALTO display pipeline (see
+     * {@link io.goobi.viewer.controller.ALTOTools#getFulltextHtml(String, String, java.util.Locale)} and the
+     * {@code AltoHtmlBuilder}/{@code NamedEntityEnricher} it pipes through). Allows only the {@code <button>} tag with
      * the exact attribute set that {@code NamedEntityEnricher.CONTENT_TEMPLATE} emits:
      * {@code class}, {@code type}, and the four
      * {@code data-entity-id|data-entity-type|data-entity-authority-data-uri|data-entity-authority-data-search}
-     * attributes. No {@code href}, no other URL-bearing attribute, no other tag.
+     * attributes, plus the structural layout markup emitted by {@code AltoHtmlBuilder}
+     * ({@code div}, {@code aside}, {@code p}, {@code span}, {@code br} with {@code class},
+     * {@code data-author} and {@code title}). No {@code href} and no other URL-bearing attribute.
      *
      * <p>
      * Used for the ALTO branch of {@code PhysicalElement.getFullText()}. The plain-fulltext
@@ -298,16 +351,17 @@ public final class HtmlSanitizer {
      * </p>
      *
      * @param input raw fulltext HTML from the ALTO pipeline; may be {@code null}
-     * @return sanitized HTML containing only allowlisted {@code <button>} markup; {@code null}
-     *         if input was {@code null}
+     * @return sanitized HTML containing only allowlisted markup; {@code null} if input was {@code null}
      * @should return null when input is null
      * @should return empty string when input is empty
      * @should preserve full NamedEntityEnricher button markup
+     * @should preserve alto layout markup
      * @should strip script tags
      * @should strip onclick attribute on button
      * @should strip mark tag
      * @should strip anchor tag
      * @should strip unknown data attribute on button
+     * @should strip style attribute on span
      * @should preserve plain text content alongside button
      */
     public static String cleanFulltextWithNamedEntities(String input) {
@@ -320,7 +374,7 @@ public final class HtmlSanitizer {
         // Empty base URI: no URL-bearing attribute is allowed (data-entity-authority-data-uri
         // and data-entity-authority-data-search are data-* attributes, not URL attributes as
         // far as Jsoup's protocol filter is concerned). prettyPrint(false) keeps the
-        // structural whitespace produced by AltoTextReader (page/block/line separators) intact.
+        // structural whitespace produced by the ALTO HTML builder (page/block/line separators) intact.
         return Jsoup.clean(input, "", buildFulltextWithNamedEntitiesSafelist(),
                 new Document.OutputSettings().prettyPrint(false));
     }
@@ -485,21 +539,28 @@ public final class HtmlSanitizer {
      * per call (defensive copy) — see rationale on {@link #buildRichTextSafelist()}.
      *
      * <p>
-     * Deny-by-default. Only {@code <button>} survives, and only with the six attributes
-     * emitted by {@code NamedEntityEnricher.CONTENT_TEMPLATE}. Any other attribute
-     * ({@code formaction}, {@code onclick}, unknown {@code data-*}, …) is dropped.
+     * Deny-by-default. {@code <button>} survives with only the six attributes emitted by
+     * {@code NamedEntityEnricher.CONTENT_TEMPLATE}. In addition the structural markup produced by
+     * {@code AltoHtmlBuilder} / {@code LayoutTagEnricher} is permitted: {@code <div>}, {@code <aside>}, {@code <p>},
+     * {@code <span>} and {@code <br>} with a {@code class} (and {@code data-author} on the annotation wrappers) — none
+     * of which are URL-bearing attributes. Any other attribute ({@code formaction}, {@code onclick},
+     * {@code style}, unknown {@code data-*}, …) is dropped.
      * </p>
      */
     private static Safelist buildFulltextWithNamedEntitiesSafelist() {
         return new Safelist()
-                .addTags("button")
+                .addTags("button", "div", "aside", "p", "span", "br")
                 .addAttributes("button",
                         "class",
                         "type",
                         "data-entity-id",
                         "data-entity-type",
                         "data-entity-authority-data-uri",
-                        "data-entity-authority-data-search");
+                        "data-entity-authority-data-search")
+                .addAttributes("div", "class")
+                .addAttributes("aside", "class")
+                .addAttributes("p", "class", "data-author", "title")
+                .addAttributes("span", "class");
     }
 
     /**

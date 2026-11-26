@@ -21,9 +21,24 @@
  */
 package io.goobi.viewer.filters;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
+import com.ocpsoft.pretty.PrettyContext;
+import com.ocpsoft.pretty.faces.url.URL;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+@Execution(ExecutionMode.CONCURRENT)
 class LoginFilterTest {
 
     /**
@@ -136,5 +151,180 @@ class LoginFilterTest {
     @Test
     void isRestrictedUri_shouldReturnFalseForUserPasswordResetUris() throws Exception {
         Assertions.assertFalse(LoginFilter.isRestrictedUri("/user/resetpw/foo@bar.com/abcde/"));
+    }
+
+    /**
+     * @see LoginFilter#isRestrictedUri(String)
+     * @verifies return true for campaign uris with any campaign id
+     */
+    @Test
+    void isRestrictedUri_shouldReturnTrueForCampaignUrisWithAnyCampaignId() throws Exception {
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/campaigns/1000/annotate/PPN123/"));
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/campaigns/+1000/annotate/PPN123/"));
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/campaigns/\u0661\u0660\u0660\u0660/annotate/PPN123/"));
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/campaigns/\uFF11\uFF10\uFF10\uFF10/review/PPN123/"));
+    }
+
+    /**
+     * @see LoginFilter#isRestrictedUri(String)
+     * @verifies return true for bookmarks exception path not at start
+     */
+    @Test
+    void isRestrictedUri_shouldReturnTrueForBookmarksExceptionPathNotAtStart() throws Exception {
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/admin/bookmarks/key/foo/"));
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/resources/admin/views/bookmarks/session/adminClients.xhtml"));
+    }
+
+    /**
+     * @see LoginFilter#isRestrictedUri(String)
+     * @verifies return true for jsf resource string outside resource prefix
+     */
+    @Test
+    void isRestrictedUri_shouldReturnTrueForJsfResourceStringOutsideResourcePrefix() throws Exception {
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/admin/themes/edit/jakarta.faces.resource/"));
+        Assertions.assertTrue(LoginFilter.isRestrictedUri("/resources/admin/views/adminClients.xhtml;jakarta.faces.resource"));
+    }
+
+    /**
+     * @see LoginFilter#isRestrictedUri(String)
+     * @verifies return false for jsf resource uris
+     */
+    @Test
+    void isRestrictedUri_shouldReturnFalseForJsfResourceUris() throws Exception {
+        Assertions.assertFalse(LoginFilter.isRestrictedUri("/jakarta.faces.resource/crowdsourcing/annotate.js.xhtml"));
+        Assertions.assertFalse(LoginFilter.isRestrictedUri("/viewer/javax.faces.resource/admin.css.xhtml"));
+    }
+
+    /**
+     * @see LoginFilter#getDecisionPaths(HttpServletRequest,PrettyContext)
+     * @verifies strip path parameters from pretty url
+     */
+    @Test
+    void getDecisionPaths_shouldStripPathParametersFromPrettyUrl() throws Exception {
+        HttpServletRequest request = mockRequest("/admin/themes/edit/x.xhtml", DispatcherType.FORWARD);
+        List<String> result = LoginFilter.getDecisionPaths(request, mockPrettyContext("/admin/themes/edit/x;jakarta.faces.resource/", true));
+        Assertions.assertTrue(result.contains("/admin/themes/edit/x/"));
+    }
+
+    /**
+     * @see LoginFilter#getDecisionPaths(HttpServletRequest,PrettyContext)
+     * @verifies resolve dot segments in pretty url
+     */
+    @Test
+    void getDecisionPaths_shouldResolveDotSegmentsInPrettyUrl() throws Exception {
+        HttpServletRequest request = mockRequest("/resources/admin/views/adminClients.xhtml", DispatcherType.REQUEST);
+        List<String> result = LoginFilter.getDecisionPaths(request,
+                mockPrettyContext("/bookmarks/key/..;/..;/resources/admin/views/adminClients.xhtml", false));
+        Assertions.assertTrue(result.contains("/resources/admin/views/adminClients.xhtml"));
+        Assertions.assertTrue(result.contains("/bookmarks/key/../../resources/admin/views/adminClients.xhtml"));
+    }
+
+    /**
+     * @see LoginFilter#getDecisionPaths(HttpServletRequest,PrettyContext)
+     * @verifies include served path for direct requests
+     */
+    @Test
+    void getDecisionPaths_shouldIncludeServedPathForDirectRequests() throws Exception {
+        HttpServletRequest request = mockRequest("/resources/admin/views/adminClients.xhtml", DispatcherType.REQUEST);
+        List<String> result = LoginFilter.getDecisionPaths(request, mockPrettyContext("/bookmarks/key/%2e%2e/x.xhtml", false));
+        Assertions.assertTrue(result.contains("/resources/admin/views/adminClients.xhtml"));
+        Assertions.assertEquals(List.of("/resources/admin/views/adminClients.xhtml"), LoginFilter.getDecisionPaths(request, null));
+    }
+
+    /**
+     * @see LoginFilter#getDecisionPaths(HttpServletRequest,PrettyContext)
+     * @verifies omit served path for pretty forwards
+     */
+    @Test
+    void getDecisionPaths_shouldOmitServedPathForPrettyForwards() throws Exception {
+        HttpServletRequest request = mockRequest("/userBackendViewBookmarkList.xhtml", DispatcherType.FORWARD);
+        List<String> result = LoginFilter.getDecisionPaths(request, mockPrettyContext("/bookmarks/key/abc/", true));
+        Assertions.assertFalse(result.contains("/userBackendViewBookmarkList.xhtml"));
+        Assertions.assertTrue(result.stream().noneMatch(LoginFilter::isRestrictedUri));
+    }
+
+    /**
+     * @see LoginFilter#doFilter(jakarta.servlet.ServletRequest,jakarta.servlet.ServletResponse,FilterChain)
+     * @verifies redirect anonymous request to admin view behind dot segments
+     */
+    @Test
+    void doFilter_shouldRedirectAnonymousRequestToAdminViewBehindDotSegments() throws Exception {
+        assertRedirected("/bookmarks/key/..;/..;/resources/admin/views/adminClients.xhtml", "/resources/admin/views/adminClients.xhtml",
+                DispatcherType.REQUEST, false);
+        assertRedirected("/user/activate/../../resources/admin/views/adminClients.xhtml", "/resources/admin/views/adminClients.xhtml",
+                DispatcherType.REQUEST, false);
+    }
+
+    /**
+     * @see LoginFilter#doFilter(jakarta.servlet.ServletRequest,jakarta.servlet.ServletResponse,FilterChain)
+     * @verifies redirect anonymous request to admin view with jsf resource path parameter
+     */
+    @Test
+    void doFilter_shouldRedirectAnonymousRequestToAdminViewWithJsfResourcePathParameter() throws Exception {
+        assertRedirected("/resources/admin/views/adminClients.xhtml;jakarta.faces.resource", "/resources/admin/views/adminClients.xhtml",
+                DispatcherType.REQUEST, false);
+    }
+
+    /**
+     * @see LoginFilter#doFilter(jakarta.servlet.ServletRequest,jakarta.servlet.ServletResponse,FilterChain)
+     * @verifies redirect anonymous pretty request with jsf resource string in segment
+     */
+    @Test
+    void doFilter_shouldRedirectAnonymousPrettyRequestWithJsfResourceStringInSegment() throws Exception {
+        assertRedirected("/admin/themes/edit/x;x=jakarta.faces.resource/", "/resources/admin/views/adminThemesEdit.xhtml", DispatcherType.FORWARD,
+                true);
+        assertRedirected("/admin/themes/edit/jakarta.faces.resource/", "/resources/admin/views/adminThemesEdit.xhtml", DispatcherType.FORWARD,
+                true);
+    }
+
+    /**
+     * @see LoginFilter#doFilter(jakarta.servlet.ServletRequest,jakarta.servlet.ServletResponse,FilterChain)
+     * @verifies let anonymous request to shared bookmark list pass
+     */
+    @Test
+    void doFilter_shouldLetAnonymousRequestToSharedBookmarkListPass() throws Exception {
+        HttpServletRequest request = mockRequest("/userBackendViewBookmarkList.xhtml", DispatcherType.FORWARD);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        FilterChain chain = Mockito.mock(FilterChain.class);
+        PrettyContext prettyContext = mockPrettyContext("/bookmarks/key/abc/", true);
+        try (MockedStatic<PrettyContext> pc = Mockito.mockStatic(PrettyContext.class)) {
+            pc.when(() -> PrettyContext.getCurrentInstance(Mockito.any(HttpServletRequest.class))).thenReturn(prettyContext);
+            new LoginFilter().doFilter(request, response, chain);
+        }
+        Mockito.verify(chain).doFilter(request, response);
+        Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
+    }
+
+    private static void assertRedirected(String prettyUrl, String servletPath, DispatcherType dispatcherType, boolean prettyRequest)
+            throws Exception {
+        HttpServletRequest request = mockRequest(servletPath, dispatcherType);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        FilterChain chain = Mockito.mock(FilterChain.class);
+        PrettyContext prettyContext = mockPrettyContext(prettyUrl, prettyRequest);
+        try (MockedStatic<PrettyContext> pc = Mockito.mockStatic(PrettyContext.class)) {
+            pc.when(() -> PrettyContext.getCurrentInstance(Mockito.any(HttpServletRequest.class))).thenReturn(prettyContext);
+            new LoginFilter().doFilter(request, response, chain);
+        }
+        Mockito.verify(chain, Mockito.never()).doFilter(request, response);
+        Mockito.verify(response).sendRedirect(Mockito.contains("/login/"));
+    }
+
+    private static HttpServletRequest mockRequest(String servletPath, DispatcherType dispatcherType) {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRequestURI()).thenReturn("/viewer" + servletPath);
+        Mockito.when(request.getServletPath()).thenReturn(servletPath);
+        Mockito.when(request.getDispatcherType()).thenReturn(dispatcherType);
+        Mockito.when(request.getScheme()).thenReturn("http");
+        Mockito.when(request.getServerName()).thenReturn("localhost");
+        Mockito.when(request.getServerPort()).thenReturn(8080);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
+        return request;
+    }
+
+    private static PrettyContext mockPrettyContext(String url, boolean prettyRequest) {
+        PrettyContext prettyContext = Mockito.mock(PrettyContext.class);
+        Mockito.when(prettyContext.getRequestURL()).thenReturn(new URL(url));
+        Mockito.when(prettyContext.isPrettyRequest()).thenReturn(prettyRequest);
+        return prettyContext;
     }
 }

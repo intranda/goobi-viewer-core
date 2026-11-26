@@ -81,6 +81,47 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
     }
 
     /**
+     * @see ViewerSectionPDFResource#requireValidLogId(String)
+     * @verifies return divId if valid
+     */
+    @Test
+    void requireValidLogId_shouldReturnDivIdIfValid() {
+        assertEquals("LOG_0000", ViewerSectionPDFResource.requireValidLogId("LOG_0000"));
+        assertEquals("LOG.1-a", ViewerSectionPDFResource.requireValidLogId("LOG.1-a"));
+    }
+
+    /**
+     * @see ViewerSectionPDFResource#requireValidLogId(String)
+     * @verifies throw BadRequestException if divId contains query syntax
+     */
+    @Test
+    void requireValidLogId_shouldThrowBadRequestExceptionIfDivIdContainsQuerySyntax() {
+        // GVC-2026-31: Solr + XPath injection via the section ID
+        assertThrows(BadRequestException.class,
+                () -> ViewerSectionPDFResource.requireValidLogId("* OR x' or @ID='LOG_0003' or @ID='y"));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId("x'or'1'='1"));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId("*"));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId(""));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId(null));
+    }
+
+    /**
+     * @verifies return 400 for invalid section identifier
+     * @see ViewerSectionPDFResource#getPdf
+     */
+    @Test
+    void getPdf_shouldReturn400ForInvalidSectionIdentifier() {
+        String url = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_PDF).params(PI, "x'or'1'='1").build();
+        try (Response response = target(url)
+                .request()
+                .header("x-forwarded-for", "1.2.3.4")
+                .accept("application/pdf")
+                .get()) {
+            assertEquals(400, response.getStatus(), "Should return status 400");
+        }
+    }
+
+    /**
      * @verifies return non null result
      * @see ViewerSectionPDFResource#getPdf
      */

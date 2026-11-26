@@ -28,8 +28,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.service.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.AccessRightsBinding;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
@@ -107,7 +107,8 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
 
         } catch (ServiceNotAllowedException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e, false)).build();
+            Response response =
+                    Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e)).build();
             request.abortWith(response);
         }
     }
@@ -149,7 +150,7 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
         try {
             if (FilterTools.isThumbnail(request)) {
                 access = AccessConditionUtils
-                        .checkAccessPermissionForThumbnail(request.getSession(), pi, contentFileName, NetTools.getIpAddress(request))
+                        .checkAccessPermissionForThumbnail(request.getSession(false), pi, contentFileName, NetTools.getIpAddress(request))
                         .isGranted();
             } else {
                 String[] privileges = getRequiredPrivileges(request);
@@ -160,7 +161,7 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
                     throw new ServiceNotAllowedException("Serving this resource is currently impossible Because no persistent identifier is given");
                 } else if (StringUtils.isNotBlank(contentFileName)) {
                     access = AccessConditionUtils
-                            .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request.getSession(), pi, contentFileName,
+                            .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request.getSession(false), pi, contentFileName,
                                     RequiredPrivileges.of(privileges), NetTools.getIpAddress(request), null)
                             .isGranted();
                 } else if (pageNo != null) {

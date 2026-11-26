@@ -40,6 +40,7 @@ import org.apache.poi.xssf.streaming.SXSSFRow;
 import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.solr.client.solrj.response.QueryResponse;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -142,6 +143,33 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
                 .containsAll(Arrays.asList("item", "musical_notation", "monograph", "letter", "3dobject", "video")));
         assertTrue(collections.get("dcimage.many").getFacetValues().containsAll(Arrays.asList("volume")));
 
+    }
+
+    /**
+     * @see SearchHelper#findAllCollectionsFromField(String,String,String,boolean,boolean,String)
+     * @verifies count records in multiple subcollections only once for parent
+     */
+    @Test
+    void findAllCollectionsFromField_shouldCountRecordsInMultipleSubcollectionsOnlyOnceForParent() throws Exception {
+        Map<String, CollectionResult> collections =
+                SearchHelper.findAllCollectionsFromField(SolrConstants.DC, null, null, true, true, ".");
+        String query = SearchHelper.buildCollectionQuery(SolrConstants.DC, null, true, true);
+        String facetField = SearchHelper.facetifyField(SolrConstants.DC);
+
+        int parentsChecked = 0;
+        for (String name : collections.keySet()) {
+            if (collections.keySet().stream().noneMatch(c -> c.startsWith(name + "."))) {
+                continue;
+            }
+            long expected = DataManager.getInstance()
+                    .getSearchIndex()
+                    .getHitCount(query + " +(" + facetField + ":\"" + name + "\" " + facetField + ":"
+                            + ClientUtils.escapeQueryChars(name + ".") + "*)");
+            assertEquals(expected, collections.get(name).getCount().longValue(), "Wrong count for collection " + name);
+            parentsChecked++;
+        }
+        assertTrue(parentsChecked > 0);
+        assertTrue(collections.containsKey("dcauthoritydata"));
     }
 
     /**
@@ -2396,5 +2424,109 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertTrue(result.isEmpty());
         result.add("FACET_TEST");
         Assertions.assertEquals(1, result.size());
+    }
+
+    /**
+     * @see SearchHelper#getGroupMemberCount(String,String)
+     * @verifies return correct count
+     */
+    @Test
+    void getGroupMemberCount_shouldReturnCorrectCount() throws Exception {
+        long expected = DataManager.getInstance().getSearchIndex().getHitCount("+GROUPID_CONVOLUTE:287831965_F75a +ISWORK:true");
+        Assertions.assertTrue(expected > 0, "test index group must have members");
+        Assertions.assertEquals(expected, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE", "287831965_F75a"));
+        Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE", "no_such_group"));
+    }
+
+    /**
+     * @see SearchHelper#getGroupMemberCount(String,String)
+     * @verifies return zero if group id field invalid
+     */
+    @Test
+    void getGroupMemberCount_shouldReturnZeroIfGroupIdFieldInvalid() throws Exception {
+        Assertions.assertEquals(0, SearchHelper.getGroupMemberCount(null, "287831965_F75a"));
+        Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("PI", "287831965_F75a"));
+        Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE:* OR PI", "287831965_F75a"));
+        Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE", " "));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept field names
+     */
+    @Test
+    void isValidSortString_shouldAcceptFieldNames() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("SORT_TITLE"));
+        Assertions.assertTrue(SearchHelper.isValidSortString("DATECREATED"));
+        Assertions.assertTrue(SearchHelper.isValidSortString("MD_YEARPUBLISH_UNTOKENIZED"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept descending prefix
+     */
+    @Test
+    void isValidSortString_shouldAcceptDescendingPrefix() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("!SORT_TITLE"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept multiple fields
+     */
+    @Test
+    void isValidSortString_shouldAcceptMultipleFields() {
+        Assertions.assertTrue(SearchHelper.isValidSortString("SORT_CREATOR;!SORT_TITLE"));
+        // Grouping field without further sort fields (CMSRecordListContent)
+        Assertions.assertTrue(SearchHelper.isValidSortString("FACET_DC;"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies accept relevance and random seed
+     */
+    @Test
+    void isValidSortString_shouldAcceptRelevanceAndRandomSeed() {
+        Assertions.assertTrue(SearchHelper.isValidSortString(SolrConstants.SORT_RELEVANCE));
+        Assertions.assertTrue(SearchHelper.isValidSortString(SolrConstants.SORT_RANDOM));
+        Assertions.assertTrue(SearchHelper.isValidSortString("random_482913"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject function sorts
+     */
+    @Test
+    void isValidSortString_shouldRejectFunctionSorts() {
+        Assertions.assertFalse(SearchHelper.isValidSortString("strdist(\"-alert(document.domain)-\",PI_TOPSTRUCT,edit)"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("if(exists(query({!lucene v='*:*'})),A,B)"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("docfreq(FULLTEXT,'x')"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE asc"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject quotes and markup
+     */
+    @Test
+    void isValidSortString_shouldRejectQuotesAndMarkup() {
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_\"TITLE"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE'"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("<script>"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_TITLE;</script>"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("!!SORT_TITLE"));
+    }
+
+    /**
+     * @see SearchHelper#isValidSortString(String)
+     * @verifies reject empty fields
+     */
+    @Test
+    void isValidSortString_shouldRejectEmptyFields() {
+        Assertions.assertFalse(SearchHelper.isValidSortString(null));
+        Assertions.assertFalse(SearchHelper.isValidSortString(""));
+        Assertions.assertFalse(SearchHelper.isValidSortString("!"));
+        Assertions.assertFalse(SearchHelper.isValidSortString("SORT_A;;SORT_B"));
+        Assertions.assertFalse(SearchHelper.isValidSortString(";SORT_A"));
     }
 }

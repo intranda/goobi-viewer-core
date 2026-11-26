@@ -32,9 +32,11 @@ import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -46,6 +48,7 @@ import io.goobi.viewer.model.cms.pages.CMSTemplateManager;
 import io.goobi.viewer.model.cms.pages.content.CMSPageContentManager;
 import io.goobi.viewer.model.viewer.LabeledLink;
 import io.goobi.viewer.model.viewer.PageType;
+import io.goobi.viewer.solr.SolrTools;
 
 class NavigationHelperTest extends AbstractDatabaseEnabledTest {
 
@@ -174,6 +177,61 @@ class NavigationHelperTest extends AbstractDatabaseEnabledTest {
         nh.setCmsBean(cmsBean);
         nh.setSubThemeDiscriminatorValue("dValue");
         assertEquals("dValue", nh.getStatusMapValue(NavigationHelper.KEY_SUBTHEME_DISCRIMINATOR_VALUE));
+    }
+
+    /**
+     * @see NavigationHelper#applySubThemeFromUrl(String)
+     * @verifies apply existing sub-theme
+     */
+    @Test
+    void applySubThemeFromUrl_shouldApplyExistingSubTheme() throws Exception {
+        NavigationHelper nh = new NavigationHelper();
+        try (MockedStatic<SolrTools> solrTools = Mockito.mockStatic(SolrTools.class)) {
+            solrTools.when(SolrTools::getExistingSubthemes).thenReturn(List.of("subtheme1", "subtheme2"));
+            nh.applySubThemeFromUrl("subtheme2");
+        }
+        assertEquals("subtheme2", nh.getSubThemeDiscriminatorValue());
+    }
+
+    /**
+     * @see NavigationHelper#applySubThemeFromUrl(String)
+     * @verifies ignore unknown sub-theme
+     */
+    @Test
+    void applySubThemeFromUrl_shouldIgnoreUnknownSubTheme() throws Exception {
+        NavigationHelper nh = new NavigationHelper();
+        try (MockedStatic<SolrTools> solrTools = Mockito.mockStatic(SolrTools.class)) {
+            solrTools.when(SolrTools::getExistingSubthemes).thenReturn(List.of("subtheme1"));
+            nh.applySubThemeFromUrl("subtheme1");
+            nh.applySubThemeFromUrl("x;x=jakarta.faces.resource");
+            assertEquals("-", nh.getSubThemeDiscriminatorValue());
+            nh.applySubThemeFromUrl("SUBTHEME1");
+            assertEquals("-", nh.getSubThemeDiscriminatorValue());
+        }
+    }
+
+    /**
+     * @see NavigationHelper#applySubThemeFromUrl(String)
+     * @verifies ignore sub-theme if no discriminator field is configured
+     */
+    @Test
+    void applySubThemeFromUrl_shouldIgnoreSubThemeIfNoDiscriminatorFieldIsConfigured() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn("").when(config).getSubthemeDiscriminatorField();
+        DataManager.getInstance().injectConfiguration(config);
+
+        NavigationHelper nh = new NavigationHelper();
+        nh.applySubThemeFromUrl("subtheme1");
+        assertEquals("-", nh.getSubThemeDiscriminatorValue());
+    }
+
+    /**
+     * @see NavigationHelper#getSubThemeQueryParam(String)
+     * @verifies url encode sub-theme name
+     */
+    @Test
+    void getSubThemeQueryParam_shouldUrlEncodeSubThemeName() {
+        assertEquals("?subtheme=a%26b+c", NavigationHelper.getSubThemeQueryParam("a&b c"));
     }
 
     /**

@@ -13,8 +13,10 @@ import {
     nestTextLevels,
     flattenTextLevels,
     loadPageTextLevels,
+    parseLayoutAnnotations,
+    loadPageLayout,
     _clearCache,
-} from '../ivManifestSource.mjs';
+} from '../data/ivManifestSource.mjs';
 
 const V2 = {
     sequences: [
@@ -456,9 +458,9 @@ describe('loadPageLines', () => {
         expect(lines[1]).toEqual({ id: 'line-1', chars: 'ohne Box', rect: null });
     });
 
-    test('returns [] on a non-ok response', async () => {
+    test('rejects on a non-ok response (an error is not "no text")', async () => {
         const fetchFn = jest.fn().mockResolvedValue({ ok: false, status: 404 });
-        expect(await loadPageLines('PPN1', 'https://h/api', 0, fetchFn)).toEqual([]);
+        await expect(loadPageLines('PPN1', 'https://h/api', 0, fetchFn)).rejects.toThrow();
     });
 });
 
@@ -602,5 +604,44 @@ describe('loadPageTextLevels', () => {
         expect(blocks[0].id).toBeNull();
         expect(blocks[0].lines.map((l) => l.id)).toEqual(['l1']);
         expect(blocks[0].lines[0].words).toEqual([]);
+    });
+
+    test('a failing line request rejects instead of pretending the page has no text', async () => {
+        const fetchFn = jest.fn((url) => Promise.resolve(url.includes('granularity') ? okResponse(LIST_FOR['?granularity=block']) : { ok: false, status: 503 }));
+        await expect(loadPageTextLevels('PPN1', 'https://h/api', 2, fetchFn)).rejects.toThrow();
+    });
+});
+
+describe('parseLayoutAnnotations / loadPageLayout', () => {
+    test('normalizes the layout response, missing lists become empty arrays', () => {
+        expect(parseLayoutAnnotations(null)).toBeNull();
+        expect(parseLayoutAnnotations('nope')).toBeNull();
+        expect(parseLayoutAnnotations({})).toEqual({ blocks: [], words: [], lines: [] });
+        const layout = parseLayoutAnnotations({
+            printColumn: { x: 1, y: 2, w: 3, h: 4 },
+            blocks: [{ id: 'b-3' }],
+            words: [{ id: 's-1', tags: ['gr_unterstrichen'] }],
+        });
+        expect(layout.printColumn).toBeUndefined();
+        expect(layout.blocks).toHaveLength(1);
+        expect(layout.words).toHaveLength(1);
+        expect(layout.lines).toEqual([]);
+    });
+
+    test('fetches the 1-based layout endpoint; 404 means "no annotations", other errors reject', async () => {
+        const fetchFn = jest.fn(() => Promise.resolve(okResponse({ blocks: [], words: [], lines: [] })));
+        const layout = await loadPageLayout('PPN1', 'https://h/api', 2, fetchFn);
+        expect(fetchFn).toHaveBeenCalledWith('https://h/api/records/PPN1/pages/3/text/layout/');
+        expect(layout).toEqual({ blocks: [], words: [], lines: [] });
+        const missing = jest.fn(() => Promise.resolve({ ok: false, status: 404 }));
+        expect(await loadPageLayout('PPN1', 'https://h/api', 2, missing)).toBeNull();
+        const broken = jest.fn(() => Promise.resolve({ ok: false, status: 503 }));
+        await expect(loadPageLayout('PPN1', 'https://h/api', 2, broken)).rejects.toThrow('HTTP 503');
+    });
+
+    test('passes the UI language, so the server names the hands in it', async () => {
+        const fetchFn = jest.fn(() => Promise.resolve(okResponse({ blocks: [], words: [], lines: [] })));
+        await loadPageLayout('PPN1', 'https://h/api', 2, fetchFn, 'de');
+        expect(fetchFn).toHaveBeenCalledWith('https://h/api/records/PPN1/pages/3/text/layout/?lang=de');
     });
 });
