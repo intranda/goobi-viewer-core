@@ -34,12 +34,23 @@
                     <!-- MODAL LEFT SIDE -->
                     <div class="user-login-modal__left">
                         <div class="modal-header">
-                            <h2
-                                id="#{cc.attrs.id}-title"
-                                class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h2>
-                            <h2
-                                id="#{cc.attrs.id}-title-create-account"
-                                class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h2>
+                            <!-- PAGE TITLE ON THE LOGIN PAGE, DIALOG TITLE ELSEWHERE -->
+                            <ui:fragment rendered="#{alwaysVisible}">
+                                <h1
+                                    id="#{cc.attrs.id}-title"
+                                    class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h1>
+                                <h1
+                                    id="#{cc.attrs.id}-title-create-account"
+                                    class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h1>
+                            </ui:fragment>
+                            <ui:fragment rendered="#{!alwaysVisible}">
+                                <h2
+                                    id="#{cc.attrs.id}-title"
+                                    class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h2>
+                                <h2
+                                    id="#{cc.attrs.id}-title-create-account"
+                                    class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h2>
+                            </ui:fragment>
                         </div>
                         <div class="modal-body">
                             <!-- USER LOGIN -->

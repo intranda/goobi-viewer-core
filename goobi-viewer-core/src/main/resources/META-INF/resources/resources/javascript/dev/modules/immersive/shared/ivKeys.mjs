@@ -30,7 +30,7 @@ export function pageStorage() {
 }
 
 /**
- * Whether shortcuts made of a single character key (0, r, R, +, -, ?) are on.
+ * Whether shortcuts made of a single character key (0, a, r, R, +, -, ?) are on.
  * They are on by default and can be turned off in the shortcuts dialog, as
  * WCAG 2.1.4 asks for; a missing or unreadable setting counts as on. A choice
  * the storage could not take applies until the page is left.

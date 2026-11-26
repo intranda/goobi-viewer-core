@@ -4,7 +4,7 @@ import { isTypingTarget } from '../../shared/ivPlatform.mjs';
 import { readAnnotationsEnabled, writeAnnotationsEnabled } from '../../shared/ivPrefs.mjs';
 import { hasAnnotations } from '../../data/ivAnnotationModel.mjs';
 import { isOverlayOpen, isStageFocused } from '../../shared/ivSelectors.mjs';
-import { KEY_PRIORITY } from '../../shared/ivKeys.mjs';
+import { KEY_PRIORITY, readCharKeysEnabled } from '../../shared/ivKeys.mjs';
 
 /** State class on the .immersive root while annotations are switched on (panel markup AND image overlays key off it). */
 const STATE_CLASS = '-annotations-on';
@@ -14,16 +14,18 @@ const STATE_CLASS = '-annotations-on';
  * the `a` keyboard shortcut. The whole toggle row is hidden (not just
  * disabled — it would otherwise dictate the panel's minimum width) and the
  * root state class is dropped whenever the current page has no annotation
- * data; the persisted preference survives such pages.
+ * data; the persisted preference survives such pages. The `a` shortcut is
+ * a single-character key and follows the switch in the shortcuts dialog.
  *
  * @param {object} opts
  * @param {HTMLElement} opts.root      the .immersive root (carries the state class)
  * @param {HTMLInputElement} opts.checkbox
  * @param {Storage} opts.storage      e.g. window.localStorage
  * @param {{register: Function}} [opts.keys]  the immersive key dispatcher
+ * @param {() => boolean} [opts.charKeysEnabled]  whether single-character keys are on; reads the switch by default
  * @returns {{setPageData: Function, onChange: Function, destroy: Function}}
  */
-export function setupAnnotationsToggle({ root, checkbox, storage, keys }) {
+export function setupAnnotationsToggle({ root, checkbox, storage, keys, charKeysEnabled = () => readCharKeysEnabled(storage) }) {
     const listeners = [];
     const toggleRow = checkbox.closest('.immersive__anno-toggle');
     let available = false;
@@ -47,6 +49,9 @@ export function setupAnnotationsToggle({ root, checkbox, storage, keys }) {
     if (keys) {
         unregisterKeys = keys.register(KEY_PRIORITY.annotationsToggle, (e) => {
             if (e.key !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+            if (!charKeysEnabled()) {
+                return false;
+            }
             if (isTypingTarget(e.target) || isStageFocused()) return false;
             const panel = checkbox.closest('.immersive__panel-left');
             if (checkbox.disabled || (panel && !panel.classList.contains('is-open'))) return false;
