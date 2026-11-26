@@ -21,14 +21,17 @@
  */
 package io.goobi.viewer.model.job.mq;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -80,6 +83,81 @@ class PrerenderPdfMessageHandlerTest extends AbstractTest {
 
         assertEquals(imageFiles.size(), pdfFiles.size());
 
+    }
+
+    /**
+     * The {@link io.goobi.viewer.controller.mq.MessageQueueManager} creates its handlers while the servlet listeners are instantiated, before the
+     * viewer installs the content server configuration.
+     *
+     * @verifies not require an installed content server configuration
+     */
+    @Test
+    void constructor_shouldNotRequireAnInstalledContentServerConfiguration() throws Exception {
+        withoutInstalledConfiguration(() -> assertDoesNotThrow(() -> new PrerenderPdfMessageHandler()));
+    }
+
+    /**
+     * @verifies use the configuration installed when the message is handled
+     */
+    @Test
+    void call_shouldUseTheConfigurationInstalledWhenTheMessageIsHandled() throws Exception {
+        List<Path> imageFiles = FileTools.listFiles(imageFolder, FileTools.IMAGE_NAME_FILTER);
+        ProcessDataResolver processDataResolver = Mockito.mock(ProcessDataResolver.class);
+        Mockito.when(processDataResolver.getDataFolders(pi, "media", "pdf", "alto")).thenReturn(Map.of("media", imageFolder, "pdf", pdfFolder));
+
+        // the test configuration declares the pdf variant 'small' used below
+        ContentServerConfiguration testConfig = ContentServerConfiguration.getInstance();
+
+        withoutInstalledConfiguration(() -> {
+            PrerenderPdfMessageHandler handler = new PrerenderPdfMessageHandler(processDataResolver, ContentServerConfiguration::getInstance);
+            ContentServerConfiguration.install(testConfig);
+
+            assertEquals(MessageStatus.FINISH, handler.call(prerenderTicket(), null));
+            assertEquals(imageFiles.size(), FileTools.listFiles(pdfFolder, FileTools.PDF_NAME_FILTER).size());
+        });
+    }
+
+    /**
+     * @verifies return error if no configuration is installed
+     */
+    @Test
+    void call_shouldReturnErrorIfNoConfigurationIsInstalled() throws Exception {
+        ProcessDataResolver processDataResolver = Mockito.mock(ProcessDataResolver.class);
+        withoutInstalledConfiguration(() -> {
+            PrerenderPdfMessageHandler handler = new PrerenderPdfMessageHandler(processDataResolver, ContentServerConfiguration::getInstance);
+            assertEquals(MessageStatus.ERROR, handler.call(prerenderTicket(), null));
+            Mockito.verifyNoInteractions(processDataResolver);
+        });
+    }
+
+    private ViewerMessage prerenderTicket() {
+        ViewerMessage ticket = new ViewerMessage(TaskType.PRERENDER_PDF.name());
+        ticket.getProperties().put("pi", pi);
+        ticket.getProperties().put("variant", "small");
+        ticket.getProperties().put("force", "true");
+        return ticket;
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    /**
+     * Runs the given code with no content server configuration installed, as at the start of the web application, and restores the previous one
+     * afterwards. ICS offers no way to uninstall a configuration, hence the reflection.
+     */
+    @SuppressWarnings("unchecked")
+    private static void withoutInstalledConfiguration(ThrowingRunnable code) throws Exception {
+        Field field = ContentServerConfiguration.class.getDeclaredField("INSTANCE");
+        field.setAccessible(true);
+        AtomicReference<ContentServerConfiguration> instance = (AtomicReference<ContentServerConfiguration>) field.get(null);
+        ContentServerConfiguration previous = instance.getAndSet(null);
+        try {
+            code.run();
+        } finally {
+            instance.set(previous);
+        }
     }
 
     @AfterEach
