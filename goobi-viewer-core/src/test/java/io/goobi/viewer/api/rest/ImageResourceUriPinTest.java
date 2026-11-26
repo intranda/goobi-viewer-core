@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.net.URI;
@@ -247,14 +246,17 @@ class ImageResourceUriPinTest extends AbstractTest {
     }
 
     /**
-     * Pins that the temp media image resource cannot be constructed for a filename with a space, because the unencoded space ends up in the
-     * resource URI.
+     * Pins the URIs of the temp media image resource for a filename with a plus sign and a space. The filename is encoded as a path segment
+     * in the resource URI, so the space becomes %20 and the plus sign stays.
      */
     @Test
-    void tempMediaImageResource_shouldRejectSpecialFilenameWithIllegalArgumentException() {
-        HttpServletRequest request = request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg");
-        assertThrows(IllegalArgumentException.class,
-                () -> new TempMediaImageResource(context, request, response, "folder1", SPECIAL_FILE, cacheManager));
+    void tempMediaImageResource_shouldPinUrisForSpecialFilename() throws ContentLibException {
+        TempMediaImageResource resource = new TempMediaImageResource(context, request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg"),
+                response, "folder1", SPECIAL_FILE, cacheManager);
+        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+                "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG+2020%2003.jpg",
+                "file:///{home}/temp_media/folder1/IMG%202020%2003.jpg",
+                "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG+2020%2003.jpg/info.json");
     }
 
     /**
