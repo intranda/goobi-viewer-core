@@ -108,7 +108,7 @@
             }
         }
 
-        h1 {
+        .archives__top-title-current {
             font-size: var(--font-size-body);
             font-weight: 400;
             display: inline;
@@ -402,7 +402,7 @@
     }
 
     .thumbnails-image-wrapper {
-        overflow: hidden;
+        min-width: 0;
 
         &:hover {
             .thumbnails-image-overlay {
@@ -428,6 +428,7 @@
         justify-content: center;
         align-items: flex-end;
         padding-bottom: 2rem;
+        overflow: hidden;
         transition: all 0.2s ease;
     }
 
@@ -448,6 +449,14 @@
         background-color: var(--bg-subtle);
         color: var(--fg-default);
         display: block;
+    }
+
+    /* ERROR MESSAGE: THE ONLY HEADING OF THE ERROR PAGE, SHOWN AS PLAIN TEXT */
+    &__error-message {
+        margin: 0;
+        color: inherit;
+        font: inherit;
+        letter-spacing: inherit;
     }
 
     /* SEARCH FIELD */
@@ -568,7 +577,7 @@
         padding-right: 1.5rem;
     }
     &__select-database-dropdown-element {
-        overflow: hidden;
+        min-width: 0;
         flex-grow: 1;
     }
 
