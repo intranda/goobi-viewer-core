@@ -47,6 +47,18 @@ var viewerJS = (function (viewer) {
         'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
     viewer.popovers = {
+        /**
+         * The open popover of a trigger. A trigger without aria-describedby falls back to the popover Bootstrap keeps
+         * for it; looking up a missing id would find an element whose id is the text "null".
+         *
+         * @param {HTMLElement} trigger the element that opens the popover
+         * @param {HTMLElement} [fallback] the popover element known to Bootstrap
+         * @returns {HTMLElement|null}
+         */
+        findTip(trigger, fallback) {
+            const id = trigger.getAttribute('aria-describedby');
+            return (id && document.getElementById(id)) || fallback || null;
+        },
         init: function () {
             $(_triggerElementSelector).each((index, element) => {
                 let $element = $(element);
@@ -185,7 +197,7 @@ var viewerJS = (function (viewer) {
         trigger.setAttribute('aria-haspopup', 'dialog');
         trigger.setAttribute('aria-expanded', 'false');
 
-        const getTip = () => document.getElementById(trigger.getAttribute('aria-describedby')) || $trigger.data('bs.popover')?.tip || null;
+        const getTip = () => viewer.popovers.findTip(trigger, $trigger.data('bs.popover')?.tip);
         const close = () => {
             $trigger.popover('hide');
             trigger.focus();
@@ -307,3 +319,8 @@ var viewerJS = (function (viewer) {
 
     return viewer;
 })(viewerJS || {}, jQuery);
+
+// CommonJS export for Jest. No-op in the browser where `module` is undefined.
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = viewerJS;
+}
