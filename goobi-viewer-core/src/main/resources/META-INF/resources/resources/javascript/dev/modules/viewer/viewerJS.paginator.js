@@ -30,7 +30,8 @@ var viewerJS = (function (viewer) {
     var _forwardKey;
     var _backwardKey;
     var _debug = false;
-    const _ownKeyControls = 'input, textarea, select, [contenteditable], [role="application"], [role="slider"], .openseadragon-canvas';
+    const _ownKeyControls =
+        'input, textarea, select, [contenteditable], [role="application"], [role="slider"], .openseadragon-canvas, .flatpickr-calendar, .widget-calendar__popover';
     var _defaults = {
         maxDoubleClickDelay: 250, // ms
         firstItem: 1,

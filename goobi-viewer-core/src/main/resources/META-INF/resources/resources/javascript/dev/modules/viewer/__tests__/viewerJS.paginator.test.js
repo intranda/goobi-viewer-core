@@ -126,6 +126,22 @@ describe('viewerJS.paginator', function () {
             jest.advanceTimersByTime(250);
             expect(calls.next).toBe(0);
         });
+
+        test('should ignore key events that originate inside the inline calendar', () => {
+            setupWithCallbacks();
+            document.body.innerHTML = '<div class="flatpickr-calendar"><span id="d" class="flatpickr-day"></span></div>';
+            $('#d').trigger($.Event('keyup', { keyCode: RIGHT }));
+            jest.advanceTimersByTime(250);
+            expect(calls.next).toBe(0);
+        });
+
+        test('should ignore key events from the issue popover of the calendar', () => {
+            setupWithCallbacks();
+            document.body.innerHTML = '<div class="widget-calendar__popover"><a id="p" href="#">Issue</a></div>';
+            $('#p').trigger($.Event('keyup', { keyCode: RIGHT }));
+            jest.advanceTimersByTime(250);
+            expect(calls.next).toBe(0);
+        });
     });
 
     describe('without callbacks — falls back to clicking [data-target="paginatorXxxPage"] elements', function () {
