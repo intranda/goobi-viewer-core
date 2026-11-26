@@ -2872,8 +2872,10 @@
 
 
     <!-- settings for the developer backend page, allowing the download of instance-specific data for development purposes
-    and publishing the theme git repository to the viewer instance -->
-    <developer>
+    and publishing the theme git repository to the viewer instance.
+    The <developer> element cannot be changed through the config editor; edit it on the server.
+    developer/@enabled: If true, the developer page and its actions are available to superusers. Default is false. -->
+    <developer enabled="false">
         <!-- these scripts utilize a variable system using '{xyz}' expressions representing values from the viewer configuration file. The following variables are used:
         {config-folder-path}: The path to the viewer configuration folder, usually '/opt/digiverso/viewer/config/'
         {theme-path}: The path given by the configuration in viewer/theme/rootPath
