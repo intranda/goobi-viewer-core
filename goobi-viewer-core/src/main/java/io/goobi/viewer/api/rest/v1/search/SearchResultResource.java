@@ -63,7 +63,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.RisResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -159,7 +158,6 @@ public class SearchResultResource {
             content = @Content(mediaType = MediaType.TEXT_PLAIN, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable")
-    @AccessConditionBinding
     public Response getRISAsFile(
             // The path template /search/ris has no {param} segments, so these values have to be passed
             // as query parameters.
@@ -210,7 +208,6 @@ public class SearchResultResource {
             content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or XML serialisation error")
-    @AccessConditionBinding
     public Response getSearchResultsAsXml(
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
             @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
@@ -260,7 +257,6 @@ public class SearchResultResource {
     @ApiResponse(responseCode = "404", description = "The requested export format is not configured")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or export generation error")
     @ApiResponse(responseCode = "503", description = "Export generation timed out")
-    @AccessConditionBinding
     public Response getSearchResultsAsFormat(
             @Parameter(description = "Export format name as configured in config_viewer.xml") @PathParam("format") String format,
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,

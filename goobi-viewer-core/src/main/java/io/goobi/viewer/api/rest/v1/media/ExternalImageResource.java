@@ -50,6 +50,7 @@ import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBind
 import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
+import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
 import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import jakarta.ws.rs.BadRequestException;
@@ -87,6 +88,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 @ContentServerBinding
 @AccessConditionBinding
 @CORSBinding
+@DeferredAccessConditionCheck
 public class ExternalImageResource extends ImageResource {
 
     private static final Logger logger = LogManager.getLogger(ExternalImageResource.class);

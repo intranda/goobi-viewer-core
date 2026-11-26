@@ -55,6 +55,7 @@ import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
+import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
 import io.goobi.viewer.api.rest.filters.FilterTools;
@@ -93,6 +94,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 @Path(RECORDS_FILES_IMAGE)
 @ContentServerBinding
 @CORSBinding
+@DeferredAccessConditionCheck
 public class RecordsFilesImageResource extends ImageResource {
 
     private static final Logger logger = LogManager.getLogger(RecordsFilesImageResource.class);
