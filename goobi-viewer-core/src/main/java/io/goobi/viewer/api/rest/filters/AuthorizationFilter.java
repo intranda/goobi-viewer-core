@@ -72,21 +72,23 @@ public class AuthorizationFilter implements ContainerRequestFilter {
         }
     }
 
+    /**
+     * Checks whether the request carries the configured API token in the {@link #TOKEN_HEADER} header.
+     *
+     * <p>A token passed as URL query parameter is ignored: URLs end up in access logs, Referer headers and browser history.
+     *
+     * @param request the incoming request
+     * @return true if the header token matches the configured token; false otherwise
+     * @should return true for correct token in header
+     * @should return false for correct token in query parameter
+     * @should return false for wrong token
+     * @should return false if no token provided
+     * @should return false for empty token in query parameter
+     * @should return false for empty token in query parameter when config token empty
+     * @should return false for any supplied token when config token empty
+     */
     public static boolean isAuthorized(HttpServletRequest request) {
         String token = request.getHeader(TOKEN_HEADER);
-        if (StringUtils.isBlank(token)) {
-            // Deprecated since 2026-05-28: token may also be passed as a "token" query parameter.
-            // A token in the URL leaks into access logs, Referer headers and browser history, so
-            // callers must migrate to the header. Logging via WARN so operators can find remaining callers.
-            // TODO Remove this fall-back on or after 2027-05-28.
-            String queryToken = request.getParameter("token");
-            if (StringUtils.isNotBlank(queryToken)) {
-                logger.warn("Deprecated: webapi.authorization.token submitted as URL query parameter on {}. "
-                        + "Migrate to HTTP header 'token: <value>'. This fall-back will be removed on 2027-05-28.",
-                        request.getPathInfo());
-                token = queryToken;
-            }
-        }
         String pathInfo = request.getPathInfo();
         String ip = NetTools.getIpAddress(request);
         return checkPermissions(ip, token, pathInfo);
