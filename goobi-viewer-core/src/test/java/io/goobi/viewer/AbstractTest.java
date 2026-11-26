@@ -54,7 +54,7 @@ public abstract class AbstractTest {
         System.setProperty("log4j.configurationFile", TEST_LOG_CONFIG_PATH);
         DataManager.getInstance().injectConfiguration(new Configuration(TEST_CONFIG_PATH));
 
-        installContentServerConfiguration(Path.of("src/test/resources/contentServerConfig.xml"));
+        installContentServerConfiguration(Path.of("src/test/resources/config_contentServer.xml"));
 
         //init rest urls
         ApiUrls dataUrls = new ApiUrls(DataManager.getInstance().getConfiguration().getRestApiUrl());
@@ -68,10 +68,10 @@ public abstract class AbstractTest {
      * @param path path of a config_contentServer.xml
      * @param footerPath path of a config_imageFooter.xml
      * @return the installed configuration
+     * @throws IOException
      */
-    public static ContentServerConfiguration install(String path, String footerPath) {
-        ContentServerConfiguration.install(null);
-        return ContentServerConfiguration.getInstance();
+    public static ContentServerConfiguration install(String path, String footerPath) throws IOException {
+        return ContentServerConfiguration.fromFiles(Path.of(path), Path.of(footerPath));
     }
 
     /**
@@ -83,10 +83,11 @@ public abstract class AbstractTest {
      * @throws IOException if the file cannot be read
      */
     public static ContentServerConfiguration installContentServerConfiguration(Path layer) throws IOException {
-        // no installation files: those would be read from the configuration folder
-        File noLocalFiles = new File("target/no-local-content-server-config");
 
-        return null;
+        ContentServerConfiguration config = ContentServerConfiguration.fromFiles(layer, null);
+        ContentServerConfiguration.install(config);
+        return config;
+
     }
 
     @BeforeEach

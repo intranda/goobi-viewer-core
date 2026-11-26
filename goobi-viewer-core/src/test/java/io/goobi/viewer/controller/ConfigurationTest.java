@@ -47,6 +47,9 @@ import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
+import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
@@ -57,10 +60,10 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.citation.CitationLink;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkLevel;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkType;
-import io.goobi.viewer.model.export.bagit.ArchiveContentType;
-import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.export.ExportFieldConfiguration;
 import io.goobi.viewer.model.export.ExportFormat;
+import io.goobi.viewer.model.export.bagit.ArchiveContentType;
+import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.job.download.DownloadOption;
 import io.goobi.viewer.model.maps.GeoMapMarker;
 import io.goobi.viewer.model.maps.GeomapItemFilter;
@@ -3352,7 +3355,7 @@ class ConfigurationTest extends AbstractTest {
         assertEquals(180, DataManager.getInstance().getConfiguration().getSearchExportTimeout());
     }
 
-    /** 
+    /**
      * @see Configuration#isCollectionArchivesEnabled()
      * @verifies return correct value
      */
@@ -4758,5 +4761,13 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getTokenExpirationDays_shouldReturnDefaultValueOf7WhenNotConfigured() {
         assertEquals(7, DataManager.getInstance().getConfiguration().getTokenExpirationDays());
+    }
+
+    @Test
+    void testInstalledContentServerConfig() {
+        assertEquals(true, ContentServerConfiguration.getInstance().forceConvertToRGB(null));
+        assertEquals(false, ContentServerConfiguration.getInstance().scaleWithScalr(null));
+        assertEquals(false, ContentServerConfiguration.getInstance().scaleWithScalr(new ImageType(ImageFileFormat.TIFF)));
+        assertEquals(true, ContentServerConfiguration.getInstance().scaleWithScalr(new ImageType(ImageFileFormat.JP2)));
     }
 }
