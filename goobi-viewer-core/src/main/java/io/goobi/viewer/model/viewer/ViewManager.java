@@ -150,6 +150,7 @@ import io.goobi.viewer.model.toc.TOC;
 import io.goobi.viewer.model.transkribus.TranskribusJob;
 import io.goobi.viewer.model.transkribus.TranskribusSession;
 import io.goobi.viewer.model.transkribus.TranskribusUtils;
+import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.variables.VariableReplacer;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
@@ -201,9 +202,10 @@ public class ViewManager implements Serializable {
     /** Top level document. */
     private StructElement topStructElement;
 
-    // Cached result of getHighwirePressMetaTags() — topStructElement and downloadResources are
-    // stable for the lifetime of this ViewManager, so the output never changes.
-    private String highwireMetaTagsCache = null;
+    // Highwire tags together with the language they were built for, kept in one immutable value so that concurrent requests
+    // of one session in different languages cannot pair a language with the other language's tags. Unsynchronized on purpose:
+    // a lost update only means one more computation.
+    private CachedMetaTags highwireMetaTagsCache = null;
 
     /** Currently selected document. */
     private StructElement currentStructElement;
@@ -3497,29 +3499,55 @@ public class ViewManager implements Serializable {
     /**
      * Generates DC meta tags for the head of a HTML page.
      *
-     * @return String with tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should return empty string if access ticket required
      */
     public String getDublinCoreMetaTags() {
-        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement);
+        if (isRecordAccessTicketRequired()) {
+            return "";
+        }
+        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement, IPolyglott.getCurrentLocale());
     }
 
     /**
-     * getHighwirePressMetaTags.
+     * Generates Highwire Press meta tags for the head of a HTML page in the current language.
      *
      * @return String with tags
      */
     public String getHighwirePressMetaTags() {
-        if (highwireMetaTagsCache == null) {
-            // topStructElement and downloadResources are stable for the lifetime of this ViewManager,
-            // so the result is computed once and reused to avoid a repeated Solr call for the anchor.
-            try {
-                highwireMetaTagsCache = MetadataTools.generateHighwirePressMetaTags(this.topStructElement, getDownloadResources());
-            } catch (IndexUnreachableException | ViewerConfigurationException | PresentationException e) {
-                logger.error(e.getMessage(), e);
-                highwireMetaTagsCache = "";
-            }
+        return getHighwirePressMetaTags(IPolyglott.getCurrentLocale());
+    }
+
+    /**
+     * Generates Highwire Press meta tags for the given language.
+     *
+     * <p>topStructElement, anchorStructElement and downloadResources are stable for the lifetime of this ViewManager, so the result is
+     * computed once per language.
+     *
+     * @param locale language of the tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should recompute after language change
+     * @should return cached tags for same language
+     * @should return empty string if access ticket required
+     * @should not serve cached tags while access ticket required
+     */
+    String getHighwirePressMetaTags(Locale locale) {
+        if (isRecordAccessTicketRequired()) {
+            return "";
         }
-        return highwireMetaTagsCache;
+        CachedMetaTags cached = highwireMetaTagsCache;
+        if (cached != null && Objects.equals(cached.locale(), locale)) {
+            return cached.tags();
+        }
+        String tags;
+        try {
+            tags = MetadataTools.generateHighwirePressMetaTags(this.topStructElement, this.anchorStructElement, getDownloadResources(), locale);
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.error(e.getMessage(), e);
+            tags = "";
+        }
+        highwireMetaTagsCache = new CachedMetaTags(locale, tags);
+        return tags;
     }
 
     /**
@@ -4685,5 +4713,14 @@ public class ViewManager implements Serializable {
                 .map(urls -> urls.path(ApiUrls.RECORDS_RECORD, ApiUrls.RECORDS_WEBARCHIVE).params(this.pi).buildURI())
                 .orElse(null);
 
+    }
+
+    /**
+     * Meta tags built for one language.
+     *
+     * @param locale language the tags were built for
+     * @param tags generated tags
+     */
+    private record CachedMetaTags(Locale locale, String tags) implements Serializable {
     }
 }

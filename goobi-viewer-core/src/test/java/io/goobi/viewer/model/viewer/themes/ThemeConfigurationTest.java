@@ -51,6 +51,7 @@ class ThemeConfigurationTest extends AbstractDatabaseEnabledTest {
     private static final String FACEBOOK_LINK = "http://facebook.com";
     private static final String FACEBOOK_LINK_ALT = "http://facebook.de";
     private static final String THEME_LABEL = "Subtheme 1";
+    private static final String DESCRIPTION = "Digital collections of an example library.";
     private static final String THEME_LABEL_ALT = "Subtheme 2";
     private static final String THEME_NAME = "subtheme1";
     private static final String THEME_NAME_ALT = "subtheme2";
@@ -79,6 +80,7 @@ class ThemeConfigurationTest extends AbstractDatabaseEnabledTest {
         theme.getDarkFullscreenLogo().setMediaItem(logoItem);
         theme.getIcon().setMediaItem(iconItem);
         theme.setStyleSheet(STYLESHEET);
+        theme.setDescription(DESCRIPTION);
         theme.getSocialMediaLink(SocialMediaService.facebook).setLinkUrl(FACEBOOK_LINK);
         theme.getSocialMediaLink(SocialMediaService.instagram).setLinkUrl(INSTAGRAM_LINK);
         theme.getFooterLink(InternalService.contact).setLinkUrl(INTRANDA_LINK);
@@ -86,6 +88,7 @@ class ThemeConfigurationTest extends AbstractDatabaseEnabledTest {
         assertNotNull(DataManager.getInstance().getDao().addTheme(theme));
         ThemeConfiguration loadedTheme = DataManager.getInstance().getDao().getTheme(THEME_NAME);
         assertNotNull(loadedTheme);
+        assertEquals(DESCRIPTION, loadedTheme.getDescription());
         assertEquals(iconItem, loadedTheme.getDarkLogo().getMediaItem());
         assertEquals(logoItem, loadedTheme.getDarkFullscreenLogo().getMediaItem());
 
@@ -125,6 +128,8 @@ class ThemeConfigurationTest extends AbstractDatabaseEnabledTest {
         assertEquals(null, loadedTheme.getSocialMediaLink(SocialMediaService.twitter).getLinkUrl());
 
         ThemeConfiguration editableTheme = new ThemeConfiguration(loadedTheme);
+        assertNull(editableTheme.getDescription());
+        editableTheme.setDescription(DESCRIPTION);
         assertNotNull(editableTheme.getDarkLogo());
         assertFalse(editableTheme.getDarkLogo().hasMediaItem());
         editableTheme.getDarkLogo().setMediaItem(iconItem);
@@ -138,6 +143,8 @@ class ThemeConfigurationTest extends AbstractDatabaseEnabledTest {
         ThemeConfiguration loadedTheme2 = DataManager.getInstance().getDao().getTheme(THEME_NAME);
         assertEquals(theme.getId(), loadedTheme2.getId());
         assertEquals(THEME_LABEL_ALT, loadedTheme2.getLabel());
+        assertEquals(DESCRIPTION, loadedTheme2.getDescription());
+        assertEquals(DESCRIPTION, new ThemeConfiguration(loadedTheme2).getDescription());
         assertEquals(FACEBOOK_LINK_ALT, loadedTheme2.getSocialMediaLink(SocialMediaService.facebook).getLinkUrl());
         assertEquals(TWTTER_LINK, loadedTheme2.getSocialMediaLink(SocialMediaService.twitter).getLinkUrl());
         assertEquals(logoItem, loadedTheme2.getLogo().getMediaItem());

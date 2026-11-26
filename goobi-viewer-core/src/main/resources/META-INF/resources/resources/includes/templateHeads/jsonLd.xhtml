@@ -1,0 +1,19 @@
+<ui:composition
+    xmlns="http://www.w3.org/1999/xhtml"
+    xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
+    xmlns:h="http://xmlns.jcp.org/jsf/html">
+    <ui:fragment rendered="#{seoBean.renderJsonLd and not empty seoBean.jsonLd}">
+        <script type="application/ld+json">
+            <h:outputText
+                value="#{seoBean.jsonLd}"
+                escape="false" />
+        </script>
+    </ui:fragment>
+    <ui:fragment rendered="#{seoBean.renderJsonLd and not empty seoBean.breadcrumbJsonLd}">
+        <script type="application/ld+json">
+            <h:outputText
+                value="#{seoBean.breadcrumbJsonLd}"
+                escape="false" />
+        </script>
+    </ui:fragment>
+</ui:composition>
