@@ -192,6 +192,43 @@ describe('slider.tag', () => {
         });
     });
 
+    describe('getA11yMessages', () => {
+        const TEXTS = {
+            prevslidemessage: 'Previous',
+            nextslidemessage: 'Next',
+            firstslidemessage: 'First',
+            lastslidemessage: 'Last',
+            paginationbulletmessage: 'Go to',
+        };
+
+        test('hands every text to Swiper under its own name', () => {
+            const tag = createTag();
+            Object.assign(tag.opts, TEXTS);
+            expect(tag.getA11yMessages()).toEqual({
+                prevSlideMessage: 'Previous',
+                nextSlideMessage: 'Next',
+                firstSlideMessage: 'First',
+                lastSlideMessage: 'Last',
+                paginationBulletMessage: 'Go to {{index}}',
+            });
+        });
+
+        test('leaves out a text the page does not pass, so Swiper keeps its default', () => {
+            const tag = createTag();
+            Object.assign(tag.opts, { nextslidemessage: 'Next' });
+            expect(tag.getA11yMessages()).toEqual({ nextSlideMessage: 'Next' });
+        });
+
+        test('reaches the Swiper configuration of the style', () => {
+            const tag = createTag();
+            Object.assign(tag.opts, TEXTS);
+            const swiperConfig = {};
+            tag.amendStyle({ swiperConfig });
+            expect(swiperConfig.a11y).toEqual(tag.getA11yMessages());
+            expect(swiperConfig.a11y.lastSlideMessage).toBe('Last');
+        });
+    });
+
     describe('getLink', () => {
         test.each([
             ['the link of the slide by default', '_self', {}, 'http://example.com/a'],

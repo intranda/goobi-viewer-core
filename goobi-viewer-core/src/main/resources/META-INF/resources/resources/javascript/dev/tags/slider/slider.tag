@@ -43,9 +43,6 @@
 		this.linkTarget = this.opts.linktarget ? this.opts.linktarget : "_self";
 		
 
-		
-		firstSlideMessage = this.opts.firstslidemessage;
-
     	let pSource;
     	if(this.opts.sourceelement) {
     		let sourceElement = document.getElementById(this.opts.sourceelement);
@@ -299,6 +296,19 @@
     	}
     }
     
+    /** Texts Swiper names its controls with and announces. A text the page does not pass leaves the default of Swiper in place. */
+    getA11yMessages() {
+    	const bullet = this.opts.paginationbulletmessage;
+    	const messages = {
+    		prevSlideMessage: this.opts.prevslidemessage,
+    		nextSlideMessage: this.opts.nextslidemessage,
+    		firstSlideMessage: this.opts.firstslidemessage,
+    		lastSlideMessage: this.opts.lastslidemessage,
+    		paginationBulletMessage: bullet && bullet + ' \{\{index\}\}',
+    	};
+    	return Object.fromEntries(Object.entries(messages).filter(([, text]) => text));
+    }
+    
     amendStyle(styleConfig) {
     	let swiperConfig = styleConfig.swiperConfig;
     	if(swiperConfig.pagination && !swiperConfig.pagination.el)  {
@@ -320,13 +330,7 @@
     		// console.log('paginator dont show: ');
     	}
     	
-	  	swiperConfig.a11y = {
-	  		prevSlideMessage: this.opts.prevslideMessage,
-			nextSlideMessage: this.opts.nextslideMessage,
-	  		lastSlideMessage: this.opts.firstslidemessage,
-			firstSlideMessage: this.opts.lastslidemessage,
-			paginationBulletMessage: this.opts.paginationbulletmessage + ' \{\{index\}\}',
-		}
+	  	swiperConfig.a11y = this.getA11yMessages();
 	  	
     	if(swiperConfig.navigation && swiperConfig.navigation.prevEl == '.swiper-button-prev' && swiperConfig.navigation.nextEl == '.swiper-button-next')  {
 				// console.log('std navigation activated')

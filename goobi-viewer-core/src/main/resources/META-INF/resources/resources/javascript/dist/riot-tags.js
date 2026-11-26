@@ -5342,8 +5342,6 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
 		this.maxSlides = this.style.maxSlides ? this.style.maxSlides : 1000;
 		this.linkTarget = this.opts.linktarget ? this.opts.linktarget : "_self";
 
-		firstSlideMessage = this.opts.firstslidemessage;
-
     	let pSource;
     	if(this.opts.sourceelement) {
     		let sourceElement = document.getElementById(this.opts.sourceelement);
@@ -5559,6 +5557,18 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
     	}
     }.bind(this)
 
+    this.getA11yMessages = function() {
+    	const bullet = this.opts.paginationbulletmessage;
+    	const messages = {
+    		prevSlideMessage: this.opts.prevslidemessage,
+    		nextSlideMessage: this.opts.nextslidemessage,
+    		firstSlideMessage: this.opts.firstslidemessage,
+    		lastSlideMessage: this.opts.lastslidemessage,
+    		paginationBulletMessage: bullet && bullet + ' \{\{index\}\}',
+    	};
+    	return Object.fromEntries(Object.entries(messages).filter(([, text]) => text));
+    }.bind(this)
+
     this.amendStyle = function(styleConfig) {
     	let swiperConfig = styleConfig.swiperConfig;
     	if(swiperConfig.pagination && !swiperConfig.pagination.el)  {
@@ -5578,13 +5588,7 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
 
     	}
 
-	  	swiperConfig.a11y = {
-	  		prevSlideMessage: this.opts.prevslideMessage,
-			nextSlideMessage: this.opts.nextslideMessage,
-	  		lastSlideMessage: this.opts.firstslidemessage,
-			firstSlideMessage: this.opts.lastslidemessage,
-			paginationBulletMessage: this.opts.paginationbulletmessage + ' \{\{index\}\}',
-		}
+	  	swiperConfig.a11y = this.getA11yMessages();
 
     	if(swiperConfig.navigation && swiperConfig.navigation.prevEl == '.swiper-button-prev' && swiperConfig.navigation.nextEl == '.swiper-button-next')  {
 
