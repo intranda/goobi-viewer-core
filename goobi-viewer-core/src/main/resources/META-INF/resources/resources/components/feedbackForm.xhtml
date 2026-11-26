@@ -31,6 +31,7 @@
                         <h:inputText
                             id="feedbackName"
                             styleClass="form-control"
+                            pt:autocomplete="name"
                             value="#{cc.attrs.bean.feedback.name}"
                             required="true"
                             requiredMessage="#{msg.errFeedbackNameRequired}">
@@ -52,6 +53,7 @@
                     <h:inputText
                         id="feedbackLastName"
                         styleClass="form-control"
+                        pt:autocomplete="off"
                         value="#{cc.attrs.bean.lastName}">
                         <f:passThroughAttribute
                             name="aria-labelledby"
@@ -91,6 +93,7 @@
                         <h:inputText
                             id="feedbackEmail"
                             label="feedbackEmail"
+                            pt:autocomplete="email"
                             immediate="true"
                             required="true"
                             value="#{cc.attrs.bean.feedback.senderAddress}"
@@ -166,6 +169,7 @@
                         <div class="col-12 col-lg-9">
                             <h:selectOneMenu
                                 id="feedbackRecipient"
+                                pt:aria-labelledby="labelFeedbackRecipient"
                                 value="#{cc.attrs.bean.feedback.recipientAddress}"
                                 immediate="true"
                                 styleClass="custom-control custom-control--select feedback-modal__recipient-dropdown">
