@@ -54,9 +54,9 @@
                                         <ui:repeat
                                             var="previewItem"
                                             value="#{subPage.previewItems}">
-                                            <ui:fragment rendered="#{previewItem.isShortText()}">
+                                            <ui:fragment rendered="#{previewItem.isShortText() and not empty previewItem.content.text.textOrDefault}">
                                                 <!-- CAPTION -->
-                                                <h1>#{previewItem.content.text}</h1>
+                                                <h2 class="h1">#{previewItem.content.text}</h2>
                                             </ui:fragment>
                                             <ui:fragment rendered="#{previewItem.isHtmlText()}">
                                                 <!-- HTML -->

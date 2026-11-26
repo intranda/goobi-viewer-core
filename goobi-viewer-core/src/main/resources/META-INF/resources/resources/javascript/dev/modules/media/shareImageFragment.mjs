@@ -32,6 +32,7 @@ export default class ShareImageFragment {
     }
 
     init(image) {
+        const $ = globalThis.jQuery;
         this.image = image;
         this.$fragmentSelectButton = $('.share-image-region a');
         this.$links = $('.share-image-area__links');
@@ -40,15 +41,15 @@ export default class ShareImageFragment {
         this.$links.hide();
 
         //fullscreen controls
-        let $panels = $('.fullscreen__view-sidebar-accordeon-panel h3');
-        $panels.on('click', (e) => {
-            let $panel = $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel h3');
-            this.toggleImageShare($panel);
+        const panelTitle = '.fullscreen__view-sidebar-accordeon-panel-title';
+        $(panelTitle).on('click', (e) => {
+            this.toggleImageShare($(e.target).closest(panelTitle));
         });
         $(".share-image-area [data-popover='close']").on('click', (e) => {
             this.endFragmentSelect();
-            $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel').find('h3').click();
-            $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel').find('h3').focus();
+            const $panel = $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel');
+            $panel.find(panelTitle).click();
+            $panel.find('.fullscreen__view-sidebar-accordeon-panel-toggle').focus();
         });
 
         // init area select
@@ -73,7 +74,7 @@ export default class ShareImageFragment {
         } catch (error) {
             console.error('Error initializing area select: ', error);
         }
-        this.toggleImageShare($('.share-image-area h3'));
+        this.toggleImageShare($('.share-image-area .fullscreen__view-sidebar-accordeon-panel-title'));
         this.$fragmentSelectButton.on('shown.bs.popover', () => this.startFragmentSelect());
         this.$fragmentSelectButton.on('hidden.bs.popover', () => this.endFragmentSelect());
     }

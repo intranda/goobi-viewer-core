@@ -26,6 +26,9 @@ var viewerJS = (function (viewer) {
     'use strict';
 
     var _debug = false;
+    let _escapeClosedOverlay = false;
+    const _textControls = 'input, textarea, select, [contenteditable]';
+    const _ownKeyControls = `${_textControls}, [role="application"], [role="slider"], .openseadragon-canvas`;
     var _fadeout;
     var _sidebarWidth;
     var _sidebarLeft;
@@ -58,6 +61,9 @@ var viewerJS = (function (viewer) {
 
             // hide header
             _hideHeader(true, 5000);
+            document.removeEventListener('keydown', _showHeaderForKeyboard);
+            document.addEventListener('keydown', _showHeaderForKeyboard);
+            $('#fullscreenHeader').on('focusin', () => _hideHeader(false));
 
             // display header on mousemove/touchmove
             $('#fullscreenViewImage, #fullscreenViewSidebar').on('mousemove', function () {
@@ -72,12 +78,9 @@ var viewerJS = (function (viewer) {
             $(window).on('touchstart touchend touchcancel touchmove', function () {
                 _hideHeader(true, 1000);
             });
-            $('#fullscreenViewImage, #fullscreenViewSidebar').on(
-                'touchstart touchend touchcancel touchmove',
-                function () {
-                    _hideHeader(true, 1000);
-                }
-            );
+            $('#fullscreenViewImage, #fullscreenViewSidebar').on('touchstart touchend touchcancel touchmove', function () {
+                _hideHeader(true, 1000);
+            });
 
             // make elements resizable
             if (window.matchMedia('(min-width: 769px)').matches) {
@@ -112,6 +115,7 @@ var viewerJS = (function (viewer) {
 
             // toggle sidebar
             $('[data-close="fs-sidebar"]').on('click', function () {
+                const returnFocus = _hasVisibleFocusIn(document.getElementById('fullscreenViewSidebar'));
                 // set global variables
                 _sidebarWidth = $('#fullscreenViewSidebar').outerWidth();
                 _sidebarLeft = $('#fullscreenViewSidebar').css('left');
@@ -144,6 +148,9 @@ var viewerJS = (function (viewer) {
                         // ACCESSIBILITY
                         // make btn focusable
                         sidebarOpenBtn.setAttribute('tabindex', '0');
+                        if (returnFocus) {
+                            sidebarOpenBtn.focus({ preventScroll: true });
+                        }
                         // add display:none
                         // prevents focusable elements in the sidebar from beeing focused using the tab key
                         $('#fullscreenViewSidebar').css('display', 'none');
@@ -173,6 +180,7 @@ var viewerJS = (function (viewer) {
             $('[data-open="fs-sidebar"]').on('click', function () {
                 let sidebarOpenDiv = $('#viewSidebarOpen');
                 let sidebarOpenBtn = sidebarOpenDiv[0].querySelector('[data-open="fs-sidebar"]');
+                const moveFocus = _hasVisibleFocusIn(sidebarOpenBtn);
 
                 // hide sidebar open
                 sidebarOpenDiv.removeClass('in');
@@ -206,6 +214,10 @@ var viewerJS = (function (viewer) {
                         // set resizable
                         if (window.matchMedia('(min-width: 769px)').matches) {
                             _setResizable(_defaults.resizeSelector);
+                        }
+
+                        if (moveFocus) {
+                            document.querySelector('#fullscreenViewSidebar [data-close="fs-sidebar"]')?.focus({ preventScroll: true });
                         }
 
                         // save sidebar status
@@ -242,7 +254,7 @@ var viewerJS = (function (viewer) {
 
             // toggle sidebar panels
             $('.fullscreen__view-sidebar-accordeon-panel-title').on('click keydown', function (e) {
-                if ((e.type == 'keydown' && e.key == 'Enter') || e.type == 'click') {
+                if (e.type === 'click' || (e.key === 'Enter' && e.target === this)) {
                     var parentPanelId = $(this).parent().attr('id');
                     var panelSessionStatus = JSON.parse(sessionStorage.getItem('fsPanelStatus'));
                     // scroll sidebar to top
@@ -276,6 +288,7 @@ var viewerJS = (function (viewer) {
                         panelSessionStatus[parentPanelId] = true;
                         sessionStorage.setItem('fsPanelStatus', JSON.stringify(panelSessionStatus));
                     }
+                    _syncPanelToggles();
                 }
             });
 
@@ -294,6 +307,7 @@ var viewerJS = (function (viewer) {
                 }
 
                 sessionStorage.setItem('fsPanelStatus', JSON.stringify(panelSessionStatus));
+                _syncPanelToggles();
             });
 
             // show all panels
@@ -312,12 +326,30 @@ var viewerJS = (function (viewer) {
                 }
 
                 sessionStorage.setItem('fsPanelStatus', JSON.stringify(panelSessionStatus));
+                _syncPanelToggles();
             });
 
             $(document.body).off('keyup', _handleKeypress);
             $(document.body).on('keyup', _handleKeypress);
+            document.removeEventListener('keydown', _rememberOpenOverlay, true);
+            document.addEventListener('keydown', _rememberOpenOverlay, true);
         },
     };
+
+    /**
+     * Remembers whether Escape went down while a tooltip, popover, dialog or error notification was open. That Escape
+     * closes the overlay and must not also leave the fullscreen view on key up. Short success toasts do not react to
+     * Escape, so they do not count.
+     *
+     * @param {KeyboardEvent} event the keydown event
+     */
+    function _rememberOpenOverlay(event) {
+        if (event.key === 'Escape') {
+            const openOverlay = $('.tooltip.show, .popover.show, .modal.show').filter(':visible').length > 0;
+            const openSwalDialog = $('.swal2-container').filter(':visible').not(':has(.swal2-toast)').length > 0;
+            _escapeClosedOverlay = openOverlay || openSwalDialog || Boolean(viewer.swaltoasts?.hasPersistentToast?.());
+        }
+    }
 
     /**
      * @description Method to set the sidebar status.
@@ -438,8 +470,8 @@ var viewerJS = (function (viewer) {
         sidebarOpenDiv.addClass('in');
 
         // ACCESSIBILITY
-        // prevent hidden btn from being focused
-        sidebarOpenBtn.setAttribute('tabindex', '-1');
+        sidebarOpenBtn.setAttribute('tabindex', '0');
+        $('#fullscreenViewSidebar').css('display', 'none');
     }
 
     /**
@@ -520,6 +552,16 @@ var viewerJS = (function (viewer) {
 
         // write object to session storage
         sessionStorage.setItem('fsPanelStatus', JSON.stringify(panelStatus));
+        _syncPanelToggles();
+    }
+
+    /**
+     * Mirrors the open state of every sidebar panel onto its toggle for assistive technology.
+     */
+    function _syncPanelToggles() {
+        $('.fullscreen__view-sidebar-accordeon-panel-title').each((index, title) => {
+            $(title).children('.fullscreen__view-sidebar-accordeon-panel-toggle').attr('aria-expanded', $(title).hasClass('in'));
+        });
     }
 
     function _getPanelStatusFromUrlParameter() {
@@ -549,12 +591,10 @@ var viewerJS = (function (viewer) {
             maxWidth: 900,
             resize: function (event, ui) {
                 _setSidebarWidth($('#fullscreenViewSidebar').outerWidth());
-				image?.updateMargins();
+                image?.updateMargins();
                 if ($('.fullscreen__view-image-thumbs-wrapper').is(':visible')) {
                     setTimeout(function () {
-                        $('.fullscreen__view-image-thumbs-wrapper').outerWidth(
-                            $('#fullscreenView').outerWidth() - $('#fullscreenViewSidebar').outerWidth()
-                        );
+                        $('.fullscreen__view-image-thumbs-wrapper').outerWidth($('#fullscreenView').outerWidth() - $('#fullscreenViewSidebar').outerWidth());
                     }, 325);
                 }
             },
@@ -644,12 +684,36 @@ var viewerJS = (function (viewer) {
             }
 
             _fadeout = setTimeout(function () {
-                $('#fullscreenHeader').fadeOut('1000');
+                if (!document.getElementById('fullscreenHeader')?.matches(':focus-within')) {
+                    $('#fullscreenHeader').fadeOut('1000');
+                }
             }, delay);
         } else {
             clearTimeout(_fadeout);
             $('#fullscreenHeader').show();
         }
+    }
+
+    /**
+     * Shows the header as soon as the keyboard moves the focus, so its controls stay reachable.
+     *
+     * @param {KeyboardEvent} event the keydown event
+     */
+    function _showHeaderForKeyboard(event) {
+        if (event.key === 'Tab') {
+            _hideHeader(false);
+        }
+    }
+
+    /**
+     * Tells whether the element holds a keyboard focus that has to move on when the element is hidden.
+     *
+     * @param {Element} element the element that is about to be hidden
+     * @returns {Boolean} true if the focused element lies in it and shows a keyboard focus ring
+     */
+    function _hasVisibleFocusIn(element) {
+        const active = document.activeElement;
+        return Boolean(element && active && element.contains(active) && active.matches(':focus-visible'));
     }
 
     /**
@@ -667,8 +731,7 @@ var viewerJS = (function (viewer) {
             event = event.originalEvent;
         }
 
-        // don't handle if the actual target is an input field
-        if (event.target.tagName.toLowerCase().match(/input|textarea/)) {
+        if (event.target.closest?.(event.key === 'Escape' ? _textControls : _ownKeyControls)) {
             return true;
         }
 
@@ -707,6 +770,10 @@ var viewerJS = (function (viewer) {
                 break;
             case 27:
                 // exit fullscreen on escape
+                if (_escapeClosedOverlay) {
+                    _escapeClosedOverlay = false;
+                    break;
+                }
                 if ($('[data-js="exit-fullscreen"]').length && document.readyState == 'complete') {
                     $('[data-js="exit-fullscreen"]').get(0).click();
                 }

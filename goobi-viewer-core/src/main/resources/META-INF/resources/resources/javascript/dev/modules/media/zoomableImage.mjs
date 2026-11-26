@@ -43,7 +43,8 @@ const _config = {
             allowZoom: 'allowZoom',
 			maxZoom: 'maxZoom',
 			allowDownloadContent: "allowDownload",
-			downloadFilename: "downloadFilename"
+			downloadFilename: "downloadFilename",
+            labelViewer: 'labelViewer',
         },
         data: {
             footerHeight: 'height',
@@ -63,6 +64,7 @@ export default class ZoomableImage {
             this.currentPageNo = document.querySelector(_config.elementSelectors.data.page).textContent;
             this.pageType = document.querySelector(_config.elementSelectors.data.pageType).textContent;
             this.viewMode = imageElement.dataset[_config.datasets.image.viewMode];
+            this.viewerLabel = imageElement.dataset[_config.datasets.image.labelViewer];
 
             this.topMarginElement = document.querySelector(_config.elementSelectors.data.topMarginElement)?.textContent;
             this.leftMarginElement = document.querySelector(
@@ -152,7 +154,11 @@ export default class ZoomableImage {
 				if(_debug)console.log("initializes sequence", this.sequence !== undefined);
                 this.overlayGroups.forEach((group) => group.show());
                 this.initWindowResize();
+                this.exposeCanvas();
                 return this;
+            }, (error) => {
+                this.exposeCanvas();
+                throw error;
             });
         } else {
             return new Promise((resolve, reject) => {
@@ -169,6 +175,19 @@ export default class ZoomableImage {
      */
     setCurrentImage(id) {
         this.sequence?.setCurrentImage(id, true, false);
+    }
+
+    /**
+     * Gives the focusable OpenSeadragon canvas a role and a name. It handles its own keys
+     * (arrows pan, +/- zoom), so screen readers have to pass them through. Runs also when
+     * the image fails to load, because the empty canvas stays focusable.
+     */
+    exposeCanvas() {
+        const canvas = this.viewer?.openseadragon?.canvas;
+        if (canvas && this.viewerLabel) {
+            canvas.setAttribute('role', 'application');
+            canvas.setAttribute('aria-label', this.viewerLabel);
+        }
     }
 
     initWindowResize() {

@@ -137,12 +137,13 @@
                                 class="cms-search-hero__door"
                                 href="#{navigationHelper.applicationUrl}browse/">
                                 #{msg.browse}
-                                <h:outputText
-                                    styleClass="cms-search-hero__numeral"
-                                    value="#{searchHeroBean.collectionCount}"
-                                    rendered="#{searchHeroBean.collectionCount gt 0}">
-                                    <f:convertNumber />
-                                </h:outputText>
+                                <ui:fragment rendered="#{searchHeroBean.collectionCount gt 0}">
+                                    <span class="cms-search-hero__numeral">
+                                        <h:outputText value="#{searchHeroBean.collectionCount}">
+                                            <f:convertNumber />
+                                        </h:outputText>
+                                    </span>
+                                </ui:fragment>
                             </a>
                             <a
                                 class="cms-search-hero__door"

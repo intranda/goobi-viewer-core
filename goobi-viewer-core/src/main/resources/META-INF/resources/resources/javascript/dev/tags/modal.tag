@@ -9,7 +9,7 @@
 				<div class="modal-header">
 					<h2 id="{modalId}-title" class="modal-title">{modalTitle}</h2>
 					<button class="fancy-close" data-dismiss="modal"
-						aria-label="Close">
+						aria-label="{closeLabel}">
 						<span aria-hidden="true">x</span>
 					</button> 
 				</div>
@@ -32,6 +32,7 @@
     this.modalClass = this.opts.styleclass ? this.opts.styleclass : "";
     this.modalId = this.opts.modalid;
     this.modalTitle = this.opts.title;
+    this.closeLabel = this.opts.closelabel || 'Close';
 	
 	this.on("mount", () => {
 	   

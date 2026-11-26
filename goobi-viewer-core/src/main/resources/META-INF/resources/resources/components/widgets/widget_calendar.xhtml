@@ -17,7 +17,11 @@
                         data-current-year="#{activeDocumentBean.viewManager.topStructElement.getMetadataValue('YEAR')}"
                         data-current-date="#{activeDocumentBean.viewManager.currentStructElement.getMetadataValue('YEARMONTHDAY')}"
                         data-locale="#{navigationHelper.localeString}"
-                        data-app-url="#{navigationHelper.applicationUrl}" />
+                        data-app-url="#{navigationHelper.applicationUrl}"
+                        data-label-prev-month="#{msg.calendar__previous_month}"
+                        data-label-next-month="#{msg.calendar__next_month}"
+                        data-label-month="#{msg.month}"
+                        data-label-year="#{msg.year}" />
                 </div>
             </div>
 
@@ -41,6 +45,12 @@
                         locale: el.dataset.locale,
                         appUrl: el.dataset.appUrl,
                         currentIssueDate: currentIssueDate,
+                        labels: {
+                            prevMonth: el.dataset.labelPrevMonth,
+                            nextMonth: el.dataset.labelNextMonth,
+                            month: el.dataset.labelMonth,
+                            year: el.dataset.labelYear,
+                        },
                     });
                 })();
                 //]]>

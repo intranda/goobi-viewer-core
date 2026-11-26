@@ -150,6 +150,7 @@
     }
     &__new-account-submit {
         width: 100%;
+        white-space: normal;
         color: var(--color-login-ink);
         background-color: transparent;
         border: none;
@@ -159,7 +160,9 @@
     }
     &__buttons-wrapper {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
+        row-gap: 1rem;
         margin-top: 2rem;
     }
     &__log-me-in-button {

@@ -115,8 +115,30 @@ var viewerJS = (function (viewer) {
             menu.append(item);
         });
 
+        menu.addEventListener('click', (event) => _returnFocusAfterModal(event, toggle));
+
         wrapper.append(toggle, menu);
         return wrapper;
+    }
+
+    /**
+     * Gives the focus back to the overflow toggle when a dialog opened from the closed menu is dismissed, because the
+     * dialog trigger inside the menu is hidden by then.
+     *
+     * @param {MouseEvent} event the click inside the overflow menu
+     * @param {HTMLElement} toggle the overflow menu toggle
+     */
+    function _returnFocusAfterModal(event, toggle) {
+        const trigger = event.target.closest?.('[data-toggle="modal"]');
+        const modal = trigger && document.querySelector(trigger.getAttribute('data-target'));
+        if (!modal || !window.jQuery) {
+            return;
+        }
+        window.jQuery(modal).one('hidden.bs.modal', () => {
+            if (!document.activeElement || document.activeElement === document.body || modal.contains(document.activeElement)) {
+                toggle.focus();
+            }
+        });
     }
 
     viewer.searchToolbar = _module;

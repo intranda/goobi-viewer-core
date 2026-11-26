@@ -154,3 +154,34 @@ describe('viewerJS.disclaimerModal storage helpers', function () {
         expect(viewerJS.disclaimerModal.getStoredSettings('session')).toEqual({ x: 1 });
     });
 });
+
+describe('viewerJS.disclaimerModal.nameDialog', () => {
+    function popupWith(html) {
+        const popup = document.createElement('div');
+        popup.innerHTML = `<div class="swal2-html-container">${html}</div>`;
+        return popup;
+    }
+
+    test('names the dialog after the first heading of the disclaimer', () => {
+        const popup = popupWith('<h2>Hinweis</h2><p>Text</p>');
+        viewerJS.disclaimerModal.nameDialog(popup);
+        expect(popup.getAttribute('aria-labelledby')).toBe(popup.querySelector('h2').id);
+        expect(popup.querySelector('h2').id).not.toBe('');
+    });
+
+    test('is applied to the dialog as soon as it opens', () => {
+        localStorage.clear();
+        sessionStorage.clear();
+        swalCalls = [];
+        viewerJS.disclaimerModal.init({ active: true, disclaimerText: '<h2>Hinweis</h2>', lastEdited: '2024-01-01', daysToLive: 14, sessionId: 'sid-A' });
+        const popup = popupWith('<h2>Hinweis</h2>');
+        swalCalls[0].didOpen(popup);
+        expect(popup.getAttribute('aria-labelledby')).toBe(popup.querySelector('h2').id);
+    });
+
+    test('names the dialog after its text when the disclaimer has no heading', () => {
+        const popup = popupWith('<p>Text</p>');
+        viewerJS.disclaimerModal.nameDialog(popup);
+        expect(popup.getAttribute('aria-labelledby')).toBe(popup.querySelector('.swal2-html-container').id);
+    });
+});

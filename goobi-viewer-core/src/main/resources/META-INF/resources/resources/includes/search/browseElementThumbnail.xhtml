@@ -18,7 +18,8 @@
                     src="#{browseElement.thumbnailUrl}"
                     alt="#{browseElement.label}"
                     data-viewer-thumbnail="thumbnail"
-                    data-viewer-access-denied-url="#{browseElement.getAccessDeniedThumbnailUrl(navigationHelper.locale)}" />
+                    data-viewer-access-denied-url="#{browseElement.getAccessDeniedThumbnailUrl(navigationHelper.locale)}"
+                    data-viewer-access-denied-label="#{msg.errHttp403Title}" />
             </h:outputLink>
 
             <!-- SINGLEVOLUME WITHOUT IMAGE -->
@@ -46,8 +47,9 @@
                         src="#{browseElement.thumbnailUrl}"
                         data-viewer-thumbnail="thumbnail"
                         data-viewer-access-denied-url="#{browseElement.getAccessDeniedThumbnailUrl(navigationHelper.locale)}"
+                        data-viewer-access-denied-label="#{msg.errHttp403Title}"
                         class="#{configurationBean.anchorThumbnailMode == 'FIRSTVOLUME' ? 'stacked-thumbnail' : ''}"
-                        alt="Thumbnail" />
+                        alt="#{browseElement.label}" />
                 </div>
             </h:outputLink>
         </figure>

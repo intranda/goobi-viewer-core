@@ -29,7 +29,7 @@
                             type="button"
                             class="fancy-close"
                             data-dismiss="modal"
-                            aria-label="Close">
+                            aria-label="#{msg.overlay__close}">
                             <span aria-hidden="true">x</span>
                         </button>
                     </div>
@@ -40,7 +40,16 @@
                         <h:form
                             id="feedbackModal__feedbackForm"
                             styleClass="form-horizontal"
-                            prependId="false">
+                            prependId="false"
+                            pt:data-reopen-on-error="true"
+                            pt:data-error-focus="[aria-invalid='true']"
+                            pt:data-error-fields="[aria-invalid='true']">
+                            <!-- FORM ERRORS -->
+                            <div
+                                id="feedbackModal__formErrors"
+                                class="alert alert-danger"
+                                data-form-errors="true"
+                                hidden="hidden" />
                             <div
                                 id="feedbackModal__feedback"
                                 class="feedback-modal">
@@ -49,7 +58,7 @@
                                     <div class="form-group form-row">
                                         <label
                                             id="feedbackModal__labelFeedbackRecipient"
-                                            for="feedbackModal__feedbackRecipient"
+                                            for="#{cc.clientId}:feedbackModal__feedbackRecipient"
                                             class="col-lg-3 control-label">
                                             #{msg.recipient}:
                                         </label>
@@ -58,7 +67,8 @@
                                                 styleClass="custom-control custom-control--select feedback-modal__recipient-dropdown"
                                                 id="feedbackModal__feedbackRecipient"
                                                 value="#{feedbackBean.feedback.recipientAddress}"
-                                                immediate="true">
+                                                immediate="true"
+                                                pt:aria-labelledby="feedbackModal__labelFeedbackRecipient">
                                                 <c:forEach
                                                     var="recipient"
                                                     items="#{configurationBean.feedbackEmailRecipients}">
@@ -76,7 +86,7 @@
                                 <div class="form-group form-row">
                                     <label
                                         id="feedbackModal__labelFeedbackName"
-                                        for="feedbackModal__feedbackName"
+                                        for="#{cc.clientId}:feedbackModal__feedbackName"
                                         class="col-lg-3 control-label">
                                         <span class="feedback-modal__label-span">#{msg.name}:</span>
                                         <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
@@ -84,9 +94,11 @@
                                     <div class="col-12 col-lg-9">
                                         <h:inputText
                                             id="feedbackModal__feedbackName"
+                                            pt:autocomplete="name"
                                             styleClass="form-control"
                                             value="#{feedbackBean.feedback.name}"
                                             required="true"
+                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             requiredMessage="#{msg.errFeedbackNameRequired}"
                                             aria-labelledby="labelFeedbackName"
                                             pt:data-require-input-text="feedbackInput">
@@ -101,12 +113,13 @@
                                 <div class="form-group form-row lastname">
                                     <label
                                         id="feedbackModal__labelFeedbackLastName"
-                                        for="feedbackModal__feedbackLastName"
+                                        for="#{cc.clientId}:feedbackModal__feedbackLastName"
                                         class="control-label">
                                         #{msg.nameLast}:
                                     </label>
                                     <h:inputText
                                         id="feedbackModal__feedbackLastName"
+                                        pt:autocomplete="off"
                                         styleClass="form-control"
                                         value="#{feedbackBean.lastName}"
                                         aria-labelledby="feedbackModal__labelFeedbackLastName" />
@@ -120,7 +133,7 @@
                                     id="emailGroup">
                                     <label
                                         id="feedbackModal__labelFeedbackEmail"
-                                        for="feedback-modal__feedbackEmail"
+                                        for="#{cc.clientId}:feedbackModal__feedbackEmail"
                                         class="col-lg-3 control-label">
                                         <span class="feedback-modal__label-span">#{msg.email}:</span>
                                         <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
@@ -128,7 +141,8 @@
                                     <div class="cms-module__option-control col-12 col-lg-9">
                                         <div class="cms-module__option-message">
                                             <h:messages
-                                                for="feedbackEmail"
+                                                id="feedbackModal__feedbackEmailMessages"
+                                                for="feedbackModal__feedbackEmail"
                                                 styleClass="m-0 p-0 pb-1 list-unstyled"
                                                 infoClass="cms-module__option-message-status success"
                                                 warnClass="cms-module__option-message-status warning"
@@ -144,16 +158,21 @@
                                         </div>
                                         <h:inputText
                                             id="feedbackModal__feedbackEmail"
-                                            label="feedbackEmail"
+                                            pt:autocomplete="email"
+                                            label="#{msg.email}"
                                             pt:type="email"
                                             immediate="true"
                                             required="true"
+                                            requiredMessage="#{msg.errFeedbackEmailRequired}"
+                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             pt:data-require-input-text="feedbackInput"
+                                            pt:aria-describedby="#{cc.clientId}:feedbackModal__feedbackEmailMessages"
                                             value="#{feedbackBean.feedback.senderAddress}"
                                             styleClass="form-control">
                                             <f:passThroughAttribute
                                                 name="aria-labelledby"
                                                 value="feedbackModal__labelFeedbackEmail" />
+                                            <f:validator validatorId="emailValidator" />
                                         </h:inputText>
                                     </div>
                                 </h:panelGroup>
@@ -166,7 +185,7 @@
                                     id="emailGroup2">
                                     <label
                                         id="labelFeedbackEmail2"
-                                        for="feedbackEmail2"
+                                        for="#{cc.clientId}:feedbackEmail2"
                                         class="col-lg-3 control-label">
                                         #{msg.email}:
                                     </label>
@@ -192,6 +211,7 @@
                                             label="feedbackEmail2"
                                             immediate="true"
                                             required="true"
+                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             disabled="true"
                                             pt:data-require-input-text="feedbackInput"
                                             value="#{feedbackBean.feedback.senderAddress}"
@@ -211,7 +231,7 @@
                                 <div class="form-group form-row">
                                     <label
                                         id="feedback-modal__labelFeedbackMessage"
-                                        for="feedback-modal__feedbackMessage"
+                                        for="#{cc.clientId}:feedback-modal__feedbackMessage"
                                         class="col-lg-3 control-label">
                                         <span class="feedback-modal__label-span">#{msg.message}:</span>
                                         <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
@@ -222,6 +242,7 @@
                                             styleClass="form-control"
                                             value="#{feedbackBean.feedback.message}"
                                             required="true"
+                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             pt:data-require-input-text="feedbackInput"
                                             requiredMessage="#{msg.errFeedbackMessageRequired}">
                                             <f:passThroughAttribute
@@ -236,12 +257,16 @@
                                     <div class="form-group form-row mb-0">
                                         <label
                                             id="feedback-modal__feedbackSecurityQuestion"
-                                            for="feedback-modal__feedbackSecurityQuestion"
+                                            for="#{cc.clientId}:feedbackSecurityQuestion"
                                             class="col-lg-3 control-label">
                                             #{msg.user__security_question}:
                                         </label>
                                         <div class="col-12 col-12 col-lg-9 composite-control pt-0">
-                                            <span class="control-label d-block pb-1">#{msg[feedbackBean.captchaBean.securityQuestion.questionKey]}:</span>
+                                            <span
+                                                id="feedback-modal__feedbackSecurityQuestionText"
+                                                class="control-label d-block pb-1">
+                                                #{msg[feedbackBean.captchaBean.securityQuestion.questionKey]}:
+                                            </span>
                                             <h:messages
                                                 for="feedbackSecurityQuestion"
                                                 styleClass="m-0 p-0 pb-1 list-unstyled"
@@ -251,12 +276,12 @@
                                             <h:inputText
                                                 id="feedbackSecurityQuestion"
                                                 styleClass="form-control"
-                                                autocomplete="off"
                                                 pt:data-require-input-text="feedbackInput"
-                                                pt:aria-labelledby="feedback-modal__feedbackSecurityQuestion"
-                                                pt:autocomplete="new-password"
+                                                pt:aria-labelledby="feedback-modal__feedbackSecurityQuestion feedback-modal__feedbackSecurityQuestionText"
+                                                pt:autocomplete="off"
                                                 value="#{feedbackBean.captchaBean.securityAnswer}"
                                                 required="true"
+                                                pt:aria-invalid="#{component.valid ? null : 'true'}"
                                                 requiredMessage="#{msg.user__security_question_required_msg}" />
                                         </div>
                                     </div>
@@ -266,17 +291,27 @@
                             <!-- REQUIRED CONSENT CHECKBOX -->
                             <div class="feedback-modal__required-checkbox-wrapper">
                                 <div class="form-row">
-                                    <p class="col-12 feedback-modal__accept-terms-text">
+                                    <p
+                                        id="#{cc.clientId}__acceptTermsText"
+                                        class="col-12 feedback-modal__accept-terms-text">
                                         <h:outputText
                                             escape="false"
                                             value="#{msg.feedbackAcceptingTerms}" />
                                     </p>
                                     <div
-                                        id="sendContactFormAcceptTerms"
+                                        id="#{cc.clientId}__acceptTerms"
                                         class="col-12 col-sm-3 feedback-modal__accept-terms-label">
-                                        <label class="mr-3 mb-0">#{msg.admin__terms_of_use__accept}:</label>
+                                        <label
+                                            id="#{cc.clientId}__acceptTermsLabel"
+                                            class="mr-3 mb-0">
+                                            #{msg.admin__terms_of_use__accept}:
+                                        </label>
                                     </div>
-                                    <div class="col-12 col-md-9 mt-3 mt-sm-0 feedback-modal__accept-terms-radios admin__radio-switch">
+                                    <div
+                                        class="col-12 col-md-9 mt-3 mt-sm-0 feedback-modal__accept-terms-radios admin__radio-switch"
+                                        role="radiogroup"
+                                        aria-labelledby="#{cc.clientId}__acceptTermsLabel"
+                                        aria-describedby="#{cc.clientId}__acceptTermsText">
                                         <h:selectOneRadio
                                             group="requiredFeedbackTerms"
                                             value="false"
