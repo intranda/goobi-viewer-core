@@ -34,9 +34,11 @@
                     </div>
                     <div class="modal-body">
                         <!-- DESCRIPTION FOR REQUESTING A TICKET -->
-                        <h2 data-mode="ticketMode">
+                        <h3
+                            class="h2"
+                            data-mode="ticketMode">
                             <span class="download-ticket-modal__object-title">#{activeDocumentBean.titleBarLabel}</span>
-                        </h2>
+                        </h3>
                         <p data-mode="ticketMode">
                             <h:outputText value="#{msg.download_ticket__modal_desc_request}" />
                         </p>
@@ -50,9 +52,9 @@
                                 <div
                                     class="download-ticket-modal__password-mode"
                                     data-mode="passwordMode">
-                                    <h2>
+                                    <h3 class="h2">
                                         <span class="download-ticket-modal__object-title">#{activeDocumentBean.titleBarLabel}</span>
-                                    </h2>
+                                    </h3>
 
                                     <!-- DESCRIPTION FOR ENTERING THE PASSWORD -->
                                     <p data-mode="passwordMode">

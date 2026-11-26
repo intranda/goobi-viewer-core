@@ -89,6 +89,9 @@ var viewerJS = (function (viewer) {
                 $trigger.on('shown.bs.popover', (event) => {
                     this.addCloseHandler($trigger);
                 });
+                $trigger.on('hidden.bs.popover', () => {
+                    _removeCloseHandler($trigger);
+                });
             }
 
             let config = _createPopoverConfig($trigger, $popover);

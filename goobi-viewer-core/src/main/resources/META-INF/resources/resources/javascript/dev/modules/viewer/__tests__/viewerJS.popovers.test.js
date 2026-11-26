@@ -3,6 +3,42 @@
  */
 const viewerJS = require('../viewerJS.popovers.js');
 
+describe('viewerJS.popovers click-outside handler', () => {
+    const realPopover = $.fn.popover;
+
+    beforeEach(() => {
+        $.fn.popover = jest.fn(function () {
+            return this;
+        });
+        document.body.innerHTML = `
+            <button id="trigger" data-popover-element="#content" data-popover-dismiss="click-outside" data-a11y-bound="true"></button>
+            <div id="content"></div>`;
+        viewerJS.popovers.init();
+    });
+
+    afterEach(() => {
+        $.fn.popover = realPopover;
+        $('body').off('click.popover');
+    });
+
+    test('a popover closed without a click outside, e.g. by Escape, opens again on the next click', () => {
+        const $trigger = $('#trigger');
+        $trigger.trigger('shown.bs.popover');
+        $trigger.trigger('hidden.bs.popover');
+        $.fn.popover.mockClear();
+        $trigger.trigger('click');
+        expect($.fn.popover.mock.calls.map((call) => call[0])).toEqual(['toggle']);
+    });
+
+    test('a click outside still closes the open popover', () => {
+        const $trigger = $('#trigger');
+        $trigger.trigger('shown.bs.popover');
+        $.fn.popover.mockClear();
+        $('body').trigger('click');
+        expect($.fn.popover).toHaveBeenCalledWith('hide');
+    });
+});
+
 describe('viewerJS.popovers.findTip', () => {
     let trigger;
     let fallback;
