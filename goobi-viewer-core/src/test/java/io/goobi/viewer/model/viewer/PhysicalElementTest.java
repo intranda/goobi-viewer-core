@@ -154,6 +154,37 @@ class PhysicalElementTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see PhysicalElement#isGltfModel()
+     * @verifies return true for gltf and glb files regardless of the 3D mime type
+     */
+    @Test
+    void isGltfModel_shouldReturnTrueForGltfAndGlbFilesRegardlessOfThe3DMimeType() throws Exception {
+        assertTrue(new PhysicalElementBuilder().setMimeType("model/gltf+json").setFilePath("PPN123/model.gltf").build().isGltfModel());
+        assertTrue(new PhysicalElementBuilder().setMimeType("model/gltf-binary").setFilePath("PPN123/model.glb").build().isGltfModel());
+        assertTrue(new PhysicalElementBuilder().setMimeType("object/gltfb").setFilePath("PPN123/model.gltf").build().isGltfModel());
+        assertTrue(new PhysicalElementBuilder().setMimeType("object").setFilePath("PPN123/MODEL.GLTF").build().isGltfModel());
+    }
+
+    /**
+     * @see PhysicalElement#isGltfModel()
+     * @verifies return false for other 3D model files
+     */
+    @Test
+    void isGltfModel_shouldReturnFalseForOther3DModelFiles() throws Exception {
+        assertFalse(new PhysicalElementBuilder().setMimeType("model/obj").setFilePath("PPN123/model.obj").build().isGltfModel());
+        assertFalse(new PhysicalElementBuilder().setMimeType("object/stl").setFilePath("PPN123/model.stl").build().isGltfModel());
+    }
+
+    /**
+     * @see PhysicalElement#isGltfModel()
+     * @verifies return false for gltf files with a non 3D mime type
+     */
+    @Test
+    void isGltfModel_shouldReturnFalseForGltfFilesWithANon3DMimeType() throws Exception {
+        assertFalse(new PhysicalElementBuilder().setMimeType("image/tiff").setFilePath("PPN123/model.gltf").build().isGltfModel());
+    }
+
+    /**
      * @see PhysicalElement#getImageFilepath()
      * @verifies return filepath for image mime type
      */

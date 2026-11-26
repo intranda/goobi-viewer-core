@@ -45,12 +45,7 @@
                 </h:panelGroup>
                 <!-- VIEW 3D OBJECT -->
                 <h:panelGroup rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.is3DModel()}">
-                    <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.mimeType.matches('.*\\/gl(tf|b)(\\+json)?')}">
-                        <ui:include src="/resources/includes/object/voyager3d.xhtml" />
-                    </ui:fragment>
-                    <ui:fragment rendered="#{!activeDocumentBean.viewManager.currentPage.mimeType.matches('.*\\/gl(tf|b)(\\+json)?')}">
-                        <ui:include src="/resources/includes/object/object3d.xhtml" />
-                    </ui:fragment>
+                    <ui:include src="/resources/includes/object/voyager3d.xhtml" />
                 </h:panelGroup>
                 <!-- VIEW TEXT -->
                 <h:panelGroup rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.sandboxedHtml}">

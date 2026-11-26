@@ -41,7 +41,7 @@
         <button
             jsf:id="loadStoryEditor"
             class="btn btn--default view-object__object-3d-voyager-open-editor-button"
-            rendered="#{userBean.admin}">
+            rendered="#{userBean.admin and activeDocumentBean.viewManager.currentPage.gltfModel}">
             <span class="view-object__object-3d-voyager-editor-button-inside">
                 <util:icon icon="edit" />
                 <span>#{msg.voyager__open_editor}</span>
@@ -50,7 +50,7 @@
         <button
             jsf:id="closeStoryEditor"
             class="btn btn--default view-object__object-3d-voyager-close-editor-button"
-            rendered="#{userBean.admin}"
+            rendered="#{userBean.admin and activeDocumentBean.viewManager.currentPage.gltfModel}"
             style="display: none">
             <span class="view-object__object-3d-voyager-editor-button-inside">
                 <util:icon icon="edit-off" />
@@ -62,7 +62,7 @@
         id="objectContainer"
         class="view-object__object-3d -setBorderTop">
         <!-- MAP -->
-        <ui:fragment rendered="#{ activeDocumentBean.viewManager.currentPage.accessPermission3DObject }">
+        <ui:fragment rendered="#{ activeDocumentBean.viewManager.currentPage.accessPermission3DObject and activeDocumentBean.viewManager.currentPage.gltfModel }">
             <div
                 id="world"
                 class="view-object__object-3d-world"
@@ -90,6 +90,25 @@
                     <img
                         id="objectLoader"
                         src="#{request.contextPath}/resources/images/infinity_loader.svg" />
+                </div>
+            </div>
+        </ui:fragment>
+        <!-- 3D FORMATS OTHER THAN GLTF/GLB: NOT DISPLAYABLE, OFFERED FOR DOWNLOAD -->
+        <ui:fragment rendered="#{ activeDocumentBean.viewManager.currentPage.accessPermission3DObject and !activeDocumentBean.viewManager.currentPage.gltfModel }">
+            <div
+                id="world"
+                class="view-object__object-3d-world">
+                <div id="preloader">
+                    <p class="view-object__object-3d-world-before-load-text">#{msg.object_3d__unsupported_format}</p>
+                    <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.accessPermissionImageDownload}">
+                        <a
+                            href="#{request.contextPath}/api/v1/records/#{activeDocumentBean.viewManager.pi}/files/media/#{activeDocumentBean.viewManager.currentPage.fileName}"
+                            class="btn btn--default"
+                            title="#{msg.action__download_model__tooltip}"
+                            download="download">
+                            #{msg.action__download_model__tooltip}
+                        </a>
+                    </ui:fragment>
                 </div>
             </div>
         </ui:fragment>

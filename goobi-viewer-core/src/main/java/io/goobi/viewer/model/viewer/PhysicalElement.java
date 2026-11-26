@@ -1488,6 +1488,21 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     }
 
     /**
+     * Checks whether this page is a glTF model, the only 3D format the viewer can display.
+     *
+     * <p>The decision uses the file extension: indexed MIME types for the same glTF files vary between installations (model/gltf+json,
+     * object/glb, object, ...).
+     *
+     * @return true if the media type is a 3D model and the file extension is gltf or glb, false otherwise
+     * @should return true for gltf and glb files regardless of the 3D mime type
+     * @should return false for other 3D model files
+     * @should return false for gltf files with a non 3D mime type
+     */
+    public boolean isGltfModel() {
+        return getMediaType().is3DModel() && Strings.CI.equalsAny(FilenameUtils.getExtension(getFileName()), "gltf", "glb");
+    }
+
+    /**
      * Checks if the media type is displayable as a 3d object and access is granted for viewing it.
      *
      * @return true if the media type is a 3D model and the current user has permission to view it, false otherwise
