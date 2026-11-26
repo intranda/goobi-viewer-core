@@ -17,6 +17,8 @@
 
 	<div if="{this.showStandardPaginator}" ref="paginator" class="swiper-pagination swiper-pagination-wrapper slider-paginator-wrapper-{this.styleName} slider-pagination-{this.sliderInstance}"></div>
 
+	<button if="{this.hasAutoplay && this.slides && this.slides.length}" ref="autoplayToggle" type="button" class="slider-autoplay-toggle slider-{this.styleName}__autoplay-toggle" aria-label="{this.opts.autoplaypausemessage || 'Pause'}" onclick="{toggleAutoplay}"></button>
+
 
 </div>
 
@@ -34,6 +36,7 @@
      	// console.log("mounting 'slider.tag' ", this.opts, this.style);
 		this.amendStyle(this.style);
 		this.styleName = this.opts.styles.getStyleNameOrDefault(this.opts.style);
+		this.prepareSlideAccess();
     	// console.log("init slider with '" + this.opts.style + "''", this.style);
 		this.timeout = this.style.timeout ? this.style.timeout : 100000;
 		this.maxSlides = this.style.maxSlides ? this.style.maxSlides : 1000;
@@ -88,6 +91,7 @@
 			this.initSlideTags(this.slides);
     		this.swiper = new Swiper(this.refs.container, this.style.swiperConfig);
     		window.viewerJS.slider.sliders.push(this.swiper);
+    		this.initSlideAccess();
 
     		 
     		// console.log(this.swiper);
@@ -190,10 +194,108 @@
     }
     
     getLink(slide) {
-    	if(this.linkTarget == 'none') {
+    	if(this.linkTarget == 'none' || this.style.linkSlides === false) {
     		return "";
     	} else {
     		return slide.link;
+    	}
+    }
+
+    /**
+     * @returns {Boolean} true if the visitor asked the system to reduce motion
+     */
+    prefersReducedMotion() {
+    	return Boolean(window.matchMedia) && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    /**
+     * Reads from the style whether the slider runs by itself and asks Swiper to mark the slides in view.
+     */
+    prepareSlideAccess() {
+    	this.hasAutoplay = Boolean(this.style.swiperConfig.autoplay);
+    	this.autoplayPaused = this.hasAutoplay && this.prefersReducedMotion();
+    	this.style.swiperConfig.watchSlidesProgress = true;
+    }
+
+    /**
+     * Keeps slides out of view out of the tab order and wires the autoplay control: autoplay starts paused for reduced motion,
+     * holds while keyboard focus is inside the slider and can be stopped with the toggle button. Swiper moves its slide classes
+     * after slideChange, so the transition events are followed as well.
+     */
+    initSlideAccess() {
+    	this.swiper.on("slideChange transitionStart transitionEnd resize update", () => this.updateSlideAccess());
+    	this.updateSlideAccess();
+    	if(!this.hasAutoplay) {
+    		return;
+    	}
+    	if(this.autoplayPaused) {
+    		this.swiper.autoplay.stop();
+    	}
+    	this.renderAutoplayState();
+    	if(!this.focusListenersBound) {
+    		this.focusListenersBound = true;
+    		this.refs.container.addEventListener("focusin", () => this.pauseForFocus());
+    		this.refs.container.addEventListener("focusout", event => this.resumeAfterFocus(event));
+    	}
+    }
+
+    /**
+     * Marks every slide that is not in view as inert, so neither keyboard focus nor a screen reader lands on a hidden slide.
+     */
+    updateSlideAccess() {
+    	let fade = this.style.swiperConfig.effect === "fade";
+    	this.swiper.slides.forEach(slide => {
+    		let visible = slide.classList.contains("swiper-slide-active") || (!fade && slide.classList.contains("swiper-slide-visible"));
+    		slide.inert = !visible;
+    	});
+    }
+
+    /**
+     * Stops or restarts autoplay on behalf of the visitor.
+     * @param {Event} event - click event of the toggle button
+     */
+    toggleAutoplay(event) {
+    	event.preventUpdate = true;
+    	if(!this.swiper) {
+    		return;
+    	}
+    	this.autoplayPaused = !this.autoplayPaused;
+    	if(this.autoplayPaused) {
+    		this.swiper.autoplay.stop();
+    	} else {
+    		this.swiper.autoplay.start();
+    	}
+    	this.renderAutoplayState();
+    }
+
+    /**
+     * Shows on the toggle button whether autoplay is stopped; its name says what a click does next. A slider mounted without the
+     * two messages still gets a name.
+     */
+    renderAutoplayState() {
+    	let toggle = this.refs.autoplayToggle;
+    	if(toggle) {
+    		toggle.classList.toggle("-paused", this.autoplayPaused);
+    		toggle.setAttribute("aria-label", this.autoplayPaused ? this.opts.autoplayplaymessage || "Play" : this.opts.autoplaypausemessage || "Pause");
+    	}
+    }
+
+    /**
+     * Holds autoplay while keyboard focus is inside the slider.
+     */
+    pauseForFocus() {
+    	if(!this.autoplayPaused) {
+    		this.swiper.autoplay.stop();
+    	}
+    }
+
+    /**
+     * Continues autoplay once focus has left the slider, unless the visitor stopped it.
+     * @param {FocusEvent} event - focusout event from inside the slider
+     */
+    resumeAfterFocus(event) {
+    	if(!this.autoplayPaused && !this.refs.container.contains(event.relatedTarget)) {
+    		this.swiper.autoplay.start();
     	}
     }
     
