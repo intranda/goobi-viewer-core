@@ -2,6 +2,7 @@
 
 import { isTypingTarget, isMacPlatform, macKeyLabel } from './viewerImmersive.mjs';
 import { createFocusTrap } from './ivA11y.mjs';
+import { readCharKeysEnabled, writeCharKeysEnabled, pageStorage } from './ivKeys.mjs';
 
 /**
  * Keyboard-shortcuts help modal: opened via the rail button or the `?` key,
@@ -10,12 +11,15 @@ import { createFocusTrap } from './ivA11y.mjs';
  * no-op while another immersive overlay is open — no overlay stacking — or
  * while typing in a form field. Focus is trapped inside the dialog (grid
  * pattern) and restored on close. Registers `?`/Escape on the key dispatcher
- * with the highest precedence (priority 10).
+ * with the highest precedence (priority 10). The dialog holds the switch for
+ * single-character shortcuts; with them off, `?` no longer opens it and the
+ * rail trigger is marked with `data-char-keys-off`.
  *
  * @param {Function} closePanels  closes the open left panel(s)
  * @param {{register: Function}} keys  the immersive key dispatcher
+ * @param {Storage} [storage]  where the single-character switch is kept
  */
-export function setupShortcutsModal(closePanels, keys) {
+export function setupShortcutsModal(closePanels, keys, storage = pageStorage()) {
     const overlay = document.getElementById('immersiveShortcuts');
     const trigger = document.querySelector('[data-immersive-shortcuts-trigger]');
     if (!overlay || !trigger) return;
@@ -35,12 +39,32 @@ export function setupShortcutsModal(closePanels, keys) {
     }
     const dialog = overlay.querySelector('.immersive__shortcuts-dialog');
     const closeBtn = overlay.querySelector('.immersive__shortcuts-close');
+    const charKeysToggle = overlay.querySelector('[data-immersive-shortcuts-char-keys]');
+    // The trigger carries the state, so it stays visible on touch-only devices while `?` cannot open the dialog.
+    // Another tab or a page restored from the back/forward cache may have changed the switch.
+    const syncCharKeys = () => {
+        const enabled = readCharKeysEnabled(storage);
+        trigger.toggleAttribute('data-char-keys-off', !enabled);
+        if (charKeysToggle) {
+            charKeysToggle.checked = enabled;
+        }
+    };
+    syncCharKeys();
+    globalThis.addEventListener('storage', syncCharKeys);
+    globalThis.addEventListener('pageshow', syncCharKeys);
+    if (charKeysToggle) {
+        charKeysToggle.addEventListener('change', () => {
+            writeCharKeysEnabled(storage, charKeysToggle.checked);
+            syncCharKeys();
+        });
+    }
     let opener = null;
     let trapHandler = null;
     const otherOverlayOpen = () =>
         !!document.querySelector('#immersiveGridOverlay:not([hidden]), #immersivePageDropdown:not([hidden]), .immersive__panel-left.is-open, .popover.show');
     const openShortcuts = () => {
         if (!overlay.hidden || otherOverlayOpen()) return;
+        syncCharKeys();
         opener = document.activeElement;
         overlay.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
@@ -61,6 +85,10 @@ export function setupShortcutsModal(closePanels, keys) {
         const restore = opener && opener !== document.body ? opener : trigger;
         opener = null;
         if (restore && typeof restore.focus === 'function') restore.focus();
+        // A trigger hidden on a touch-only device cannot take the focus; the first rail button keeps the focus in the view.
+        if (globalThis.document.activeElement !== restore) {
+            globalThis.document.querySelector('.immersive__tool-btn')?.focus();
+        }
     };
     trigger.addEventListener('click', () => {
         if (!overlay.hidden) {
@@ -79,7 +107,16 @@ export function setupShortcutsModal(closePanels, keys) {
             closeShortcuts();
             return true;
         }
-        if (e.key === '?' && overlay.hidden && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target) && !otherOverlayOpen()) {
+        if (
+            e.key === '?' &&
+            overlay.hidden &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey &&
+            readCharKeysEnabled(storage) &&
+            !isTypingTarget(e.target) &&
+            !otherOverlayOpen()
+        ) {
             e.preventDefault();
             openShortcuts();
             return true;

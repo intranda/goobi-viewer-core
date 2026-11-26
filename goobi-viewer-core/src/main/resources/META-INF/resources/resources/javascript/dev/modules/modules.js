@@ -1112,6 +1112,147 @@
         return labels[key] || null;
     }
 
+    /** Central keydown dispatcher for the immersive view. */
+
+    /** Overlays/panels/popovers that own the arrow and zoom keys while open. */
+    const OVERLAY_OPEN_SELECTOR =
+        '#immersiveGridOverlay:not([hidden]), #immersiveShortcuts:not([hidden]), #immersivePageDropdown:not([hidden]), .immersive__panel-left.is-open, .popover.show';
+
+    const CHAR_KEYS_KEY = 'goobi.viewer.immersive.charKeys';
+
+    let charKeysForThisPage;
+
+    /**
+     * @returns {Storage|null} the storage of the page, or null where the browser denies access to it
+     */
+    function pageStorage() {
+        try {
+            return globalThis.localStorage;
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Whether shortcuts made of a single character key (0, r, R, +, -, ?) are on.
+     * They are on by default and can be turned off in the shortcuts dialog, as
+     * WCAG 2.1.4 asks for; a missing or unreadable setting counts as on. A choice
+     * the storage could not take applies until the page is left.
+     *
+     * @param {Storage} storage
+     * @returns {boolean}
+     */
+    function readCharKeysEnabled(storage) {
+        if (charKeysForThisPage !== undefined) {
+            return charKeysForThisPage;
+        }
+        try {
+            return storage.getItem(CHAR_KEYS_KEY) !== 'off';
+        } catch {
+            return true;
+        }
+    }
+
+    /**
+     * Persists whether single-character shortcuts are on. If the storage refuses,
+     * the choice is kept for this page.
+     *
+     * @param {Storage} storage
+     * @param {boolean} enabled
+     */
+    function writeCharKeysEnabled(storage, enabled) {
+        charKeysForThisPage = undefined;
+        try {
+            storage.setItem(CHAR_KEYS_KEY, enabled ? 'on' : 'off');
+        } catch {
+            charKeysForThisPage = enabled;
+        }
+    }
+
+    /**
+     * Creates the immersive key dispatcher: one document-level keydown listener,
+     * handlers consulted in ascending priority order, the first handler that
+     * returns true consumes the event. This keeps the overlay precedence (modal →
+     * grid → dropdown → panels) declared in one place instead of guard selectors
+     * scattered over independent listeners. Pure + tested.
+     *
+     * @returns {{register:Function, handleEvent:Function, attach:Function}}
+     */
+    function createKeyDispatcher() {
+        const handlers = [];
+        return {
+            /**
+             * @param {number} priority  lower runs first
+             * @param {(event: KeyboardEvent) => boolean} handler  true = consumed
+             */
+            register(priority, handler) {
+                handlers.push({ priority, handler });
+                handlers.sort((a, b) => a.priority - b.priority);
+            },
+            /** @returns {boolean} whether any handler consumed the event */
+            handleEvent(event) {
+                for (const { handler } of handlers) {
+                    if (handler(event)) return true;
+                }
+                return false;
+            },
+            /** Binds the single keydown listener. */
+            attach(target) {
+                target.addEventListener('keydown', (e) => {
+                    if (this.handleEvent(e)) e.preventDefault();
+                });
+            },
+        };
+    }
+
+    /**
+     * Registers the viewer navigation shortcuts (page Left/Right, reset 0, zoom
+     * +/- and Shift+Up/Down, rotate r / Shift+R) on the shared dispatcher so they
+     * work without first clicking the OSD stage -- the same keys the help modal
+     * advertises. Bails when the user is typing, when an overlay/panel/popover is
+     * open, when Ctrl/Meta/Alt is held (browser zoom, Alt+digit panels), or when
+     * the stage itself has focus -- then OSD's own canvas-key handler owns the
+     * keys, so nothing fires twice. Zoom keys are ignored when the record forbids
+     * zooming; rotation stays available. Plain Up/Down stay with OSD (image
+     * panning) and page scroll. Single-character keys are skipped while the
+     * visitor has turned them off.
+     *
+     * @param {{register: Function}} keys  the immersive key dispatcher
+     * @param {IvViewer} viewer
+     * @param {HTMLElement} stageEl        the OSD mount element ([data-immersive-image])
+     * @param {number} [priority=50]       runs after modal (10), grid (20), dropdown (30), panels (40)
+     * @param {() => boolean} [charKeysEnabled]  whether single-character keys are on; reads the switch by default
+     */
+    function registerViewerNavKeys(keys, viewer, stageEl, priority = 50, charKeysEnabled = () => readCharKeysEnabled(pageStorage())) {
+        keys.register(priority, (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return false;
+            const key = e.key;
+            if (typeof key === 'string' && key.length === 1 && !charKeysEnabled()) {
+                return false;
+            }
+            const zoomIn = key === '+' || key === '=' || (e.shiftKey && key === 'ArrowUp');
+            const zoomOut = key === '-' || key === '_' || (e.shiftKey && key === 'ArrowDown');
+            const prev = !e.shiftKey && key === 'ArrowLeft';
+            const next = !e.shiftKey && key === 'ArrowRight';
+            const reset = key === '0';
+            const rotateCW = key === 'r';
+            const rotateCCW = key === 'R';
+            if (!zoomIn && !zoomOut && !prev && !next && !reset && !rotateCW && !rotateCCW) return false;
+            if (isTypingTarget(e.target)) return false;
+            if (stageEl && stageEl.contains(document.activeElement)) return false;
+            if (document.querySelector(OVERLAY_OPEN_SELECTOR)) return false;
+            if ((zoomIn || zoomOut) && !viewer.allowZoom) return false;
+            if (prev) viewer.prev();
+            else if (next) viewer.next();
+            else if (reset) viewer.resetView();
+            else if (rotateCW) viewer.rotateRight();
+            else if (rotateCCW) viewer.rotateLeft();
+            else if (zoomIn) viewer.zoomIn();
+            else viewer.zoomOut();
+            return true;
+        });
+    }
+
     /** Minimal dependency-free event emitter (rxjs-compatible `subscribe` shape). */
     class Emitter {
         constructor() {
@@ -1199,8 +1340,10 @@
          * @param {string[]} opts.services     ordered IIIF image-service URLs (all pages)
          * @param {number} [opts.startOrder=0] initial 0-based page index
          * @param {number} [opts.maxZoom]
+         * @param {() => boolean} [opts.charKeysEnabled] whether single-character keys are on; reads the switch by default
          */
         constructor(opts) {
+            this.charKeysEnabled = opts.charKeysEnabled || (() => readCharKeysEnabled(pageStorage()));
             this.services = opts.services;
             this.total = opts.services.length;
             this.current = Math.max(0, Math.min(opts.startOrder ?? 0, this.total - 1));
@@ -1254,6 +1397,11 @@
 
             this.viewer.openseadragon.addHandler('canvas-key', (e) => {
                 const key = e.originalEvent.key;
+                // With the single-character switch off, the focused image ignores those keys as well, OSD's own included.
+                if (typeof key === 'string' && key.length === 1 && !this.charKeysEnabled()) {
+                    e.preventDefaultAction = true;
+                    return;
+                }
                 if (key === 'ArrowRight') this.next();
                 else if (key === 'ArrowLeft') this.prev();
                 else if (key === '0') {
@@ -2139,91 +2287,6 @@
         return nestTextLevels({ blocks, lines, words });
     }
 
-    /** Central keydown dispatcher for the immersive view. */
-
-    /** Overlays/panels/popovers that own the arrow and zoom keys while open. */
-    const OVERLAY_OPEN_SELECTOR =
-        '#immersiveGridOverlay:not([hidden]), #immersiveShortcuts:not([hidden]), #immersivePageDropdown:not([hidden]), .immersive__panel-left.is-open, .popover.show';
-
-    /**
-     * Creates the immersive key dispatcher: one document-level keydown listener,
-     * handlers consulted in ascending priority order, the first handler that
-     * returns true consumes the event. This keeps the overlay precedence (modal →
-     * grid → dropdown → panels) declared in one place instead of guard selectors
-     * scattered over independent listeners. Pure + tested.
-     *
-     * @returns {{register:Function, handleEvent:Function, attach:Function}}
-     */
-    function createKeyDispatcher() {
-        const handlers = [];
-        return {
-            /**
-             * @param {number} priority  lower runs first
-             * @param {(event: KeyboardEvent) => boolean} handler  true = consumed
-             */
-            register(priority, handler) {
-                handlers.push({ priority, handler });
-                handlers.sort((a, b) => a.priority - b.priority);
-            },
-            /** @returns {boolean} whether any handler consumed the event */
-            handleEvent(event) {
-                for (const { handler } of handlers) {
-                    if (handler(event)) return true;
-                }
-                return false;
-            },
-            /** Binds the single keydown listener. */
-            attach(target) {
-                target.addEventListener('keydown', (e) => {
-                    if (this.handleEvent(e)) e.preventDefault();
-                });
-            },
-        };
-    }
-
-    /**
-     * Registers the viewer navigation shortcuts (page Left/Right, reset 0, zoom
-     * +/- and Shift+Up/Down, rotate r / Shift+R) on the shared dispatcher so they
-     * work without first clicking the OSD stage -- the same keys the help modal
-     * advertises. Bails when the user is typing, when an overlay/panel/popover is
-     * open, when Ctrl/Meta/Alt is held (browser zoom, Alt+digit panels), or when
-     * the stage itself has focus -- then OSD's own canvas-key handler owns the
-     * keys, so nothing fires twice. Zoom keys are ignored when the record forbids
-     * zooming; rotation stays available. Plain Up/Down stay with OSD (image
-     * panning) and page scroll.
-     *
-     * @param {{register: Function}} keys  the immersive key dispatcher
-     * @param {IvViewer} viewer
-     * @param {HTMLElement} stageEl        the OSD mount element ([data-immersive-image])
-     * @param {number} [priority=50]       runs after modal (10), grid (20), dropdown (30), panels (40)
-     */
-    function registerViewerNavKeys(keys, viewer, stageEl, priority = 50) {
-        keys.register(priority, (e) => {
-            if (e.ctrlKey || e.metaKey || e.altKey) return false;
-            const key = e.key;
-            const zoomIn = key === '+' || key === '=' || (e.shiftKey && key === 'ArrowUp');
-            const zoomOut = key === '-' || key === '_' || (e.shiftKey && key === 'ArrowDown');
-            const prev = !e.shiftKey && key === 'ArrowLeft';
-            const next = !e.shiftKey && key === 'ArrowRight';
-            const reset = key === '0';
-            const rotateCW = key === 'r';
-            const rotateCCW = key === 'R';
-            if (!zoomIn && !zoomOut && !prev && !next && !reset && !rotateCW && !rotateCCW) return false;
-            if (isTypingTarget(e.target)) return false;
-            if (stageEl && stageEl.contains(document.activeElement)) return false;
-            if (document.querySelector(OVERLAY_OPEN_SELECTOR)) return false;
-            if ((zoomIn || zoomOut) && !viewer.allowZoom) return false;
-            if (prev) viewer.prev();
-            else if (next) viewer.next();
-            else if (reset) viewer.resetView();
-            else if (rotateCW) viewer.rotateRight();
-            else if (rotateCCW) viewer.rotateLeft();
-            else if (zoomIn) viewer.zoomIn();
-            else viewer.zoomOut();
-            return true;
-        });
-    }
-
     /** OCR text ↔ image region hover linking for the immersive fulltext panel (block > line > word). */
 
     const ACTIVE_CLASS = 'is-linked-active';
@@ -2715,12 +2778,15 @@
      * no-op while another immersive overlay is open — no overlay stacking — or
      * while typing in a form field. Focus is trapped inside the dialog (grid
      * pattern) and restored on close. Registers `?`/Escape on the key dispatcher
-     * with the highest precedence (priority 10).
+     * with the highest precedence (priority 10). The dialog holds the switch for
+     * single-character shortcuts; with them off, `?` no longer opens it and the
+     * rail trigger is marked with `data-char-keys-off`.
      *
      * @param {Function} closePanels  closes the open left panel(s)
      * @param {{register: Function}} keys  the immersive key dispatcher
+     * @param {Storage} [storage]  where the single-character switch is kept
      */
-    function setupShortcutsModal(closePanels, keys) {
+    function setupShortcutsModal(closePanels, keys, storage = pageStorage()) {
         const overlay = document.getElementById('immersiveShortcuts');
         const trigger = document.querySelector('[data-immersive-shortcuts-trigger]');
         if (!overlay || !trigger) return;
@@ -2740,12 +2806,32 @@
         }
         const dialog = overlay.querySelector('.immersive__shortcuts-dialog');
         const closeBtn = overlay.querySelector('.immersive__shortcuts-close');
+        const charKeysToggle = overlay.querySelector('[data-immersive-shortcuts-char-keys]');
+        // The trigger carries the state, so it stays visible on touch-only devices while `?` cannot open the dialog.
+        // Another tab or a page restored from the back/forward cache may have changed the switch.
+        const syncCharKeys = () => {
+            const enabled = readCharKeysEnabled(storage);
+            trigger.toggleAttribute('data-char-keys-off', !enabled);
+            if (charKeysToggle) {
+                charKeysToggle.checked = enabled;
+            }
+        };
+        syncCharKeys();
+        globalThis.addEventListener('storage', syncCharKeys);
+        globalThis.addEventListener('pageshow', syncCharKeys);
+        if (charKeysToggle) {
+            charKeysToggle.addEventListener('change', () => {
+                writeCharKeysEnabled(storage, charKeysToggle.checked);
+                syncCharKeys();
+            });
+        }
         let opener = null;
         let trapHandler = null;
         const otherOverlayOpen = () =>
             !!document.querySelector('#immersiveGridOverlay:not([hidden]), #immersivePageDropdown:not([hidden]), .immersive__panel-left.is-open, .popover.show');
         const openShortcuts = () => {
             if (!overlay.hidden || otherOverlayOpen()) return;
+            syncCharKeys();
             opener = document.activeElement;
             overlay.hidden = false;
             trigger.setAttribute('aria-expanded', 'true');
@@ -2766,6 +2852,10 @@
             const restore = opener && opener !== document.body ? opener : trigger;
             opener = null;
             if (restore && typeof restore.focus === 'function') restore.focus();
+            // A trigger hidden on a touch-only device cannot take the focus; the first rail button keeps the focus in the view.
+            if (globalThis.document.activeElement !== restore) {
+                globalThis.document.querySelector('.immersive__tool-btn')?.focus();
+            }
         };
         trigger.addEventListener('click', () => {
             if (!overlay.hidden) {
@@ -2784,7 +2874,7 @@
                 closeShortcuts();
                 return true;
             }
-            if (e.key === '?' && overlay.hidden && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target) && !otherOverlayOpen()) {
+            if (e.key === '?' && overlay.hidden && !e.ctrlKey && !e.metaKey && !e.altKey && readCharKeysEnabled(storage) && !isTypingTarget(e.target) && !otherOverlayOpen()) {
                 e.preventDefault();
                 openShortcuts();
                 return true;

@@ -3,7 +3,7 @@
  * listener, handlers consulted in priority order, first consumer wins.
  */
 import { jest } from '@jest/globals';
-import { createKeyDispatcher, registerViewerNavKeys } from '../ivKeys.mjs';
+import { createKeyDispatcher, registerViewerNavKeys, readCharKeysEnabled, writeCharKeysEnabled, pageStorage } from '../ivKeys.mjs';
 
 describe('createKeyDispatcher', () => {
     test('consults handlers in priority order and stops at the first consumer', () => {
@@ -172,5 +172,106 @@ describe('registerViewerNavKeys', () => {
         expect(dispatch('a')).toBe(false);
         expect(dispatch('ArrowUp')).toBe(false);
         expect(dispatch('ArrowDown')).toBe(false);
+    });
+});
+
+describe('single-character shortcuts switch', () => {
+    const memoryStorage = () => {
+        const data = {};
+        return { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+    };
+    const viewerStub = () => ({ allowZoom: true, prev: jest.fn(), next: jest.fn(), resetView: jest.fn(), zoomIn: jest.fn(), zoomOut: jest.fn(), rotateLeft: jest.fn(), rotateRight: jest.fn() });
+
+    test('is on by default, also when the storage cannot be read', () => {
+        expect(readCharKeysEnabled(memoryStorage())).toBe(true);
+        expect(
+            readCharKeysEnabled({
+                getItem: () => {
+                    throw new Error('blocked');
+                },
+            })
+        ).toBe(true);
+    });
+
+    test('remembers that the visitor turned the keys off and on again', () => {
+        const storage = memoryStorage();
+        writeCharKeysEnabled(storage, false);
+        expect(readCharKeysEnabled(storage)).toBe(false);
+        writeCharKeysEnabled(storage, true);
+        expect(readCharKeysEnabled(storage)).toBe(true);
+    });
+
+    test('keeps the choice for the page when the storage refuses it, until a write succeeds again', () => {
+        const blocked = {
+            getItem: () => null,
+            setItem: () => {
+                throw new Error('blocked');
+            },
+        };
+        writeCharKeysEnabled(blocked, false);
+        expect(readCharKeysEnabled(blocked)).toBe(false);
+
+        const working = memoryStorage();
+        writeCharKeysEnabled(working, true);
+        expect(readCharKeysEnabled(blocked)).toBe(true);
+    });
+
+    test('the storage of the page is null where the browser denies access to it', () => {
+        expect(pageStorage()).toBe(globalThis.localStorage);
+        const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+        Object.defineProperty(globalThis, 'localStorage', {
+            configurable: true,
+            get: () => {
+                throw new Error('SecurityError');
+            },
+        });
+        try {
+            expect(pageStorage()).toBeNull();
+            expect(readCharKeysEnabled(pageStorage())).toBe(true);
+        } finally {
+            Object.defineProperty(globalThis, 'localStorage', original);
+        }
+    });
+
+    test('the navigation keys read the switch of the page without being told to', () => {
+        document.body.innerHTML = '<div data-immersive-image tabindex="-1"></div>';
+        const keys = createKeyDispatcher();
+        const viewer = viewerStub();
+        registerViewerNavKeys(keys, viewer, document.querySelector('[data-immersive-image]'));
+        const press = (key) => keys.handleEvent({ key, target: document.body });
+
+        writeCharKeysEnabled(globalThis.localStorage, false);
+        expect(press('r')).toBe(false);
+        expect(viewer.rotateRight).not.toHaveBeenCalled();
+
+        writeCharKeysEnabled(globalThis.localStorage, true);
+        expect(press('r')).toBe(true);
+        expect(viewer.rotateRight).toHaveBeenCalled();
+        globalThis.localStorage.clear();
+    });
+
+    test('a key event without a key, as autofill sends it, is left alone', () => {
+        document.body.innerHTML = '<div data-immersive-image tabindex="-1"></div>';
+        const keys = createKeyDispatcher();
+        registerViewerNavKeys(keys, viewerStub(), document.querySelector('[data-immersive-image]'), 50, () => false);
+        expect(() => keys.handleEvent({ target: document.body })).not.toThrow();
+    });
+
+    test('turned off: character keys are left alone, arrow keys keep working', () => {
+        document.body.innerHTML = '<div data-immersive-image tabindex="-1"></div>';
+        const keys = createKeyDispatcher();
+        const viewer = viewerStub();
+        registerViewerNavKeys(keys, viewer, document.querySelector('[data-immersive-image]'), 50, () => false);
+        const press = (key, extra = {}) => keys.handleEvent({ key, target: document.body, ...extra });
+
+        ['0', 'r', 'R', '+', '-'].forEach((key) => expect(press(key)).toBe(false));
+        expect(viewer.resetView).not.toHaveBeenCalled();
+        expect(viewer.rotateRight).not.toHaveBeenCalled();
+        expect(viewer.zoomIn).not.toHaveBeenCalled();
+
+        expect(press('ArrowRight')).toBe(true);
+        expect(viewer.next).toHaveBeenCalled();
+        expect(press('ArrowUp', { shiftKey: true })).toBe(true);
+        expect(viewer.zoomIn).toHaveBeenCalled();
     });
 });
