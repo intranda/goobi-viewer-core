@@ -6,7 +6,7 @@
     <!-- IIIF AUTH LOGIN, CLOSING THE TAB CONTINUES THE FLOW -->
     <ui:define name="content">
         <script>
-            window.opener.postMessage({ type: 'login', status: 'ok' }, '#{userBean.origin}');
+            window.opener.postMessage({ type: 'login', status: 'ok' }, '#{htmlSanitizer.escapeForJavaScript(userBean.consumeOrigin())}');
             window.close();
         </script>
     </ui:define>

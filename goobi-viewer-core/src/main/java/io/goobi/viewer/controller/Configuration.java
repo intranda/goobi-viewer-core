@@ -36,6 +36,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -118,6 +119,7 @@ import io.goobi.viewer.model.security.authentication.LocalAuthenticationProvider
 import io.goobi.viewer.model.security.authentication.OpenIdProvider;
 import io.goobi.viewer.model.security.authentication.VuFindProvider;
 import io.goobi.viewer.model.security.authentication.XServiceProvider;
+import io.goobi.viewer.model.seo.MetadataRole;
 import io.goobi.viewer.model.termbrowsing.BrowsingMenuFieldConfig;
 import io.goobi.viewer.model.transkribus.TranskribusUtils;
 import io.goobi.viewer.model.translations.admin.TranslationGroup;
@@ -167,6 +169,11 @@ public class Configuration extends AbstractConfiguration {
      */
     private static final String FACET_CONFIG_PATH_PREFIX = "search.facets.";
 
+    /**
+     * XML path prefix whose overrides invalidate {@link #metadataRoleOverrides}.
+     */
+    private static final String METADATA_ROLES_CONFIG_PATH_PREFIX = "metadataRoles";
+
     private Set<String> stopwords;
 
     /**
@@ -177,6 +184,12 @@ public class Configuration extends AbstractConfiguration {
      * own default). Invalidated on config reload and on {@link #overrideValue(String, Object)} for {@code search.facets.*} paths.
      */
     private final ConcurrentHashMap<String, Optional<String>> facetFieldPropertyCache = new ConcurrentHashMap<>();
+
+    /**
+     * Field lists of the metadata roles overridden in the configuration; roles that are not overridden are absent. Null means not yet read;
+     * reset on config reload and on {@link #overrideValue(String, Object)} for {@code metadataRoles} paths.
+     */
+    private volatile Map<MetadataRole, List<String>> metadataRoleOverrides;
 
     /** Guards the "deprecated flat facet config" ERROR so it is logged at most once per Configuration instance. */
     private volatile boolean legacyFacetConfigLogged = false;
@@ -211,6 +224,7 @@ public class Configuration extends AbstractConfiguration {
                         // after the default config file has been modified on disk.
                         if (builder.getReloadingController().checkForReloading(null)) {
                             facetFieldPropertyCache.clear();
+                            metadataRoleOverrides = null;
                         }
                     });
         } else {
@@ -242,6 +256,7 @@ public class Configuration extends AbstractConfiguration {
                             // Local config changed on disk — drop cached facet-field lookups so they get
                             // re-resolved against the freshly-parsed XML.
                             facetFieldPropertyCache.clear();
+                            metadataRoleOverrides = null;
                             if (System.currentTimeMillis() - localConfigDisabledTimestamp > 1000) {
                                 localConfigDisabled = false;
                                 logger.info("Local configuration file '{}' reloaded.", fileLocal.getAbsolutePath());
@@ -4263,6 +4278,9 @@ public class Configuration extends AbstractConfiguration {
         if (property != null && property.startsWith(FACET_CONFIG_PATH_PREFIX)) {
             facetFieldPropertyCache.clear();
         }
+        if (property != null && property.startsWith(METADATA_ROLES_CONFIG_PATH_PREFIX)) {
+            metadataRoleOverrides = null;
+        }
     }
 
     /**
@@ -4272,6 +4290,70 @@ public class Configuration extends AbstractConfiguration {
      */
     int getFacetFieldPropertyCacheSize() {
         return facetFieldPropertyCache.size();
+    }
+
+    /**
+     * Returns the Solr fields of the given metadata role in priority order. A non-empty list configured under {@code metadataRoles} replaces the
+     * built-in default list completely.
+     *
+     * @param role metadata role
+     * @return configured field list if overridden, otherwise {@link MetadataRole#getDefaultFields()}
+     * @should return override replacing defaults
+     * @should return defaults if not overridden
+     * @should ignore unknown role and empty list
+     * @should accept catalogue roles
+     * @should reflect override value
+     */
+    public List<String> getMetadataRoleFields(MetadataRole role) {
+        List<String> fields = getMetadataRoleOverrides().get(role);
+        return fields != null ? fields : role.getDefaultFields();
+    }
+
+    /**
+     * Checks whether the given metadata role has a non-empty field list in the configuration.
+     *
+     * @param role metadata role
+     * @return true if the configuration overrides the default fields of the role; false otherwise
+     * @should return false for empty role element
+     */
+    public boolean isMetadataRoleOverridden(MetadataRole role) {
+        return getMetadataRoleOverrides().containsKey(role);
+    }
+
+    private Map<MetadataRole, List<String>> getMetadataRoleOverrides() {
+        Map<MetadataRole, List<String>> ret = metadataRoleOverrides;
+        if (ret == null) {
+            // Touching the configs first lets the reload listeners reset the cache before it is filled again
+            getConfig();
+            getConfigLocal();
+            ret = readMetadataRoleOverrides();
+            metadataRoleOverrides = ret;
+        }
+        return ret;
+    }
+
+    private Map<MetadataRole, List<String>> readMetadataRoleOverrides() {
+        Map<MetadataRole, List<String>> map = new EnumMap<>(MetadataRole.class);
+        for (HierarchicalConfiguration<ImmutableNode> roleConfig : getLocalConfigurationsAt("metadataRoles.role")) {
+            String name = roleConfig.getString("[@name]");
+            Optional<MetadataRole> role = MetadataRole.getByConfigName(name);
+            if (role.isEmpty()) {
+                logger.warn("Unknown metadata role '{}' in metadataRoles configuration; ignoring.", name);
+                continue;
+            }
+            List<String> fields = new ArrayList<>();
+            for (String field : roleConfig.getList(String.class, "field", Collections.emptyList())) {
+                if (StringUtils.isNotBlank(field)) {
+                    fields.add(field.trim());
+                }
+            }
+            if (fields.isEmpty()) {
+                logger.warn("Metadata role '{}' has no fields in metadataRoles configuration; using the default fields.", name);
+                continue;
+            }
+            map.put(role.get(), Collections.unmodifiableList(fields));
+        }
+        return Collections.unmodifiableMap(map);
     }
 
     /**

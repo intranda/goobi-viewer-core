@@ -99,7 +99,7 @@
 		<tei-conversion.version>1.4.0</tei-conversion.version>
 		<intranda-content-view.version>0.7.2</intranda-content-view.version>
 		<iiif-api-model.version>3.3.1</iiif-api-model.version>
-		<normdataimporter.version>2.1.6</normdataimporter.version>
+		<normdataimporter.version>2.1.7</normdataimporter.version>
 
 		<!-- other libraries -->
 		<activemq.version>6.4.0</activemq.version>
@@ -138,7 +138,7 @@
 		<jersey.version>3.1.12</jersey.version>
 		<jersey-guava.version>2.26-b03</jersey-guava.version>
 		<jsoup.version>1.24.1</jsoup.version>
-		<mariadb-java-client.version>3.5.10</mariadb-java-client.version>
+		<mariadb-java-client.version>3.5.11</mariadb-java-client.version>
 		<!-- see dependencyManagement below -->
 		<netty.version>4.2.21.Final</netty.version>
 		<omnifaces.version>4.7.13</omnifaces.version>

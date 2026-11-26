@@ -281,7 +281,7 @@ public class AuthorizationFlowResource {
      * @param origin candidate origin value
      * @return true if non-null and well-formed
      */
-    static boolean isValidOrigin(String origin) {
+    public static boolean isValidOrigin(String origin) {
         return origin != null && VALID_ORIGIN.matcher(origin).matches();
     }
 

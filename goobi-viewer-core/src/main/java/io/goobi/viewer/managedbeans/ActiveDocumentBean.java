@@ -2164,6 +2164,15 @@ public class ActiveDocumentBean implements Serializable {
     }
 
     /**
+     * Returns the view manager of the loaded record without loading or updating a record.
+     *
+     * @return the current view manager; null if no record is loaded
+     */
+    public ViewManager getLoadedViewManager() {
+        return viewManager;
+    }
+
+    /**
      * Checks if there is an anchor in this docStruct's hierarchy.
      *
      * @return true if the current record has an anchor (i.e. is a child of a multi-volume work), false otherwise

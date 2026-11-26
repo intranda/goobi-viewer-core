@@ -67,6 +67,30 @@
                                 </div>
                             </div>
 
+                            <!-- DESCRIPTION -->
+                            <div class="form-group form-row">
+                                <div class="col-2 control-label admin__form-label">
+                                    <label for="mainThemeDescription">#{msg.admin__themes__general_description__label}:</label>
+                                </div>
+                                <div class="col-9 admin__form-input">
+                                    <h:inputTextarea
+                                            value="#{theme.description}"
+                                            id="mainThemeDescription"
+                                            rows="3"
+                                            styleClass="form-control" />
+                                    <span class="admin__form-help-text">#{msg.admin__themes__general_description__help}</span>
+                                </div>
+                                <div class="col-1 admin__form-help-icon">
+                                    <button
+                                            type="button"
+                                            class="btn btn--clean"
+                                            data-toggle="helptext"
+                                            aria-label="inline help icon">
+                                        <util:icon icon="help" />
+                                    </button>
+                                </div>
+                            </div>
+
                             <!-- LOGO UPLOAD -->
                             <h:panelGroup
                                     id="logoPanel"

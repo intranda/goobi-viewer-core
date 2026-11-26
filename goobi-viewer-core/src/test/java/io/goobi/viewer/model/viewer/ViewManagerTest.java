@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -203,6 +204,78 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(30, pages.size());
         Assertions.assertEquals(152, pages.get(0).getOrder());
         Assertions.assertEquals(181, pages.get(pages.size() - 1).getOrder());
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies return cached tags for same language
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldReturnCachedTagsForSameLanguage() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+
+        String first = viewManager.getHighwirePressMetaTags(Locale.GERMAN);
+        Assertions.assertSame(first, viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies return empty string if access ticket required
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldReturnEmptyStringIfAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        viewManager.setRecordAccessTicketRequired(true);
+
+        Assertions.assertEquals("", viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies not serve cached tags while access ticket required
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldNotServeCachedTagsWhileAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+
+        Assertions.assertFalse(viewManager.getHighwirePressMetaTags(Locale.GERMAN).isEmpty());
+        viewManager.setRecordAccessTicketRequired(true);
+        Assertions.assertEquals("", viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getDublinCoreMetaTags()
+     * @verifies return empty string if access ticket required
+     */
+    @Test
+    void getDublinCoreMetaTags_shouldReturnEmptyStringIfAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        Assertions.assertFalse(viewManager.getDublinCoreMetaTags().isEmpty());
+        viewManager.setRecordAccessTicketRequired(true);
+
+        Assertions.assertEquals("", viewManager.getDublinCoreMetaTags());
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies recompute after language change
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldRecomputeAfterLanguageChange() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        viewManager.getTopStructElement().getMetadataFields().put("MD_TITLE_LANG_DE", List.of("Deutscher Titel"));
+        viewManager.getTopStructElement().getMetadataFields().put("MD_TITLE_LANG_EN", List.of("English title"));
+
+        String german = viewManager.getHighwirePressMetaTags(Locale.GERMAN);
+        Assertions.assertTrue(german.contains("Deutscher Titel"), german);
+        String english = viewManager.getHighwirePressMetaTags(Locale.ENGLISH);
+        Assertions.assertTrue(english.contains("English title"), english);
+        Assertions.assertFalse(english.contains("Deutscher Titel"), english);
     }
 
     /**

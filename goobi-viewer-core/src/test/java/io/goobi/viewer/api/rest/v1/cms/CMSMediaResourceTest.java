@@ -23,11 +23,13 @@ package io.goobi.viewer.api.rest.v1.cms;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,8 +38,10 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.apache.commons.collections4.Equator;
+import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +61,7 @@ import io.goobi.viewer.model.cms.media.CMSMediaItemMetadata;
 import io.goobi.viewer.model.cms.media.MediaItem;
 import io.goobi.viewer.model.cms.media.MediaList;
 import io.goobi.viewer.model.security.user.User;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
 
@@ -352,7 +357,7 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
      * @throws Exception
      */
     private Object[] uploadAs(User user) throws Exception {
-        String filename = "upload-test-" + System.nanoTime() + ".txt";
+        String filename = "upload-test-" + System.nanoTime() + ".jpg";
         Path mediaFile = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
                 DataManager.getInstance().getConfiguration().getCmsMediaFolder()).resolve(filename);
         try (MockedStatic<UserLoggedInFilter> filter = Mockito.mockStatic(UserLoggedInFilter.class);
@@ -387,5 +392,74 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
         Object[] result = uploadAs(null);
         assertEquals(403, ((Response) result[0]).getStatus());
         assertFalse(Files.exists((Path) result[1]));
+    }
+
+    /**
+     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, FormDataContentDisposition)
+     * @verifies reject file types outside the media filter
+     */
+    @Test
+    void uploadMediaFiles_shouldRejectFileTypesOutsideTheMediaFilter() throws Exception {
+        Path mediaFolder = getCmsMediaFolder();
+        for (String name : List.of("poc.html", "poc.HTML", "poc.xml", "poc.svg.html")) {
+            InputStream in = new ByteArrayInputStream("<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8));
+            Response response = resource.uploadMediaFiles(true, name, in, null);
+            assertEquals(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode(), response.getStatus(), name);
+            assertFalse(Files.exists(mediaFolder.resolve(name)), name);
+        }
+    }
+
+    /**
+     * @see CMSMediaResource#getSvgContent(String, HttpServletResponse)
+     * @verifies set sandbox and nosniff headers
+     */
+    @Test
+    void getSvgContent_shouldSetSandboxAndNosniffHeaders() throws Exception {
+        Path file = createCmsMediaFile("gvc-sandbox-test.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        try {
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+            assertNotNull(CMSMediaResource.getSvgContent("gvc-sandbox-test.svg", response));
+            Mockito.verify(response).setHeader("Content-Security-Policy", "sandbox");
+            Mockito.verify(response).setHeader("X-Content-Type-Options", "nosniff");
+        } finally {
+            deleteCmsMediaFile(file);
+        }
+    }
+
+    /**
+     * @see CMSMediaResource#getMediaItemContent(String, HttpServletResponse)
+     * @verifies set sandbox and nosniff headers
+     */
+    @Test
+    void getMediaItemContent_shouldSetSandboxAndNosniffHeaders() throws Exception {
+        Path file = createCmsMediaFile("gvc-sandbox-test.html", "<p>fragment</p>");
+        try {
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+            assertTrue(CMSMediaResource.getMediaItemContent("gvc-sandbox-test.html", response).contains("fragment"));
+            Mockito.verify(response).setHeader("Content-Security-Policy", "sandbox");
+            Mockito.verify(response).setHeader("X-Content-Type-Options", "nosniff");
+        } finally {
+            deleteCmsMediaFile(file);
+        }
+    }
+
+    private static Path getCmsMediaFolder() {
+        return Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
+                DataManager.getInstance().getConfiguration().getCmsMediaFolder());
+    }
+
+    private static Path createCmsMediaFile(String name, String content) throws IOException {
+        Path folder = getCmsMediaFolder();
+        Files.createDirectories(folder);
+        return Files.writeString(folder.resolve(name), content);
+    }
+
+    private static void deleteCmsMediaFile(Path file) throws IOException {
+        Files.deleteIfExists(file);
+        try (Stream<Path> rest = Files.list(file.getParent())) {
+            if (rest.findAny().isEmpty()) {
+                Files.delete(file.getParent());
+            }
+        }
     }
 }

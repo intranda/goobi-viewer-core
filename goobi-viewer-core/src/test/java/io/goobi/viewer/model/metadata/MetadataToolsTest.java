@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
@@ -410,5 +411,41 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
             Assertions.assertNull(MetadataTools.getAuthorityDataRecord("https://viaf.org/viaf/1")); // not in the test config
             importer.verifyNoInteractions();
         }
+    }
+
+    /**
+     * @see MetadataTools#generateDublinCoreMetaTags(StructElement, Locale)
+     * @verifies escape all attribute values
+     */
+    @Test
+    void generateDublinCoreMetaTags_shouldEscapeAllAttributeValues() {
+        StructElement se = Mockito.spy(new StructElement());
+        se.setMetadataFields(new HashMap<>(
+                Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_PUBLISHER", List.of("A & B"))));
+
+        String result = MetadataTools.generateDublinCoreMetaTags(se, Locale.GERMAN);
+        Assertions.assertTrue(result.contains("content=\"&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr\""));
+        Assertions.assertTrue(result.contains("content=\"A &amp; B\""));
+        Assertions.assertFalse(result.contains("<und>"));
+        Assertions.assertFalse(result.contains("&amp;amp;"));
+    }
+
+    /**
+     * @see MetadataTools#generateHighwirePressMetaTags(StructElement, StructElement, List, Locale)
+     * @verifies escape all attribute values
+     */
+    @Test
+    void generateHighwirePressMetaTags_shouldEscapeAllAttributeValues() throws Exception {
+        StructElement se = Mockito.spy(new StructElement());
+        se.setMetadataFields(new HashMap<>(
+                Map.of("MD_TITLE", List.of("Über \"Zitate\" <und> & mehr"), "MD_INFORMATION", List.of("Beispielzusammenfassung"), "MD_PI_DOI",
+                        List.of("10.1234/a<b>&c"))));
+        Mockito.doReturn("https://example.org/viewer/metadata/PPN1/1/?a=1&b=2").when(se).getMetadataUrl();
+
+        String result = MetadataTools.generateHighwirePressMetaTags(se, null, List.of(), Locale.GERMAN);
+        Assertions.assertTrue(result.contains("content=\"https://example.org/viewer/metadata/PPN1/1/?a=1&amp;b=2\""));
+        Assertions.assertTrue(result.contains("content=\"&Uuml;ber &quot;Zitate&quot; &lt;und&gt; &amp; mehr\""));
+        Assertions.assertTrue(result.contains("<meta name=\"citation_doi\" content=\"10.1234/a&lt;b&gt;&amp;c\" />"), result);
+        Assertions.assertFalse(result.contains("&amp;amp;"));
     }
 }
