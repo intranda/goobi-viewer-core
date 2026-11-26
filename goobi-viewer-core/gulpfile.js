@@ -26,6 +26,7 @@ const autoprefixer = require('autoprefixer');
 const reporter = require('postcss-reporter');
 const { depsPathsJS, depsPathsCSS, tablerIconSources } = require('./gulp/depsPaths');
 const replaywebpagePatch = require('./gulp/replaywebpagePatch');
+const bootstrapCss = require('./gulp/bootstrapCss');
 const voyagerRelease = require('./gulp/voyagerRelease');
 const tokenCheck = require('./gulp/tokenCheck');
 const tokenReport = require('./gulp/tokenCheck/report');
@@ -764,6 +765,28 @@ function patchReplayWebPage() {
 }
 
 /**
+ * Regenerates the Bootstrap stylesheet from node_modules, with rem lengths scaled for the
+ * viewer's 10px root font size. See gulp/bootstrapCss.js.
+ *
+ * @returns {Promise<void>} Resolves once the stylesheet has been written.
+ */
+function generateBootstrapCss() {
+    const started = process.hrtime.bigint();
+    const { version, file, bytes } = bootstrapCss.generate();
+
+    logTask({
+        name: 'bootstrap-css',
+        started,
+        genCount: 1,
+        copyCount: 0,
+        projOut: [file],
+        extra: [`bootstrap@${version} (${Math.round(bytes / 1024)} KB)`],
+    });
+
+    return Promise.resolve();
+}
+
+/**
  * Replaces the vendored Voyager files with the release pinned in libs/voyager/voyager-release.json,
  * or with the release given as --release=X.Y.Z. See gulp/voyagerRelease.js.
  *
@@ -1074,7 +1097,7 @@ exports.dev = watchMode;
 // The order matters: patchReplayWebPage overwrites ui.js and must run AFTER
 // copyDependencies, so the patch survives even if a merge reintroduces the
 // ui.js entry in depsPaths. See gulp/replaywebpagePatch.js.
-exports['copy-deps'] = gulp.series(copyDependencies, patchReplayWebPage);
+exports['copy-deps'] = gulp.series(copyDependencies, patchReplayWebPage, generateBootstrapCss);
 exports['update-voyager'] = updateVoyager;
 exports['sync-all'] = fullSync;
 exports.target = printTargets;
@@ -1090,6 +1113,7 @@ exports.icons = buildIcons;
    - npm run dev        → starts watchers (no initial full sync; run npm run sync separately if needed)
    - npm run copyDeps   → copies declared 3rd-party assets, then regenerates
                           the patched replaywebpage bundle (see gulp/replaywebpagePatch.js)
+                          and the Bootstrap stylesheet (see gulp/bootstrapCss.js)
    - npm run update-voyager → re-extracts the pinned Voyager release into libs/voyager
                           (-- --release=X.Y.Z switches versions, see gulp/voyagerRelease.js)
    - npm run icons      → rebuilds Tabler SVG sprite assets
