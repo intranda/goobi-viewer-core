@@ -159,10 +159,11 @@
                                         <h:inputText
                                             id="feedbackModal__feedbackEmail"
                                             pt:autocomplete="email"
-                                            label="feedbackEmail"
+                                            label="#{msg.email}"
                                             pt:type="email"
                                             immediate="true"
                                             required="true"
+                                            requiredMessage="#{msg.errFeedbackEmailRequired}"
                                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             pt:data-require-input-text="feedbackInput"
                                             pt:aria-describedby="#{cc.clientId}:feedbackModal__feedbackEmailMessages"

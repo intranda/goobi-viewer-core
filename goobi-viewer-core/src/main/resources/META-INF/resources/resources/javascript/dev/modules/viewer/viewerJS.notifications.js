@@ -274,7 +274,9 @@ var viewerJS = (function (viewer) {
 
     function showJsfMessagesAsSweetAlert(e) {
         if (e === undefined) {
-            viewer.accessibility?.showErrorsInDialog?.();
+            if (!viewer.accessibility?.showErrorsInDialog?.()) {
+                viewer.accessibility?.focusFirstInvalidField?.();
+            }
         }
         if (e == undefined || (e.responseText && e.responseText.includes('<ul id="messages">'))) {
             //only apply if messages div has been updated

@@ -19,6 +19,9 @@
         <main
             id="fullscreenViewImage"
             class="fullscreen__view-image">
+            <!-- TITLE WHILE THE SIDEBAR IS CLOSED -->
+            <h1 class="fullscreen__view-title">#{activeDocumentBean.titleBarLabel}</h1>
+
             <ui:fragment rendered="#{activeDocumentBean.viewManager.pageNavigation.name() == 'SEQUENCE'}">
                 <!-- PAGE UPDATE -->
                 <h:form>

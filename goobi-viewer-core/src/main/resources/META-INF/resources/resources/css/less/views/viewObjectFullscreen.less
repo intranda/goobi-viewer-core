@@ -283,6 +283,14 @@
         }
     }
 
+    &__view-title {
+        .mx-sr-only();
+    }
+
+    &__view-image:has(&__view-sidebar-open:not([class~='in'])) &__view-title {
+        display: none;
+    }
+
     &__view-image {
         flex-grow: 1;
 

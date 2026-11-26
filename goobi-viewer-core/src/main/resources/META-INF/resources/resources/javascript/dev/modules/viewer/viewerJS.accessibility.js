@@ -338,6 +338,20 @@ var viewerJS = (function (viewer) {
         },
 
         /**
+         * After a page reload, moves the focus to the first field a form has marked as invalid. Forms opt in with data-focus-invalid.
+         *
+         * @returns {boolean} true when a field took the focus
+         */
+        focusFirstInvalidField() {
+            const field = document.querySelector('form[data-focus-invalid] [aria-invalid="true"]');
+            if (!field) {
+                return false;
+            }
+            field.focus();
+            return true;
+        },
+
+        /**
          * Returns the shared, visually hidden status region that announces short messages, creating it on first use.
          *
          * @returns {HTMLElement} the live region

@@ -407,6 +407,27 @@ describe('dialog errors after a page reload', () => {
     });
 });
 
+describe('invalid fields after a page reload', () => {
+    test('the first field marked invalid in an opted-in form takes the focus', () => {
+        document.body.innerHTML = `
+            <form data-focus-invalid="true">
+                <input id="name" type="text" />
+                <input id="email" type="email" aria-invalid="true" />
+                <textarea id="message" aria-invalid="true"></textarea>
+            </form>`;
+        expect(a11y.focusFirstInvalidField()).toBe(true);
+        expect(document.activeElement.id).toBe('email');
+    });
+
+    test('forms that did not opt in and forms without errors keep the focus where it is', () => {
+        document.body.innerHTML = `
+            <form><input id="other" aria-invalid="true" /></form>
+            <form data-focus-invalid="true"><input id="fine" /></form>`;
+        expect(a11y.focusFirstInvalidField()).toBe(false);
+        expect(document.activeElement).toBe(document.body);
+    });
+});
+
 describe('announce', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
