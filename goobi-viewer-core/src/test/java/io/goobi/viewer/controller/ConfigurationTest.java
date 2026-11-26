@@ -3638,6 +3638,15 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#isDeveloperPageActive()
+     * @verifies return correct value
+     */
+    @Test
+    void isDeveloperPageActive_shouldReturnCorrectValue() {
+        assertTrue(DataManager.getInstance().getConfiguration().isDeveloperPageActive());
+    }
+
+    /**
      * @see Configuration#getTocIndentation()
      * @verifies return correct value
      */

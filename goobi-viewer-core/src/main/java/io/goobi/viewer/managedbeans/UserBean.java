@@ -374,6 +374,7 @@ public class UserBean implements Serializable {
      * @param result Result object containing user and request/response data
      * @throws IllegalStateException
      * @should rotate session id after successful login
+     * @should not log session ids
      */
     private void completeLogin(IAuthenticationProvider provider, LoginResult result) {
         logger.debug("completeLogin: {}", this);
@@ -424,12 +425,8 @@ public class UserBean implements Serializable {
                                     : null;
                     if (currentSession != null) {
                         try {
-                            String oldId = currentSession.getId();
-                            String newId = request.changeSessionId();
-                            logger.debug(
-                                    "Rotated session id after login:"
-                                            + " {} -> {}",
-                                    oldId, newId);
+                            request.changeSessionId();
+                            logger.debug("Session id rotated after login");
                         } catch (IllegalStateException e) {
                             logger.debug(
                                     "changeSessionId failed: {}",

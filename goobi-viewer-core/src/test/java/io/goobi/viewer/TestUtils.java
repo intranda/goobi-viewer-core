@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer;
 
+import java.io.StringWriter;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,12 @@ import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.ServletContext;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.WriterAppender;
+import org.apache.logging.log4j.core.config.Configuration;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.controller.DataManager;
@@ -139,4 +146,45 @@ public class TestUtils {
         }
     };
 
+    /**
+     * Action executed while log output is captured.
+     */
+    @FunctionalInterface
+    public interface LoggedAction {
+        void run() throws Exception;
+    }
+
+    /**
+     * Runs the given action and returns everything the logger of the given class wrote at TRACE level and above meanwhile.
+     *
+     * <p>The test log configuration filters these levels, so the capture uses its own logger configuration for the duration of the action.
+     *
+     * @param source class whose logger is captured
+     * @param action action to run
+     * @return captured log messages, one per line
+     * @throws Exception if the action throws
+     */
+    public static String captureLog(Class<?> source, LoggedAction action) throws Exception {
+        StringWriter out = new StringWriter();
+        LoggerContext ctx = LoggerContext.getContext(false);
+        Configuration config = ctx.getConfiguration();
+        WriterAppender appender = WriterAppender.newBuilder()
+                .setName("capture-" + source.getName())
+                .setTarget(out)
+                .setLayout(PatternLayout.newBuilder().withPattern("%m%n").build())
+                .build();
+        appender.start();
+        LoggerConfig loggerConfig = new LoggerConfig(source.getName(), Level.TRACE, false);
+        loggerConfig.addAppender(appender, Level.TRACE, null);
+        config.addLogger(source.getName(), loggerConfig);
+        ctx.updateLoggers();
+        try {
+            action.run();
+        } finally {
+            config.removeLogger(source.getName());
+            ctx.updateLoggers();
+            appender.stop();
+        }
+        return out.toString();
+    }
 }

@@ -7468,8 +7468,14 @@ public class Configuration extends AbstractConfiguration {
         return getLocalString("quartz.scheduler.cronExpression", "0 0 0 * * ?");
     }
 
+    /**
+     * Checks whether the developer page and its actions (developer package download, theme pull) are enabled.
+     *
+     * @return true if developer[@enabled] is true; false otherwise
+     * @should return correct value
+     */
     public boolean isDeveloperPageActive() {
-        return getLocalBoolean("deveoper[@enabled]", false);
+        return getLocalBoolean("developer[@enabled]", false);
     }
 
     public String getDeveloperScriptPath(String purpose) {
