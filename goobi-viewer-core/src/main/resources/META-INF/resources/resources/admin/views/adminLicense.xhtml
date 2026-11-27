@@ -386,7 +386,7 @@
                                                     <c:choose>
                                                         <c:when test="#{adminLicenseBean.currentLicenseType.accessTicketRequired and priv == 'LIST'}">
                                                             <button
-                                                                disabled="true"
+                                                                jsf:disabled="true"
                                                                 class="btn btn--link admin__badge admin__badge-secondary admin__license-action"
                                                                 jsf:action="#{adminLicenseBean.currentLicenseType.removePrivilege(priv)}"
                                                                 title="#{msg.remove}">

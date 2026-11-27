@@ -41,7 +41,7 @@
         <button
             jsf:id="loadStoryEditor"
             class="btn btn--default view-object__object-3d-voyager-open-editor-button"
-            rendered="#{userBean.admin}">
+            jsf:rendered="#{userBean.admin}">
             <span class="view-object__object-3d-voyager-editor-button-inside">
                 <util:icon icon="edit" />
                 <span>#{msg.voyager__open_editor}</span>
@@ -50,7 +50,7 @@
         <button
             jsf:id="closeStoryEditor"
             class="btn btn--default view-object__object-3d-voyager-close-editor-button"
-            rendered="#{userBean.admin}"
+            jsf:rendered="#{userBean.admin}"
             style="display: none">
             <span class="view-object__object-3d-voyager-editor-button-inside">
                 <util:icon icon="edit-off" />

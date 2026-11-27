@@ -11,7 +11,7 @@
         <div
             jsf:id="widgetDataInfo"
             class="widget widget-data-info"
-            rendered="#{activeDocumentBean.viewManager != null}">
+            jsf:rendered="#{activeDocumentBean.viewManager != null}">
             <div
                 class="widget__topbar widget-data-info__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'data-info') ? 'in' : ''}">
                 <h2 class="widget__title widget-data-info__title">

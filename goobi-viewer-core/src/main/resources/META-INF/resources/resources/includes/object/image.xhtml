@@ -11,7 +11,7 @@
         <div
             jsf:id="mainImage"
             class="view-object__image-map"
-            rendered="#{activeDocumentBean.viewManager.currentPage.accessPermissionImage}"
+            jsf:rendered="#{activeDocumentBean.viewManager.currentPage.accessPermissionImage}"
             data-image="zoomable"
             data-image-view-mode="#{activeDocumentBean.viewManager.pageNavigation.name().toLowerCase()}"
             data-image-show-navigator="#{configurationBean.showImageNavigator(navigationHelper.currentPage, activeDocumentBean.viewManager)}"
@@ -54,7 +54,7 @@
         <div
             jsf:id="mainImageForbidden"
             class="view-object__image-map"
-            rendered="#{!activeDocumentBean.viewManager.currentPage.accessPermissionImage}">
+            jsf:rendered="#{!activeDocumentBean.viewManager.currentPage.accessPermissionImage}">
             <div class="view-object__access-denied">
                 <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale) != null}">
                     <img
