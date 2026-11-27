@@ -75,7 +75,7 @@
     "@rollup/plugin-commonjs": "^29.0.0",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "@rollup/plugin-terser": "^1.0.0",
-    "@scalar/api-reference": "~1.64.1",
+    "@scalar/api-reference": "~1.85.0",
     "@tabler/icons": "^3",
     "@tonejs/midi": "^2.0.28",
     "bootstrap": "~4.4.1",
