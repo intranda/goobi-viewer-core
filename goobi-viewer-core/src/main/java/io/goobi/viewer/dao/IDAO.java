@@ -72,6 +72,7 @@ import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.Role;
 import io.goobi.viewer.model.security.clients.ClientApplication;
+import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
 import io.goobi.viewer.model.security.user.IpRange;
 import io.goobi.viewer.model.security.user.User;
@@ -2478,6 +2479,18 @@ public interface IDAO {
     public boolean deleteClientApplication(long id) throws DAOException;
 
     public ClientApplication getClientApplicationByClientId(String clientId) throws DAOException;
+
+    /**
+     * Counts the client applications with the given access status, optionally restricted to the given registration IP.
+     *
+     * @param accessStatus access status to count
+     * @param clientIp registration IP to restrict the count to; null for all IPs
+     * @return number of matching client applications
+     * @throws DAOException
+     * @should count clients with given status
+     * @should count clients with given status and ip
+     */
+    public long getClientApplicationCount(AccessStatus accessStatus, String clientIp) throws DAOException;
 
     public List<DailySessionUsageStatistics> getAllUsageStatistics() throws DAOException;
 

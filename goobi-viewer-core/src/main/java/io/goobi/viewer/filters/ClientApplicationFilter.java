@@ -17,7 +17,6 @@ package io.goobi.viewer.filters;
 
 import java.io.IOException;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -59,13 +58,23 @@ public class ClientApplicationFilter implements Filter {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @should register known client in newly created session
+     * @should save client to database only once per session
+     * @should not create session for requests without client identifier
+     * @should persist unknown client with valid identifier
+     * @should ignore invalid client identifier
+     */
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
         if (clientManager == null) {
             logger.error("No ClientManager available. No client registration possible");
         } else if (request instanceof HttpServletRequest) {
             String clientIdentifier = ClientApplicationManager.getClientIdentifier((HttpServletRequest) request);
-            if (StringUtils.isNotBlank(clientIdentifier)) {
+            // Values that cannot be a desktop client identifier are neither looked up nor registered
+            if (ClientApplicationManager.isValidClientIdentifier(clientIdentifier)) {
                 try {
                     ClientApplication client =
                             clientManager.getClientByClientIdentifier(clientIdentifier).orElse(null);
@@ -80,7 +89,7 @@ public class ClientApplicationFilter implements Filter {
                         }
                     } else {
                         logger.debug("Unknown client requests registration. Saving to database");
-                        client = clientManager.persistNewClient(clientIdentifier, (HttpServletRequest) request);
+                        client = clientManager.persistNewClient(clientIdentifier, (HttpServletRequest) request).orElse(null);
                     }
                     if (client != null && response instanceof HttpServletResponse) {
                         ((HttpServletResponse) response).setHeader(ClientApplicationManager.CLIENT_RESPONSE_HEADER,

@@ -104,8 +104,11 @@ public class ClientApplicationsResource {
      * {@link #setClient(String, ClientApplication)}) before the client is granted access.
      *
      * @return the registration status as JSON
-     * @throws ContentLibException if a client is already registered with this identifier
+     * @throws ContentLibException if the identifier is missing or invalid or a client is already registered with this identifier
      * @throws DAOException if the new client cannot be persisted
+     * @should return 400 when client identifier header is missing
+     * @should return 400 when client identifier is invalid
+     * @should register client with valid identifier
      */
     @POST
     @jakarta.ws.rs.Path(CLIENTS_REGISTER)
@@ -117,15 +120,24 @@ public class ClientApplicationsResource {
     @ApiResponse(responseCode = "201", description = "Client registered successfully; registration is pending approval",
             content = @Content(mediaType = MediaType.APPLICATION_JSON,
                     schema = @Schema(type = "object", example = "{\"status\":\"REQUESTED\"}")))
-    @ApiResponse(responseCode = "400", description = "A client with this machine identifier is already registered")
+    @ApiResponse(responseCode = "400",
+            description = "The client identifier header is missing or invalid, or a client with this machine identifier is already registered")
+    @ApiResponse(responseCode = "429",
+            description = "Too many registrations await approval; no new registrations are accepted until they are handled")
     public Response register() throws ContentLibException, DAOException {
         String clientIdentifier = ClientApplicationManager.getClientIdentifier(servletRequest);
+        if (!ClientApplicationManager.isValidClientIdentifier(clientIdentifier)) {
+            throw new IllegalRequestException("Missing or invalid client identifier in header");
+        }
         Optional<ClientApplication> existingClient = DataManager.getInstance().getClientManager().getClientByClientIdentifier(clientIdentifier);
         if (existingClient.isPresent()) {
             throw new IllegalRequestException("Client with this machine identifier is already registered");
         }
-        ClientApplication client = DataManager.getInstance().getClientManager().persistNewClient(clientIdentifier, servletRequest);
-        return Response.status(Response.Status.CREATED).entity(createRegistrationResponse(client)).build();
+        Optional<ClientApplication> client = DataManager.getInstance().getClientManager().persistNewClient(clientIdentifier, servletRequest);
+        if (client.isEmpty()) {
+            return Response.status(429).entity(new JSONObject().put("error", "Too many registrations await approval").toString()).build();
+        }
+        return Response.status(Response.Status.CREATED).entity(createRegistrationResponse(client.get())).build();
     }
 
     /**

@@ -15,9 +15,15 @@
  */
 package io.goobi.viewer.model.security.clients;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,14 +32,17 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import io.goobi.viewer.dao.IDAO;
+import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 /**
- * Unit tests for the static helpers on {@link ClientApplicationManager}. The instance-level
- * methods that touch the DAO are covered indirectly via {@code ClientApplicationsResourceTest};
- * the cases here pin down the contract of {@link ClientApplicationManager#getClientFromRequest}
+ * Unit tests for {@link ClientApplicationManager}, with the DAO mocked where needed. The cases for
+ * {@link ClientApplicationManager#getClientFromRequest} pin down its contract
  * after the switch from {@code request.getSession()} to {@code request.getSession(false)} that
  * prevents IllegalStateException when called during a committed JSF response.
  */
@@ -150,5 +159,145 @@ class ClientApplicationManagerTest {
         when(request.getSession(false)).thenReturn(Mockito.mock(HttpSession.class));
 
         assertFalse(ClientApplicationManager.isClientApplicationRequest(request));
+    }
+
+    /**
+     * @see ClientApplicationManager#isValidClientIdentifier(String)
+     * @verifies return true for lower case hex of up to sixteen digits
+     */
+    @Test
+    void isValidClientIdentifier_shouldReturnTrueForLowerCaseHexOfUpToSixteenDigits() {
+        assertTrue(ClientApplicationManager.isValidClientIdentifier("544e5273574c37fc"));
+        assertTrue(ClientApplicationManager.isValidClientIdentifier("4e5273574c37fc"));
+        assertTrue(ClientApplicationManager.isValidClientIdentifier("0"));
+    }
+
+    /**
+     * @see ClientApplicationManager#isValidClientIdentifier(String)
+     * @verifies return false for blank identifier
+     */
+    @Test
+    void isValidClientIdentifier_shouldReturnFalseForBlankIdentifier() {
+        assertFalse(ClientApplicationManager.isValidClientIdentifier(null));
+        assertFalse(ClientApplicationManager.isValidClientIdentifier(""));
+        assertFalse(ClientApplicationManager.isValidClientIdentifier(" "));
+    }
+
+    /**
+     * @see ClientApplicationManager#isValidClientIdentifier(String)
+     * @verifies return false for longer or non hex identifier
+     */
+    @Test
+    void isValidClientIdentifier_shouldReturnFalseForLongerOrNonHexIdentifier() {
+        assertFalse(ClientApplicationManager.isValidClientIdentifier("544e5273574c37fc0"));
+        assertFalse(ClientApplicationManager.isValidClientIdentifier("544E5273574C37FC"));
+        assertFalse(ClientApplicationManager.isValidClientIdentifier("544e5273574c37fx"));
+        assertFalse(ClientApplicationManager.isValidClientIdentifier(" 544e5273574c37f"));
+        assertFalse(ClientApplicationManager.isValidClientIdentifier(ClientApplicationManager.GENERAL_CLIENT_IDENTIFIER));
+    }
+
+    /**
+     * @see ClientApplicationManager#getClientByClientIdentifier(String)
+     * @verifies return client with given identifier
+     */
+    @Test
+    void getClientByClientIdentifier_shouldReturnClientWithGivenIdentifier() throws Exception {
+        IDAO dao = Mockito.mock(IDAO.class);
+        ClientApplication client = new ClientApplication("544e5273574c37fc");
+        when(dao.getClientApplicationByClientId("544e5273574c37fc")).thenReturn(client);
+        ClientApplicationManager manager = new ClientApplicationManager(dao);
+
+        assertSame(client, manager.getClientByClientIdentifier("544e5273574c37fc").orElse(null));
+        assertTrue(manager.getClientByClientIdentifier("249b5eb231ae7818").isEmpty());
+        verify(dao, never()).getAllClientApplications();
+    }
+
+    /**
+     * @see ClientApplicationManager#getClientByClientIdentifier(String)
+     * @verifies return empty optional for blank identifier
+     */
+    @Test
+    void getClientByClientIdentifier_shouldReturnEmptyOptionalForBlankIdentifier() throws Exception {
+        IDAO dao = Mockito.mock(IDAO.class);
+        ClientApplicationManager manager = new ClientApplicationManager(dao);
+        Mockito.clearInvocations(dao);
+
+        assertTrue(manager.getClientByClientIdentifier(null).isEmpty());
+        assertTrue(manager.getClientByClientIdentifier(" ").isEmpty());
+        verify(dao, never()).getClientApplicationByClientId(anyString());
+    }
+
+    /**
+     * @see ClientApplicationManager#persistNewClient(String, HttpServletRequest)
+     * @verifies persist client with valid identifier as requested
+     */
+    @Test
+    void persistNewClient_shouldPersistClientWithValidIdentifierAsRequested() throws Exception {
+        IDAO dao = Mockito.mock(IDAO.class);
+        when(dao.saveClientApplication(any())).thenAnswer(i -> i.getArgument(0));
+        ClientApplicationManager manager = new ClientApplicationManager(dao);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.168.1.10");
+
+        ClientApplication client = manager.persistNewClient("544e5273574c37fc", request).orElse(null);
+
+        assertNotNull(client);
+        assertEquals("544e5273574c37fc", client.getClientIdentifier());
+        assertEquals(AccessStatus.REQUESTED, client.getAccessStatus());
+        assertEquals("192.168.1.10", client.getClientIp());
+        verify(dao).saveClientApplication(client);
+    }
+
+    /**
+     * @see ClientApplicationManager#persistNewClient(String, HttpServletRequest)
+     * @verifies not persist client with invalid identifier
+     */
+    @Test
+    void persistNewClient_shouldNotPersistClientWithInvalidIdentifier() throws Exception {
+        IDAO dao = Mockito.mock(IDAO.class);
+        ClientApplicationManager manager = new ClientApplicationManager(dao);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        assertTrue(manager.persistNewClient(null, request).isEmpty());
+        assertTrue(manager.persistNewClient("not-a-client-id", request).isEmpty());
+        verify(dao, never()).saveClientApplication(any());
+    }
+
+    /**
+     * @see ClientApplicationManager#persistNewClient(String, HttpServletRequest)
+     * @verifies not persist client when pending registrations reach limit
+     */
+    @Test
+    void persistNewClient_shouldNotPersistClientWhenPendingRegistrationsReachLimit() throws Exception {
+        IDAO dao = Mockito.mock(IDAO.class);
+        when(dao.getClientApplicationCount(eq(AccessStatus.REQUESTED), isNull()))
+                .thenReturn((long) ClientApplicationManager.MAX_PENDING_REGISTRATIONS);
+        ClientApplicationManager manager = new ClientApplicationManager(dao);
+
+        assertTrue(manager.persistNewClient("544e5273574c37fc", new MockHttpServletRequest()).isEmpty());
+        verify(dao, never()).saveClientApplication(any());
+    }
+
+    /**
+     * @see ClientApplicationManager#persistNewClient(String, HttpServletRequest)
+     * @verifies not persist client when pending registrations from ip reach limit
+     */
+    @Test
+    void persistNewClient_shouldNotPersistClientWhenPendingRegistrationsFromIpReachLimit() throws Exception {
+        IDAO dao = Mockito.mock(IDAO.class);
+        when(dao.getClientApplicationCount(eq(AccessStatus.REQUESTED), isNull()))
+                .thenReturn((long) ClientApplicationManager.MAX_PENDING_REGISTRATIONS_PER_IP);
+        when(dao.getClientApplicationCount(AccessStatus.REQUESTED, "192.168.1.10"))
+                .thenReturn((long) ClientApplicationManager.MAX_PENDING_REGISTRATIONS_PER_IP);
+        when(dao.saveClientApplication(any())).thenAnswer(i -> i.getArgument(0));
+        ClientApplicationManager manager = new ClientApplicationManager(dao);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.168.1.10");
+
+        assertTrue(manager.persistNewClient("544e5273574c37fc", request).isEmpty());
+        verify(dao, never()).saveClientApplication(any());
+
+        request.setRemoteAddr("192.168.1.11");
+        assertTrue(manager.persistNewClient("544e5273574c37fc", request).isPresent());
     }
 }
