@@ -113,19 +113,23 @@ public class DownloadBean implements Serializable {
      * @should throw download exception when message status is error
      * @should throw download exception with fallback message when properties message is blank
      * @should return message id when message status is finish
+     * @should throw record not found exception when download is not allowed
+     * @should not look up messages by numeric database id
      */
     public String openDownloadAction() throws DAOException, PresentationException, RecordNotFoundException, DownloadException {
 
         if (StringUtils.isNotBlank(downloadIdentifier)) {
-            //get message after creating file in message queue
             message = DataManager.getInstance().getDao().getViewerMessageByMessageID(downloadIdentifier);
-            if (message == null && downloadIdentifier.matches("\\d+")) {
-                //get message directly added to database because file already exists
-                message = DataManager.getInstance().getDao().getViewerMessage(Long.parseLong(downloadIdentifier));
-            }
             if (message == null) {
                 message = messageBroker.getMessageById(downloadIdentifier).orElse(null);
             }
+        }
+
+        // A job for a record the current user may not download is treated like an unknown identifier, so that a guessed or leaked
+        // link neither reveals the record nor the existence of the job
+        if (message != null && !isDownloadAllowed(message)) {
+            logger.warn("Download page {} denied due to access conditions", downloadIdentifier);
+            message = null;
         }
 
         if (message != null) {
@@ -259,6 +263,7 @@ public class DownloadBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DownloadException if any.
      * @should throw download exception when unknown task type
      * @should throw download exception when file not found
+     * @should throw download exception when download is not allowed
      */
     public void downloadFileAction() throws IOException, DownloadException {
         DownloadJob job;
@@ -267,6 +272,11 @@ public class DownloadBean implements Serializable {
         } catch (IllegalArgumentException e) {
             // Unknown task type (neither DOWNLOAD_PDF nor DOWNLOAD_EPUB) — surface as download error
             throw new DownloadException(e.getMessage(), e);
+        }
+        // The download link carries no rights of its own: re-check access for the requesting user before streaming
+        if (!isDownloadAllowed(message)) {
+            logger.warn("Download of {} denied due to access conditions", job.getPi());
+            throw new DownloadException("Download not permitted");
         }
         Path file = job.getPath();
         if (!Files.exists(file)) {
@@ -348,6 +358,33 @@ public class DownloadBean implements Serializable {
      */
     public void setDownloadIdentifier(String downloadIdentifier) {
         this.downloadIdentifier = downloadIdentifier;
+    }
+
+    /**
+     * Checks whether the current request may download the file of the given download job message.
+     *
+     * <p>EPUB uses the PDF download privilege, cf. ActiveDocumentBean.isAccessPermissionEpub(); messages of other task types or without a
+     * record identifier are denied.
+     *
+     * @param message download job message
+     * @return true if the PDF download privilege is granted for the record or structure element of the job; false otherwise
+     * @should check pdf privilege for pi and logid of pdf job
+     * @should check pdf privilege for entire record of epub job
+     * @should return false when pi is blank
+     * @should return false for other task types
+     */
+    static boolean isDownloadAllowed(ViewerMessage message) {
+        String pi = message.getProperties().get("pi");
+        if (StringUtils.isBlank(pi)) {
+            return false;
+        }
+        if (TaskType.DOWNLOAD_PDF.name().equals(message.getTaskName())) {
+            return isPdfDownloadAllowed(pi, message.getProperties().get("logId"));
+        }
+        if (TaskType.DOWNLOAD_EPUB.name().equals(message.getTaskName())) {
+            return isPdfDownloadAllowed(pi, null);
+        }
+        return false;
     }
 
     /**
