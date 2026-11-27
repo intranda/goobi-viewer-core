@@ -71,7 +71,7 @@
   "dependencies": {
     "@likecoin/epub-ts": "^0.7.1",
     "@mapbox/mapbox-gl-geocoder": "~5.0.1",
-    "@reactivex/rxjs": "~6.5.5",
+    "@reactivex/rxjs": "~6.6.7",
     "@rollup/plugin-commonjs": "^29.0.0",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "@rollup/plugin-terser": "^1.0.0",
