@@ -32,13 +32,7 @@ var viewerJS = (function (viewer) {
 
     const _pageBatchSize = 24;
 
-    const _singleImageWidths = [400, 800, 1200];
-
-    const _singleImageDefaultWidth = 800;
-
     const _stackedLayoutMaxWidth = 992;
-
-    const _singleImageSizes = `(max-width: ${_stackedLayoutMaxWidth}px) 100vw, 60vw`;
 
     viewer.archives = {
         recordPi: '', //pi of the current record. Read from [data-name="recordPi"] and used to create image display and record links
@@ -117,7 +111,7 @@ var viewerJS = (function (viewer) {
                             const imageAccessAllowed = $recordPiInput.attr('data-image-access') !== 'false';
                             const mode = this.resolveImageMode(manifest, configuredMode, imageAccessAllowed);
                             if (mode === 'SINGLE_IMAGE') {
-                                this.showSingleImage(manifest, configuredMode === 'SINGLE_IMAGE' || configuredMode === 'PAGE_GALLERY');
+                                this.showSingleImage(manifest);
                             } else {
                                 this.showGallery(manifest, mode, $recordPiInput);
                             }
@@ -156,28 +150,11 @@ var viewerJS = (function (viewer) {
         },
 
         /**
-         * @param {object} image IIIF image resource with an image service
-         * @returns {{src: string, srcset: (string|undefined)}} sources of the image in several widths, or its own URL if it has no image service
-         */
-        getImageSources(image) {
-            const service = [].concat(image.service || [])[0];
-            if (!service) {
-                return { src: viewerJS.iiif.getId(image), srcset: undefined };
-            }
-            const base = viewerJS.iiif.getId(service);
-            const extension = image.format === 'image/png' ? 'png' : 'jpg';
-            const url = (width) => `${base}/full/${width},/0/default.${extension}`;
-            return { src: url(_singleImageDefaultWidth), srcset: _singleImageWidths.map((width) => `${url(width)} ${width}w`).join(', ') };
-        },
-
-        /**
-         * Shows the representative image of the linked record, large or as the thumbnail it has been shown as so far. A large image that cannot be
-         * loaded falls back to that thumbnail, and then to the thumbnail loader, which shows the access denied or not found image of the theme.
+         * Shows the thumbnail of the linked record beside its metadata.
          *
          * @param {object} manifest IIIF manifest of the linked record
-         * @param {boolean} large true for the large image
          */
-        showSingleImage(manifest, large) {
+        showSingleImage(manifest) {
             const thumbnail = [].concat(manifest.thumbnail || [])[0];
             const $image = $('.archives__object-image');
             if (!thumbnail) {
@@ -189,33 +166,14 @@ var viewerJS = (function (viewer) {
             $img.on('load', () => {
                 this.hideLoader('load_record_image');
                 $image.show();
-                $('.archives__object-metadata').toggleClass('-singleImage', !large);
+                $('.archives__object-metadata').addClass('-singleImage');
             });
-            let handedToLoader = false;
             $img.on('error', () => {
-                if ($img.attr('srcset')) {
-                    $img.removeAttr('srcset sizes');
-                    $img.attr('src', viewerJS.iiif.getId(thumbnail));
-                    return;
-                }
-                if (large && !handedToLoader && viewerJS.thumbnailLoader) {
-                    handedToLoader = true;
-                    viewerJS.thumbnailLoader.loadImage($img[0], $img.attr('src'));
-                    return;
-                }
                 this.hideLoader('load_record_image');
                 $image.hide();
             });
-            $image.toggleClass('-large', large);
             $img.attr('alt', viewerJS.iiif.getValue(manifest.label, currentLang) || '');
-            if (large) {
-                const sources = this.getImageSources(thumbnail);
-                $img.attr('sizes', _singleImageSizes);
-                $img.attr('srcset', sources.srcset);
-                $img.attr('src', sources.src);
-            } else {
-                $img.attr('src', viewerJS.iiif.getId(thumbnail));
-            }
+            $img.attr('src', viewerJS.iiif.getId(thumbnail));
         },
 
         /**

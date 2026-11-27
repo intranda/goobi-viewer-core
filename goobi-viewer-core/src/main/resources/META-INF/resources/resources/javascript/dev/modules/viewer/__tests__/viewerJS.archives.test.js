@@ -76,26 +76,6 @@ describe('viewerJS.archives.resolveImageMode', () => {
     });
 });
 
-describe('viewerJS.archives.getImageSources', () => {
-    test('should build several widths from the image service', () => {
-        const sources = archives.getImageSources({ id: 't1', service: [imageService('1')] });
-        expect(sources.src).toBe('https://example.com/iiif/image/1/full/800,/0/default.jpg');
-        expect(sources.srcset).toBe(
-            'https://example.com/iiif/image/1/full/400,/0/default.jpg 400w, ' +
-                'https://example.com/iiif/image/1/full/800,/0/default.jpg 800w, ' +
-                'https://example.com/iiif/image/1/full/1200,/0/default.jpg 1200w'
-        );
-    });
-
-    test('should keep png images as png', () => {
-        expect(archives.getImageSources({ id: 't1', format: 'image/png', service: [imageService('1')] }).src).toBe('https://example.com/iiif/image/1/full/800,/0/default.png');
-    });
-
-    test('should use the image itself without an image service', () => {
-        expect(archives.getImageSources({ id: 'https://example.com/thumb.jpg' })).toEqual({ src: 'https://example.com/thumb.jpg', srcset: undefined });
-    });
-});
-
 describe('viewerJS.archives.showSingleImage', () => {
     const thumbnail = { id: 'https://example.com/iiif/image/1/full/!400,400/0/default.jpg', service: [imageService('1')] };
     const manifest = (thumb) => ({ label: { none: ['Letter'] }, thumbnail: thumb ? [thumb] : [] });
@@ -106,58 +86,28 @@ describe('viewerJS.archives.showSingleImage', () => {
         document.body.innerHTML = '<div class="archives__object-metadata"></div><div class="archives__object-image"><a><img></a></div>';
     });
 
-    afterEach(() => {
-        delete viewerJS.thumbnailLoader;
-    });
+    test('should show the thumbnail beside the metadata, as before', () => {
+        archives.showSingleImage(manifest(thumbnail));
 
-    test('should show the large image in several widths', () => {
-        archives.showSingleImage(manifest(thumbnail), true);
-
-        expect($('.archives__object-image').hasClass('-large')).toBe(true);
-        expect($img().attr('src')).toBe('https://example.com/iiif/image/1/full/800,/0/default.jpg');
-        expect($img().attr('srcset')).toContain('1200w');
-        expect($img().attr('sizes')).toBe('(max-width: 992px) 100vw, 60vw');
-        expect($img().attr('alt')).toBe('Letter');
-    });
-
-    test('should show the thumbnail as before for the small image', () => {
-        archives.showSingleImage(manifest(thumbnail), false);
-
-        expect($('.archives__object-image').hasClass('-large')).toBe(false);
         expect($img().attr('src')).toBe(thumbnail.id);
         expect($img().attr('srcset')).toBeUndefined();
+        expect($img().attr('alt')).toBe('Letter');
+
+        $img().trigger('load');
+        expect($('.archives__object-metadata').hasClass('-singleImage')).toBe(true);
     });
 
     test('should hide the image if the record has no thumbnail', () => {
-        archives.showSingleImage(manifest(undefined), true);
+        archives.showSingleImage(manifest(undefined));
 
         expect($('.archives__object-image').css('display')).toBe('none');
     });
 
-    test('should fall back from the large image to the thumbnail and then to the thumbnail loader', () => {
-        const loadImage = jest.fn();
-        viewerJS.thumbnailLoader = { loadImage };
-        archives.showSingleImage(manifest(thumbnail), true);
-
-        $img().trigger('error');
-        expect($img().attr('srcset')).toBeUndefined();
-        expect($img().attr('src')).toBe(thumbnail.id);
-
-        $img().trigger('error');
-        expect(loadImage).toHaveBeenCalledWith($img()[0], thumbnail.id);
-
-        $img().trigger('error');
-        expect($('.archives__object-image').css('display')).toBe('none');
-    });
-
-    test('should hide the small image if it cannot be loaded, as before', () => {
-        const loadImage = jest.fn();
-        viewerJS.thumbnailLoader = { loadImage };
-        archives.showSingleImage(manifest(thumbnail), false);
+    test('should hide the image if it cannot be loaded, as before', () => {
+        archives.showSingleImage(manifest(thumbnail));
 
         $img().trigger('error');
 
-        expect(loadImage).not.toHaveBeenCalled();
         expect($('.archives__object-image').css('display')).toBe('none');
     });
 });
