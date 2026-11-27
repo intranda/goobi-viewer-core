@@ -25,23 +25,18 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.USERS_USER_AVATAR_IMAGE;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.CacheUtils;
@@ -54,35 +49,22 @@ import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
-import io.goobi.viewer.api.rest.bindings.CSRFGuarded;
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
-import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.FileTools;
-import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
-import io.goobi.viewer.managedbeans.UserBean;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
-import io.goobi.viewer.messages.Messages;
-import io.goobi.viewer.model.security.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.media.SchemaProperty;
-import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.WebApplicationException;
@@ -90,12 +72,13 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.StreamingOutput;
 
 /**
- * REST resource for uploading user avatar images and serving them through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as
+ * REST resource for serving user avatar images through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as
  * original gif.
+ *
+ * <p>Avatars are uploaded through the user profile page only; this resource has no upload method.
  *
  * @author Florian Alpers
  */
@@ -103,7 +86,6 @@ import jakarta.ws.rs.core.StreamingOutput;
 @CORSBinding
 public class UserAvatarResource {
 
-    private static final Logger logger = LogManager.getLogger(UserAvatarResource.class);
     @Context
     protected HttpServletRequest servletRequest;
     @Context
@@ -111,15 +93,11 @@ public class UserAvatarResource {
 
     private static final String FILENAME_TEMPLATE = "user_{id}";
 
+    /** Formats accepted as avatar images; matches the {@code accept} attribute of the upload field in {@code userAvatar.xhtml}. */
+    private static final Set<ImageFileFormat> ALLOWED_AVATAR_FORMATS = Set.of(ImageFileFormat.PNG, ImageFileFormat.JPG, ImageFileFormat.TIFF);
+
     private static final String DESCRIPTION_400 = "Invalid user ID or IIIF parameter";
     private static final String DESCRIPTION_404 = "No avatar found for the given user";
-
-    /**
-     * Maximum upload size accepted by this REST endpoint, in bytes. Kept in sync with the {@code maxsize} attribute of the OmniFaces
-     * {@code o:inputFile} component in {@code resources/tags/user/userAvatar.xhtml} (16 MiB), which guards the JSF upload path. Without an equivalent
-     * cap here, the REST endpoint would be an unbounded disk-fill DoS vector for any authenticated user.
-     */
-    private static final long MAX_AVATAR_UPLOAD_BYTES = 16L * 1024L * 1024L;
 
     private final ImageDeliverySupport support;
     private final ContentServerCacheManager cacheManager;
@@ -391,145 +369,26 @@ public class UserAvatarResource {
     }
 
     /**
-     * Uploads a new avatar image for the currently authenticated user.
+     * Returns the path under which the avatar image of the given user is stored.
      *
-     * @param enabled accepted for compatibility with the request schema, but not evaluated by this endpoint
-     * @param uploadFilename file name to store the avatar under; only its extension is used to derive the stored file name, so an upload with a
-     *            different extension than the current avatar is stored alongside it rather than replacing it
-     * @param uploadedInputStream avatar image file content
-     * @param fileDetail multipart content disposition metadata of the file part
-     * @return a response indicating success, or the reason the upload was rejected
+     * <p>The stored file name is built from the user id and the canonical extension of the image format; the uploaded file name contributes
+     * only its format.
+     *
+     * @param uploadFilename name of the uploaded file
+     * @param userId database ID of the user
+     * @return path of the avatar file in the avatar folder
+     * @throws IllegalArgumentException if the file name does not have a PNG, JPEG or TIFF extension
+     * @should return path with canonical extension for image file name
+     * @should throw IllegalArgumentException for non image extension
+     * @should throw IllegalArgumentException for supported non avatar format
      */
-    @POST
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
-    @Produces(MediaType.APPLICATION_JSON)
-    // CSRF protection: multipart/form-data is a CORS "simple request" and bypasses preflight,
-    // so the Origin/Referer allowlist filter (CSRFRequestFilter) is the only browser-side guard
-    // available when webapi.csrf is enabled.
-    @CSRFGuarded
-    @Operation(summary = "Upload a new avatar image for the current user", tags = { "users" },
-            description = "The uploaded file always becomes the avatar of the currently authenticated user, not of the {userId} in the path."
-                    + " It replaces an existing avatar file of the same extension; a different extension is stored alongside the old file"
-                    + " instead of replacing it. The upload is limited to 16 MiB. The existing avatar file of the {userId} in the path is"
-                    + " resolved before the upload is handled, so the operation answers with 404 for a user that has no avatar yet.")
-    // required=true signals schemathesis that an empty body is not a valid test case,
-    // preventing false "schema-compliant request rejected" failures for empty POSTs.
-    @RequestBody(required = true, content = @Content(mediaType = "multipart/form-data",
-            schemaProperties = {
-                    @SchemaProperty(name = "file", schema = @Schema(type = "string", format = "binary", description = "The avatar image file")),
-                    @SchemaProperty(name = "filename", schema = @Schema(type = "string", description = "File name to store the avatar under")),
-                    @SchemaProperty(name = "enabled", schema = @Schema(type = "boolean",
-                            description = "Accepted for compatibility with the request schema, but not evaluated by this endpoint")) }))
-    @ApiResponse(responseCode = "200", description = "Avatar uploaded successfully")
-    // 400 is returned when the {userId} path parameter is not a valid integer, or when
-    // the framework rejects a missing/malformed multipart body before the method is invoked.
-    @ApiResponse(responseCode = "400", description = "Invalid user ID or missing/malformed multipart body")
-    @ApiResponse(responseCode = "403",
-            description = "CSRF protection: Origin not in allowlist (only sent when webapi.csrf is enabled)")
-    @ApiResponse(responseCode = "404", description = "The user in the path has no existing avatar file, which is resolved before the upload")
-    @ApiResponse(responseCode = "406", description = "Invalid upload — missing file stream or no active user session")
-    @ApiResponse(responseCode = "413",
-            description = "Upload exceeds the maximum avatar size (mirrors the JSF maxsize attribute)")
-    @ApiResponse(responseCode = "500", description = "Internal server error during file upload")
-    public Response uploadAvatarFile(@DefaultValue("true") @FormDataParam("enabled") boolean enabled,
-            @FormDataParam("filename") String uploadFilename,
-            @FormDataParam("file") InputStream uploadedInputStream,
-            @Parameter(hidden = true) @FormDataParam("file") FormDataContentDisposition fileDetail) {
-
-        if (uploadedInputStream == null) {
-            return Response.status(Status.NOT_ACCEPTABLE).entity("Upload stream is null").build();
-        }
-        Optional<User> user = getUser();
-        if (!user.isPresent()) {
-            return Response.status(Status.NOT_ACCEPTABLE).entity("No user session found").build();
-        }
-
-        Path mediaFolder = getUserAvatarFolder();
-        Path mediaFile = getAvatarFilePath(uploadFilename, user.get().getId());
-        try {
-
-            // createDirectories is already idempotent; the previous exists() guard was redundant.
-            Files.createDirectories(mediaFolder);
-
-            try {
-                FileTools.copyRejectingSymlinks(
-                        uploadedInputStream, mediaFile,
-                        MAX_AVATAR_UPLOAD_BYTES);
-            } catch (IOException e) {
-                if (e.getMessage() != null
-                        && e.getMessage()
-                                .startsWith(
-                                        "Upload exceeds maximum"
-                                                + " allowed size")) {
-                    return Response.status(413)
-                            .entity("Avatar upload exceeds"
-                                    + " maximum allowed size of "
-                                    + MAX_AVATAR_UPLOAD_BYTES
-                                    + " bytes.")
-                            .build();
-                }
-                throw e;
-            }
-
-            if (Files.exists(mediaFile) && Files.size(mediaFile) > 0) {
-                logger.debug("Successfully downloaded file {}", mediaFile);
-                //upload successful. TODO: check file integrity?
-                removeFromImageCache(mediaFile, this.cacheManager);
-                return Response.status(Status.OK).build();
-            }
-            String message = Messages.translate("admin__media_upload_error", servletRequest.getLocale(), mediaFile.getFileName().toString());
-            // CWE-367: atomic single-syscall delete replaces previous exists()+delete() TOCTOU.
-            Files.deleteIfExists(mediaFile);
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity(message).build();
-        } catch (FileAlreadyExistsException e) {
-            String message =
-                    Messages.translate("admin__media_upload_error_exists", servletRequest.getLocale(), mediaFile.getFileName().toString());
-            return Response.status(Status.CONFLICT).entity(message).build();
-        } catch (IOException e) {
-            logger.error("Error uploading media file", e);
-            String message = Messages.translate("admin__media_upload_error", servletRequest.getLocale(), mediaFile.getFileName().toString(),
-                    e.getMessage());
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity(message).build();
-        }
-    }
-
     public static Path getAvatarFilePath(String uploadFilename, Long userId) {
         ImageFileFormat fileFormat = ImageFileFormat.getImageFileFormatFromFileExtension(uploadFilename);
-        if (fileFormat != null) {
-            String filename = FILENAME_TEMPLATE.replace("{id}", userId.toString()) + "." + fileFormat.getFileExtension();
-            return getUserAvatarFolder().resolve(filename);
+        if (fileFormat == null || !ALLOWED_AVATAR_FORMATS.contains(fileFormat)) {
+            throw new IllegalArgumentException("Avatar file must be a PNG, JPEG or TIFF image: " + uploadFilename);
         }
-
-        String filename = FILENAME_TEMPLATE.replace("{id}", userId.toString()) + "." + FilenameUtils.getExtension(uploadFilename);
+        String filename = FILENAME_TEMPLATE.replace("{id}", userId.toString()) + "." + fileFormat.getFileExtension();
         return getUserAvatarFolder().resolve(filename);
-    }
-
-    /**
-     * Determines the current User from a bearer token or the session UserBean.
-     *
-     * @return Optional<User>
-     */
-    private Optional<User> getUser() {
-        try {
-            Optional<User> tokenUser = UserLoggedInFilter.getValidUserToken(servletRequest)
-                    .map(token -> token.getUser());
-            if (tokenUser.isPresent()) {
-                return tokenUser;
-            }
-        } catch (DAOException e) {
-            logger.warn("Error getting user from authorization token", e);
-        }
-        UserBean userBean = BeanUtils.getUserBeanFromSession(servletRequest.getSession(false));
-        if (userBean == null) {
-            logger.trace("Unable to get user: No UserBean found in session store.");
-            return Optional.empty();
-        }
-        User user = userBean.getUser();
-        if (user == null) {
-            logger.trace("Unable to get user: No user found in session store UserBean instance");
-            return Optional.empty();
-        }
-        return Optional.of(user);
     }
 
     public static void removeFromImageCache(Path file, ContentServerCacheManager cacheManager) {

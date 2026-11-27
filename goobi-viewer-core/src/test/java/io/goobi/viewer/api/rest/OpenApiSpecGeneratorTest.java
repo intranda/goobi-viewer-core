@@ -158,8 +158,7 @@ class OpenApiSpecGeneratorTest {
     /**
      * Operations whose success response legitimately has no body: the endpoint answers with a bare status code, so there is no schema to declare.
      */
-    private static final Set<String> SUCCESS_WITHOUT_BODY = Set.of(
-            "v1 POST /users/{userId}/avatar");
+    private static final Set<String> SUCCESS_WITHOUT_BODY = Set.of();
 
     /**
      * @see OpenApiSpecGenerator#buildOpenApi(String)
