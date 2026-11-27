@@ -18,7 +18,8 @@
             data-allow-download="#{activeDocumentBean.viewManager.currentPage.accessPermissionImageDownload}"
             data-allow-zoom="#{activeDocumentBean.viewManager.currentPage.accessPermissionImageZoom}"
             data-max-zoom="#{activeDocumentBean.viewManager.currentPage.getMaxImageZoom(navigationHelper.currentPageType)}"
-            data-download-filename="#{activeDocumentBean.viewManager.currentPage.fileNameBase}.jpg">
+            data-download-filename="#{activeDocumentBean.viewManager.currentPage.fileNameBase}.jpg"
+            data-label-viewer="#{msg.viewImage}#{empty activeDocumentBean.titleBarLabel ? '' : ': '.concat(activeDocumentBean.titleBarLabel)}">
             <div
                 id="mainImageData"
                 class="d-none">
@@ -58,7 +59,7 @@
                 <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale) != null}">
                     <img
                         src="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale)}"
-                        alt="access denied" />
+                        alt="#{msg.errHttp403Title}" />
                 </ui:fragment>
                 <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale) == null}">
                     <h:outputText

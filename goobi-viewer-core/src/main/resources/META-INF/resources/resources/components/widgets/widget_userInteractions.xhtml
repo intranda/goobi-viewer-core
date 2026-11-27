@@ -62,7 +62,7 @@
                                                     type="button"
                                                     class="close"
                                                     data-dismiss="modal"
-                                                    aria-label="Close">
+                                                    aria-label="#{msg.overlay__close}">
                                                     <span aria-hidden="true">
                                                         <h:outputText
                                                             value="&amp;times;"
@@ -148,7 +148,7 @@
 
                     <!-- CLEAR CACHE -->
                     <ui:fragment rendered="#{userBean.admin}">
-                        <ul>
+                        <ul role="none">
                             <h3>#{msg.cache_clear__title}</h3>
                             <p class="widget-user-interactions__info-text">#{msg.cache_clear__info_text}</p>
                             <div class="widget-user-interactions__clear_cache">
@@ -202,7 +202,9 @@
 
                     <!-- DELETE RECORD -->
                     <ui:fragment rendered="#{userBean.admin and !activeDocumentBean.viewManager.hasVolumes}">
-                        <ul class="widget-user-interactions__delete-record-wrapper">
+                        <ul
+                            role="none"
+                            class="widget-user-interactions__delete-record-wrapper">
                             <h3>#{msg.deleteRecord}</h3>
                             <div class="widget-user-interactions__delete-record">
                                 <!-- HAS NO URNS -->

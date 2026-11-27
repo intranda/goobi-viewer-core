@@ -126,4 +126,29 @@ class MetadataBeanTest extends AbstractTest {
         Assertions.assertNotNull(result);
         Assertions.assertTrue(result.isEmpty());
     }
+
+    /**
+     * @see MetadataBean#setMetadataViewUrl(String)
+     * @verifies activate configured view
+     */
+    @Test
+    void setMetadataViewUrl_shouldActivateConfiguredView() {
+        MetadataBean bean = new MetadataBean();
+        bean.setMetadataViewUrl("_other");
+        Assertions.assertEquals("_other", bean.getMetadataViewUrl());
+        Assertions.assertNotNull(bean.getActiveMetadataView());
+        Assertions.assertEquals("_other", bean.getActiveMetadataView().getUrl());
+    }
+
+    /**
+     * @see MetadataBean#setMetadataViewUrl(String)
+     * @verifies clear value that matches no configured view
+     */
+    @Test
+    void setMetadataViewUrl_shouldClearValueThatMatchesNoConfiguredView() {
+        MetadataBean bean = new MetadataBean();
+        bean.setMetadataViewUrl("<img src=x onerror=alert(1)>'\"");
+        Assertions.assertEquals("", bean.getMetadataViewUrl());
+        Assertions.assertNull(bean.getActiveMetadataView());
+    }
 }

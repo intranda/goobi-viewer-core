@@ -1,0 +1,5 @@
+
+<link rel="schema.DCTERMS" href="http://purl.org/dc/terms/" />
+<link rel="schema.DC" href="http://purl.org/dc/elements/1.1/" />
+<meta name="DC.title" content="Beispieltitel ohne Datum" />
+<meta name="DC.source" content="Beispieltitel ohne Datum." />

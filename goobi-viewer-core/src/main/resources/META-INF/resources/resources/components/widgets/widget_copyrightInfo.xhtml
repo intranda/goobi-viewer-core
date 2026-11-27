@@ -15,14 +15,16 @@
             id="copyrightIndicator"
             styleClass="widget widget-copyright"
             pt:data-target="triggerCopyrightInfo"
-            pt:aria-label="#{msg.copyright__information}"
-            pt:tabindex="0"
-            pt:role="button"
             pt:data-toggle="tooltip"
             pt:data-placement="top"
             pt:title="#{msg.copyright__toggle_tooltip}">
             <div class="widget__body widget-copyright__body">
                 <div
+                    role="button"
+                    tabindex="0"
+                    aria-label="#{msg.copyright__information}"
+                    aria-expanded="false"
+                    aria-controls="widgetCopyrightInfo"
                     class="widget-copyright__container #{activeDocumentBean.viewManager.copyrightIndicatorStatusName == 'OPEN' ? '-green' : ''} #{activeDocumentBean.viewManager.copyrightIndicatorStatusName == 'PARTIAL' ? '-yellow' : ''} #{activeDocumentBean.viewManager.copyrightIndicatorStatusName == 'LOCKED' ? '-red' : ''}">
                     <div class="widget-copyright__lock">
                         <div class="widget-copyright__dot">
@@ -32,7 +34,9 @@
                                 aria-hidden="true" />
                         </div>
                     </div>
-                    <div class="widget-copyright__icons">
+                    <div
+                        class="widget-copyright__icons"
+                        aria-hidden="true">
                         <!-- STATE COLOR, GREEN, YELLOW OR RED -->
                         <ui:fragment rendered="#{empty activeDocumentBean.viewManager.copyrightIndicatorLicense.icons}">
                             <ui:include src="#{navigationHelper.getResource('images/licence/unclear.svg')}" />
@@ -111,10 +115,12 @@
                         if ($(this).hasClass('-open')) {
                             $('#widgetCopyrightInfo').slideUp('fast');
                             $('.widget-copyright').removeClass('-open');
+                            $('.widget-copyright__container').attr('aria-expanded', 'false');
                             $('.widget-copyright').tooltip('enable');
                         } else {
                             $('#widgetCopyrightInfo').slideDown('fast');
                             $('.widget-copyright').addClass('-open');
+                            $('.widget-copyright__container').attr('aria-expanded', 'true');
                             $('.widget-copyright').tooltip('disable');
                             $('.widget-copyright').tooltip('hide');
                         }

@@ -40,12 +40,21 @@
             name="disabled"
             default="#{false}" />
         <composite:attribute
+            name="labelledBy"
+            default="#{null}" />
+        <composite:attribute
+            name="describedBy"
+            default="#{null}" />
+        <composite:attribute
             name="actionListener"
             method-signature="void valueChangeListener(jakarta.faces.event.ValueChangeEvent)" />
     </composite:interface>
     <div
         class="admin__radio-switch"
-        id="#{cc.clientId}">
+        id="#{cc.clientId}"
+        role="#{empty cc.attrs.labelledBy ? null : 'radiogroup'}"
+        aria-labelledby="#{cc.attrs.labelledBy}"
+        aria-describedby="#{cc.attrs.describedBy}">
         <!-- ACTIONLISTENER MUST NOT BE EMPTY WHEN SET -->
         <ui:fragment rendered="#{empty cc.attrs.actionListener}">
             <h:selectOneRadio

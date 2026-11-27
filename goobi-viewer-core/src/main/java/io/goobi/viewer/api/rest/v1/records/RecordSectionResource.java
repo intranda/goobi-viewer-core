@@ -38,6 +38,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
@@ -46,7 +47,7 @@ import de.intranda.api.iiif.presentation.IPresentationModelElement;
 import de.intranda.api.iiif.presentation.v2.Range2;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
@@ -55,6 +56,7 @@ import io.goobi.viewer.api.rest.resourcebuilders.RisResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
+import io.goobi.viewer.faces.validators.LogIdValidator;
 import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -91,17 +93,17 @@ public class RecordSectionResource {
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
             @Parameter(description = "Logical div ID of METS section",
-                    schema = @Schema(pattern = "^[A-Za-z0-9_]+$")) @PathParam("divId") String divId) {
+                    schema = @Schema(pattern = LogIdValidator.LOGID_REGEX)) @PathParam("divId") String divId) {
         // Reject PIs containing characters illegal in URI paths / Solr queries before any
         // Solr or file-system access occurs.  BadRequestException (HTTP 400) is an unchecked
         // WebApplicationException that Jersey maps to 400 before invoking the endpoint.
         if (!PIValidator.validatePi(pi)) {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }
-        // Enforce the divId pattern documented in the OpenAPI spec: alphanumeric and
-        // underscores only. Values like "-3.349e+52" would cause Solr syntax errors.
-        if (!divId.matches("[A-Za-z0-9_]+")) {
-            throw new BadRequestException("Invalid section identifier: " + divId);
+        // Enforce the divId pattern documented in the OpenAPI spec (LOGID/NCName characters, no leading hyphen or period).
+        // Values like "-3.349e+52" or "* OR x" would cause Solr syntax errors or change the access check query (GVC-2026-31).
+        if (!LogIdValidator.validateLogId(divId)) {
+            throw new BadRequestException("Invalid section identifier");
         }
         this.pi = pi;
         this.divId = divId;
@@ -181,6 +183,7 @@ public class RecordSectionResource {
      *
      * @return the {@link Range2} for the requested section
      * @should return non null result
+     * @should return 400 for invalid section identifier
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_SECTIONS_RANGE)
@@ -191,7 +194,7 @@ public class RecordSectionResource {
                     + " it is not granted, the request is rejected with 403.")
     @ApiResponse(responseCode = "200", description = "IIIF 2.1.1 range for the requested section",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Range2.class)))
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier")
+    @ApiResponse(responseCode = "400", description = "Invalid record or section identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "Section not found for the given identifiers")
     @IIIFPresentationBinding
@@ -210,7 +213,10 @@ public class RecordSectionResource {
      */
     private static StructElement getStructElement(String pi, String divId)
             throws PresentationException, IndexUnreachableException, ContentNotFoundException {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc("+PI_TOPSTRUCT:" + pi + " +DOCTYPE:DOCSTRCT +LOGID:" + divId, null);
+        SolrDocument doc = DataManager.getInstance()
+                .getSearchIndex()
+                .getFirstDoc("+PI_TOPSTRUCT:" + ClientUtils.escapeQueryChars(pi) + " +DOCTYPE:DOCSTRCT +LOGID:" + ClientUtils.escapeQueryChars(divId),
+                        null);
         // Guard against NPE when no matching section is found in the index
         if (doc == null) {
             throw new ContentNotFoundException("No section found for PI: " + pi + ", divId: " + divId);

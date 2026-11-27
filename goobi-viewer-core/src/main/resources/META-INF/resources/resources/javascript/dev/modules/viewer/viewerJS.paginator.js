@@ -30,6 +30,8 @@ var viewerJS = (function (viewer) {
     var _forwardKey;
     var _backwardKey;
     var _debug = false;
+    const _ownKeyControls =
+        'input, textarea, select, [contenteditable], [role="application"], [role="slider"], .openseadragon-canvas, .flatpickr-calendar, .widget-calendar__popover';
     var _defaults = {
         maxDoubleClickDelay: 250, // ms
         firstItem: 1,
@@ -91,8 +93,7 @@ var viewerJS = (function (viewer) {
                 console.log('event from ', event.target.tagName.toLowerCase());
             }
 
-            // don't handle if the actual target is an input field
-            if (event.target.tagName.toLowerCase().match(/input|textarea/)) {
+            if (event.target.closest?.(_ownKeyControls)) {
                 return true;
             }
 

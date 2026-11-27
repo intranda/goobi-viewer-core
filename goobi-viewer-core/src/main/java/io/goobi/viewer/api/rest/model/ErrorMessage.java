@@ -24,8 +24,8 @@ package io.goobi.viewer.api.rest.model;
 import io.goobi.viewer.exceptions.RestApiException;
 
 /**
- * REST API response model that carries an HTTP status code, a human-readable error description, and an optional stack trace.
- * Implements {@link IResponseMessage} and is serialized as JSON for error responses.
+ * REST API response model that carries an HTTP status code, a human-readable error description, and an optional stack trace. Implements
+ * {@link IResponseMessage} and is serialized as JSON for error responses.
  *
  * @author Florian Alpers
  */
@@ -78,6 +78,10 @@ public class ErrorMessage implements IResponseMessage {
         this.message = exception.getMessage();
         // Stack traces must never be sent to clients; log server-side if needed instead.
         this.stackTrace = null;
+    }
+
+    public ErrorMessage(int statusCode, Throwable e) {
+        this(statusCode, e.getMessage(), null);
     }
 
     /**

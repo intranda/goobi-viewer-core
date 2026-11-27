@@ -32,7 +32,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.api.rest.bindings.AuthorizationBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
+import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
 import io.goobi.viewer.api.rest.model.IndexerDataRequestParameters;
 import io.goobi.viewer.api.rest.model.SuccessMessage;
 import io.goobi.viewer.controller.DataManager;
@@ -48,6 +50,7 @@ import io.goobi.viewer.model.job.mq.RefreshArchiveTreeHandler;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -64,6 +67,8 @@ import jakarta.ws.rs.core.MediaType;
 @Hidden
 @Path(INDEXER)
 @ViewerRestServiceBinding
+@AuthorizationBinding
+@SecurityRequirement(name = AuthorizationFilter.SECURITY_SCHEME_TOKEN)
 public class IndexerResource {
 
     private static final Logger logger = LogManager.getLogger(IndexerResource.class);
@@ -83,6 +88,8 @@ public class IndexerResource {
      * @return {@link SuccessMessage}
      * @throws IllegalRequestException
      * @throws MessageQueueException
+     * @should reject request without valid token
+     * @should accept request with valid token
      */
     @PUT
     @Path("/version")
@@ -91,6 +98,7 @@ public class IndexerResource {
     @Operation(summary = "Submit the current indexer version and hotfolder file count to the viewer", tags = { "indexer" })
     @ApiResponse(responseCode = "200", description = "Version information accepted")
     @ApiResponse(responseCode = "400", description = "Request body cannot be parsed as valid JSON")
+    @ApiResponse(responseCode = "401", description = "Missing or invalid API token")
     @ApiResponse(responseCode = "500", description = "Internal server error - e.g. message queue unavailable")
     public SuccessMessage setIndexerVersion(IndexerDataRequestParameters params) throws IllegalRequestException, MessageQueueException {
         // Guard against NPE when the client sends a PUT without a valid JSON body
@@ -100,8 +108,9 @@ public class IndexerResource {
         try {
             DataManager.getInstance().setIndexerVersion(new ObjectMapper().writeValueAsString(params));
             DataManager.getInstance().setHotfolderFileCount(params.getHotfolderFileCount());
-            if (params.getRecordIdentifiers() != null && !params.getRecordIdentifiers().isEmpty()) {
-                queueArchiveTreeRefresh(params.getRecordIdentifiers());
+            List<String> identifiers = RefreshArchiveTreeHandler.filterValidIdentifiers(params.getRecordIdentifiers());
+            if (!identifiers.isEmpty()) {
+                queueArchiveTreeRefresh(identifiers);
             }
             AdminBean ab = BeanUtils.getAdminBean();
             if (ab != null) {
@@ -126,10 +135,9 @@ public class IndexerResource {
      * @throws MessageQueueException
      */
     void queueArchiveTreeRefresh(List<String> identifiers) throws MessageQueueException {
-        String identifierString = String.join(" ", identifiers).trim();
-        logger.trace("Received PI(s): {}", identifierString);
+        logger.trace("Received PI(s): {}", identifiers);
         try {
-            if (!RefreshArchiveTreeHandler.isRefreshQueued() && !RefreshArchiveTreeHandler.hasArchiveAssociatedRecords(identifierString)) {
+            if (!RefreshArchiveTreeHandler.isRefreshQueued() && !RefreshArchiveTreeHandler.hasArchiveAssociatedRecords(identifiers)) {
                 return;
             }
         } catch (PresentationException | IndexUnreachableException e) {

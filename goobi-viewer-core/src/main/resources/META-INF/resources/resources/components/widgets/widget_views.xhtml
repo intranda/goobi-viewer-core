@@ -26,10 +26,16 @@
             rendered="#{displayConditions.getTag('widgetViewsContent').getChildCount('widget-element') > 1}">
             <ui:fragment rendered="#{cc.attrs.collapsible == false}">
                 <div
-                    class="widget__topbar widget-views__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'views') ? 'in' : ''}"
-                    tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? '0' : ''}"
-                    role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? 'button' : ''}">
-                    <h2 class="widget__title widget-views__title">#{cc.attrs.widgetTitle}</h2>
+                    class="widget__topbar widget-views__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'views') ? 'in' : ''}">
+                    <h2 class="widget__title widget-views__title">
+                        <span
+                            class="widget__title-toggle"
+                            role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? 'button' : ''}"
+                            tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? '0' : ''}"
+                            aria-expanded="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? !configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'views') : ''}">
+                            #{cc.attrs.widgetTitle}
+                        </span>
+                    </h2>
                     <div class="widget__topbar-icons-container">
                         <div class="ajax_loader ajax_loader__image_update ajax_loader__sidebar -hidden">
                             <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />

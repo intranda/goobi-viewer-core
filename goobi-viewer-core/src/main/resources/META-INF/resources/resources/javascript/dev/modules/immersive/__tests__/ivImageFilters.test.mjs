@@ -98,8 +98,61 @@ describe('bindImageFiltersRendering', () => {
 });
 
 describe('setupImmersivePopoverA11y', () => {
+    const getClientRects = HTMLElement.prototype.getClientRects;
+    const realPopover = window.$.fn.popover;
+
+    beforeEach(() => {
+        HTMLElement.prototype.getClientRects = function () {
+            return this.hasAttribute('data-invisible') ? [] : [{}];
+        };
+    });
+
     afterEach(() => {
+        HTMLElement.prototype.getClientRects = getClientRects;
+        window.$.fn.popover = realPopover;
         document.body.innerHTML = '';
+    });
+
+    function openPopover(body) {
+        document.body.innerHTML = `
+            <button data-popover-element="#immersiveCitationPopover" aria-describedby="pop1" aria-expanded="false" aria-label="Zitieren"></button>
+            <div id="pop1" class="popover show" role="tooltip">${body}</div>`;
+        const trigger = document.querySelector('[data-popover-element]');
+        window.$.fn.popover = jest.fn();
+        return { trigger, pop: document.getElementById('pop1') };
+    }
+
+    const press = (target, key, init = {}) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        target.dispatchEvent(event);
+        return event;
+    };
+
+    test('focus goes to the first control that is rendered, not to a hidden one before it', async () => {
+        const { setupImmersivePopoverA11y } = await import('../ui/ivImageFilters.mjs');
+        const { trigger } = openPopover('<span tabindex="0" data-invisible id="hiddenTitle">Zitieren</span><button id="copy">URN</button>');
+        const a11y = setupImmersivePopoverA11y();
+        window.$(trigger).trigger('shown.bs.popover');
+        expect(document.activeElement.id).toBe('copy');
+        a11y.destroy();
+    });
+
+    test('Tab past the last control and Shift+Tab before the first close the popover and return to the trigger', async () => {
+        const { setupImmersivePopoverA11y } = await import('../ui/ivImageFilters.mjs');
+        const { trigger, pop } = openPopover('<button id="first">A</button><button id="last">B</button>');
+        const a11y = setupImmersivePopoverA11y();
+        window.$(trigger).trigger('shown.bs.popover');
+        const last = document.getElementById('last');
+        expect(press(document.getElementById('first'), 'Tab').defaultPrevented).toBe(false);
+        last.focus();
+        expect(press(last, 'Tab').defaultPrevented).toBe(true);
+        expect(window.$.fn.popover).toHaveBeenCalledWith('hide');
+        expect(document.activeElement).toBe(trigger);
+        document.getElementById('first').focus();
+        expect(press(document.getElementById('first'), 'Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(trigger);
+        pop.remove();
+        a11y.destroy();
     });
 
     test('binds the Escape handler once per popover element and moves focus into it on every show', async () => {

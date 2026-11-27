@@ -124,15 +124,31 @@
         font-size: var(--font-size-caption);
         opacity: 0.8;
     }
+
+    &__shortcuts-option {
+        display: flex;
+        align-items: center;
+        gap: 0.8rem;
+        min-height: 2.4rem;
+        margin: 0.8rem 0 0;
+        font-size: var(--font-size-body-small);
+        cursor: pointer;
+
+        input:focus-visible {
+            .mx-immersive-focus-ring();
+        }
+    }
+}
+
+/* TOUCH-ONLY DEVICES: NO SHORTCUTS BUTTON WHILE ? OPENS THE DIALOG */
+@media (any-hover: none) {
+    .immersive__shortcuts-btn:not([data-char-keys-off]) {
+        display: none;
+    }
 }
 
 /* BREAKPOINT FOR DESKTOPS */
 @media screen and (max-width: @mediumBreakpoint) {
-    .immersive {
-        &__shortcuts-btn {
-            display: none;
-        }
-    }
 }
 
 /* BREAKPOINT FOR TABLETS */

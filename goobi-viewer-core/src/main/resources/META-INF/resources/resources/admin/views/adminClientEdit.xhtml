@@ -16,18 +16,19 @@
     </ui:define>
 
     <ui:define name="content">
+        <h:panelGroup rendered="#{userBean.admin}">
         <!-- TITLE -->
         <div class="admin__title-bar">
             <h1 class="admin__title">#{msg.admin__clients__edit__title}</h1>
         </div>
         <viewerComponent:adminBreadcrumbs />
         <div
-            id="adminClients"
-            class="admin__content-inner-content">
+                id="adminClients"
+                class="admin__content-inner-content">
             <c:set
-                scope="view"
-                value="#{adminClientsBean.selectedClient}"
-                var="client" />
+                    scope="view"
+                    value="#{adminClientsBean.selectedClient}"
+                    var="client" />
 
             <!-- NOT CONFIGURED CLIENT -->
             <ui:fragment rendered="#{client.registrationPendingOrDenied}">
@@ -47,8 +48,8 @@
                                 <h:outputText value="#{client.dateRegistered}">
                                     <f:converter converterId="localDateTimeConverter" />
                                     <f:attribute
-                                        name="pattern"
-                                        value="#{navigationHelper.dateTimePattern}" />
+                                            name="pattern"
+                                            value="#{navigationHelper.dateTimePattern}" />
                                 </h:outputText>
                             </div>
                         </div>
@@ -59,13 +60,13 @@
                     </div>
                     <div class="row no-gutters justify-content-around admin__final-actions">
                         <h:commandButton
-                            class="btn btn--success"
-                            value="#{msg.action__accept}"
-                            action="#{adminClientsBean.accept(client)}" />
+                                class="btn btn--success"
+                                value="#{msg.action__accept}"
+                                action="#{adminClientsBean.accept(client)}" />
                         <h:commandButton
-                            class="btn btn--danger"
-                            value="#{msg.action__reject}"
-                            action="#{adminClientsBean.reject(client)}" />
+                                class="btn btn--danger"
+                                value="#{msg.action__reject}"
+                                action="#{adminClientsBean.reject(client)}" />
                     </div>
                 </h:form>
             </ui:fragment>
@@ -76,32 +77,32 @@
                             <h2>#{msg.admin__clients__settings__title}</h2>
                             <div class="admin__default-block mb-5">
                                 <formComponent:textInputField
-                                    label="#{msg.admin__clients__client_name}"
-                                    value="#{client.name}"
-                                    helpText="#{msg.admin__clients__client_name__help}" />
+                                        label="#{msg.admin__clients__client_name}"
+                                        value="#{client.name}"
+                                        helpText="#{msg.admin__clients__client_name__help}" />
                                 <formComponent:textInputField
-                                    label="#{msg.admin__clients__client_desc}"
-                                    value="#{client.description}"
-                                    textArea="true"
-                                    helpText="#{msg.admin__clients__client_desc__help}" />
+                                        label="#{msg.admin__clients__client_desc}"
+                                        value="#{client.description}"
+                                        textArea="true"
+                                        helpText="#{msg.admin__clients__client_desc__help}" />
                                 <formComponent:textInputField
-                                    label="#{msg.admin__clients__client_ip_range}"
-                                    value="#{client.subnetMask}"
-                                    required="true"
-                                    helpText="#{msg.admin__clients__client_ip_range__help}"
-                                    validatorId="subnetMaskValidator"
-                                    validatorMessage="#{msg.admin__clients__client_ip_range_invalid}" />
+                                        label="#{msg.admin__clients__client_ip_range}"
+                                        value="#{client.subnetMask}"
+                                        required="true"
+                                        helpText="#{msg.admin__clients__client_ip_range__help}"
+                                        validatorId="subnetMaskValidator"
+                                        validatorMessage="#{msg.admin__clients__client_ip_range_invalid}" />
                             </div>
                             <div class="admin__final-actions">
                                 <h:commandButton
-                                    styleClass="btn admin__cancel-button"
-                                    value="#{msg.cancel}"
-                                    immediate="true"
-                                    action="pretty:adminClients" />
+                                        styleClass="btn admin__cancel-button"
+                                        value="#{msg.cancel}"
+                                        immediate="true"
+                                        action="pretty:adminClients" />
                                 <h:commandButton
-                                    styleClass="btn btn--success"
-                                    value="#{msg.button__save}"
-                                    action="#{adminClientsBean.save(client)}" />
+                                        styleClass="btn btn--success"
+                                        value="#{msg.button__save}"
+                                        action="#{adminClientsBean.save(client)}" />
                             </div>
                         </h:form>
                     </div>
@@ -131,8 +132,8 @@
                                             <h:outputText value="#{client.dateRegistered}">
                                                 <f:converter converterId="localDateTimeConverter" />
                                                 <f:attribute
-                                                    name="pattern"
-                                                    value="#{navigationHelper.dateTimePattern}" />
+                                                        name="pattern"
+                                                        value="#{navigationHelper.dateTimePattern}" />
                                             </h:outputText>
                                         </div>
                                     </div>
@@ -142,8 +143,8 @@
                                             <h:outputText value="#{client.dateLastAccess}">
                                                 <f:converter converterId="localDateTimeConverter" />
                                                 <f:attribute
-                                                    name="pattern"
-                                                    value="#{navigationHelper.dateTimePattern}" />
+                                                        name="pattern"
+                                                        value="#{navigationHelper.dateTimePattern}" />
                                             </h:outputText>
                                         </div>
                                     </div>
@@ -154,5 +155,6 @@
                 </div>
             </ui:fragment>
         </div>
+        </h:panelGroup>
     </ui:define>
 </ui:composition>

@@ -27,7 +27,7 @@
             <div class="admin__info-text">#{msg.admin__developer__general_info_text}</div>
 
             <!-- DOUBLE CHECK ADMIN ACCESS -->
-            <ui:fragment rendered="#{userBean.admin}">
+            <ui:fragment rendered="#{userBean.admin and configurationBean.developerPageActive}">
                 <div
                     id="adminDeveloper"
                     class="admin__content-wrapper">
@@ -272,6 +272,14 @@
                             </h:panelGroup>
                         </h:form>
                     </div>
+                </div>
+            </ui:fragment>
+
+            <ui:fragment rendered="#{!configurationBean.developerPageActive}">
+                <div
+                    class="alert alert-danger"
+                    role="alert">
+                    <h:outputText value="#{msg.errFunctionalityDisabled}" />
                 </div>
             </ui:fragment>
         </div>

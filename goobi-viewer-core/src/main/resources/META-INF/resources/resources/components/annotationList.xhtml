@@ -63,7 +63,7 @@
                                         <div
                                             id="annotation_body_#{content.id}"
                                             class="annotation__body__content_wrapper">
-                                            #{contentBean.cleanUpValue(content.annotationBody.toString())}
+                                            #{htmlSanitizer.cleanAnnotationBody(content.annotationBody)}
                                         </div>
                                         <annotationBody
                                             annotationid="#{content.id}"
@@ -115,7 +115,7 @@
                                         <div
                                             id="annotation_body_#{content.id}"
                                             class="annotation__body__content_wrapper">
-                                            #{contentBean.cleanUpValue(content.annotationBody.toString())}
+                                            #{htmlSanitizer.cleanAnnotationBody(content.annotationBody)}
                                         </div>
                                         <annotationBody
                                             annotationid="#{content.id}"

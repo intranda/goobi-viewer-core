@@ -30,15 +30,15 @@ class AuthorizationFilterTest extends AbstractTest {
 
     /**
      * @see AuthorizationFilter#isAuthorized(HttpServletRequest)
-     * @verifies return true for correct token in query parameter
+     * @verifies return false for correct token in query parameter
      */
     @Test
-    void isAuthorized_shouldReturnTrueForCorrectTokenInQueryParameter() {
+    void isAuthorized_shouldReturnFalseForCorrectTokenInQueryParameter() {
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         Mockito.when(request.getHeader("token")).thenReturn(null);
         Mockito.when(request.getParameter("token")).thenReturn(CORRECT_TOKEN);
 
-        assertTrue(AuthorizationFilter.isAuthorized(request));
+        assertFalse(AuthorizationFilter.isAuthorized(request));
     }
 
     /**

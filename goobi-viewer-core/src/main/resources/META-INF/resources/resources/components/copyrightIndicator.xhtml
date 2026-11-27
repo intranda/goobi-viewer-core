@@ -87,7 +87,9 @@
                         <util:icon icon="circle-x" />
                     </div>
                 </div>
-                <div class="copyright-indicator__traffic-light-style-icon-wrapper">
+                <div
+                    class="copyright-indicator__traffic-light-style-icon-wrapper"
+                    aria-hidden="true">
                     <ui:fragment rendered="#{empty activeDocumentBean.viewManager.copyrightIndicatorLicense.icons}">
                         <ui:include src="#{navigationHelper.getResource('images/licence/unclear.svg')}" />
                     </ui:fragment>

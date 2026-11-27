@@ -35,7 +35,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.Map;
+import java.util.List;
 
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -142,7 +142,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     @Test
     void getImageInformation_shouldHandleSpecialCharactersInFilename() {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_INFO)
-                .params(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8))
+                .paramsEncoded(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8))
                 .build();
         String id = urls.path(RECORDS_FILES_IMAGE).params(PI_SPECIAL_CHARACTERS, FILENAME_SPECIAL_CHARACTERS).build();
         try (Response response = target(url)
@@ -163,7 +163,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     @Test
     void getImage_shouldReturnImageDataForFilenameWithSpecialCharacters() {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_IIIF)
-                .params(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8), REGION, SIZE, ROTATION,
+                .paramsEncoded(PI_SPECIAL_CHARACTERS, URLEncoder.encode(FILENAME_SPECIAL_CHARACTERS, StandardCharsets.UTF_8), REGION, SIZE, ROTATION,
                         QUALITY, FORMAT)
                 .build();
         try (Response response = target(url)
@@ -213,20 +213,20 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
      * @verifies return non-empty pdf output stream
      */
     @Test
-    void getPdf_shouldReturnNonEmptyPdfOutputStream() throws IOException, WebApplicationException, ContentLibException, PresentationException, IndexUnreachableException {
+    void getPdf_shouldReturnNonEmptyPdfOutputStream()
+            throws IOException, WebApplicationException, ContentLibException, PresentationException, IndexUnreachableException {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_PDF).params(PI, FILENAME).build();
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         Mockito.when(request.getRequestURI()).thenReturn(url);
         Mockito.when(request.getAttribute("pi")).thenReturn(PI);
         Mockito.when(request.getAttribute("filename")).thenReturn(FILENAME + ".tif");
-        Mockito.when(request.getParameterMap())
-                .thenReturn(Map.of("imageSource",
-                        new String[] { DataFileTools.getDataRepositoryPathForRecord(PI) + "/"
-                                + DataManager.getInstance().getConfiguration().getMediaFolder() }));
-
+        String repo = DataFileTools.getDataRepositoryPathForRecord(PI)
+                + DataManager.getInstance().getConfiguration().getMediaFolder();
         HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
+        Mockito.when(context.getProperty("param:imageSource")).thenReturn(repo);
 
         RecordsFilesImageResource resource =
                 new RecordsFilesImageResource(context, request, response, PI, FILENAME + ".tif", ContentServerCacheManager.getInstance());

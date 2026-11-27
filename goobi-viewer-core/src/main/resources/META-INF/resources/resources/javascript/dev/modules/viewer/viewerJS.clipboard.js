@@ -104,31 +104,35 @@ var viewerJS = (function (viewer) {
                     $temp.remove();
 
                     // CHANGE TOOLTIP TO COPY DONE MESSAGE
-                    var copyThisMessage = $(thisCopyButton).data('original-title');
+                    const copyThisMessage = $(thisCopyButton).data('original-title');
 
-                    // IF NO COPY DONE MSG FOUND JUST USE STANDARD TEXT
-                    if (!$(this).data('copy-done-msg')) {
-                        // TO DO: TRANSLATE MSG KEY
-                        var copyDoneMessage = 'Copied to clipboard';
-                    } else {
-                        var copyDoneMessage = $(thisCopyButton).data('copy-done-msg');
-                    }
-
-                    $(thisCopyButton).tooltip('hide');
-                    $(thisCopyButton).tooltip('dispose');
-                    $(thisCopyButton).tooltip({ trigger: 'manual', placement: 'top', title: 'Copy' });
-                    $(thisCopyButton).attr('data-original-title', copyDoneMessage);
-                    $(thisCopyButton).tooltip('show');
-
-                    // KEEP COPIED SUCCESS MSG FOR 2 SECONDS THEN REENABLE NORMAL TOOLTIP
-                    setTimeout(function () {
+                    const showCopyDone = (copyDoneMessage) => {
                         $(thisCopyButton).tooltip('hide');
-                        $(thisCopyButton).on('hidden.bs.tooltip', function () {
-                            $(thisCopyButton).tooltip('dispose');
-                            $(thisCopyButton).attr('data-original-title', copyThisMessage);
-                            $(thisCopyButton).tooltip({ trigger: 'hover', placement: 'top', title: copyThisMessage });
-                        });
-                    }, 2000);
+                        $(thisCopyButton).tooltip('dispose');
+                        $(thisCopyButton).tooltip({ trigger: 'manual', placement: 'top', title: 'Copy' });
+                        $(thisCopyButton).attr('data-original-title', copyDoneMessage);
+                        $(thisCopyButton).tooltip('show');
+                        viewer.accessibility?.announce?.(copyDoneMessage);
+
+                        setTimeout(() => {
+                            $(thisCopyButton).tooltip('hide');
+                            $(thisCopyButton).on('hidden.bs.tooltip', () => {
+                                $(thisCopyButton).tooltip('dispose');
+                                $(thisCopyButton).attr('data-original-title', copyThisMessage);
+                                $(thisCopyButton).tooltip({ trigger: 'hover', placement: 'top', title: copyThisMessage });
+                            });
+                        }, 2000);
+                    };
+
+                    const ownDoneMessage = $(thisCopyButton).data('copy-done-msg');
+                    if (ownDoneMessage || !viewer.translator?.addTranslations) {
+                        showCopyDone(ownDoneMessage || 'Copied to clipboard');
+                    } else {
+                        viewer.translator
+                            .addTranslations(['copyUrlDone'])
+                            .then(() => showCopyDone(viewer.translator.translate('copyUrlDone')))
+                            .catch(() => showCopyDone('Copied to clipboard'));
+                    }
 
                     $(this).focus();
                 });

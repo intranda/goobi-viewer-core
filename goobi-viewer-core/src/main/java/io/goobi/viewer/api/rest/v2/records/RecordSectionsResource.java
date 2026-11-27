@@ -31,7 +31,7 @@ import org.apache.logging.log4j.Logger;
 
 import de.intranda.api.iiif.presentation.v3.Range3;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import de.unigoettingen.sub.commons.util.datasource.media.PageSource.IllegalPathSyntaxException;
 import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
@@ -41,13 +41,17 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.faces.validators.LogIdValidator;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.model.iiif.presentation.v3.builder.RangeBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -75,8 +79,17 @@ public class RecordSectionsResource {
     private final String divId;
 
     public RecordSectionsResource(@Context HttpServletRequest request,
-            @Parameter(description = "Persistent identifier of the record") @PathParam("pi") String pi,
-            @Parameter(description = "Identifier of the section") @PathParam("divId") String divId) {
+            @Parameter(description = "Persistent identifier of the record",
+                    schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
+            @Parameter(description = "Identifier of the section",
+                    schema = @Schema(pattern = LogIdValidator.LOGID_REGEX)) @PathParam("divId") String divId) {
+        // Reject malformed identifiers (HTTP 400) before the IIIF presentation filter uses them in the Solr access check query (GVC-2026-31)
+        if (!PIValidator.validatePi(pi)) {
+            throw new BadRequestException("Invalid record identifier: " + pi);
+        }
+        if (!LogIdValidator.validateLogId(divId)) {
+            throw new BadRequestException("Invalid section identifier");
+        }
         this.pi = pi;
         this.divId = divId;
         request.setAttribute(FilterTools.ATTRIBUTE_PI, pi);
@@ -92,6 +105,8 @@ public class RecordSectionsResource {
      *
      * @return the {@link Range3} for the requested section
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no section exists for the given div ID
+     * @should return range json with matching id
+     * @should return 400 for invalid section identifier
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_SECTIONS_RANGE)
@@ -101,6 +116,7 @@ public class RecordSectionsResource {
                     + " section; if the section itself has pages, it starts with a canvas for the section's first page. Access requires the"
                     + " section's basic list permission.")
     @ApiResponse(responseCode = "200", description = "IIIF 3.0 range for the given section", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid record or section identifier")
     @ApiResponse(responseCode = "403", description = "Record found but access is restricted")
     @ApiResponse(responseCode = "404", description = "Record or section not found")
     @IIIFPresentationBinding

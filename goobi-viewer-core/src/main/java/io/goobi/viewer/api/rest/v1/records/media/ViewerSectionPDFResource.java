@@ -28,14 +28,15 @@ import java.util.Optional;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -46,6 +47,7 @@ import io.goobi.viewer.controller.mq.ViewerMessage;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
+import io.goobi.viewer.faces.validators.LogIdValidator;
 import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.model.job.download.PdfDownloadJob;
 import io.goobi.viewer.model.security.clients.ClientApplicationManager;
@@ -74,7 +76,7 @@ import jakarta.ws.rs.core.StreamingOutput;
  * @author Florian Alpers
  */
 @Path(ApiUrls.RECORDS_SECTIONS)
-@ContentServerBinding
+@ContentBinding
 public class ViewerSectionPDFResource {
 
     private static final Logger logger = LogManager.getLogger(ViewerSectionPDFResource.class);
@@ -104,13 +106,14 @@ public class ViewerSectionPDFResource {
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
             @Parameter(description = "Logical div ID of METS section",
-                    schema = @Schema(pattern = "^[A-Za-z0-9_]+$")) @PathParam("divId") String divId,
+                    schema = @Schema(pattern = LogIdValidator.LOGID_REGEX)) @PathParam("divId") String divId,
             @Parameter(description = "allow using single page files from pdf folder to render pdf") @QueryParam("usePdfSource") Boolean usePdfSource)
             throws ContentLibException {
-        // Validate PI before passing to MetsPdfResource which builds a file:// URI from the
-        // value; illegal URI characters would cause a ContentLibException (HTTP 500).
-        this.pi = pi;
-        this.divId = divId;
+        // Validate PI and section ID before they reach the access check (Solr query), the download quota query and the
+        // ContentServer (METS file path, section selection); see GVC-2026-31. BadRequestException maps to HTTP 400 before any
+        // request filter runs.
+        this.pi = requireValidPi(pi);
+        this.divId = requireValidLogId(divId);
         this.request = request;
         this.response = response;
         this.usePdfSource = Optional.ofNullable(usePdfSource).orElse(ContentServerConfiguration.getInstance().getUsePdf());
@@ -125,11 +128,12 @@ public class ViewerSectionPDFResource {
      * Generates the PDF for the given structural division of the record and streams it to the response.
      *
      * @return streaming output that writes the generated pdf
+     * @should return 400 for invalid section identifier
      */
     @GET
     @Path(ApiUrls.RECORDS_SECTIONS_PDF)
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @Operation(tags = { "records" }, summary = "Get PDF for section of record",
             description = "Pages of only the given structural division are merged into a single PDF on every call; there is no whole-document"
                     + " cache or download queue, though individual page renderings may still come from the content server's page cache."
@@ -138,7 +142,7 @@ public class ViewerSectionPDFResource {
                     + " whole-record PDF endpoint, this call is not recorded in file-download usage statistics.")
     @ApiResponse(responseCode = "200", description = "PDF file for the requested section",
             content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier; the section identifier is not validated")
+    @ApiResponse(responseCode = "400", description = "Invalid record or section identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "Record or section not found")
     @ApiResponse(responseCode = "500", description = "PDF generation error")
@@ -175,19 +179,19 @@ public class ViewerSectionPDFResource {
     @GET
     @Path(ApiUrls.RECORDS_SECTIONS_PDF_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about PDF for section of record",
             description = "The size is the sum of the MDNUM_FILESIZE field across the Solr page documents of this division; neither the"
                     + " record nor the division is verified to exist, so an unknown identifier returns a zero size rather than an error.")
     @ApiResponse(responseCode = "200", description = "PDF information object for the requested section", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier; the section identifier is not validated")
+    @ApiResponse(responseCode = "400", description = "Invalid record or section identifier")
     public PdfInformation getInfoAsJson() throws ContentLibException {
         PdfInformation info = new PdfInformation();
         info.setTitle(pi);
         try {
 
-            String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.LOGID + ":" + this.divId + " +" + SolrConstants.DOCTYPE
-                    + ":PAGE";
+            String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + " +" + SolrConstants.LOGID + ":"
+                    + ClientUtils.escapeQueryChars(this.divId) + " +" + SolrConstants.DOCTYPE + ":PAGE";
             List<SolrDocument> pageDocs = DataManager.getInstance()
                     .getSearchIndex()
                     .getDocs(query, List.of(SolrConstants.MDNUM_FILESIZE));
@@ -222,6 +226,22 @@ public class ViewerSectionPDFResource {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }
         return pi;
+    }
+
+    /**
+     * Validates the section identifier (LOGID) and returns it unchanged. Throws {@link BadRequestException} (HTTP 400) if it does not match
+     * {@link LogIdValidator#LOGID_REGEX}, so that it can change neither the Solr access check query nor the ContentServer's section selection.
+     *
+     * @param divId section identifier to validate
+     * @return the unchanged divId if valid
+     * @should return divId if valid
+     * @should throw BadRequestException if divId contains query syntax
+     */
+    static String requireValidLogId(String divId) {
+        if (!LogIdValidator.validateLogId(divId)) {
+            throw new BadRequestException("Invalid section identifier");
+        }
+        return divId;
     }
 
 }

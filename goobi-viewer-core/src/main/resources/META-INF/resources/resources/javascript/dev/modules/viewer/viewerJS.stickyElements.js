@@ -118,6 +118,28 @@ var viewerJS = (function (viewer) {
                         },
                     },
                 });
+                $('[data-target="sticky-sidebar"]').on('focusin', (event) => viewer.stickyElements.revealFocused(event.target));
+            }
+        },
+
+        /**
+         * Scrolls the page so that a focused control in a sticky element becomes visible. While the element sticks it is
+         * fixed, so the browser cannot scroll a control below the viewport into view, and the sticky header can cover one above.
+         * Focus from a pointer is left alone, because scrolling between press and release would lose the click.
+         *
+         * @param {HTMLElement} element the focused element
+         */
+        revealFocused(element) {
+            if (!element.matches(':focus-visible')) {
+                return;
+            }
+            const margin = 16;
+            const rect = element.getBoundingClientRect();
+            const headerBottom = Math.max(document.getElementById('header')?.getBoundingClientRect().bottom || 0, 0);
+            if (rect.bottom > window.innerHeight - margin) {
+                window.scrollBy(0, rect.bottom - window.innerHeight + margin);
+            } else if (rect.top < headerBottom + margin) {
+                window.scrollBy(0, rect.top - headerBottom - margin);
             }
         },
     };

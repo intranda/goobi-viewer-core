@@ -34,8 +34,8 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.AccessRightsBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.model.archives.CardCatalogEntryLocation;
@@ -134,8 +134,9 @@ public class CardCatalogResource {
                 : CardCatalogInfo.MODE_REGISTER);
         ret.getConfig().setZoomFactor(CardCatalogManager.normalizeZoomFactor(config.getCardCatalogZoomFactor()));
         ret.getConfig().setListPageSize(Math.max(1, Math.min(config.getCardCatalogListPageSize(), CardCatalogManager.MAX_ENTRIES_PER_REQUEST)));
-        ret.getConfig().setFullViewThreshold(Math.max(2,
-                Math.min(config.getCardCatalogFullViewThreshold(), CardCatalogManager.MAX_ENTRIES_PER_REQUEST)));
+        ret.getConfig()
+                .setFullViewThreshold(Math.max(2,
+                        Math.min(config.getCardCatalogFullViewThreshold(), CardCatalogManager.MAX_ENTRIES_PER_REQUEST)));
         ret.getConfig().setRegisterThreshold(config.getCardCatalogRegisterThreshold());
         for (CardCatalogDrawer drawer : index.getDrawers()) {
             ret.getDrawers().add(new CardCatalogInfo.Drawer(drawer.getId(), drawer.getLabel(), drawer.getEntryCount()));
@@ -286,9 +287,8 @@ public class CardCatalogResource {
     }
 
     /**
-     * A positional catalog cannot omit individual protected nodes without changing every range,
-     * boundary and deep link. Until the API supports permission-specific positions, a catalog
-     * with protected descendants is unavailable as a whole.
+     * A positional catalog cannot omit individual protected nodes without changing every range, boundary and deep link. Until the API supports
+     * permission-specific positions, a catalog with protected descendants is unavailable as a whole.
      */
     static CardCatalogIndex requirePublicDescendants(CardCatalogIndex index) {
         if (index.hasRestrictedDescendants()) {

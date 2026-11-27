@@ -715,6 +715,7 @@
           curVal = newVal = this.value();
         }
 
+        var self = this;
         var adjust = function( minMax, offset ) { // RTL
           if ( curVal === minMax ) {
             return;

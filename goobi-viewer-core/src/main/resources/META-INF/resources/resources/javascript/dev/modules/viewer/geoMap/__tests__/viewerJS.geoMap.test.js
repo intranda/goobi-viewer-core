@@ -226,3 +226,135 @@ describe('close', () => {
         expect(remove).toHaveBeenCalled();
     });
 });
+
+describe('initAccessibility', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    /** Builds a map stub with a real container and a zoom control stub that owns two buttons. */
+    function makeMap(fixed) {
+        const container = document.createElement('div');
+        container.innerHTML = '<div class="leaflet-marker-icon" data-default-name="" aria-label="Marker"></div>';
+        const zoomControl = { _zoomInButton: document.createElement('a'), _zoomOutButton: document.createElement('a') };
+        zoomControl.addTo = jest.fn(() => zoomControl);
+        global.L = { control: { zoom: jest.fn(() => zoomControl) } };
+        const map = Object.create(viewerJS.GeoMap.prototype);
+        map.config = { fixed };
+        map.map = { getContainer: () => container, on: jest.fn() };
+        return { map, container, zoomControl };
+    }
+
+    afterEach(() => {
+        delete global.L;
+        delete viewerJS.translator;
+    });
+
+    test('adds zoom buttons and names map, buttons and unnamed markers once the translations are there', async () => {
+        const { map, container, zoomControl } = makeMap(false);
+        viewerJS.translator = { addTranslations: jest.fn(() => Promise.resolve()), translate: (key) => `[${key}]` };
+
+        map.initAccessibility();
+        await flush();
+
+        expect(container.getAttribute('role')).toBe('application');
+        expect(container.getAttribute('aria-label')).toBe('[maps__map]');
+        expect(zoomControl.addTo).toHaveBeenCalledWith(map.map);
+        expect(zoomControl._zoomInButton.getAttribute('aria-label')).toBe('[maps__zoom_in]');
+        expect(zoomControl._zoomOutButton.getAttribute('title')).toBe('[maps__zoom_out]');
+        expect(container.querySelector('.leaflet-marker-icon').getAttribute('aria-label')).toBe('[maps__marker]');
+    });
+
+    test('names the close button of an opened popup once the translation is there', async () => {
+        const { map } = makeMap(false);
+        viewerJS.translator = { addTranslations: () => Promise.resolve(), translate: (key) => `[${key}]` };
+        const element = document.createElement('div');
+        element.innerHTML = '<a class="leaflet-popup-close-button" aria-label="Close popup"></a>';
+        const popup = { getElement: () => element };
+
+        map.initAccessibility();
+        const onPopupOpen = map.map.on.mock.calls.find(([name]) => name === 'popupopen')[1];
+        onPopupOpen({ popup });
+        expect(element.firstChild.getAttribute('aria-label')).toBe('Close popup');
+        await flush();
+        onPopupOpen({ popup });
+        expect(element.firstChild.getAttribute('aria-label')).toBe('[maps__popup_close]');
+    });
+
+    test('leaves a fixed map alone', () => {
+        const { map, container } = makeMap(true);
+        map.initAccessibility();
+        expect(container.hasAttribute('role')).toBe(false);
+        expect(global.L.control.zoom).not.toHaveBeenCalled();
+    });
+
+    test('waits for the viewer when the translator is still the constructor', async () => {
+        const { map, container } = makeMap(false);
+        let complete;
+        viewerJS.translator = function () {};
+        viewerJS.initialized = { subscribe: (observer) => (complete = observer.complete) };
+
+        map.initAccessibility();
+        await flush();
+        expect(container.hasAttribute('aria-label')).toBe(false);
+
+        viewerJS.translator = { addTranslations: () => Promise.resolve(), translate: (key) => key };
+        complete();
+        await flush();
+        expect(container.getAttribute('aria-label')).toBe('maps__map');
+    });
+});
+
+describe('nameUnnamedMarker', () => {
+    const layerWith = (icon) => ({ getElement: () => icon });
+    const markerIcon = (html = '') => {
+        const icon = document.createElement('div');
+        icon.className = 'leaflet-marker-icon';
+        icon.innerHTML = html;
+        return icon;
+    };
+    const map = () => Object.assign(Object.create(viewerJS.GeoMap.prototype), { markerLabel: 'Markierung' });
+
+    test('names a marker that has neither a name nor text and flags it for the translation', () => {
+        const icon = markerIcon('<svg></svg>');
+        map().nameUnnamedMarker(layerWith(icon));
+        expect(icon.getAttribute('aria-label')).toBe('Markierung');
+        expect(icon.hasAttribute('data-default-name')).toBe(true);
+    });
+
+    test('keeps the name of a named marker and the count of a cluster', () => {
+        const named = markerIcon();
+        named.setAttribute('aria-label', 'Rathaus');
+        const cluster = markerIcon('<span>12</span>');
+        map().nameUnnamedMarker(layerWith(named));
+        map().nameUnnamedMarker(layerWith(cluster));
+        expect(named.getAttribute('aria-label')).toBe('Rathaus');
+        expect(cluster.hasAttribute('aria-label')).toBe(false);
+    });
+
+    test('ignores layers that are no markers', () => {
+        const path = document.createElement('div');
+        expect(() => map().nameUnnamedMarker({})).not.toThrow();
+        map().nameUnnamedMarker(layerWith(path));
+        expect(path.hasAttribute('aria-label')).toBe(false);
+    });
+
+    test('is wired to every layer the map receives', async () => {
+        const container = document.createElement('div');
+        const zoomControl = { _zoomInButton: document.createElement('a'), _zoomOutButton: document.createElement('a') };
+        zoomControl.addTo = () => zoomControl;
+        global.L = { control: { zoom: () => zoomControl } };
+        viewerJS.translator = { addTranslations: () => Promise.resolve(), translate: (key) => key };
+        const geoMap = Object.assign(Object.create(viewerJS.GeoMap.prototype), { config: {}, map: { getContainer: () => container, on: jest.fn() } });
+
+        geoMap.initAccessibility();
+        const icon = container.appendChild(markerIcon());
+        const [eventName, handler] = geoMap.map.on.mock.calls[0];
+        handler({ layer: layerWith(icon) });
+
+        expect(eventName).toBe('layeradd');
+        expect(icon.getAttribute('aria-label')).toBe('Marker');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(icon.getAttribute('aria-label')).toBe('maps__marker');
+        delete global.L;
+        delete viewerJS.translator;
+    });
+});

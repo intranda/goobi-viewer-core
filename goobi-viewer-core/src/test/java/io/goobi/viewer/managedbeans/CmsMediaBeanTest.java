@@ -141,4 +141,36 @@ class CmsMediaBeanTest extends AbstractDatabaseEnabledTest {
         String url = CmsMediaBean.getMediaUrl(item);
         assertTrue(url.endsWith("lorelai.gif/full.gif"));
     }
+
+    /**
+     * @see CmsMediaBean#isSupportedMediaFileName(String)
+     * @verifies accept supported media types
+     */
+    @Test
+    void isSupportedMediaFileName_shouldAcceptSupportedMediaTypes() {
+        for (String name : List.of("a.png", "a.JPG", "a.jpeg", "a.svg", "a.webp", "a.ico", "a.mp4", "a.mp3", "a.pdf")) {
+            assertTrue(CmsMediaBean.isSupportedMediaFileName(name), name);
+        }
+    }
+
+    /**
+     * @see CmsMediaBean#isSupportedMediaFileName(String)
+     * @verifies reject html and other unsupported types
+     */
+    @Test
+    void isSupportedMediaFileName_shouldRejectHtmlAndOtherUnsupportedTypes() {
+        for (String name : List.of("a.html", "a.HTML", "a.htm", "a.xml", "a.xhtml", "a.js", "a.svg.html", "a.png.jsp", "svg")) {
+            Assertions.assertFalse(CmsMediaBean.isSupportedMediaFileName(name), name);
+        }
+    }
+
+    /**
+     * @see CmsMediaBean#isSupportedMediaFileName(String)
+     * @verifies return false for blank input
+     */
+    @Test
+    void isSupportedMediaFileName_shouldReturnFalseForBlankInput() {
+        Assertions.assertFalse(CmsMediaBean.isSupportedMediaFileName(null));
+        Assertions.assertFalse(CmsMediaBean.isSupportedMediaFileName(" "));
+    }
 }

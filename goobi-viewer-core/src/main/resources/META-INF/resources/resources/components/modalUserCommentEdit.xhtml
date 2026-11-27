@@ -25,18 +25,21 @@
                 id="#{cc.attrs.id}"
                 tabindex="-1"
                 role="dialog"
+                aria-labelledby="#{cc.attrs.id}-title"
                 aria-hidden="true">
                 <div
                     class="modal-dialog modal-dialog-centered widget-usage__citelinks-box"
                     role="document">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h1 class="modal-title">#{msg.userCommentEdit}</h1>
+                            <h2
+                                id="#{cc.attrs.id}-title"
+                                class="modal-title">#{msg.userCommentEdit}</h2>
                             <button
                                 jsf:action="#{activeDocumentBean.viewManager.currentPage.resetCurrentComment()}"
                                 class="fancy-close"
                                 data-dismiss="modal"
-                                aria-label="Close">
+                                aria-label="#{msg.overlay__close}">
                                 <span aria-hidden="true">x</span>
                                 <f:ajax render="#{cc.attrs.render}" />
                             </button>

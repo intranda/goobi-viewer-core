@@ -15,19 +15,21 @@
             id="contentUploadModal"
             tabindex="-1"
             role="dialog"
-            aria-label="#msg.contentUploadTitle"
+            aria-labelledby="contentUploadModalTitle"
             aria-hidden="true">
             <div
                 class="modal-dialog modal-dialog-centered"
                 role="document">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h1 class="modal-title">#{msg.user__upload_content}</h1>
+                        <h2
+                            id="contentUploadModalTitle"
+                            class="modal-title">#{msg.user__upload_content}</h2>
                         <button
                             type="button"
                             class="fancy-close"
                             data-dismiss="modal"
-                            aria-label="Close">
+                            aria-label="#{msg.overlay__close}">
                             <span aria-hidden="true">x</span>
                         </button>
                     </div>
@@ -158,13 +160,23 @@
                             <!-- REQUIRED CONSENT CHECKBOX -->
                             <div class="content-upload-modal__required-checkbox-wrapper">
                                 <div class="form-row">
-                                    <p class="col-12 content-upload-modal__accept-terms-text">#{msg.user__upload_content_modal_consent_desc}</p>
+                                    <p
+                                        id="#{cc.clientId}__acceptTermsText"
+                                        class="col-12 content-upload-modal__accept-terms-text">#{msg.user__upload_content_modal_consent_desc}</p>
                                     <div
-                                        id="sendContactFormAcceptTerms"
+                                        id="#{cc.clientId}__acceptTerms"
                                         class="col-12 col-sm-3 content-upload-modal__accept-terms-label">
-                                        <label class="mr-3 mb-0">#{msg.admin__terms_of_use__accept}:</label>
+                                        <label
+                                            id="#{cc.clientId}__acceptTermsLabel"
+                                            class="mr-3 mb-0">
+                                            #{msg.admin__terms_of_use__accept}:
+                                        </label>
                                     </div>
-                                    <div class="col-12 col-md-9 mt-3 mt-sm-0 content-upload-modal__accept-terms-radios admin__radio-switch">
+                                    <div
+                                        class="col-12 col-md-9 mt-3 mt-sm-0 content-upload-modal__accept-terms-radios admin__radio-switch"
+                                        role="radiogroup"
+                                        aria-labelledby="#{cc.clientId}__acceptTermsLabel"
+                                        aria-describedby="#{cc.clientId}__acceptTermsText">
                                         <h:selectOneRadio
                                             group="requiredUploadJobTerms"
                                             value="#{uploadBean.currentUploadJob.consent}"

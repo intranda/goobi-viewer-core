@@ -71,8 +71,8 @@
                 'ADDRESS',
             ];
             var user = {
-                id: "#{userBean.user.idAsURI}",
-                name: "#{userBean.user.displayName}",
+                id: "#{htmlSanitizer.escapeForJavaScript(userBean.user.idAsURI)}",
+                name: "#{htmlSanitizer.escapeForJavaScript(userBean.user.displayName)}",
             };
             Crowdsourcing.user = user;
             Crowdsourcing.setFrameColors(['#e74c3c', '#2980b9', '#2ecc71', '#f1c40f', '#e67e22', '#a569bd', '#7fb3d5', '#229954']);
@@ -80,14 +80,14 @@
             Crowdsourcing.translator.init(messageKeys).then(() =>
                 riot.mount('campaignItem', {
                     restapiurl: "#{request.contextPath}/api/v1/",
-                    campaign: "#{crowdsourcingBean.targetCampaignId}",
-                    pi: "#{crowdsourcingBean.targetIdentifier}",
+                    campaign: "#{htmlSanitizer.escapeForJavaScript(crowdsourcingBean.targetCampaignId)}",
+                    pi: "#{htmlSanitizer.escapeForJavaScript(crowdsourcingBean.targetIdentifier)}",
                     loaderimageurl: "#{request.contextPath}/resources/images/infinity_loader.svg",
-                    nextitemurl: "#{crowdsourcingBean.getNextItemUrl(crowdsourcingBean.targetCampaign, crowdsourcingBean.targetStatus)}",
-                    itemstatus: "#{crowdsourcingBean.targetStatus}",
-                    currentuserid: "#{userBean.user.id}",
-                    currentusername: "#{userBean.user.displayName}",
-                    currentuseravatar: "#{userBean.user.avatarUrl}",
+                    nextitemurl: "#{htmlSanitizer.escapeForJavaScript(crowdsourcingBean.getNextItemUrl(crowdsourcingBean.targetCampaign, crowdsourcingBean.targetStatus))}",
+                    itemstatus: "#{htmlSanitizer.escapeForJavaScript(crowdsourcingBean.targetStatus)}",
+                    currentuserid: "#{htmlSanitizer.escapeForJavaScript(userBean.user.id)}",
+                    currentusername: "#{htmlSanitizer.escapeForJavaScript(userBean.user.displayName)}",
+                    currentuseravatar: "#{htmlSanitizer.escapeForJavaScript(userBean.user.avatarUrl)}",
                     geomap: {
                         tilesource: "#{configurationBean.campaignGeomapTilesource}",
                         initialView: #{configurationBean.campaignGeomapInitialViewAsJson},

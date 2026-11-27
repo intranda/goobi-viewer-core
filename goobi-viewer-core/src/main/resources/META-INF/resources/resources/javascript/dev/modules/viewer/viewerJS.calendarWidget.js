@@ -34,6 +34,7 @@ var viewerJS = (function (viewer) {
          * @param {string} [config.locale] - Locale string (e.g. 'de')
          * @param {string} [config.appUrl] - Application base URL
          * @param {string} [config.currentIssueDate] - ISO date (YYYY-MM-DD) of the currently viewed issue
+         * @param {Object} [config.labels] - names for prevMonth, nextMonth, month and year
          * @returns {Object|null} State object with destroy() method, or null if config invalid
          */
         init: function (config) {
@@ -211,7 +212,9 @@ var viewerJS = (function (viewer) {
             if (e.key === 'Escape') {
                 e.preventDefault();
                 _closePopover(state, true);
+                return;
             }
+            _movePopoverFocus(state.activePopover, e);
             if (e.key === 'Tab') {
                 var items = state.activePopover.querySelectorAll('a');
                 if (!items.length) return;
@@ -236,6 +239,30 @@ var viewerJS = (function (viewer) {
             window.addEventListener('scroll', state.boundOnScroll, true);
             window.addEventListener('resize', state.boundOnScroll);
         }, 0);
+    }
+
+    /**
+     * Moves the focus between the issues of the popover menu: up and down wrap around, Home and End jump to the first or last one.
+     *
+     * @param {Element} popover open issue popover
+     * @param {KeyboardEvent} event keydown event
+     */
+    function _movePopoverFocus(popover, event) {
+        const items = [...popover.querySelectorAll('a')];
+        const index = items.indexOf(document.activeElement);
+        if (index === -1) {
+            return;
+        }
+        const moves = {
+            ArrowDown: items[(index + 1) % items.length],
+            ArrowUp: items[(index - 1 + items.length) % items.length],
+            Home: items[0],
+            End: items[items.length - 1],
+        };
+        if (event.key in moves) {
+            event.preventDefault();
+            moves[event.key].focus();
+        }
     }
 
     function _removePopoverListeners(state) {
@@ -334,14 +361,10 @@ var viewerJS = (function (viewer) {
         var prevBtn = instance.calendarContainer.querySelector('.flatpickr-prev-month');
         var nextBtn = instance.calendarContainer.querySelector('.flatpickr-next-month');
         if (prevBtn) {
-            var hasPrev = _findNextAvailableMonth(state, instance.currentYear, instance.currentMonth, -1) !== null;
-            prevBtn.classList.toggle('-disabled-', !hasPrev);
-            prevBtn.style.pointerEvents = hasPrev ? '' : 'none';
+            _setArrowEnabled(prevBtn, _findNextAvailableMonth(state, instance.currentYear, instance.currentMonth, -1) !== null);
         }
         if (nextBtn) {
-            var hasNext = _findNextAvailableMonth(state, instance.currentYear, instance.currentMonth, 1) !== null;
-            nextBtn.classList.toggle('-disabled-', !hasNext);
-            nextBtn.style.pointerEvents = hasNext ? '' : 'none';
+            _setArrowEnabled(nextBtn, _findNextAvailableMonth(state, instance.currentYear, instance.currentMonth, 1) !== null);
         }
 
         // Year spinner arrows
@@ -362,9 +385,54 @@ var viewerJS = (function (viewer) {
         }
     }
 
+    /**
+     * Enables or disables a month arrow for the pointer and the keyboard alike.
+     *
+     * @param {Element} arrow month arrow of the calendar
+     * @param {boolean} enabled whether a month with issues lies in its direction
+     */
+    function _setArrowEnabled(arrow, enabled) {
+        arrow.classList.toggle('-disabled-', !enabled);
+        arrow.style.pointerEvents = enabled ? '' : 'none';
+        arrow.setAttribute('tabindex', enabled ? '0' : '-1');
+        if (enabled) {
+            arrow.removeAttribute('aria-disabled');
+        } else {
+            arrow.setAttribute('aria-disabled', 'true');
+        }
+    }
+
+    /**
+     * @param {Element|undefined} calendar flatpickr calendar element, rendered next to the widget container
+     * @returns {string|null} selector of the calendar control that has the keyboard focus, so it can get it back after a rebuild
+     */
+    function _focusedControl(calendar) {
+        const active = document.activeElement;
+        if (!calendar || !active || !calendar.contains(active)) {
+            return null;
+        }
+        if (active.closest('.flatpickr-day')) {
+            return '.flatpickr-day[tabindex="0"]';
+        }
+        const selectors = ['.flatpickr-prev-month', '.flatpickr-next-month', '.flatpickr-monthDropdown-months', '.cur-year'];
+        return selectors.find((selector) => active.closest(selector)) || null;
+    }
+
+    function _restoreFocus(instance, selector) {
+        if (!selector || !instance) {
+            return;
+        }
+        let control = instance.calendarContainer.querySelector(selector);
+        if (!control || control.getAttribute('aria-disabled') === 'true') {
+            control = instance.calendarContainer.querySelector('.flatpickr-day[tabindex="0"]');
+        }
+        control?.focus();
+    }
+
     // -- Calendar creation ----------------------------------------------------
 
     function _createCalendar(state, dates, targetDate) {
+        const focused = _focusedControl(state.calendarInstance?.calendarContainer);
         if (state.calendarInstance) {
             viewer.datePicker.destroy(state.calendarInstance);
             state.config.container.innerHTML = '';
@@ -384,6 +452,7 @@ var viewerJS = (function (viewer) {
             hasMultipleMap: state.dateEntriesMap,
             currentIssueDate: state.currentIssueDate,
             locale: state.config.locale,
+            labels: state.config.labels,
             defaultDate: defDate,
             onDayClick: function (dateStr, dateObj, dayElem) {
                 _handleDayClick(state, dateStr, dayElem);
@@ -425,7 +494,7 @@ var viewerJS = (function (viewer) {
                         _createCalendar(state, newDates, new Date(targetYear, targetMonth, 1));
                     });
                 } else {
-                    instance.changeMonth(targetMonth - instance.currentMonth, false);
+                    instance.changeMonth(targetMonth, false);
                     state._skipInProgress = false;
                     _updateArrowState(state, instance);
                 }
@@ -454,6 +523,7 @@ var viewerJS = (function (viewer) {
 
         var yearInput = state.calendarInstance.calendarContainer.querySelector('.cur-year');
         if (yearInput) yearInput.setAttribute('readonly', 'readonly');
+        _restoreFocus(state.calendarInstance, focused);
     }
 
     // -- Cleanup --------------------------------------------------------------

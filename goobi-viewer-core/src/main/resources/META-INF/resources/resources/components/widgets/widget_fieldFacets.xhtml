@@ -4,6 +4,7 @@
     xmlns:util="http://goobi.io/util"
     xmlns:f="http://xmlns.jcp.org/jsf/core"
     xmlns:h="http://xmlns.jcp.org/jsf/html"
+    xmlns:pt="http://xmlns.jcp.org/jsf/passthrough"
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
     xmlns:composite="http://xmlns.jcp.org/jsf/composite">
     <composite:interface>
@@ -113,7 +114,8 @@
                                         <!-- POSITIVE (INCLUDE) SELECTION -->
                                         <h:outputLink
                                             styleClass="widget-search-facets__list-item-link"
-                                            value="#{navigationHelper.getSearchUrl(0,cmsBean.currentPage)}/-/#{empty cc.attrs.widget.filterQuery ? '-' : cc.attrs.widget.filterQuery}/1/-/#{facet.urlEscapedLink}/">
+                                            value="#{navigationHelper.getSearchUrl(0,cmsBean.currentPage)}/-/#{empty cc.attrs.widget.filterQuery ? '-' : cc.attrs.widget.filterQuery}/1/-/#{facet.urlEscapedLink}/"
+                                            pt:aria-label="#{msg[facet.label]} #{facet.count} (#{msg[field.concat('_DD')]})">
                                             <span
                                                 class="widget-search-facets__list-item-control -include"
                                                 aria-hidden="true">
@@ -125,9 +127,6 @@
                                                 <span class="widget-search-facets__list-item-label">#{msg[facet.label]}</span>
                                                 <span class="widget-search-facets__list-item-count">#{facet.count}</span>
                                             </span>
-                                            <f:passThroughAttribute
-                                                name="aria-label"
-                                                value="#{msg[field.concat('_DD')]}: #{msg[facet.label]} (#{facet.count})" />
                                         </h:outputLink>
 
                                         <!-- NEGATIVE (EXCLUDE) SELECTION -->

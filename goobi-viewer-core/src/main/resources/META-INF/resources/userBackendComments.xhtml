@@ -103,7 +103,7 @@
                                             <div
                                                 id="annotation_body_#{comment.id}"
                                                 class="annotation__body__content_wrapper">
-                                                #{contentBean.cleanUpValue(comment.body.toString())}
+                                                #{htmlSanitizer.cleanAnnotationBody(comment.body)}
                                             </div>
                                             <annotationBody
                                                 annotationid="#{comment.id}"

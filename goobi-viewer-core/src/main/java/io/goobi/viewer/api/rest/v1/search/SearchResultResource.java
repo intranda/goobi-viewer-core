@@ -63,7 +63,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.RisResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -104,6 +103,13 @@ public class SearchResultResource {
         t.setDaemon(true);
         return t;
     });
+
+    /**
+     * Shuts down the static export executor. Called from the servlet context listener on undeploy.
+     */
+    public static void shutdown() {
+        EXECUTOR.shutdownNow();
+    }
 
     @Context
     private HttpServletRequest servletRequest;
@@ -152,7 +158,6 @@ public class SearchResultResource {
             content = @Content(mediaType = MediaType.TEXT_PLAIN, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable")
-    @AccessConditionBinding
     public Response getRISAsFile(
             // The path template /search/ris has no {param} segments, so these values have to be passed
             // as query parameters.
@@ -203,7 +208,6 @@ public class SearchResultResource {
             content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or XML serialisation error")
-    @AccessConditionBinding
     public Response getSearchResultsAsXml(
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
             @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
@@ -236,6 +240,8 @@ public class SearchResultResource {
      * @param proximitySearchDistance maximum word distance for proximity search (used by field-mapped formats)
      * @param rows maximum number of results for XSLT formats (default 100; field-mapped formats always export all hits)
      * @return a {@link Response} with the export content
+     * @should return text plain 404 for unknown format
+     * @should not echo unknown format name
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
@@ -251,7 +257,6 @@ public class SearchResultResource {
     @ApiResponse(responseCode = "404", description = "The requested export format is not configured")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or export generation error")
     @ApiResponse(responseCode = "503", description = "Export generation timed out")
-    @AccessConditionBinding
     public Response getSearchResultsAsFormat(
             @Parameter(description = "Export format name as configured in config_viewer.xml") @PathParam("format") String format,
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
@@ -268,11 +273,12 @@ public class SearchResultResource {
                 .filter(f -> format.equals(f.getName()))
                 .findFirst();
         if (match.isEmpty()) {
-            return Response.status(Status.NOT_FOUND).entity("Unknown export format: " + format).build();
+            // Do not echo the requested name: it comes from the URL path and would be reflected to the caller
+            return errorResponse(Status.NOT_FOUND, "Unknown export format");
         }
         ExportFormat exportFormat = match.get();
         if (!exportFormat.isEnabled()) {
-            return Response.status(Status.FORBIDDEN).entity("Export format is disabled: " + format).build();
+            return errorResponse(Status.FORBIDDEN, "Export format is disabled: " + format);
         }
 
         try {
@@ -284,7 +290,7 @@ public class SearchResultResource {
             }
         } catch (PresentationException | IndexUnreachableException | DAOException e) {
             logger.error("Error preparing export for format '{}'", format, e);
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity("Export generation error").build();
+            return errorResponse(Status.INTERNAL_SERVER_ERROR, "Export generation error");
         }
 
         // Generate on a background thread with a timeout, mirroring the old bean's async download behaviour.
@@ -301,13 +307,13 @@ public class SearchResultResource {
         } catch (TimeoutException e) {
             future.cancel(true);
             logger.warn("Export generation for format '{}' timed out after {}s", format, timeoutSeconds);
-            return Response.status(Status.SERVICE_UNAVAILABLE).entity("Export timed out").build();
+            return errorResponse(Status.SERVICE_UNAVAILABLE, "Export timed out");
         } catch (ExecutionException e) {
             logger.error("Error building export for format '{}'", format, e.getCause());
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity("Export generation error").build();
+            return errorResponse(Status.INTERNAL_SERVER_ERROR, "Export generation error");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Response.status(Status.SERVICE_UNAVAILABLE).entity("Export interrupted").build();
+            return errorResponse(Status.SERVICE_UNAVAILABLE, "Export interrupted");
         }
     }
 
@@ -331,8 +337,7 @@ public class SearchResultResource {
         List<String> filterQueries = exportFilterQueries(activeFacetString);
         if (DataManager.getInstance().getSearchIndex().getHitCount(downloadQuery, filterQueries) == 0
                 && DataManager.getInstance().getSearchIndex().getHitCount(listQuery, filterQueries) > 0) {
-            return Response.status(Status.FORBIDDEN)
-                    .entity("You are not permitted to download metadata for the matching record(s)").build();
+            return errorResponse(Status.FORBIDDEN, "You are not permitted to download metadata for the matching record(s)");
         }
         return null;
     }
@@ -407,10 +412,22 @@ public class SearchResultResource {
                 content = baos.toByteArray();
             }
         } else {
-            return Response.status(Status.NOT_IMPLEMENTED).entity("No handler for export format: " + exportFormat.getName()).build();
+            return errorResponse(Status.NOT_IMPLEMENTED, "No handler for export format: " + exportFormat.getName());
         }
 
         return attachment(Response.ok(content, exportFormat.getContentType()), exportFormat, fileNameBase);
+    }
+
+    /**
+     * Builds an error response with a fixed {@code text/plain} type. Without an explicit type, Jersey negotiates the type of a
+     * {@code String} entity from the request's {@code Accept} header, and a browser navigation would receive it as {@code text/html}.
+     *
+     * @param status HTTP status of the response
+     * @param message plain-text error message
+     * @return the built {@link Response}
+     */
+    private static Response errorResponse(Status status, String message) {
+        return Response.status(status).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build();
     }
 
     /**

@@ -306,11 +306,15 @@ var viewerJS = (function () {
     // Collapsible sidebar widgets function
     viewer.initSidebarCollapsible = function () {
         $('body').on('click', '.widget__topbar.collapsible', function (e) {
+            const $toggle = $(this).find('.widget__title-toggle[role="button"]');
+            const $body = $(this).closest('.widget').find('.widget__body').first();
+            $toggle.attr('aria-expanded', String(!$body.is(':visible')));
             $(this)
                 .toggleClass('in')
                 .closest('.widget')
                 .find('.widget__body')
                 .slideToggle(300, function () {
+                    $toggle.attr('aria-expanded', String($body.is(':visible')));
                     viewer.toggledCollapsible.next(e);
                 });
         });

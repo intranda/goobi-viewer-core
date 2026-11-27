@@ -30,8 +30,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.exceptions.AccessDeniedException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.NotImplementedException;
@@ -116,7 +115,7 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
         }
 
         String mediaType = MediaType.APPLICATION_JSON;
-        return Response.status(status).type(mediaType).entity(new ErrorMessage(status, e, printStackTrace)).build();
+        return Response.status(status).type(mediaType).entity(new ErrorMessage(status.getStatusCode(), e)).build();
     }
 
     /**

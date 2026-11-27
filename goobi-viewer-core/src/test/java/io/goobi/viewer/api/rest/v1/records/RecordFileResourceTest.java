@@ -163,7 +163,7 @@ class RecordFileResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getSourceFile_shouldReturn404ForPathTraversalAttempt() {
-        String url = urls.path(RECORDS_FILES, RECORDS_FILES_SOURCE).params(PI, "/../../../../..//etc/passwd").build();
+        String url = urls.path(RECORDS_FILES, RECORDS_FILES_SOURCE).paramsEncoded(PI, "/../../../../..//etc/passwd").build();
         try (Response response = target(url)
                 .request()
                 .get()) {
@@ -177,7 +177,7 @@ class RecordFileResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getMediaFile_shouldReturn404ForPathTraversalAttempt() {
-        String url = urls.path(RECORDS_FILES, RECORDS_FILES_MEDIA).params(PI, "/../../../../..//etc/passwd").build();
+        String url = urls.path(RECORDS_FILES, RECORDS_FILES_MEDIA).paramsEncoded(PI, "/../../../../..//etc/passwd").build();
         try (Response response = target(url)
                 .request()
                 .get()) {
@@ -216,7 +216,7 @@ class RecordFileResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getTranscript_shouldReturn404ForPathTraversalAttempt() {
-        String url = urls.path(RECORDS_FILES, RECORDS_FILES_TRANSCRIPT).params(PI, "/../../../../..//etc/passwd.json").build();
+        String url = urls.path(RECORDS_FILES, RECORDS_FILES_TRANSCRIPT).paramsEncoded(PI, "/../../../../..//etc/passwd.json").build();
         try (Response response = target(url).request().get()) {
             assertEquals(404, response.getStatus(), "Should return status 404");
         }
@@ -253,7 +253,7 @@ class RecordFileResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getVttTranscript_shouldReturn404ForPathTraversalAttempt() {
-        String url = urls.path(RECORDS_FILES, RECORDS_FILES_TRANSCRIPT_VTT).params(PI, "/../../../../..//etc/passwd.vtt").build();
+        String url = urls.path(RECORDS_FILES, RECORDS_FILES_TRANSCRIPT_VTT).paramsEncoded(PI, "/../../../../..//etc/passwd.vtt").build();
         try (Response response = target(url).request().get()) {
             assertEquals(404, response.getStatus(), "Should return status 404");
         }

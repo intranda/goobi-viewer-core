@@ -259,6 +259,25 @@ describe('IvViewer construction', () => {
         expect(other.preventDefaultAction).toBeUndefined();
     });
 
+    test('with the single-character switch off, the focused image ignores those keys but keeps the arrows', () => {
+        const v = new IvViewer({ element: {}, services: services(5), charKeysEnabled: () => false });
+        v.resetView = jest.fn();
+        v.next = jest.fn();
+        const handler = v.viewer.openseadragon._handlers['canvas-key'];
+
+        const zero = { originalEvent: { key: '0', preventDefault: jest.fn() } };
+        handler(zero);
+        expect(v.resetView).not.toHaveBeenCalled();
+        expect(zero.preventDefaultAction).toBe(true);
+
+        const rotate = { originalEvent: { key: 'r', preventDefault: jest.fn() } };
+        handler(rotate);
+        expect(rotate.preventDefaultAction).toBe(true);
+
+        handler({ originalEvent: { key: 'ArrowRight', preventDefault: jest.fn() } });
+        expect(v.next).toHaveBeenCalledTimes(1);
+    });
+
     test("'0' resets like the reset button (OSD's raw goHome would FILL the viewport instead of fitting)", () => {
         const v = new IvViewer({ element: {}, services: services(5) });
         v.resetView = jest.fn();

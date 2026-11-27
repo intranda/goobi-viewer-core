@@ -93,6 +93,8 @@
                                         aria_label__nav_image_controls: "#{msg.aria_label__nav_image_controls}",
                                         firstImage: "#{msg.firstImage}",
                                         lastImage: "#{msg.lastImage}",
+                                        prevImage: "#{msg.prevImage}",
+                                        nextImage: "#{msg.nextImage}",
                                         stepBack: "#{msg.stepBack}",
                                         stepForward: "#{msg.stepForward}",
                                         aria_label__select_page: "#{msg.aria_label__select_page}",
@@ -263,7 +265,7 @@
                                         <span
                                             id="fullScreenLabel"
                                             class="labeltext">
-                                            #{msg.enterFullscreen}
+                                            #{msg.fullscreen_enter}
                                         </span>
                                         <f:passThroughAttribute
                                             name="data-toggle"
@@ -307,7 +309,7 @@
                                     <span
                                         id="fullScreenLabel"
                                         class="labeltext">
-                                        #{msg.enterFullscreen}
+                                        #{msg.fullscreen_enter}
                                     </span>
                                     <f:passThroughAttribute
                                         name="data-toggle"
@@ -409,6 +411,7 @@
                                 <a
                                     class="image-controls__share-image-link"
                                     role="button"
+                                    tabindex="0"
                                     title="#{msg.action__share_image_region}"
                                     data-toggle="tooltip"
                                     data-placement="top"

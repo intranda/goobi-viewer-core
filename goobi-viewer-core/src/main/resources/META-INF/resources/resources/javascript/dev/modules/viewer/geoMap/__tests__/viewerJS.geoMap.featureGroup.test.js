@@ -305,3 +305,33 @@ describe('getArea (BUG: missing return)', () => {
         expect(fg.getArea({ isValid: () => false }, {})).toBe(0);
     });
 });
+
+describe('nameMarker', () => {
+    const markerWithIcon = (icon) => ({ getElement: () => icon });
+
+    beforeEach(() => {
+        viewerJS.getMetadataValue = (value) => (typeof value === 'string' ? value : value ? value.de : undefined);
+    });
+
+    test('names the marker after the title of its feature', () => {
+        const icon = document.createElement('div');
+        makeFeatureGroup().nameMarker(markerWithIcon(icon), { title: { de: 'Rathaus' } });
+        expect(icon.getAttribute('aria-label')).toBe('Rathaus');
+        expect(icon.hasAttribute('data-default-name')).toBe(false);
+    });
+
+    test('falls back to the marker name of the map and flags it for the translation', () => {
+        const icon = document.createElement('div');
+        makeFeatureGroup({ geoMap: { markerLabel: 'Markierung' } }).nameMarker(markerWithIcon(icon), { title: '' });
+        expect(icon.getAttribute('aria-label')).toBe('Markierung');
+        expect(icon.hasAttribute('data-default-name')).toBe(true);
+    });
+
+    test('uses a plain default while the translation is not loaded and ignores markers without an element', () => {
+        const icon = document.createElement('div');
+        const group = makeFeatureGroup();
+        group.nameMarker(markerWithIcon(icon), undefined);
+        expect(icon.getAttribute('aria-label')).toBe('Marker');
+        expect(() => group.nameMarker(markerWithIcon(null), {})).not.toThrow();
+    });
+});

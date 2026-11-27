@@ -975,6 +975,13 @@
             </template>
         </normdataList>
 
+        <authorityData>
+            <allowedHosts>
+                <host>d-nb.info</host>
+                <host>normdata.example.org</host>
+            </allowedHosts>
+        </authorityData>
+
 
 		<!-- browsingMenu: configuration of the browsing section (Stoebern) -->
         <!-- @enabled: if false, the browsing section is hidden -->
@@ -1637,8 +1644,10 @@
     <activeMQ enabled="true" numberOfParallelMessages="2"/>
 
     <!-- settings for the developer backend page, allowing the download of instance-specific data for development purposes
-    and publishing the theme git repository to the viewer instance -->
-    <developer>
+    and publishing the theme git repository to the viewer instance.
+    The <developer> element cannot be changed through the config editor; edit it on the server.
+    developer/@enabled: If true, the developer page and its actions are available to superusers. Default is false. -->
+    <developer enabled="true">
         <!-- these scripts utilize a variable system using '{xyz}' expressions representing values from the viewer configuration file. The following variables are used:
         {config-folder-path}: The path to the viewer configuration folder, usually '/opt/digiverso/viewer/config/'
         {theme-path}: The path given by the configuration in viewer/theme/rootPath

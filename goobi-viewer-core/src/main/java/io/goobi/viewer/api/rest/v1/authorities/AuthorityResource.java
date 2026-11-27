@@ -42,7 +42,7 @@ import de.intranda.digiverso.normdataimporter.model.NormData;
 import de.intranda.digiverso.normdataimporter.model.NormDataValue;
 import de.intranda.digiverso.normdataimporter.model.Record;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringConstants;
@@ -58,6 +58,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -102,6 +103,12 @@ public class AuthorityResource {
      * @return the resolved normdata as a JSON array string
      * @throws ContentNotFoundException if no authority record is found for the given url
      * @throws PresentationException if a class-linkage error (NoSuchMethodError) prevents building the JSON response
+     * @throws BadRequestException if the url is missing or its host is not a configured authority data source
+     *             ({@link io.goobi.viewer.controller.Configuration#getAuthorityDataAllowedHosts()})
+     * @should return 400 for internal url
+     * @should return 400 for escaped internal url
+     * @should check only the first part of a dollar separated url
+     * @should return 400 for missing url
      */
     @GET
     @jakarta.ws.rs.Path(AUTHORITY_RESOLVER)
@@ -113,10 +120,11 @@ public class AuthorityResource {
                     + " contributes the VIAF cluster url. Depending on the 'template' parameter, either every available normdata field"
                     + " is returned (no template, '_DEFAULT',"
                     + " '_ALL', or an unconfigured template), or only the fields configured for that template, with the raw GND"
-                    + " URI field always excluded from the templated output.")
+                    + " URI field always excluded from the templated output. The first url must be an http(s) url whose host is a configured"
+                    + " authority data source (config: metadata.authorityData.allowedHosts); other urls are refused with 400.")
     @ApiResponse(responseCode = "200", description = "Authority record data for the given identifier",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, array = @ArraySchema(schema = @Schema(type = "object"))))
-    @ApiResponse(responseCode = "400", description = "Invalid or missing authority URL")
+    @ApiResponse(responseCode = "400", description = "Missing authority URL, or its host is not a configured authority data source")
     @ApiResponse(responseCode = "404", description = "No authority record found for the given URL")
     @ApiResponse(responseCode = "500", description = "Error fetching authority data")
     public String getIdentity(
@@ -153,6 +161,14 @@ public class AuthorityResource {
                 url = urlSplit[0];
                 secondUrl = urlSplit[1];
             }
+        }
+
+        // Only the first URL is fetched; it must point to a configured authority data host. Otherwise any client could make the server send
+        // requests to internal services such as Solr (GVC-2026-41). The check runs on the final URL, after un-escaping and the '$' split.
+        if (!MetadataTools.isAuthorityDataUrlAllowed(url)) {
+            logger.warn("Authority URL refused: host '{}' is not in metadata.authorityData.allowedHosts",
+                    MetadataTools.getAuthorityDataUrlHostForLogging(url));
+            throw new BadRequestException("Authority URL not allowed");
         }
 
         Record rec = MetadataTools.getAuthorityDataRecord(url);

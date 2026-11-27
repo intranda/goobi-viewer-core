@@ -62,6 +62,7 @@ import io.goobi.viewer.model.security.user.IpRange;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -1703,6 +1704,106 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         Set<String> denied = Set.of(AccessConditionUtils.LOGID_ALL_PAGES_DENIED);
         assertFalse(AccessConditionUtils.isAllPagesGranted(denied, null));
         assertFalse(AccessConditionUtils.isAllPagesGranted(denied, "LOG_0009"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGrantedForPdf(String, String, HttpServletRequest)
+     * @verifies return true for known logId of open access record
+     */
+    @Test
+    void isAllPagesGrantedForPdf_shouldReturnTrueForKnownLogIdOfOpenAccessRecord() {
+        assertTrue(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "LOG_0002", null));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGrantedForPdf(String, String, HttpServletRequest)
+     * @verifies return false for unknown logId
+     */
+    @Test
+    void isAllPagesGrantedForPdf_shouldReturnFalseForUnknownLogId() {
+        assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "LOG_9999", null));
+        // GVC-2026-31 payload: never contained in the denied set, must still be denied
+        assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "* OR x' or @ID='LOG_0002' or @ID='y", null));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return true for entire record
+     */
+    @Test
+    void isKnownLogId_shouldReturnTrueForEntireRecord() {
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000"), null));
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000"), ""));
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000"), "-"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return true if no logIds known
+     */
+    @Test
+    void isKnownLogId_shouldReturnTrueIfNoLogIdsKnown() {
+        assertTrue(AccessConditionUtils.isKnownLogId(Collections.emptySet(), "LOG_0001"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return true for known logId
+     */
+    @Test
+    void isKnownLogId_shouldReturnTrueForKnownLogId() {
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000", "LOG_0001"), "LOG_0001"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return false for unknown logId
+     */
+    @Test
+    void isKnownLogId_shouldReturnFalseForUnknownLogId() {
+        assertFalse(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000", "LOG_0001"), "LOG_0002"));
+        assertFalse(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000", "LOG_0001"), "* OR x"));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)
+     * @verifies escape identifier and logId in query
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogId_shouldEscapeIdentifierAndLogIdInQuery() {
+        assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN\\-1 +" + SolrConstants.LOGID + ":\\*\\ OR\\ x +" + SolrConstants.DOCTYPE
+                + ":(DOCSTRCT ARCHIVE)", AccessConditionUtils.buildAccessCheckQueryForIdentifierAndLogId("PPN-1", "* OR x"));
+        assertEquals("+" + SolrConstants.PI + ":PPN\\:1\\ OR\\ \\*",
+                AccessConditionUtils.buildAccessCheckQueryForIdentifierAndLogId("PPN:1 OR *", null));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)
+     * @verifies throw RecordNotFoundException if logId contains query syntax
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogId_shouldThrowRecordNotFoundExceptionIfLogIdContainsQuerySyntax() {
+        // Unescaped, "* OR x" would turn the LOGID clause into an optional one and let the first structure element decide (GVC-2026-31)
+        Assertions.assertThrows(RecordNotFoundException.class, () -> AccessConditionUtils
+                .checkAccessPermissionByIdentifierAndLogId(PI_KLEIUNIV, "* OR x", IPrivilegeHolder.PRIV_DOWNLOAD_PDF, null));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)
+     * @verifies deny access if more than one structure element matches
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogId_shouldDenyAccessIfMoreThanOneStructureElementMatches() throws Exception {
+        SolrDocumentList docs = new SolrDocumentList();
+        docs.add(new SolrDocument(Map.of(SolrConstants.ACCESSCONDITION, SolrConstants.OPEN_ACCESS_VALUE)));
+        docs.add(new SolrDocument(Map.of(SolrConstants.ACCESSCONDITION, SolrConstants.OPEN_ACCESS_VALUE)));
+        SolrSearchIndex searchIndex = mock(SolrSearchIndex.class);
+        when(searchIndex.search(anyString(), Mockito.eq(2), Mockito.isNull(), Mockito.anyList())).thenReturn(docs);
+        DataManager.getInstance().injectSearchIndex(searchIndex);
+
+        assertFalse(AccessConditionUtils
+                .checkAccessPermissionByIdentifierAndLogId("PPN123", "LOG_0001", IPrivilegeHolder.PRIV_DOWNLOAD_PDF, null)
+                .isGranted());
     }
 
     /**

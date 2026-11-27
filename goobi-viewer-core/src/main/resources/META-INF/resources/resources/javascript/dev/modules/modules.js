@@ -62,11 +62,7 @@
                 borderColor: styles['borderTopColor'],
                 fillColor: styles['background-color'],
             });
-            let activeStyles = viewerJS.helper.getCss('page-area focus', [
-                'borderTopColor',
-                'borderTopWidth',
-                'background-color',
-            ]);
+            let activeStyles = viewerJS.helper.getCss('page-area focus', ['borderTopColor', 'borderTopWidth', 'background-color']);
             ({
                 borderWidth: parseInt(activeStyles['borderTopWidth']),
                 borderColor: activeStyles['borderTopColor'],
@@ -122,7 +118,7 @@
             window.history.replaceState(null, '', url.toString());
         }
 
-        drawActiveAreas(activeAreas, imageView) { 
+        drawActiveAreas(activeAreas, imageView) {
             let areasOnCanvas = [];
             activeAreas.forEach((activeArea, index) => {
                 const area = this.drawArea(activeArea, index, imageView);
@@ -161,9 +157,9 @@
         }
 
         drawArea(area, shapeIndex, image, clickToLeave) {
-    		let imageRect = ImageView.CoordinateConversion.convertToOpenSeadragonObject(area.coords);
-    		let areaSourceId = image.getTileSourceFromOrder(area.pageNo)?.id;
-    		let rect = image.viewer.getViewportCoordinates(imageRect, areaSourceId);
+            let imageRect = ImageView.CoordinateConversion.convertToOpenSeadragonObject(area.coords);
+            let areaSourceId = image.getTileSourceIdFromOrder(area.pageNo);
+            let rect = image.viewer.getViewportCoordinates(imageRect, areaSourceId);
             let $area = $('#pageAreaFrame_' + area.logId + '_' + shapeIndex);
             let $label = $('#pageAreaLabel_' + area.logId + '_' + shapeIndex);
             let overlayId = area.logId + '_' + shapeIndex;
@@ -184,7 +180,7 @@
                 () => $(area.tooltip.element).addClass('hover'),
                 () => $(area.tooltip.element).removeClass('hover')
             );
-    		return area;
+            return area;
         }
     }
 
@@ -218,7 +214,7 @@
                 rotateRight: '.rotate-right',
                 reset: '.reset',
                 zoomSlider: '.zoom-slider',
-    			downloadContent: '.download-canvas-content' 
+                downloadContent: '.download-canvas-content',
             },
         },
         datasets: {
@@ -226,9 +222,10 @@
                 viewMode: 'imageViewMode',
                 showNavigator: 'imageShowNavigator',
                 allowZoom: 'allowZoom',
-    			maxZoom: 'maxZoom',
-    			allowDownloadContent: "allowDownload",
-    			downloadFilename: "downloadFilename"
+                maxZoom: 'maxZoom',
+                allowDownloadContent: 'allowDownload',
+                downloadFilename: 'downloadFilename',
+                labelViewer: 'labelViewer',
             },
             data: {
                 footerHeight: 'height',
@@ -247,19 +244,20 @@
                 this.currentPageNo = document.querySelector(_config.elementSelectors.data.page).textContent;
                 this.pageType = document.querySelector(_config.elementSelectors.data.pageType).textContent;
                 this.viewMode = imageElement.dataset[_config.datasets.image.viewMode];
+                this.viewerLabel = imageElement.dataset[_config.datasets.image.labelViewer];
 
                 this.topMarginElement = document.querySelector(_config.elementSelectors.data.topMarginElement)?.textContent;
-                this.leftMarginElement = document.querySelector(
-                    _config.elementSelectors.data.leftMarginElement
-                )?.textContent;
-                this.rightMarginElement = document.querySelector(
-                    _config.elementSelectors.data.rightMarginElement
-                )?.textContent;
-    			
-    			//download canvas content
-    			if(imageElement.dataset[_config.datasets.image.allowDownloadContent] === 'true') {				
-    				this.downloadButton = _initCanvasDownload(imageElement, document.querySelector(_config.elementSelectors.controls.downloadContent), imageElement.dataset[_config.datasets.image.downloadFilename]);
-    			}
+                this.leftMarginElement = document.querySelector(_config.elementSelectors.data.leftMarginElement)?.textContent;
+                this.rightMarginElement = document.querySelector(_config.elementSelectors.data.rightMarginElement)?.textContent;
+
+                //download canvas content
+                if (imageElement.dataset[_config.datasets.image.allowDownloadContent] === 'true') {
+                    this.downloadButton = _initCanvasDownload(
+                        imageElement,
+                        document.querySelector(_config.elementSelectors.controls.downloadContent),
+                        imageElement.dataset[_config.datasets.image.downloadFilename]
+                    );
+                }
 
                 const imageViewConfig = createZoomableImageConfig(imageElement);
                 this.viewer = new ImageView.Image(imageViewConfig);
@@ -272,9 +270,7 @@
 
                 this.tileSources = createTileSource();
 
-                this.tileSourceIdToOrder = Object.fromEntries(
-                    Object.entries(this.tileSources).map(([order, obj]) => [viewerJS.iiif.getId(obj), order])
-                );
+                this.tileSourceIdToOrder = Object.fromEntries(Object.entries(this.tileSources).map(([order, obj]) => [viewerJS.iiif.getId(obj), order]));
 
                 if (this.viewMode == 'sequence') {
                     this.sequence = new ImageView.Sequence(this.viewer, this.zoom);
@@ -292,7 +288,7 @@
                                 showTooltip: element.dataset[_config.datasets.data.showTooltip],
                                 highlightClassName: 'focus',
                                 highlightOnHover: true,
-                            }); 
+                            });
                             this.overlayGroups.push(overlays);
                         } catch (e) {
                             console.error('Error parsing coords string ', coordsString, e);
@@ -314,9 +310,7 @@
                 const viewerRight = this.viewer.element.offsetLeft + this.viewer.element.offsetWidth;
                 const sidebarRightLeft = document.querySelector(this.rightMarginElement)?.offsetLeft;
                 const margins = {
-                    left:
-                        (document.querySelector(this.leftMarginElement)?.offsetWidth ?? 0) +
-                        (document.querySelector(this.leftMarginElement)?.offsetLeft ?? 0),
+                    left: (document.querySelector(this.leftMarginElement)?.offsetWidth ?? 0) + (document.querySelector(this.leftMarginElement)?.offsetLeft ?? 0),
                     right: sidebarRightLeft ? viewerRight - sidebarRightLeft : 0,
                     top: document.querySelector(this.topMarginElement)?.offsetHeight ?? 0,
                 };
@@ -326,12 +320,19 @@
 
         load() {
             if (this.viewer) {
-                return this.viewer.load(Object.values(this.tileSources), this.getCurrentTileSourceIndex()).then((image) => {
-                    this.sequence?.initialize(this.getCurrentTileSourceId());
-                    this.overlayGroups.forEach((group) => group.show());
-                    this.initWindowResize();
-                    return this;
-                });
+                return this.viewer.load(Object.values(this.tileSources), this.getCurrentTileSourceIndex()).then(
+                    (image) => {
+                        this.sequence?.initialize(this.getCurrentTileSourceId());
+                        this.overlayGroups.forEach((group) => group.show());
+                        this.initWindowResize();
+                        this.exposeCanvas();
+                        return this;
+                    },
+                    (error) => {
+                        this.exposeCanvas();
+                        throw error;
+                    }
+                );
             } else {
                 return new Promise((resolve, reject) => {
                     reject('no image found');
@@ -347,6 +348,19 @@
          */
         setCurrentImage(id) {
             this.sequence?.setCurrentImage(id, true, false);
+        }
+
+        /**
+         * Gives the focusable OpenSeadragon canvas a role and a name. It handles its own keys
+         * (arrows pan, +/- zoom), so screen readers have to pass them through. Runs also when
+         * the image fails to load, because the empty canvas stays focusable.
+         */
+        exposeCanvas() {
+            const canvas = this.viewer?.openseadragon?.canvas;
+            if (canvas && this.viewerLabel) {
+                canvas.setAttribute('role', 'application');
+                canvas.setAttribute('aria-label', this.viewerLabel);
+            }
         }
 
         initWindowResize() {
@@ -395,17 +409,16 @@
     }
 
     function _initCanvasDownload(imageContainer, button, filename) {
-    	if(imageContainer && button) {
-    		button.addEventListener("click", () => {
-    			const canvas = imageContainer.querySelector("canvas");
-    			const link = document.createElement('a');
-    		    link.download = filename;
-    		    link.href = canvas.toDataURL("image/jpeg");
-    		    link.click();
-    		    link.remove();
-    		});
-    				
-    	}
+        if (imageContainer && button) {
+            button.addEventListener('click', () => {
+                const canvas = imageContainer.querySelector('canvas');
+                const link = document.createElement('a');
+                link.download = filename;
+                link.href = canvas.toDataURL('image/jpeg');
+                link.click();
+                link.remove();
+            });
+        }
     }
 
     function _drawPageAreas(image) {
@@ -460,12 +473,8 @@
         if (document.querySelector(_config.elementSelectors.controls.zoomSlider)) {
             zoom.setSlider(_config.elementSelectors.controls.zoomSlider, 3);
         }
-        document
-            .querySelectorAll(_config.elementSelectors.controls.rotateLeft)
-            .forEach((button) => button.addEventListener('click', (e) => rotation.rotateLeft()));
-        document
-            .querySelectorAll(_config.elementSelectors.controls.rotateRight)
-            .forEach((button) => button.addEventListener('click', (e) => rotation.rotateRight()));
+        document.querySelectorAll(_config.elementSelectors.controls.rotateLeft).forEach((button) => button.addEventListener('click', (e) => rotation.rotateLeft()));
+        document.querySelectorAll(_config.elementSelectors.controls.rotateRight).forEach((button) => button.addEventListener('click', (e) => rotation.rotateRight()));
         document.querySelectorAll(_config.elementSelectors.controls.reset).forEach((button) =>
             button.addEventListener('click', (e) => {
                 rotation.rotateTo(0);
@@ -479,42 +488,38 @@
             element: imageElement,
             fittingMode: getFittingMode(document.querySelector(_config.elementSelectors.data.pageType)?.textContent),
             margins: {
-                bottom: Number(
-                    document.querySelector(_config.elementSelectors.data.footer)?.dataset[
-                        _config.datasets.data.footerHeight
-                    ]
-                ),
+                bottom: Number(document.querySelector(_config.elementSelectors.data.footer)?.dataset[_config.datasets.data.footerHeight]),
             },
             zoom: {
                 enabled: imageElement.dataset[_config.datasets.image.allowZoom] !== 'false',
-    			max: parseInt(imageElement.dataset[_config.datasets.image.maxZoom]),
+                max: parseInt(imageElement.dataset[_config.datasets.image.maxZoom]),
             },
             sequence: getSequenceSettings(imageElement.dataset[_config.datasets.image.viewMode]),
             navigator: {
                 enabled: imageElement.dataset[_config.datasets.image.showNavigator] === 'true',
-    			position: "BOTTOM_RIGHT"
+                position: 'BOTTOM_RIGHT',
             },
         };
     }
 
     function getSequenceSettings(viewMode) {
         let columns;
-    	switch ((viewMode || '').toLowerCase()) {
+        switch ((viewMode || '').toLowerCase()) {
             case 'double':
                 columns = 2;
-    			break;
+                break;
             case 'sequence':
             case 'single':
             default:
-               columns = 1;
+                columns = 1;
         }
-    	return {
-    		columns: columns,
-    		useWindowing: true,
-    		windowSize: _sequenceWindowSize,
-    		windowExpandThreshold: _expandThreshold,
-    		windowExpandSize: _expandBatchSize
-    	}
+        return {
+            columns: columns,
+            useWindowing: true,
+            windowSize: _sequenceWindowSize,
+            windowExpandThreshold: _expandThreshold,
+            windowExpandSize: _expandBatchSize,
+        };
     }
 
     function getFittingMode(pageType) {
@@ -551,7 +556,6 @@
      * @module viewerJS.shareImageFragment
      */
 
-
     class ShareImageFragment {
         constructor(image) {
             this.active = false;
@@ -560,6 +564,7 @@
         }
 
         init(image) {
+            const $ = globalThis.jQuery;
             this.image = image;
             this.$fragmentSelectButton = $('.share-image-region a');
             this.$links = $('.share-image-area__links');
@@ -568,24 +573,20 @@
             this.$links.hide();
 
             //fullscreen controls
-            let $panels = $('.fullscreen__view-sidebar-accordeon-panel h3');
-            $panels.on('click', (e) => {
-                let $panel = $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel h3');
-                this.toggleImageShare($panel);
+            const panelTitle = '.fullscreen__view-sidebar-accordeon-panel-title';
+            $(panelTitle).on('click', (e) => {
+                this.toggleImageShare($(e.target).closest(panelTitle));
             });
             $(".share-image-area [data-popover='close']").on('click', (e) => {
                 this.endFragmentSelect();
-                $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel').find('h3').click();
-                $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel').find('h3').focus();
+                const $panel = $(e.target).closest('.fullscreen__view-sidebar-accordeon-panel');
+                $panel.find(panelTitle).click();
+                $panel.find('.fullscreen__view-sidebar-accordeon-panel-toggle').focus();
             });
 
             // init area select
             try {
-                let styles = viewerJS.helper.getCss('image-fragment', [
-                    'borderTopColor',
-                    'borderTopWidth',
-                    'background-color',
-                ]);
+                let styles = viewerJS.helper.getCss('image-fragment', ['borderTopColor', 'borderTopWidth', 'background-color']);
                 var fragmentSelectConfig = {
                     removeOldAreas: true,
                     drawCondition: (event) => this.active && this.fragmentSelect?.currentOverlay == undefined,
@@ -601,7 +602,7 @@
             } catch (error) {
                 console.error('Error initializing area select: ', error);
             }
-            this.toggleImageShare($('.share-image-area h3'));
+            this.toggleImageShare($('.share-image-area .fullscreen__view-sidebar-accordeon-panel-title'));
             this.$fragmentSelectButton.on('shown.bs.popover', () => this.startFragmentSelect());
             this.$fragmentSelectButton.on('hidden.bs.popover', () => this.endFragmentSelect());
         }
@@ -614,8 +615,7 @@
             if (this.fragmentSelect) {
                 this.fragmentSelect.finishedHook.subscribe((area) => {
                     var areaString = this.getAreaString(area);
-                    var pageUrl =
-                        window.location.origin + window.location.pathname + window.location.search + '#xywh=' + areaString;
+                    var pageUrl = window.location.origin + window.location.pathname + window.location.search + '#xywh=' + areaString;
                     var imageUrl = this.getRegionUrl(area);
                     $('[data-fragment-link="page"]').attr('data-copy-share-image', pageUrl);
                     $('[data-fragment-link="iiif"]').attr('data-copy-share-image', imageUrl);
@@ -628,14 +628,7 @@
 
         getAreaString(area) {
             if (area && area.x != undefined && area.y != undefined && area.width != undefined && area.height != undefined) {
-                var areaString =
-                    area.x.toFixed(0) +
-                    ',' +
-                    area.y.toFixed(0) +
-                    ',' +
-                    area.width.toFixed(0) +
-                    ',' +
-                    area.height.toFixed(0);
+                var areaString = area.x.toFixed(0) + ',' + area.y.toFixed(0) + ',' + area.width.toFixed(0) + ',' + area.height.toFixed(0);
                 return areaString;
             } else {
                 return 'full';
@@ -716,10 +709,7 @@
         }
 
         toggleImageShare($panel) {
-            if (
-                $panel.closest('.fullscreen__view-sidebar-accordeon-panel').hasClass('share-image-area') &&
-                $panel.hasClass('in')
-            ) {
+            if ($panel.closest('.fullscreen__view-sidebar-accordeon-panel').hasClass('share-image-area') && $panel.hasClass('in')) {
                 this.startFragmentSelect();
             }
         }
@@ -742,8 +732,7 @@
             this.container = document.querySelector(this.config.container);
             // console.log('init voyager3d', this);
             if (this.isVisible()) {
-                this.loaded = this.initView().then(() => {
-                });
+                this.loaded = this.initView().then(() => {});
             }
         }
 
@@ -1301,6 +1290,247 @@
         },
     };
 
+    /** Platform and input-context predicates shared by the keyboard handling. */
+
+    /**
+     * Whether a key-event target sits in a typing context — a form field or a
+     * contenteditable region (also via ancestors) — where single-character
+     * shortcuts like `?` must not fire. Pure + tested.
+     *
+     * @param {EventTarget|null} element  e.g. a keydown event's target
+     * @returns {boolean}
+     */
+    function isTypingTarget(element) {
+        if (!element || typeof element.closest !== 'function') return false;
+        return !!element.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    }
+
+    /**
+     * Whether a platform string names an Apple platform, where modifier keys are
+     * conventionally shown as symbols (⌥, ⇧) instead of their PC names.
+     * Pure + tested.
+     *
+     * @param {string} [platform]  navigator.userAgentData?.platform or navigator.platform
+     * @returns {boolean}
+     */
+    function isMacPlatform(platform) {
+        return /mac|iphone|ipad|ipod/i.test(platform || '');
+    }
+
+    /**
+     * Mac display variant of a modifier key: the Apple symbol plus the key name
+     * for the keycap (a bare ⇧ reads like an arrow key next to real ↑/↓ caps),
+     * and the spoken name for assistive technology. Symbol and name stay separate
+     * so the keycap can flex-center the symbol glyph independently of the text
+     * baseline. Null for keys that read the same on every platform. Pure + tested.
+     *
+     * @param {string} key  lowercase modifier name from a `data-key` attribute
+     * @returns {{symbol:string, name:string, label:string}|null}
+     */
+    function macKeyLabel(key) {
+        const labels = {
+            alt: { symbol: '⌥', name: 'Option', label: 'Option' },
+            shift: { symbol: '⇧', name: 'Shift', label: 'Shift' },
+        };
+        return labels[key] || null;
+    }
+
+    /** Shared DOM contract: which immersive overlays and panels count as open for the keyboard guards. */
+
+    /** Grid, shortcuts modal, page dropdown and Bootstrap popovers; they swallow single-key shortcuts while open. */
+    const OVERLAY_OPEN_SELECTOR = '#immersiveGridOverlay:not([hidden]), #immersiveShortcuts:not([hidden]), #immersivePageDropdown:not([hidden]), .popover.show';
+
+    /** An open left rail panel. */
+    const PANEL_OPEN_SELECTOR = '.immersive__panel-left.is-open';
+
+    /**
+     * Whether an immersive overlay is open. With `panels: true` an open left panel
+     * counts as well (arrow and zoom keys, the `?` shortcut); without, panels are
+     * ignored (Alt+digit toggles, the annotations key inside the fulltext panel).
+     *
+     * @param {{panels?: boolean}} [options]
+     * @returns {boolean}
+     */
+    function isOverlayOpen({ panels = false } = {}) {
+        return !!document.querySelector(panels ? `${OVERLAY_OPEN_SELECTOR}, ${PANEL_OPEN_SELECTOR}` : OVERLAY_OPEN_SELECTOR);
+    }
+
+    /** The OpenSeadragon mount; while it holds focus, OSD owns the single-letter keys (WASD panning). */
+    const STAGE_SELECTOR = '[data-immersive-image]';
+
+    /** @returns {boolean} whether keyboard focus sits inside the image stage */
+    function isStageFocused() {
+        const stage = document.querySelector(STAGE_SELECTOR);
+        return !!stage && stage.contains(document.activeElement);
+    }
+
+    /** Central keydown dispatcher for the immersive view. */
+
+    /** Dispatcher priorities of every immersive key handler, lowest runs first; the single place that defines who wins a key. */
+    const KEY_PRIORITY = Object.freeze({
+        shortcutsModal: 10,
+        gridOverlay: 20,
+        pageDropdown: 30,
+        layoutTagsPick: 35,
+        panels: 40,
+        viewerNav: 50,
+        annotationsToggle: 55,
+    });
+
+    const CHAR_KEYS_KEY = 'goobi.viewer.immersive.charKeys';
+
+    let charKeysForThisPage;
+
+    /**
+     * @returns {Storage|null} the storage of the page, or null where the browser denies access to it
+     */
+    function pageStorage() {
+        try {
+            return globalThis.localStorage;
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Whether shortcuts made of a single character key (0, a, r, R, +, -, ?) are on.
+     * They are on by default and can be turned off in the shortcuts dialog, as
+     * WCAG 2.1.4 asks for; a missing or unreadable setting counts as on. A choice
+     * the storage could not take applies until the page is left.
+     *
+     * @param {Storage} storage
+     * @returns {boolean}
+     */
+    function readCharKeysEnabled(storage) {
+        if (charKeysForThisPage !== undefined) {
+            return charKeysForThisPage;
+        }
+        try {
+            return storage.getItem(CHAR_KEYS_KEY) !== 'off';
+        } catch {
+            return true;
+        }
+    }
+
+    /**
+     * Persists whether single-character shortcuts are on. If the storage refuses,
+     * the choice is kept for this page.
+     *
+     * @param {Storage} storage
+     * @param {boolean} enabled
+     */
+    function writeCharKeysEnabled(storage, enabled) {
+        charKeysForThisPage = undefined;
+        try {
+            storage.setItem(CHAR_KEYS_KEY, enabled ? 'on' : 'off');
+        } catch {
+            charKeysForThisPage = enabled;
+        }
+    }
+
+    /**
+     * Creates the immersive key dispatcher: one document-level keydown listener,
+     * handlers consulted in ascending priority order, the first handler that
+     * returns true consumes the event. This keeps the overlay precedence (modal →
+     * grid → dropdown → panels) declared in one place instead of guard selectors
+     * scattered over independent listeners. Pure + tested.
+     *
+     * @returns {{register:Function, handleEvent:Function, attach:Function, detach:Function}}
+     */
+    function createKeyDispatcher() {
+        const handlers = [];
+        let bound = null;
+        const onKeydown = (e) => {
+            if (dispatcher.handleEvent(e)) e.preventDefault();
+        };
+        const dispatcher = {
+            /**
+             * @param {number} priority  lower runs first
+             * @param {(event: KeyboardEvent) => boolean} handler  true = consumed
+             * @returns {function():void} unregisters the handler
+             */
+            register(priority, handler) {
+                const entry = { priority, handler };
+                handlers.push(entry);
+                handlers.sort((a, b) => a.priority - b.priority);
+                return () => {
+                    const i = handlers.indexOf(entry);
+                    if (i !== -1) handlers.splice(i, 1);
+                };
+            },
+            /** @returns {boolean} whether any handler consumed the event */
+            handleEvent(event) {
+                for (const { handler } of [...handlers]) {
+                    if (handler(event)) return true;
+                }
+                return false;
+            },
+            /** Binds the single keydown listener; attaching again moves it. */
+            attach(target) {
+                dispatcher.detach();
+                bound = target;
+                bound.addEventListener('keydown', onKeydown);
+            },
+            /** Removes the keydown listener. */
+            detach() {
+                if (bound) bound.removeEventListener('keydown', onKeydown);
+                bound = null;
+            },
+        };
+        return dispatcher;
+    }
+
+    /**
+     * Registers the viewer navigation shortcuts (page Left/Right, reset 0, zoom
+     * +/- and Shift+Up/Down, rotate r / Shift+R) on the shared dispatcher so they
+     * work without first clicking the OSD stage -- the same keys the help modal
+     * advertises. Bails when the user is typing, when an overlay/panel/popover is
+     * open, when Ctrl/Meta/Alt is held (browser zoom, Alt+digit panels), or when
+     * the stage itself has focus -- then OSD's own canvas-key handler owns the
+     * keys, so nothing fires twice. Zoom keys are ignored when the record forbids
+     * zooming; rotation stays available. Plain Up/Down stay with OSD (image
+     * panning) and page scroll. Single-character keys are skipped while the
+     * visitor has turned them off.
+     *
+     * @param {{register: Function}} keys  the immersive key dispatcher
+     * @param {IvViewer} viewer
+     * @param {HTMLElement} stageEl        the OSD mount element ([data-immersive-image])
+     * @param {number} [priority=KEY_PRIORITY.viewerNav]
+     * @param {() => boolean} [charKeysEnabled]  whether single-character keys are on; reads the switch by default
+     * @returns {{destroy: function():void}}
+     */
+    function registerViewerNavKeys(keys, viewer, stageEl, priority = KEY_PRIORITY.viewerNav, charKeysEnabled = () => readCharKeysEnabled(pageStorage())) {
+        const unregister = keys.register(priority, (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return false;
+            const key = e.key;
+            if (typeof key === 'string' && key.length === 1 && !charKeysEnabled()) {
+                return false;
+            }
+            const zoomIn = key === '+' || key === '=' || (e.shiftKey && key === 'ArrowUp');
+            const zoomOut = key === '-' || key === '_' || (e.shiftKey && key === 'ArrowDown');
+            const prev = !e.shiftKey && key === 'ArrowLeft';
+            const next = !e.shiftKey && key === 'ArrowRight';
+            const reset = key === '0';
+            const rotate = typeof key === 'string' && key.toLowerCase() === 'r';
+            const rotateCW = rotate && !e.shiftKey;
+            const rotateCCW = rotate && e.shiftKey;
+            if (!zoomIn && !zoomOut && !prev && !next && !reset && !rotateCW && !rotateCCW) return false;
+            if (isTypingTarget(e.target)) return false;
+            if (stageEl && stageEl.contains(document.activeElement)) return false;
+            if (isOverlayOpen({ panels: true })) return false;
+            if ((zoomIn || zoomOut) && !viewer.allowZoom) return false;
+            if (prev) viewer.prev();
+            else if (next) viewer.next();
+            else if (reset) viewer.resetView();
+            else if (rotateCW) viewer.rotateRight();
+            else if (rotateCCW) viewer.rotateLeft();
+            else if (zoomIn) viewer.zoomIn();
+            else viewer.zoomOut();
+            return true;
+        });
+        return { destroy: unregister };
+    }
+
     /**
      * OSD viewport margins that keep the fitted page clear of the floating chrome.
      * Desktop reserves generous side margins; small viewports shrink them so the
@@ -1377,8 +1607,10 @@
          * @param {number} [opts.startOrder=0] initial 0-based page index
          * @param {number} [opts.maxZoom]
          * @param {HTMLElement} [opts.deniedContent]  server-rendered placeholder content for image-restricted pages
+         * @param {() => boolean} [opts.charKeysEnabled] whether single-character keys are on; reads the switch by default
          */
         constructor(opts) {
+            this.charKeysEnabled = opts.charKeysEnabled || (() => readCharKeysEnabled(pageStorage()));
             this.services = opts.services;
             this.total = opts.services.length;
             this.current = Math.max(0, Math.min(opts.startOrder ?? 0, this.total - 1));
@@ -1437,6 +1669,11 @@
 
             this.viewer.openseadragon.addHandler('canvas-key', (e) => {
                 const key = e.originalEvent.key;
+                // With the single-character switch off, the focused image ignores those keys as well, OSD's own included.
+                if (typeof key === 'string' && key.length === 1 && !this.charKeysEnabled()) {
+                    e.preventDefaultAction = true;
+                    return;
+                }
                 if (key === 'ArrowRight') this.next();
                 else if (key === 'ArrowLeft') this.prev();
                 else if (key === '0') {
@@ -2472,192 +2709,6 @@
         };
     }
 
-    /** Platform and input-context predicates shared by the keyboard handling. */
-
-    /**
-     * Whether a key-event target sits in a typing context — a form field or a
-     * contenteditable region (also via ancestors) — where single-character
-     * shortcuts like `?` must not fire. Pure + tested.
-     *
-     * @param {EventTarget|null} element  e.g. a keydown event's target
-     * @returns {boolean}
-     */
-    function isTypingTarget(element) {
-        if (!element || typeof element.closest !== 'function') return false;
-        return !!element.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
-    }
-
-    /**
-     * Whether a platform string names an Apple platform, where modifier keys are
-     * conventionally shown as symbols (⌥, ⇧) instead of their PC names.
-     * Pure + tested.
-     *
-     * @param {string} [platform]  navigator.userAgentData?.platform or navigator.platform
-     * @returns {boolean}
-     */
-    function isMacPlatform(platform) {
-        return /mac|iphone|ipad|ipod/i.test(platform || '');
-    }
-
-    /**
-     * Mac display variant of a modifier key: the Apple symbol plus the key name
-     * for the keycap (a bare ⇧ reads like an arrow key next to real ↑/↓ caps),
-     * and the spoken name for assistive technology. Symbol and name stay separate
-     * so the keycap can flex-center the symbol glyph independently of the text
-     * baseline. Null for keys that read the same on every platform. Pure + tested.
-     *
-     * @param {string} key  lowercase modifier name from a `data-key` attribute
-     * @returns {{symbol:string, name:string, label:string}|null}
-     */
-    function macKeyLabel(key) {
-        const labels = {
-            alt: { symbol: '⌥', name: 'Option', label: 'Option' },
-            shift: { symbol: '⇧', name: 'Shift', label: 'Shift' },
-        };
-        return labels[key] || null;
-    }
-
-    /** Shared DOM contract: which immersive overlays and panels count as open for the keyboard guards. */
-
-    /** Grid, shortcuts modal, page dropdown and Bootstrap popovers; they swallow single-key shortcuts while open. */
-    const OVERLAY_OPEN_SELECTOR = '#immersiveGridOverlay:not([hidden]), #immersiveShortcuts:not([hidden]), #immersivePageDropdown:not([hidden]), .popover.show';
-
-    /** An open left rail panel. */
-    const PANEL_OPEN_SELECTOR = '.immersive__panel-left.is-open';
-
-    /**
-     * Whether an immersive overlay is open. With `panels: true` an open left panel
-     * counts as well (arrow and zoom keys, the `?` shortcut); without, panels are
-     * ignored (Alt+digit toggles, the annotations key inside the fulltext panel).
-     *
-     * @param {{panels?: boolean}} [options]
-     * @returns {boolean}
-     */
-    function isOverlayOpen({ panels = false } = {}) {
-        return !!document.querySelector(panels ? `${OVERLAY_OPEN_SELECTOR}, ${PANEL_OPEN_SELECTOR}` : OVERLAY_OPEN_SELECTOR);
-    }
-
-    /** The OpenSeadragon mount; while it holds focus, OSD owns the single-letter keys (WASD panning). */
-    const STAGE_SELECTOR = '[data-immersive-image]';
-
-    /** @returns {boolean} whether keyboard focus sits inside the image stage */
-    function isStageFocused() {
-        const stage = document.querySelector(STAGE_SELECTOR);
-        return !!stage && stage.contains(document.activeElement);
-    }
-
-    /** Central keydown dispatcher for the immersive view. */
-
-
-    /** Dispatcher priorities of every immersive key handler, lowest runs first; the single place that defines who wins a key. */
-    const KEY_PRIORITY = Object.freeze({
-        shortcutsModal: 10,
-        gridOverlay: 20,
-        pageDropdown: 30,
-        layoutTagsPick: 35,
-        panels: 40,
-        viewerNav: 50,
-        annotationsToggle: 55,
-    });
-
-    /**
-     * Creates the immersive key dispatcher: one document-level keydown listener,
-     * handlers consulted in ascending priority order, the first handler that
-     * returns true consumes the event. This keeps the overlay precedence (modal →
-     * grid → dropdown → panels) declared in one place instead of guard selectors
-     * scattered over independent listeners. Pure + tested.
-     *
-     * @returns {{register:Function, handleEvent:Function, attach:Function, detach:Function}}
-     */
-    function createKeyDispatcher() {
-        const handlers = [];
-        let bound = null;
-        const onKeydown = (e) => {
-            if (dispatcher.handleEvent(e)) e.preventDefault();
-        };
-        const dispatcher = {
-            /**
-             * @param {number} priority  lower runs first
-             * @param {(event: KeyboardEvent) => boolean} handler  true = consumed
-             * @returns {function():void} unregisters the handler
-             */
-            register(priority, handler) {
-                const entry = { priority, handler };
-                handlers.push(entry);
-                handlers.sort((a, b) => a.priority - b.priority);
-                return () => {
-                    const i = handlers.indexOf(entry);
-                    if (i !== -1) handlers.splice(i, 1);
-                };
-            },
-            /** @returns {boolean} whether any handler consumed the event */
-            handleEvent(event) {
-                for (const { handler } of [...handlers]) {
-                    if (handler(event)) return true;
-                }
-                return false;
-            },
-            /** Binds the single keydown listener; attaching again moves it. */
-            attach(target) {
-                dispatcher.detach();
-                bound = target;
-                bound.addEventListener('keydown', onKeydown);
-            },
-            /** Removes the keydown listener. */
-            detach() {
-                if (bound) bound.removeEventListener('keydown', onKeydown);
-                bound = null;
-            },
-        };
-        return dispatcher;
-    }
-
-    /**
-     * Registers the viewer navigation shortcuts (page Left/Right, reset 0, zoom
-     * +/- and Shift+Up/Down, rotate r / Shift+R) on the shared dispatcher so they
-     * work without first clicking the OSD stage -- the same keys the help modal
-     * advertises. Bails when the user is typing, when an overlay/panel/popover is
-     * open, when Ctrl/Meta/Alt is held (browser zoom, Alt+digit panels), or when
-     * the stage itself has focus -- then OSD's own canvas-key handler owns the
-     * keys, so nothing fires twice. Zoom keys are ignored when the record forbids
-     * zooming; rotation stays available. Plain Up/Down stay with OSD (image
-     * panning) and page scroll.
-     *
-     * @param {{register: Function}} keys  the immersive key dispatcher
-     * @param {IvViewer} viewer
-     * @param {HTMLElement} stageEl        the OSD mount element ([data-immersive-image])
-     * @param {number} [priority=KEY_PRIORITY.viewerNav]
-     * @returns {{destroy: function():void}}
-     */
-    function registerViewerNavKeys(keys, viewer, stageEl, priority = KEY_PRIORITY.viewerNav) {
-        const unregister = keys.register(priority, (e) => {
-            if (e.ctrlKey || e.metaKey || e.altKey) return false;
-            const key = e.key;
-            const zoomIn = key === '+' || key === '=' || (e.shiftKey && key === 'ArrowUp');
-            const zoomOut = key === '-' || key === '_' || (e.shiftKey && key === 'ArrowDown');
-            const prev = !e.shiftKey && key === 'ArrowLeft';
-            const next = !e.shiftKey && key === 'ArrowRight';
-            const reset = key === '0';
-            const rotate = typeof key === 'string' && key.toLowerCase() === 'r';
-            const rotateCW = rotate && !e.shiftKey;
-            const rotateCCW = rotate && e.shiftKey;
-            if (!zoomIn && !zoomOut && !prev && !next && !reset && !rotateCW && !rotateCCW) return false;
-            if (isTypingTarget(e.target)) return false;
-            if (stageEl && stageEl.contains(document.activeElement)) return false;
-            if (isOverlayOpen({ panels: true })) return false;
-            if ((zoomIn || zoomOut) && !viewer.allowZoom) return false;
-            if (prev) viewer.prev();
-            else if (next) viewer.next();
-            else if (reset) viewer.resetView();
-            else if (rotateCW) viewer.rotateRight();
-            else if (rotateCCW) viewer.rotateLeft();
-            else if (zoomIn) viewer.zoomIn();
-            else viewer.zoomOut();
-            return true;
-        });
-        return { destroy: unregister };
-    }
-
     /** DOM helpers shared by the wiring modules: geometry, class tokens, element building. */
 
     /**
@@ -2756,7 +2807,6 @@
     }
 
     /** Left rail panel wiring: open/close, keyboard toggles, resize, TOC + metadata folds. */
-
 
     /** Rail panel ids in toolbar order; the Alt+digit shortcuts 1-5 map onto this. */
     const PANEL_SHORTCUT_IDS = ['immersivePanelToc', 'immersivePanelFulltext', 'immersivePanelSearch', 'immersivePanelMetadata', 'immersivePanelLayoutTags'];
@@ -3185,6 +3235,16 @@
     const FOCUSABLE_SELECTOR = 'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])';
 
     /**
+     * The focusable elements inside `container` that are rendered and enabled, in document order.
+     *
+     * @param {HTMLElement} container
+     * @returns {HTMLElement[]}
+     */
+    function visibleFocusables(container) {
+        return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((n) => !n.hidden && !n.disabled && n.getClientRects().length > 0);
+    }
+
+    /**
      * Returns a keydown handler that traps Tab focus within `container`: reaching
      * the last focusable element wraps to the first, and Shift+Tab at the first
      * wraps to the last. Attach with addEventListener and detach when the dialog
@@ -3196,7 +3256,7 @@
     function createFocusTrap(container) {
         return function trapFocus(e) {
             if (e.key !== 'Tab') return;
-            const f = Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((n) => !n.hidden && !n.disabled && n.getClientRects().length > 0);
+            const f = visibleFocusables(container);
             if (!f.length) return;
             const first = f[0];
             const last = f[f.length - 1];
@@ -3212,7 +3272,6 @@
 
     /** Keyboard-shortcuts help modal with platform-specific modifier keycaps. */
 
-
     /**
      * Keyboard-shortcuts help modal: opened via the rail button or the `?` key,
      * closed via its X button, Escape or a click on the scrim. The rail button
@@ -3220,13 +3279,16 @@
      * no-op while another immersive overlay is open — no overlay stacking — or
      * while typing in a form field. Focus is trapped inside the dialog (grid
      * pattern) and restored on close. Registers `?`/Escape on the key dispatcher
-     * with the highest precedence (priority 10).
+     * with the highest precedence (priority 10). The dialog holds the switch for
+     * single-character shortcuts; with them off, `?` no longer opens it and the
+     * rail trigger is marked with `data-char-keys-off`.
      *
      * @param {Function} closePanels  closes the open left panel(s)
      * @param {{register: Function}} keys  the immersive key dispatcher
+     * @param {Storage} [storage]  where the single-character switch is kept
      * @returns {{destroy: function():void}}
      */
-    function setupShortcutsModal(closePanels, keys) {
+    function setupShortcutsModal(closePanels, keys, storage = pageStorage()) {
         const overlay = document.getElementById('immersiveShortcuts');
         const trigger = document.querySelector('[data-immersive-shortcuts-trigger]');
         if (!overlay || !trigger) return noop;
@@ -3244,10 +3306,30 @@
         }
         const dialog = overlay.querySelector('.immersive__shortcuts-dialog');
         const closeBtn = overlay.querySelector('.immersive__shortcuts-close');
+        const charKeysToggle = overlay.querySelector('[data-immersive-shortcuts-char-keys]');
+        // The trigger carries the state, so it stays visible on touch-only devices while `?` cannot open the dialog.
+        // Another tab or a page restored from the back/forward cache may have changed the switch.
+        const syncCharKeys = () => {
+            const enabled = readCharKeysEnabled(storage);
+            trigger.toggleAttribute('data-char-keys-off', !enabled);
+            if (charKeysToggle) {
+                charKeysToggle.checked = enabled;
+            }
+        };
+        syncCharKeys();
+        bag.listen(globalThis, 'storage', syncCharKeys);
+        bag.listen(globalThis, 'pageshow', syncCharKeys);
+        if (charKeysToggle) {
+            bag.listen(charKeysToggle, 'change', () => {
+                writeCharKeysEnabled(storage, charKeysToggle.checked);
+                syncCharKeys();
+            });
+        }
         let opener = null;
         let trapHandler = null;
         const openShortcuts = () => {
             if (!overlay.hidden || isOverlayOpen({ panels: true })) return;
+            syncCharKeys();
             opener = document.activeElement;
             overlay.hidden = false;
             trigger.setAttribute('aria-expanded', 'true');
@@ -3266,6 +3348,10 @@
             const restore = opener && opener !== document.body ? opener : trigger;
             opener = null;
             if (restore && typeof restore.focus === 'function') restore.focus();
+            // A trigger hidden on a touch-only device cannot take the focus; the first rail button keeps the focus in the view.
+            if (globalThis.document.activeElement !== restore) {
+                globalThis.document.querySelector('.immersive__tool-btn')?.focus();
+            }
         };
         bag.listen(trigger, 'click', () => {
             if (!overlay.hidden) {
@@ -3284,7 +3370,16 @@
                 closeShortcuts();
                 return true;
             }
-            if (e.key === '?' && overlay.hidden && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target) && !isOverlayOpen({ panels: true })) {
+            if (
+                e.key === '?' &&
+                overlay.hidden &&
+                !e.ctrlKey &&
+                !e.metaKey &&
+                !e.altKey &&
+                readCharKeysEnabled(storage) &&
+                !isTypingTarget(e.target) &&
+                !isOverlayOpen({ panels: true })
+            ) {
                 e.preventDefault();
                 openShortcuts();
                 return true;
@@ -3301,7 +3396,6 @@
     }
 
     /** OCR text ↔ image region hover linking for the immersive fulltext panel (block > line > word). */
-
 
     const ACTIVE_CLASS = 'is-linked-active';
 
@@ -3443,7 +3537,6 @@
     }
 
     /** Persisted viewer preferences (localStorage) with tolerant read/write. */
-
 
     const THUMB_SIZE_KEY = 'immersive-thumb-size';
 
@@ -3748,7 +3841,6 @@
 
     /** Annotations toggle: persisted checkbox, root state class and the `a` shortcut. */
 
-
     /** State class on the .immersive root while annotations are switched on (panel markup AND image overlays key off it). */
     const STATE_CLASS = '-annotations-on';
 
@@ -3757,16 +3849,18 @@
      * the `a` keyboard shortcut. The whole toggle row is hidden (not just
      * disabled — it would otherwise dictate the panel's minimum width) and the
      * root state class is dropped whenever the current page has no annotation
-     * data; the persisted preference survives such pages.
+     * data; the persisted preference survives such pages. The `a` shortcut is
+     * a single-character key and follows the switch in the shortcuts dialog.
      *
      * @param {object} opts
      * @param {HTMLElement} opts.root      the .immersive root (carries the state class)
      * @param {HTMLInputElement} opts.checkbox
      * @param {Storage} opts.storage      e.g. window.localStorage
      * @param {{register: Function}} [opts.keys]  the immersive key dispatcher
+     * @param {() => boolean} [opts.charKeysEnabled]  whether single-character keys are on; reads the switch by default
      * @returns {{setPageData: Function, onChange: Function, destroy: Function}}
      */
-    function setupAnnotationsToggle({ root, checkbox, storage, keys }) {
+    function setupAnnotationsToggle({ root, checkbox, storage, keys, charKeysEnabled = () => readCharKeysEnabled(storage) }) {
         const listeners = [];
         const toggleRow = checkbox.closest('.immersive__anno-toggle');
         let available = false;
@@ -3790,6 +3884,9 @@
         if (keys) {
             unregisterKeys = keys.register(KEY_PRIORITY.annotationsToggle, (e) => {
                 if (e.key !== 'a' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+                if (!charKeysEnabled()) {
+                    return false;
+                }
                 if (isTypingTarget(e.target) || isStageFocused()) return false;
                 const panel = checkbox.closest('.immersive__panel-left');
                 if (checkbox.disabled || (panel && !panel.classList.contains('is-open'))) return false;
@@ -3829,7 +3926,6 @@
     }
 
     /** Joins ALTO annotations onto the rendered page text and its image overlays by element id. */
-
 
     /**
      * Indexes the panel's region elements by ALTO element id (blocks, lines and
@@ -3924,7 +4020,6 @@
     }
 
     /** Margin-note cards for a page's handwriting blocks: line anchoring, collision stacking, popovers and hover coupling to text and image. */
-
 
     /**
      * Below this panel content width (px) the margin column collapses and notes render inline
@@ -4585,7 +4680,6 @@
 
     /** Fulltext panel wiring: combined block/line/word text with image hover linking and layout annotations. */
 
-
     /**
      * Wires the fulltext panel: loads the nested OCR levels for the visible page,
      * renders them, and mounts the bidirectional text ↔ image hover linking. The
@@ -5150,7 +5244,6 @@
 
     /** Layout-tag panel state: selection, page range, cursor and per-page details, without any DOM. */
 
-
     /**
      * Creates the panel state. Queries derive everything from the index, the
      * selection, the range and the loaded details; transitions keep the cursor
@@ -5309,7 +5402,6 @@
 
     /** Layout-tag pick menu: multi-select rows (one per tag or configured group) with optional filter; the trigger shows the selection as text and colour dots. */
 
-
     const TRIGGER_DOTS = 4;
 
     /**
@@ -5453,7 +5545,6 @@
     }
 
     /** Layout-tag hit list: rows grouped by page, per-page counts and error markers, the active row and the progress line. */
-
 
     const REVEAL_MARGIN = 8;
 
@@ -5608,7 +5699,6 @@
     }
 
     /** Layout-tag panel wiring: index and detail loading, page range, cursor and image highlights; pick menu and hit list are sub-modules. */
-
 
     const OWNER = 'layout-tags';
     /** Modifier drawing an occurrence as a bar instead of a box. */
@@ -6019,7 +6109,6 @@
 
     /** Search panel wiring: in-work IIIF content search with hit list and highlights. */
 
-
     /**
      * Wires the in-place IIIF content search: result list in the left panel,
      * prev/next hit buttons, and hit highlights on the image.
@@ -6248,7 +6337,6 @@
 
     /** Title page picker: "go to page" input plus a labelled listbox per page. */
 
-
     /**
      * Builds the title page picker: a "go to page" input plus a listbox with one
      * option per page, labelled with the manifest page labels. Registers its
@@ -6417,7 +6505,6 @@
     }
 
     /** Thumbnail overview overlay: lazy riot grid with modal focus handling. */
-
 
     /**
      * Mounts the thumbnail grid overlay lazily (riot `thumbnails` tag) with modal
@@ -6596,7 +6683,6 @@
 
     /** Bottom bar and page-status wiring: indicator and actions. */
 
-
     /**
      * Wires the paging UI and the bottom-bar actions: page indicator (bottom bar +
      * title pill + canvas aria-label), the action buttons
@@ -6727,7 +6813,6 @@
 
     /** Image-filter popover wiring plus a11y for the immersive Bootstrap popovers. */
 
-
     const FILTER_TRIGGER_SELECTOR = '[data-popover-element="#immersiveFilterPopover"]';
 
     /**
@@ -6771,7 +6856,13 @@
                 return;
             }
             mounted = mountImageFilters(viewer, bag);
-            if (mounted) $(btn).popover('update');
+            if (mounted) {
+                $(btn).popover('update');
+                const focused = globalThis.document.activeElement;
+                if (focused?.classList.contains('popover')) {
+                    visibleFocusables(focused)[0]?.focus();
+                }
+            }
         });
         bag.add(() => $(btn).off('shown.bs.popover.immersiveFilters'));
         return { destroy: bag.dispose };
@@ -6779,9 +6870,9 @@
 
     /**
      * Adds focus/keyboard management to the three immersive Bootstrap popovers (Share / Cite /
-     * Filter) without touching the shared popovers controller. On open, focus moves into the
-     * portaled popover; Escape inside it closes and returns focus to the trigger; aria-expanded
-     * is kept in sync. Hooks only these triggers via Bootstrap's shown/hidden.bs.popover events.
+     * Filter) without touching the shared popovers controller. On open, focus moves to the first
+     * visible control of the portaled popover; Escape inside it, or Tab past its first or last
+     * control, closes it and returns focus to the trigger; aria-expanded is kept in sync. Hooks only these triggers via Bootstrap's shown/hidden.bs.popover events.
      *
      * @returns {{destroy: function():void}}
      */
@@ -6813,14 +6904,18 @@
                 if (!pop.dataset.ivEscBound) {
                     pop.dataset.ivEscBound = '1';
                     pop.addEventListener('keydown', (e) => {
-                        if (e.key === 'Escape') {
+                        const controls = e.key === 'Tab' ? visibleFocusables(pop) : [];
+                        const edge = e.shiftKey ? controls[0] : controls[controls.length - 1];
+                        const focused = globalThis.document.activeElement;
+                        const leaving = e.key === 'Tab' && (!controls.length || focused === edge || (e.shiftKey && focused === pop));
+                        if (e.key === 'Escape' || leaving) {
                             e.preventDefault();
                             $(trigger).popover('hide');
                             trigger.focus();
                         }
                     });
                 }
-                const first = pop.querySelector(FOCUSABLE_SELECTOR);
+                const first = visibleFocusables(pop)[0];
                 if (first) {
                     const $first = $(first);
                     const hasTip = typeof $first.tooltip === 'function' && !!$first.data('bs.tooltip');
@@ -6936,7 +7031,6 @@
     }
 
     /** Immersive view bootstrap: engine construction plus the UI wiring modules. */
-
 
     /** Hides the stage loading indicator at the latest after this, even without a painted tile. */
     const STAGE_LOADER_TIMEOUT_MS = 8000;
@@ -7086,5 +7180,4 @@
             initImmersiveViewer(immersiveRoot);
         }
     });
-
 })();

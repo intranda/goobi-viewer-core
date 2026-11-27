@@ -116,6 +116,7 @@
                     </div>
                 </ui:fragment>
                 <ui:fragment rendered="#{!bookmarkBean.getBookmarkListsForUser(userBean.user).isEmpty()}">
+                    <h2 class="sr-only">#{msg.bookmarkList_myBookmarkLists}</h2>
                     <h:form
                         id="userBookmarkListsForm"
                         prependId="false">

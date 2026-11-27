@@ -32,6 +32,7 @@ import java.nio.file.ProviderNotFoundException;
 import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -41,6 +42,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentServerConfigurationException;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfigLoader;
+import io.goobi.viewer.api.rest.v1.search.SearchResultResource;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.IndexerTools;
 import io.goobi.viewer.controller.imaging.SourceImagePrewarmService;
@@ -65,6 +69,16 @@ public class ContextListener implements ServletContextListener {
 
     private static final Logger logger = LogManager.getLogger(ContextListener.class);
 
+    /** Name of the content server's configuration file, both packaged with the viewer and in the configuration folder. */
+    static final String CONTENT_SERVER_CONFIG_FILE = "config_contentServer.xml";
+    /** Name of the image footer file in the configuration folder. */
+    static final String IMAGE_FOOTER_CONFIG_FILE = "config_imageFooter.xml";
+    /** How often the content server's files in the configuration folder are checked for changes. */
+    private static final Duration CONTENT_SERVER_CONFIG_RELOAD_INTERVAL = Duration.ofSeconds(5);
+
+    /** Loads the content server configuration and reloads it on changes; {@code null} until the context is initialised. */
+    private ContentServerConfigLoader contentServerConfigLoader;
+
     /** Constant <code>PRETTY_FACES_CONFIG_PARAM_NAME="com.ocpsoft.pretty.CONFIG_FILES"</code>. */
     public static final String PRETTY_FACES_CONFIG_PARAM_NAME = "com.ocpsoft.pretty.CONFIG_FILES";
 
@@ -77,6 +91,7 @@ public class ContextListener implements ServletContextListener {
     public void contextInitialized(ServletContextEvent sce) {
         logger.info("Launching {}", () -> Version.asString());
         DataManager.getInstance();
+        startContentServerConfiguration();
         applySessionCookieSecureFlag(sce.getServletContext());
         ViewerResourceBundle.init(sce.getServletContext());
         logger.trace("Temp folder: {}", () -> DataManager.getInstance().getConfiguration().getTempFolder());
@@ -122,6 +137,42 @@ public class ContextListener implements ServletContextListener {
     }
 
     /**
+     * Installs the content server configuration and starts checking its files for changes. ICS reads only the configuration installed here. A file
+     * with errors stops the start, like an invalid config_viewer.xml does.
+     *
+     * @throws ContentServerConfigurationException if a file cannot be read or has errors
+     */
+    private void startContentServerConfiguration() {
+        String configFolder = DataManager.getInstance().getConfiguration().getConfigLocalPath();
+        ContentServerConfigLoader loader = createContentServerConfigLoader(ContextListener.class.getClassLoader(), configFolder);
+        try {
+            loader.install();
+        } catch (ContentServerConfigurationException e) {
+            logger.error(e.getMessage());
+            throw e;
+        }
+        loader.startReloading(CONTENT_SERVER_CONFIG_RELOAD_INTERVAL);
+        this.contentServerConfigLoader = loader;
+    }
+
+    /**
+     * The viewer's content server configuration: the code defaults of ICS, then the config_contentServer.xml packaged with the viewer (which states
+     * only where the viewer differs from those defaults), then the installation's file in the configuration folder; plus the installation's
+     * config_imageFooter.xml. Files that do not exist are skipped.
+     *
+     * @param classLoader the class loader that finds the packaged file
+     * @param configFolder the viewer's configuration folder
+     * @return a loader for the configuration
+     */
+    static ContentServerConfigLoader createContentServerConfigLoader(ClassLoader classLoader, String configFolder) {
+        return ContentServerConfigLoader.builder()
+                .layer(classLoader.getResource(CONTENT_SERVER_CONFIG_FILE))
+                .layer(Path.of(configFolder, CONTENT_SERVER_CONFIG_FILE))
+                .footers(Path.of(configFolder, IMAGE_FOOTER_CONFIG_FILE))
+                .build();
+    }
+
+    /**
      * Applies <session><cookieSecure> from config_viewer.xml to the session cookie. The flag is not declared in web-fragment.xml because a hardcoded
      * 'true' makes the viewer unusable over plain http: the browser withholds a Secure cookie on http requests, so no session survives a single
      * request. Note that 'false' does not necessarily mean the flag is never set - the servlet container adds it for requests that are themselves
@@ -150,6 +201,11 @@ public class ContextListener implements ServletContextListener {
     /** {@inheritDoc} */
     @Override
     public void contextDestroyed(ServletContextEvent sce) {
+        if (contentServerConfigLoader != null) {
+            logger.info("Stopping content server configuration checks...");
+            contentServerConfigLoader.close();
+        }
+
         // Shut down the source-image prewarm executor first: its workers do Solr lookups in
         // resolveAndPrewarm(), so they must finish before the Solr client is closed below.
         // Without this shutdown Tomcat reports each prewarm worker thread as a memory leak.
@@ -180,6 +236,10 @@ public class ContextListener implements ServletContextListener {
         logger.info("Shutting down SearchBean executor...");
         SearchBean.shutdown();
         logger.info("SearchBean executor stopped.");
+
+        logger.info("Shutting down search export executor...");
+        SearchResultResource.shutdown();
+        logger.info("Search export executor stopped.");
 
         logger.info("Shutting down UserEndpoint timers...");
         UserEndpoint.shutdown();
@@ -265,5 +325,9 @@ public class ContextListener implements ServletContextListener {
                 logger.error("Error deregistering JDBC driver", e);
             }
         }
+
+        // Without log4j-jakarta-web nothing stops the LoggerContext on undeploy, so its scheduler threads
+        // (Log4j2-TF-*-Scheduled-*) would outlive the webapp. Must stay last: logging after this is dropped.
+        LogManager.shutdown();
     }
 }

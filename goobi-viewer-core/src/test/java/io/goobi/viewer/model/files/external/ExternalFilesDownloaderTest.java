@@ -34,12 +34,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
-import org.mockserver.model.Header;
-import org.mockserver.model.HttpRequest;
-import org.mockserver.model.HttpResponse;
 
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.TestServlet;
@@ -47,7 +46,17 @@ import io.goobi.viewer.TestServlet;
 class ExternalFilesDownloaderTest extends AbstractTest {
 
     private final Path testZipFile = Path.of("src/test/resources/data/viewer/external-files/1287088031.zip");
-    private final TestServlet server = new TestServlet("127.0.0.1", 9191);
+    private TestServlet server;
+
+    @BeforeEach
+    void startServer() throws IOException {
+        server = new TestServlet();
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.close();
+    }
 
     /**
      * @verifies download and extract zip file
@@ -56,14 +65,13 @@ class ExternalFilesDownloaderTest extends AbstractTest {
     void downloadExternalFiles_shouldDownloadAndExtractZipFile(@TempDir Path downloadFolder) throws IOException, InterruptedException, ExecutionException, TimeoutException {
 
         byte[] body = Files.readAllBytes(testZipFile);
-        server.getServerClient()
-                .when(HttpRequest.request().withHeader("Authorization", "Bearer api-key").withPath("/exteral/files/1287088031.zip"))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", "application/zip")).withBody(body));
+        server.when(r -> r.hasHeader("Authorization", "Bearer api-key") && "/exteral/files/1287088031.zip".equals(r.path()), "application/zip",
+                body);
 
         assertTrue(Files.isDirectory(downloadFolder) || Files.createDirectory(downloadFolder) != null);
         @SuppressWarnings("unchecked")
         Consumer<Progress> consumer = (Consumer<Progress>) Mockito.spy(Consumer.class);
-        URI uri = URI.create("http://127.0.0.1:9191/exteral/files/1287088031.zip");
+        URI uri = URI.create(server.getBaseUrl() + "/exteral/files/1287088031.zip");
         ExternalFilesDownloader download = new ExternalFilesDownloader(downloadFolder, consumer);
         Path downloadPath = download.downloadExternalFiles(uri, Map.of("Authorization", "Bearer api-key"));
         Mockito.verify(consumer, Mockito.atLeast(2)).accept(Mockito.any(Progress.class));

@@ -88,7 +88,7 @@
                                             <a
                                                 href="#{tocElement.url}"
                                                 title="#{tocElement.label}"
-                                                aria-label="#{tocElement.label}">
+                                                aria-label="#{tocElement.label}#{(empty tocElement.pageNoLabel or tocElement.pageNoLabel.trim() eq '-') ? '' : ', '.concat(msg.page).concat(' ').concat(tocElement.pageNoLabel.trim())}">
                                                 #{tocElement.pageNoLabel}
                                             </a>
                                         </h:panelGroup>
