@@ -96,7 +96,7 @@
     "luxon": "~3.7.2",
     "mapbox-gl": "~2.9.1",
     "masonry-layout": "~4.2.2",
-    "mirador": "~4.1.0",
+    "mirador": "~4.3.0",
     "pdfjs-dist": "~2.10.377",
     "replaywebpage": "~2.5.0",
     "riot": "~3.12.0",

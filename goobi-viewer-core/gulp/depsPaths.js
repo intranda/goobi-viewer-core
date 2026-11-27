@@ -229,7 +229,7 @@ const depsPathsJS = [
         // MIRADOR
         expand: true,
         cwd: nodeModules,
-        src: 'mirador/dist/mirador.min.js*',
+        src: ['mirador/dist/mirador.min.js*', 'mirador/LICENSE'],
         flatten: true,
         dest: `${jsLibsDir}mirador/`,
     },
