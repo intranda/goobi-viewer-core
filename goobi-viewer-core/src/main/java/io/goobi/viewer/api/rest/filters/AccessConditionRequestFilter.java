@@ -29,7 +29,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import de.intranda.api.annotation.oa.ImageResource;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
@@ -69,7 +68,7 @@ import jakarta.ws.rs.ext.Provider;
  *
  * <p>
  * A denied request is answered with 403, unless the matched resource class or method carries {@link DeferredAccessConditionCheck}: then the denial is
- * stored in the request attribute {@link ImageResource#REQUEST_ATTRIBUTE_ERROR} for the resource to evaluate.
+ * stored in the request attribute {@link ImageDeliverySupport#REQUEST_ATTRIBUTE_ERROR} for the resource to evaluate.
  */
 @Provider
 @AccessConditionBinding

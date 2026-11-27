@@ -32,9 +32,10 @@ import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
  * Marks a resource class or method whose access denials {@link AccessConditionRequestFilter} hands on to the resource instead of rejecting the
  * request itself.
  *
- * <p>The filter then stores the denial in the request attribute {@code ImageResource.REQUEST_ATTRIBUTE_ERROR}, so that the resource can report
- * a missing file (404) before a denied one (403). Only resources that evaluate this attribute on every request may carry this annotation; the
- * ContentServer {@code ImageResource} does so. Without it the filter answers a denied request with 403.
+ * <p>The filter then stores the denial in the request attribute {@code ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR}, so that the resource can
+ * report a missing file (404) before a denied one (403). Only resources that evaluate this attribute on every request may carry this annotation;
+ * resources that deliver through {@code ImageDeliverySupport} do so, because it throws the stored denial before any content is delivered. Without
+ * it the filter answers a denied request with 403.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.TYPE, ElementType.METHOD })

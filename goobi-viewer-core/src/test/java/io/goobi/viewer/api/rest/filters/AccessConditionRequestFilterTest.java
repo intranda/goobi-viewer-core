@@ -39,6 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -50,10 +51,10 @@ import org.reflections.scanners.Scanners;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.records.RecordResource;
 import io.goobi.viewer.api.rest.v1.records.media.ObjectResource;
 import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
@@ -192,7 +193,7 @@ class AccessConditionRequestFilterTest extends AbstractTest {
         ArgumentCaptor<Response> response = ArgumentCaptor.forClass(Response.class);
         verify(context).abortWith(response.capture());
         assertEquals(403, response.getValue().getStatus());
-        verify(request, never()).setAttribute(ImageResource.REQUEST_ATTRIBUTE_ERROR, e);
+        verify(request, never()).setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
     }
 
     /**
@@ -208,7 +209,7 @@ class AccessConditionRequestFilterTest extends AbstractTest {
         AccessConditionRequestFilter.handleDenial(context, request,
                 resourceInfo(RecordsFilesImageResource.class, RecordsFilesImageResource.class.getMethod("getPdf")), e);
 
-        verify(request).setAttribute(ImageResource.REQUEST_ATTRIBUTE_ERROR, e);
+        verify(request).setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
         verify(context, never()).abortWith(any());
     }
 
@@ -230,7 +231,7 @@ class AccessConditionRequestFilterTest extends AbstractTest {
         AccessConditionRequestFilter.handleDenial(context, request,
                 resourceInfo(RecordResource.class, AccessConditionRequestFilterTest.class.getDeclaredMethod("deferredMethod")), e);
 
-        verify(request).setAttribute(ImageResource.REQUEST_ATTRIBUTE_ERROR, e);
+        verify(request).setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
         verify(context, never()).abortWith(any());
     }
 
@@ -251,9 +252,12 @@ class AccessConditionRequestFilterTest extends AbstractTest {
             for (Method method : boundClass.getDeclaredMethods()) {
                 deferred |= method.isAnnotationPresent(DeferredAccessConditionCheck.class);
             }
-            // A deferring resource that does not evaluate ImageResource.REQUEST_ATTRIBUTE_ERROR would serve denied content
-            assertTrue(!deferred || ImageResource.class.isAssignableFrom(boundClass),
-                    boundClass.getName() + " defers access checks but is no ImageResource");
+            // A deferring resource that does not evaluate ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR would serve denied content. Resources
+            // deliver through an ImageDeliverySupport field, which throws the stored denial before any content is read.
+            boolean usesDeliverySupport = Arrays.stream(boundClass.getDeclaredFields())
+                    .anyMatch(f -> ImageDeliverySupport.class.isAssignableFrom(f.getType()));
+            assertTrue(!deferred || usesDeliverySupport,
+                    boundClass.getName() + " defers access checks but does not deliver through ImageDeliverySupport");
         }
         assertFalse(AccessConditionRequestFilter.isDeferred(resourceInfo(ObjectResource.class, null)));
         assertTrue(AccessConditionRequestFilter.isDeferred(resourceInfo(RecordsFilesImageResource.class, null)));
