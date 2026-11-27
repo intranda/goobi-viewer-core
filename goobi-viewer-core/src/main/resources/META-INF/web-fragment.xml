@@ -191,9 +191,6 @@
         <servlet-name>OEmbedServlet</servlet-name>
         <url-pattern>/oembed</url-pattern>
     </servlet-mapping>
-    <listener>
-        <listener-class>de.unigoettingen.sub.commons.util.ImageIOInitializer</listener-class>
-    </listener>
 
     <mime-mapping>
         <extension>htc</extension>
