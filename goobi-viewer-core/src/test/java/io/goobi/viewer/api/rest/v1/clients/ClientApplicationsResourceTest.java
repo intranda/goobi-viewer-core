@@ -17,6 +17,7 @@ package io.goobi.viewer.api.rest.v1.clients;
 
 import static io.goobi.viewer.api.rest.v1.ApiUrls.CLIENTS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.CLIENTS_CLIENT;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.CLIENTS_REGISTER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,6 +35,7 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.security.clients.ClientApplication;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
+import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 
 /**
  * Unit tests for {@link ClientApplicationsResource}
@@ -238,5 +240,64 @@ class ClientApplicationsResourceTest extends AbstractRestApiTest {
         databaseClient = DataManager.getInstance().getDao().getClientApplicationByClientId("1234-abcd-4321");
         assertEquals(AccessStatus.GRANTED, databaseClient.getAccessStatus());
         assertEquals("100.200.10.20/2", databaseClient.getSubnetMask());
+    }
+
+    /**
+     * @see ClientApplicationsResource#register()
+     * @verifies return 400 when client identifier header is missing
+     */
+    @Test
+    void register_shouldReturn400WhenClientIdentifierHeaderIsMissing() throws DAOException {
+        long countBefore = DataManager.getInstance().getDao().getAllClientApplications().size();
+        try (Response response = target(CLIENTS + CLIENTS_REGISTER)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .post(Entity.text(""))) {
+            assertEquals(400, response.getStatus(), "Should return status 400; answer; " + response.readEntity(String.class));
+        }
+        assertEquals(countBefore, DataManager.getInstance().getDao().getAllClientApplications().size());
+    }
+
+    /**
+     * @see ClientApplicationsResource#register()
+     * @verifies return 400 when client identifier is invalid
+     */
+    @Test
+    void register_shouldReturn400WhenClientIdentifierIsInvalid() throws DAOException {
+        long countBefore = DataManager.getInstance().getDao().getAllClientApplications().size();
+        try (Response response = target(CLIENTS + CLIENTS_REGISTER)
+                .request()
+                .header(ClientApplicationManager.CLIENT_IDENTIFIER_HEADER, "random-flood-value-1")
+                .accept(MediaType.APPLICATION_JSON)
+                .post(Entity.text(""))) {
+            assertEquals(400, response.getStatus(), "Should return status 400; answer; " + response.readEntity(String.class));
+        }
+        assertEquals(countBefore, DataManager.getInstance().getDao().getAllClientApplications().size());
+    }
+
+    /**
+     * @see ClientApplicationsResource#register()
+     * @verifies register client with valid identifier
+     */
+    @Test
+    void register_shouldRegisterClientWithValidIdentifier() throws DAOException {
+        try (Response response = target(CLIENTS + CLIENTS_REGISTER)
+                .request()
+                .header(ClientApplicationManager.CLIENT_IDENTIFIER_HEADER, "544e5273574c37fc")
+                .accept(MediaType.APPLICATION_JSON)
+                .post(Entity.text(""))) {
+            assertEquals(201, response.getStatus(), "Should return status 201; answer; " + response.readEntity(String.class));
+        }
+        ClientApplication client = DataManager.getInstance().getDao().getClientApplicationByClientId("544e5273574c37fc");
+        assertNotNull(client);
+        assertEquals(AccessStatus.REQUESTED, client.getAccessStatus());
+
+        try (Response response = target(CLIENTS + CLIENTS_REGISTER)
+                .request()
+                .header(ClientApplicationManager.CLIENT_IDENTIFIER_HEADER, "544e5273574c37fc")
+                .accept(MediaType.APPLICATION_JSON)
+                .post(Entity.text(""))) {
+            assertEquals(400, response.getStatus(), "Second registration must be refused; answer; " + response.readEntity(String.class));
+        }
     }
 }

@@ -100,6 +100,8 @@ import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.LicenseTypeCache;
 import io.goobi.viewer.model.security.Role;
+import io.goobi.viewer.model.security.clients.ClientApplication;
+import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
 import io.goobi.viewer.model.security.tickets.AccessTicket.AccessTicketType;
 import io.goobi.viewer.model.security.user.IpRange;
@@ -3972,5 +3974,33 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         assertTrue(DataManager.getInstance().getDao().deleteDynamicCollection(byName));
         assertNull(DataManager.getInstance().getDao().getDynamicCollection("test_dyncol"));
         assertEquals(countBefore - 1, DataManager.getInstance().getDao().getAllDynamicCollections().size());
+    }
+
+    /**
+     * @see JPADAO#getClientApplicationCount(AccessStatus, String)
+     * @verifies count clients with given status
+     */
+    @Test
+    void getClientApplicationCount_shouldCountClientsWithGivenStatus() throws Exception {
+        assertEquals(1, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, null));
+        assertEquals(1, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.GRANTED, null));
+        assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.DENIED, null));
+    }
+
+    /**
+     * @see JPADAO#getClientApplicationCount(AccessStatus, String)
+     * @verifies count clients with given status and ip
+     */
+    @Test
+    void getClientApplicationCount_shouldCountClientsWithGivenStatusAndIp() throws Exception {
+        ClientApplication client = new ClientApplication("544e5273574c37fc");
+        client.setAccessStatus(AccessStatus.REQUESTED);
+        client.setClientIp("192.168.1.10");
+        assertNotNull(DataManager.getInstance().getDao().saveClientApplication(client));
+
+        assertEquals(1, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, "192.168.1.10"));
+        assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, "192.168.1.11"));
+        assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.GRANTED, "192.168.1.10"));
+        assertEquals(2, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, null));
     }
 }
