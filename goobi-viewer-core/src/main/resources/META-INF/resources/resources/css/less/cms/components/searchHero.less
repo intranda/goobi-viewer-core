@@ -103,6 +103,11 @@
                 0 0 0 3px var(--bg-brand-subtle),
                 0 8px 28px rgb(from var(--shadow-color) r g b / 5%);
         }
+
+        body.using-keyboard &:has(.ui-autocomplete-input:focus-visible) {
+            outline: 2px solid var(--outline-focus);
+            outline-offset: 2px;
+        }
     }
     .search-standard {
         margin: 0;
@@ -116,9 +121,9 @@
         padding: 0.7rem;
     }
     .search-standard__form .search-standard__filter-select {
-        flex: 0 0 11.2rem;
+        flex: 0 0 13.2rem;
         min-width: 0;
-        max-width: 11.2rem;
+        max-width: 13.2rem;
         height: var(--_control-height);
         border-inline-end: 1px solid var(--border-default);
         .custom-control--select {
@@ -366,14 +371,16 @@
         }
     }
     &__caption {
+        --_caption-fade: 3.6rem;
+
         position: absolute;
         inset: auto 0 0;
         z-index: 2;
         display: flex;
         flex-direction: column;
         gap: 0.5rem;
-        padding: 3.6rem 1.4rem 1.4rem;
-        background: linear-gradient(to top, rgb(from var(--bg-scrim) r g b / 90%), transparent);
+        padding: var(--_caption-fade) 1.4rem 1.4rem;
+        background: linear-gradient(to top, rgb(from var(--bg-scrim) r g b / 90%), rgb(from var(--bg-scrim) r g b / 70%) calc(100% - var(--_caption-fade)), transparent);
         color: var(--fg-on-inverse);
         opacity: 0;
         transition: opacity 0.2s ease;

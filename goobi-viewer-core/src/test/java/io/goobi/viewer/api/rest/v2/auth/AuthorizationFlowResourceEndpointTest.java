@@ -23,6 +23,7 @@ package io.goobi.viewer.api.rest.v2.auth;
 
 import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_ACCESS_TOKEN;
+import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_LOGIN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,7 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.glassfish.jersey.client.ClientProperties;
 import org.junit.jupiter.api.Test;
+
+import io.goobi.viewer.TestUtils;
 
 import io.goobi.viewer.api.rest.v2.AbstractRestApiTest;
 
@@ -104,5 +108,32 @@ class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
             assertTrue(entity.contains("\"messageId\":\"msg-1.a_b:2\""), entity);
             assertTrue(entity.contains("invalidOrigin"), entity);
         }
+    }
+
+    /**
+     * @see AuthorizationFlowResource#loginService(String)
+     * @verifies not log session id or cookie values
+     */
+    @Test
+    void loginService_shouldNotLogSessionIdOrCookieValues() throws Exception {
+        String url = urls.path(AUTH, AUTH_LOGIN).build();
+        String[] setCookie = new String[1];
+
+        String log = TestUtils.captureLog(AuthorizationFlowResource.class, () -> {
+            try (Response response = target(url).queryParam("origin", "https://client.example")
+                    .property(ClientProperties.FOLLOW_REDIRECTS, false)
+                    .request()
+                    .cookie("JSESSIONID", "gvc89-cookie-value")
+                    .get()) {
+                assertEquals(307, response.getStatus());
+                setCookie[0] = response.getHeaderString("Set-Cookie");
+            }
+        });
+
+        assertTrue(log.contains("loginService"), log);
+        assertFalse(log.contains("gvc89-cookie-value"), log);
+        String sessionId = setCookie[0].substring("JSESSIONID=".length()).split(";")[0];
+        assertFalse(sessionId.isEmpty(), setCookie[0]);
+        assertFalse(log.contains(sessionId), log);
     }
 }

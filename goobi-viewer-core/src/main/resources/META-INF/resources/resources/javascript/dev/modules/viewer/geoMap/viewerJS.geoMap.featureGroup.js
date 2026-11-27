@@ -128,6 +128,7 @@ var viewerJS = (function (viewer) {
                     count: this.getCount(geoJsonPoint.properties),
                     zIndexOffset: zOffset,
                 });
+                marker.on('add', () => this.nameMarker(marker, geoJsonPoint.properties));
                 return marker;
             }.bind(this),
 
@@ -463,9 +464,7 @@ var viewerJS = (function (viewer) {
         if (!bounds || !bounds.isValid()) {
             return 0;
         } else {
-            let area =
-                this.geoMap.map.distance(bounds.getSouthWest(), bounds.getNorthWest()) *
-                this.geoMap.map.distance(bounds.getSouthWest(), bounds.getSouthEast());
+            let area = this.geoMap.map.distance(bounds.getSouthWest(), bounds.getNorthWest()) * this.geoMap.map.distance(bounds.getSouthWest(), bounds.getSouthEast());
         }
     };
 
@@ -513,6 +512,27 @@ var viewerJS = (function (viewer) {
     viewer.GeoMap.featureGroup.prototype.removeAllMarkers = function () {
         this.markers.forEach((m) => m.remove());
         this.initFeatures();
+    };
+
+    /**
+     * Gives the marker its accessible name: the title of its feature, otherwise the default marker name of the map.
+     *
+     * @param {object} marker Leaflet marker that has been added to the map
+     * @param {object} properties properties of the feature the marker stands for
+     */
+    viewer.GeoMap.featureGroup.prototype.nameMarker = function (marker, properties) {
+        const icon = marker.getElement();
+        if (!icon) {
+            return;
+        }
+        const title = viewerJS.getMetadataValue(properties ? properties.title : undefined, this.config.language);
+        if (title) {
+            icon.setAttribute('aria-label', title);
+            icon.removeAttribute('data-default-name');
+        } else {
+            icon.setAttribute('aria-label', this.geoMap.markerLabel || 'Marker');
+            icon.setAttribute('data-default-name', '');
+        }
     };
 
     viewer.GeoMap.featureGroup.prototype.createGeoJson = function (location, zoom, center) {

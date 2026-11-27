@@ -6,6 +6,10 @@
     template="/resources/themes/#{navigationHelper.theme}/templateBlankUnstyled.html"
     xmlns:viewerComponent="http://xmlns.jcp.org/jsf/composite/components"
     lang="#{navigationHelper.localeString}">
+    <ui:param
+        name="pageTitle"
+        value="#{msg.login__header_title} - #{adminThemesBean.getThemeLabel(configurationBean.name)}" />
+
     <ui:define name="metadata">
         <f:metadata>
             <f:viewParam

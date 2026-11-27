@@ -21,7 +21,7 @@
                     darkDefaultUrl="images/template/fullscreen_logo_dark.png"
                     width="300"
                     height="40"
-                    alt="#{adminThemesBean.getThemeLabel(configurationBean.name)} Logo" />
+                    alt="#{adminThemesBean.getThemeLabel(configurationBean.name)} - #{msg.home}" />
             </a>
         </div>
 
@@ -40,10 +40,14 @@
                         data-toggle="tooltip"
                         data-placement="bottom"
                         aria-label="#{msg.fullscreen_showThumbs}">
-                        <span class="header-controls__options-thumbs-symbol">
+                        <span
+                            class="header-controls__options-thumbs-symbol"
+                            aria-hidden="true">
                             <ui:include src="/resources/images/icons/icon_fs-thumbs.svg" />
                         </span>
-                        <span class="header-controls__options-close-symbol">
+                        <span
+                            class="header-controls__options-close-symbol"
+                            aria-hidden="true">
                             <ui:include src="/resources/images/icons/icon_fs-close.svg" />
                         </span>
                     </button>

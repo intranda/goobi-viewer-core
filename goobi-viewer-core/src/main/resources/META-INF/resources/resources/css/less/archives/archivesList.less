@@ -98,18 +98,18 @@
     }
 
     &__image-title {
+        .mx-line-clamp(4);
         grid-row: 1;
         grid-column: 1;
         align-self: end;
         z-index: 1;
+        padding: 0.6rem 1.5rem 0;
+        border-bottom: 0.6rem solid transparent;
         background: rgb(from var(--bg-scrim) r g b / 65%);
         color: var(--fg-on-inverse);
         font-size: var(--font-size-body);
         font-weight: 700;
-        padding: 6px 15px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
     }
 
     &__description {

@@ -5,6 +5,7 @@
     xmlns:fn="http://java.sun.com/jsp/jstl/functions"
     xmlns:h="http://xmlns.jcp.org/jsf/html"
     xmlns:jsf="http://xmlns.jcp.org/jsf"
+    xmlns:pt="http://xmlns.jcp.org/jsf/passthrough"
     xmlns:c="http://java.sun.com/jsp/jstl/core"
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
     xmlns:composite="http://xmlns.jcp.org/jsf/composite">
@@ -270,7 +271,8 @@
                                         <!-- POSITIVE (INCLUDE) SELECTION -->
                                         <h:outputLink
                                             styleClass="widget-search-facets__list-item-link"
-                                            value="#{navigationHelper.getSearchUrl(searchBean.activeSearchType, cc.attrs.cmsPage)}/#{searchBean.activeContext}/#{searchBean.exactSearchString}/1/#{searchBean.sortString}/#{searchBean.facets.activeFacetStringPrefix}#{facet.urlEscapedLink}/#{searchBean.urlQueryParams}">
+                                            value="#{navigationHelper.getSearchUrl(searchBean.activeSearchType, cc.attrs.cmsPage)}/#{searchBean.activeContext}/#{searchBean.exactSearchString}/1/#{searchBean.sortString}/#{searchBean.facets.activeFacetStringPrefix}#{facet.urlEscapedLink}/#{searchBean.urlQueryParams}"
+                                            pt:aria-label="#{facet.translatedLabel} #{facet.count} (#{msg[cc.attrs.field.concat('_DD')]})">
                                             <span
                                                 class="widget-search-facets__list-item-control -include"
                                                 aria-hidden="true">
@@ -282,9 +284,6 @@
                                                 <span class="widget-search-facets__list-item-label">#{facet.translatedLabel}</span>
                                                 <span class="widget-search-facets__list-item-count">#{facet.count}</span>
                                             </span>
-                                            <f:passThroughAttribute
-                                                name="aria-label"
-                                                value="#{msg[cc.attrs.field.concat('_DD')]}: #{facet.translatedLabel} (#{facet.count})" />
                                         </h:outputLink>
 
                                         <!-- NEGATIVE (EXCLUDE) SELECTION -->

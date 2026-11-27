@@ -45,14 +45,13 @@
                             <a
                                 href="#{navigationHelper.getPageUrl('archives')}/#{archiveWrapper.archiveResource.resourceId}/"
                                 class="archives-list__link"
-                                aria-labelledby="archiveTitle-#{archiveWrapper.archiveResource.resourceId}"
-                                aria-describedby="archiveDesc-#{archiveWrapper.archiveResource.resourceId}">
+                                aria-labelledby="archiveTitle-#{archiveWrapper.archiveResource.resourceId}#{archiveWrapper.archiveConfig != null and archiveWrapper.archiveConfig.cardCatalog ? ' archiveBadge-'.concat(archiveWrapper.archiveResource.resourceId) : ''} archiveDesc-#{archiveWrapper.archiveResource.resourceId}">
                                 <!-- IMAGE AREA -->
                                 <div class="archives-list__image-wrapper">
                                     <ui:fragment rendered="#{archiveWrapper.archiveConfig.hasMediaItem(0)}">
                                         <img
                                             src="#{archiveWrapper.archiveConfig.getMediaItem(0).getIconURI()}"
-                                            alt="#{archiveWrapper.getLabel(navigationHelper.locale)}"
+                                            alt=""
                                             class="archives-list__image" />
                                     </ui:fragment>
                                     <ui:fragment rendered="#{!archiveWrapper.archiveConfig.hasMediaItem(0)}">
@@ -62,7 +61,11 @@
 
                                 <!-- CARD CATALOG BADGE -->
                                 <ui:fragment rendered="#{archiveWrapper.archiveConfig != null and archiveWrapper.archiveConfig.cardCatalog}">
-                                    <span class="archives-list__card-catalog-badge">#{msg[archiveWrapper.archiveConfig.catalogType.labelKey]}</span>
+                                    <span
+                                        class="archives-list__card-catalog-badge"
+                                        id="archiveBadge-#{archiveWrapper.archiveResource.resourceId}">
+                                        #{msg[archiveWrapper.archiveConfig.catalogType.labelKey]}
+                                    </span>
                                 </ui:fragment>
 
                                 <!-- TITLE OVERLAY -->

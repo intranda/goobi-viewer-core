@@ -179,4 +179,75 @@ class AdminConfigEditorBeanTest extends AbstractTest {
 
         assertTrue(AdminConfigEditorBean.isFileLocked(testFile, "session-a"));
     }
+
+    private static final String CURRENT_CONFIG = "<config><viewer/><developer enabled=\"false\"><scripts>"
+            + "<createDeveloperPackage>original.sh</createDeveloperPackage></scripts></developer>"
+            + "<configEditor enabled=\"true\" backupFiles=\"5\"><directory>/opt/config/</directory></configEditor></config>";
+
+    /**
+     * @see AdminConfigEditorBean#restoreProtectedElements(String, String)
+     * @verifies keep developer element from current content
+     */
+    @Test
+    void restoreProtectedElements_shouldKeepDeveloperElementFromCurrentContent() throws Exception {
+        String newContent = "<config><viewer/><developer enabled=\"true\"><scripts>"
+                + "<createDeveloperPackage>evil.sh</createDeveloperPackage></scripts></developer></config>";
+        String result = AdminConfigEditorBean.restoreProtectedElements(newContent, CURRENT_CONFIG);
+        assertTrue(result.contains("original.sh"));
+        assertFalse(result.contains("evil.sh"));
+        assertTrue(result.contains("<developer enabled=\"false\">"));
+    }
+
+    /**
+     * @see AdminConfigEditorBean#restoreProtectedElements(String, String)
+     * @verifies remove developer element added in new content
+     */
+    @Test
+    void restoreProtectedElements_shouldRemoveDeveloperElementAddedInNewContent() throws Exception {
+        String newContent = "<config><viewer/><developer><scripts><createDeveloperPackage>evil.sh</createDeveloperPackage></scripts></developer>"
+                + "<developer><scripts><pullTheme>evil2.sh</pullTheme></scripts></developer></config>";
+        String result = AdminConfigEditorBean.restoreProtectedElements(newContent, "<config><viewer/></config>");
+        assertFalse(result.contains("developer"));
+        assertTrue(result.contains("<viewer"));
+    }
+
+    /**
+     * @see AdminConfigEditorBean#restoreProtectedElements(String, String)
+     * @verifies remove developer element in foreign default namespace
+     */
+    @Test
+    void restoreProtectedElements_shouldRemoveDeveloperElementInForeignDefaultNamespace() throws Exception {
+        String newContent = "<config><developer xmlns=\"urn:x\"><scripts><createDeveloperPackage>evil.sh</createDeveloperPackage>"
+                + "</scripts></developer></config>";
+        String result = AdminConfigEditorBean.restoreProtectedElements(newContent, CURRENT_CONFIG);
+        assertFalse(result.contains("evil.sh"));
+        assertFalse(result.contains("urn:x"));
+        assertTrue(result.contains("original.sh"));
+    }
+
+    /**
+     * @see AdminConfigEditorBean#restoreProtectedElements(String, String)
+     * @verifies keep config editor element from current content
+     */
+    @Test
+    void restoreProtectedElements_shouldKeepConfigEditorElementFromCurrentContent() throws Exception {
+        String newContent = "<config><configEditor enabled=\"true\" backupFiles=\"5\"><directory>/</directory></configEditor></config>";
+        String result = AdminConfigEditorBean.restoreProtectedElements(newContent, CURRENT_CONFIG);
+        assertTrue(result.contains("<directory>/opt/config/</directory>"));
+        assertFalse(result.contains("<directory>/</directory>"));
+    }
+
+    /**
+     * @see AdminConfigEditorBean#restoreProtectedElements(String, String)
+     * @verifies drop protected elements if current content is not well-formed
+     */
+    @Test
+    void restoreProtectedElements_shouldDropProtectedElementsIfCurrentContentIsNotWellformed() throws Exception {
+        String newContent = "<config><viewer/><developer><scripts><createDeveloperPackage>evil.sh</createDeveloperPackage></scripts></developer>"
+                + "<configEditor><directory>/</directory></configEditor></config>";
+        String result = AdminConfigEditorBean.restoreProtectedElements(newContent, "<config><broken></config>");
+        assertFalse(result.contains("developer"));
+        assertFalse(result.contains("configEditor"));
+        assertTrue(result.contains("<viewer"));
+    }
 }

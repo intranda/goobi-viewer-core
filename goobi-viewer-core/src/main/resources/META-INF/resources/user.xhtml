@@ -213,7 +213,8 @@
                                     <h:inputText
                                         value="#{userBean.user.copy.nickName}"
                                         id="displayName"
-                                        label="displayName"
+                                        label="#{msg.admin__user_display_name}"
+                                        pt:autocomplete="nickname"
                                         styleClass="form-control"
                                         validator="nicknameValidator" />
                                     <span class="user-settings__help">#{msg.admin__user_display_name__help}</span>
@@ -234,9 +235,13 @@
                                         disabled="#{userBean.user.copy.anonymous}"
                                         value="#{userBean.user.copy.email}"
                                         id="email"
-                                        label="email"
+                                        label="#{msg.email}"
                                         immediate="true"
                                         required="true"
+                                        pt:autocomplete="email"
+                                        pt:aria-required="true"
+                                        pt:aria-invalid="#{not component.valid}"
+                                        pt:aria-describedby="emailHelp emailMessages"
                                         styleClass="form-control"
                                         pt:data-saved-email="#{userBean.user.email}">
                                         <f:validator
@@ -245,12 +250,17 @@
                                         <f:ajax render="emailGroup" />
                                     </h:inputText>
                                     <h:messages
+                                        id="emailMessages"
                                         for="email"
                                         styleClass="user-settings__messages"
                                         infoClass="user-settings__message -success"
                                         warnClass="user-settings__message -warning"
                                         errorClass="user-settings__message -danger" />
-                                    <span class="user-settings__help">#{msg.admin__user_email__help}</span>
+                                    <span
+                                        id="emailHelp"
+                                        class="user-settings__help">
+                                        #{msg.admin__user_email__help}
+                                    </span>
                                 </h:panelGroup>
 
                                 <!-- USER FIRST NAME -->
@@ -263,7 +273,8 @@
                                     <h:inputText
                                         value="#{userBean.user.copy.firstName}"
                                         id="firstName"
-                                        label="firstName"
+                                        label="#{msg.nameFirst}"
+                                        pt:autocomplete="given-name"
                                         styleClass="form-control" />
                                     <span class="user-settings__help">#{msg.admin__user_first_name__help}</span>
                                 </div>
@@ -278,7 +289,8 @@
                                     <h:inputText
                                         value="#{userBean.user.copy.lastName}"
                                         id="lastName"
-                                        label="lastName"
+                                        label="#{msg.nameLast}"
+                                        pt:autocomplete="family-name"
                                         styleClass="form-control" />
                                     <span class="user-settings__help">#{msg.admin__user_last_name__help}</span>
                                 </div>
@@ -300,6 +312,7 @@
                                             value="#{msg.currentUserPassword}" />
                                         <h:inputSecret
                                             id="currentPassword"
+                                            pt:autocomplete="current-password"
                                             styleClass="form-control"
                                             value="#{adminBean.currentPassword}" />
                                     </div>
@@ -310,6 +323,7 @@
                                             value="#{msg.newUserPasswordOne}" />
                                         <h:inputSecret
                                             id="newPassword"
+                                            pt:autocomplete="new-password"
                                             styleClass="form-control"
                                             value="#{adminBean.passwordOne}"
                                             validator="passwordValidator" />
@@ -321,6 +335,7 @@
                                             value="#{msg.newUserPasswordTwo}" />
                                         <h:inputSecret
                                             id="newPasswordRepeat"
+                                            pt:autocomplete="new-password"
                                             styleClass="form-control"
                                             value="#{adminBean.passwordTwo}" />
                                     </div>
@@ -431,7 +446,8 @@
                                     <h:inputText
                                         value="#{adminBean.emailConfirmation}"
                                         id="emailConfirmation"
-                                        label="emailConfirmation"
+                                        label="#{msg.email}"
+                                        pt:autocomplete="email"
                                         styleClass="form-control"
                                         required="true"
                                         requiredMessage="#{msg.admin__error_email_mismatch}" />

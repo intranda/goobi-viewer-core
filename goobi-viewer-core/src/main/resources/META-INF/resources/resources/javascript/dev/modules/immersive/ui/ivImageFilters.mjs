@@ -2,7 +2,7 @@
 
 import { createDisposer, noop } from '../shared/ivLifecycle.mjs';
 import { env } from '../shared/ivEnv.mjs';
-import { FOCUSABLE_SELECTOR } from '../shared/ivA11y.mjs';
+import { visibleFocusables } from '../shared/ivA11y.mjs';
 
 const FILTER_TRIGGER_SELECTOR = '[data-popover-element="#immersiveFilterPopover"]';
 
@@ -47,7 +47,13 @@ export function setupImageFilters(viewer) {
             return;
         }
         mounted = mountImageFilters(viewer, bag);
-        if (mounted) $(btn).popover('update');
+        if (mounted) {
+            $(btn).popover('update');
+            const focused = globalThis.document.activeElement;
+            if (focused?.classList.contains('popover')) {
+                visibleFocusables(focused)[0]?.focus();
+            }
+        }
     });
     bag.add(() => $(btn).off('shown.bs.popover.immersiveFilters'));
     return { destroy: bag.dispose };
@@ -55,9 +61,9 @@ export function setupImageFilters(viewer) {
 
 /**
  * Adds focus/keyboard management to the three immersive Bootstrap popovers (Share / Cite /
- * Filter) without touching the shared popovers controller. On open, focus moves into the
- * portaled popover; Escape inside it closes and returns focus to the trigger; aria-expanded
- * is kept in sync. Hooks only these triggers via Bootstrap's shown/hidden.bs.popover events.
+ * Filter) without touching the shared popovers controller. On open, focus moves to the first
+ * visible control of the portaled popover; Escape inside it, or Tab past its first or last
+ * control, closes it and returns focus to the trigger; aria-expanded is kept in sync. Hooks only these triggers via Bootstrap's shown/hidden.bs.popover events.
  *
  * @returns {{destroy: function():void}}
  */
@@ -89,14 +95,18 @@ export function setupImmersivePopoverA11y() {
             if (!pop.dataset.ivEscBound) {
                 pop.dataset.ivEscBound = '1';
                 pop.addEventListener('keydown', (e) => {
-                    if (e.key === 'Escape') {
+                    const controls = e.key === 'Tab' ? visibleFocusables(pop) : [];
+                    const edge = e.shiftKey ? controls[0] : controls[controls.length - 1];
+                    const focused = globalThis.document.activeElement;
+                    const leaving = e.key === 'Tab' && (!controls.length || focused === edge || (e.shiftKey && focused === pop));
+                    if (e.key === 'Escape' || leaving) {
                         e.preventDefault();
                         $(trigger).popover('hide');
                         trigger.focus();
                     }
                 });
             }
-            const first = pop.querySelector(FOCUSABLE_SELECTOR);
+            const first = visibleFocusables(pop)[0];
             if (first) {
                 const $first = $(first);
                 const hasTip = typeof $first.tooltip === 'function' && !!$first.data('bs.tooltip');

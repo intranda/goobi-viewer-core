@@ -4,6 +4,7 @@ import { createNavLock } from './ivNavLock.mjs';
 import { IvOverlays } from './ivOverlays.mjs';
 import { createAccessOverlay } from './ivAccessOverlay.mjs';
 import { env } from '../shared/ivEnv.mjs';
+import { readCharKeysEnabled, pageStorage } from '../shared/ivKeys.mjs';
 
 /**
  * OSD viewport margins that keep the fitted page clear of the floating chrome.
@@ -81,8 +82,10 @@ export default class IvViewer {
      * @param {number} [opts.startOrder=0] initial 0-based page index
      * @param {number} [opts.maxZoom]
      * @param {HTMLElement} [opts.deniedContent]  server-rendered placeholder content for image-restricted pages
+     * @param {() => boolean} [opts.charKeysEnabled] whether single-character keys are on; reads the switch by default
      */
     constructor(opts) {
+        this.charKeysEnabled = opts.charKeysEnabled || (() => readCharKeysEnabled(pageStorage()));
         this.services = opts.services;
         this.total = opts.services.length;
         this.current = Math.max(0, Math.min(opts.startOrder ?? 0, this.total - 1));
@@ -141,6 +144,11 @@ export default class IvViewer {
 
         this.viewer.openseadragon.addHandler('canvas-key', (e) => {
             const key = e.originalEvent.key;
+            // With the single-character switch off, the focused image ignores those keys as well, OSD's own included.
+            if (typeof key === 'string' && key.length === 1 && !this.charKeysEnabled()) {
+                e.preventDefaultAction = true;
+                return;
+            }
             if (key === 'ArrowRight') this.next();
             else if (key === 'ArrowLeft') this.prev();
             else if (key === '0') {

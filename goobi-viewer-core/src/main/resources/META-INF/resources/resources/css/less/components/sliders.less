@@ -187,3 +187,54 @@
         }
     }
 }
+
+/* AUTOPLAY TOGGLE */
+.slider-autoplay-toggle {
+    position: absolute;
+    inset-inline-end: 2.4rem;
+    inset-block-end: 1rem;
+    z-index: 110;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.4rem;
+    height: 4.4rem;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background-color: var(--bg-surface);
+    color: var(--fg-default);
+    cursor: pointer;
+
+    &::before {
+        content: '';
+        width: 1.2rem;
+        height: 1.4rem;
+        border-inline: 0.4rem solid currentColor;
+    }
+
+    &.-paused::before {
+        width: 0;
+        height: 0;
+        margin-inline-start: 0.3rem;
+        border-inline-start: 1.2rem solid currentColor;
+        border-inline-end: 0;
+        border-block: 0.7rem solid transparent;
+    }
+}
+
+/* BREAKPOINT FOR LARGE DESKTOPS */
+@media screen and (max-width: @largeBreakpoint) {
+}
+
+/* BREAKPOINT FOR DESKTOPS */
+@media screen and (max-width: @mediumBreakpoint) {
+}
+
+/* BREAKPOINT FOR TABLETS */
+@media screen and (max-width: @smallBreakpoint) {
+}
+
+/* BREAKPOINT FOR SMARTPHONES */
+@media screen and (max-width: @xSmallBreakpoint) {
+}

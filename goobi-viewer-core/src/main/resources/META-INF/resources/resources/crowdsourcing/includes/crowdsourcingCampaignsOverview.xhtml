@@ -24,7 +24,8 @@
                                     sizes="(max-width: 1200px) 660px,
                                         300px"
                                     src="#{campaign.mediaItem.getIconURI(200,300)}"
-                                    alt="#{campaign.mediaItem.alternativeText != '' ? campaign.mediaItem.alternativeText : '' }" />
+                                    alt="#{campaign.mediaItem.alternativeText}"
+                                    role="#{empty campaign.mediaItem.alternativeText ? 'presentation' : null}" />
                             </div>
                         </ui:fragment>
                         <ui:fragment rendered="#{!campaign.hasMediaItem()}">

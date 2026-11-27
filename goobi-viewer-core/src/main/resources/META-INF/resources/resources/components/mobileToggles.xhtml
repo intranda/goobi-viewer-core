@@ -28,7 +28,7 @@
                 <a href="#{request.contextPath}/">
                     <img
                         src="#{request.contextPath}/resources/themes/#{navigationHelper.theme}/images/template/customer-header-logo.png"
-                        alt="Customer Header Logo" />
+                        alt="#{adminThemesBean.getThemeLabel(configurationBean.name)} - #{msg.home}" />
                     <span>#{msg.mobileToggleCaption}</span>
                 </a>
             </div>

@@ -34,18 +34,17 @@
             <ui:fragment rendered="#{displayHitsPerPage}">
                 <div class="search-list__nav-helper-item search-list__nav-helper-item-hits-per-page">
                     <div class="search-list__nav-helper-label">
-                        <label
-                            for="hitsPerPageSelect"
-                            id="searchListHitsPerPageLabel">
-                            #{msg.search__hits_per_page}:
-                        </label>
+                        <h:outputLabel
+                            for="hitsPerPageForm:hitsPerPageSelect"
+                            value="#{msg.search__hits_per_page}:" />
                     </div>
                     <div class="custom-control custom-control--select">
-                        <h:form>
+                        <h:form id="hitsPerPageForm">
                             <h:selectOneMenu
                                 id="hitsPerPageSelect"
                                 value="#{searchBean.hitsPerPage}"
                                 immediate="true"
+                                pt:data-change-on-confirm="true"
                                 onchange="$('[data-hits-per-page]').click()">
                                 <f:selectItems
                                     var="value"
@@ -53,9 +52,6 @@
                                     itemLabel="#{value}"
                                     itemValue="#{value}"
                                     onclick="$('.reloadButton').click()" />
-                                <f:passThroughAttribute
-                                    name="aria-labelledby"
-                                    value="searchListHitsPerPageLabel" />
                                 <f:passThroughAttribute
                                     name="aria-haspopup"
                                     value="listbox" />
@@ -94,6 +90,7 @@
                                 value="#{searchBean.searchSortingOption}"
                                 id="sortSelect"
                                 converter="searchSortingOptionConverter"
+                                pt:data-change-on-confirm="true"
                                 pt:onchange="$('[data-execute=\'search\']').click()">
                                 <f:selectItems
                                     value="#{searchBean.getSearchSortingOptions(navigationHelper.localeString)}"
@@ -342,7 +339,7 @@
                                                 <img
                                                     src="#{request.contextPath}/resources/images/ajax_preloader.gif"
                                                     class="img-fluid"
-                                                    alt="Search List Loader" />
+                                                    alt="" />
                                             </span>
                                             <div class="search-list__hit-content-more">
                                                 <ui:fragment rendered="#{hit.hitsPopulated > 0 and (hit.hitsPopulated+hit.hitsPreloaded) lt hit.hitCount}">
@@ -379,6 +376,7 @@
     <ui:fragment rendered="#{!groupPreviewMode}">
         <viewerComponent:simplePaginator
             classSuffix="-bottom"
+            positionBottom="true"
             itemCount="#{search.lastPage}"
             itemActive="#{search.currentPage}"
             urlPrefix="#{search.currentSearchUrlRoot}/#{searchBean.activeContext}/#{search.exactSearchString}/"
@@ -406,7 +404,7 @@
                         type="button"
                         class="fancy-close"
                         data-dismiss="modal"
-                        aria-label="Close">
+                        aria-label="#{msg.overlay__close}">
                         <span aria-hidden="true">
                             <h:outputText
                                 value="&amp;times;"
