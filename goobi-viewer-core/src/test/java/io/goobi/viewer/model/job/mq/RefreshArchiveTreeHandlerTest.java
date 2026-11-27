@@ -22,6 +22,7 @@
 package io.goobi.viewer.model.job.mq;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -72,5 +73,34 @@ class RefreshArchiveTreeHandlerTest {
         Assertions.assertEquals(RefreshArchiveTreeHandler.MAX_IDENTIFIERS_PER_QUERY, chunks.get(0).size());
         Assertions.assertEquals(1, chunks.get(2).size());
         Assertions.assertTrue(RefreshArchiveTreeHandler.chunks(List.of()).isEmpty());
+    }
+
+    /**
+     * @see RefreshArchiveTreeHandler#filterValidIdentifiers(java.util.Collection)
+     * @verifies return empty list if identifiers null
+     */
+    @Test
+    void filterValidIdentifiers_shouldReturnEmptyListIfIdentifiersNull() {
+        Assertions.assertTrue(RefreshArchiveTreeHandler.filterValidIdentifiers(null).isEmpty());
+    }
+
+    /**
+     * @see RefreshArchiveTreeHandler#filterValidIdentifiers(java.util.Collection)
+     * @verifies remove identifiers with solr syntax characters
+     */
+    @Test
+    void filterValidIdentifiers_shouldRemoveIdentifiersWithSolrSyntaxCharacters() {
+        List<String> result =
+                RefreshArchiveTreeHandler.filterValidIdentifiers(Arrays.asList("PPN123", "*", "a) OR (b", "-PPN1", "", null, "PPN_4-5"));
+        Assertions.assertEquals(List.of("PPN123", "PPN_4-5"), result);
+    }
+
+    /**
+     * @see RefreshArchiveTreeHandler#toQueryTerms(java.util.Collection)
+     * @verifies escape solr special characters
+     */
+    @Test
+    void toQueryTerms_shouldEscapeSolrSpecialCharacters() {
+        Assertions.assertEquals("PPN1 a\\)\\ OR\\ \\(b \\*", RefreshArchiveTreeHandler.toQueryTerms(List.of("PPN1", "a) OR (b", "*")));
     }
 }

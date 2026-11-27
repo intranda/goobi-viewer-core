@@ -25,13 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import jakarta.ws.rs.BadRequestException;
-
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import jakarta.ws.rs.BadRequestException;
 
 class RecordsFilesImageResourceTest {
 
@@ -67,6 +66,15 @@ class RecordsFilesImageResourceTest {
     void getRequiredPrivileges_shouldRequireGivenPrivilegesForPages() {
         String[] viewAndZoom = { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES };
         assertArrayEquals(viewAndZoom, RecordsFilesImageResource.getRequiredPrivileges(viewAndZoom).getPrivileges(DocType.PAGE));
+    }
+
+    /**
+     * @see RecordsFilesImageResource#RecordsFilesImageResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void recordsFilesImageResource_shouldNotExtendTheContentServerImageResource() {
+        assertEquals(Object.class, RecordsFilesImageResource.class.getSuperclass());
     }
 
     /**

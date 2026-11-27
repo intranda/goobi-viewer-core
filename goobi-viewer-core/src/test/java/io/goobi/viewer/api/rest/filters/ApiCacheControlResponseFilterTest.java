@@ -40,8 +40,8 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.bindings.MediaResourceBinding;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
@@ -53,20 +53,20 @@ class ApiCacheControlResponseFilterTest extends AbstractTest {
     /** Sample endpoints whose annotations drive the classification. */
     static class Endpoints {
 
-        @ContentServerImageBinding
+        @ImageBinding
         public void image() {
             //
         }
 
         /** Mirrors the real image tile endpoint: several producible types, but the format is pinned by a path parameter. */
-        @ContentServerImageBinding
+        @ImageBinding
         @Produces({ "image/jpeg", "image/png", "image/tif" })
         public void imageTile(@PathParam("format") String format) {
             //
         }
 
         /** Mirrors the real image info endpoint: several producible types negotiated purely via Accept. */
-        @ContentServerImageInfoBinding
+        @ImageInfoBinding
         @Produces({ "application/ld+json", MediaType.APPLICATION_JSON })
         public void imageInfo() {
             //

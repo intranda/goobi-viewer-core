@@ -109,6 +109,11 @@ public class AdminDeveloperBean implements Serializable {
     }
 
     public void downloadDeveloperArchive() {
+        if (!isActionAllowed()) {
+            logger.warn("Developer package download refused: developer page disabled or user is not a superuser");
+            sendDownloadError("Not allowed");
+            return;
+        }
         Path zipPath;
         try {
             sendDownloadProgressUpdate(0);
@@ -164,6 +169,24 @@ public class AdminDeveloperBean implements Serializable {
         return Path.of(out);
     }
 
+    /**
+     * Checks whether the developer page is enabled and the current user is a superuser.
+     *
+     * <p>The view checks the same, but JSF actions must not rely on what the view renders.
+     *
+     * @return true if developer actions may run for the current user; false otherwise
+     * @should return false if developer page disabled
+     * @should return false if user is not superuser
+     * @should return true if developer page enabled and user is superuser
+     */
+    static boolean isActionAllowed() {
+        if (!DataManager.getInstance().getConfiguration().isDeveloperPageActive()) {
+            return false;
+        }
+        UserBean userBean = BeanUtils.getUserBean();
+        return userBean != null && userBean.isAdmin();
+    }
+
     public void activateAutopull() throws DAOException {
         if (!isAutopullActive()) {
             pauseJob(TaskType.PULL_THEME);
@@ -171,6 +194,11 @@ public class AdminDeveloperBean implements Serializable {
     }
 
     public void triggerPullTheme() throws MessageQueueException {
+        if (!isActionAllowed()) {
+            logger.warn("Theme pull refused: developer page disabled or user is not a superuser");
+            sendPullThemeError("Not allowed");
+            return;
+        }
         sendPullThemeUpdate(0f);
         ViewerMessage message = new ViewerMessage(TaskType.PULL_THEME.name());
         message.setMaxRetries(1);

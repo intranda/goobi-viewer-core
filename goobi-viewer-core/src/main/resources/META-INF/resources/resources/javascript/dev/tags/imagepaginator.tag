@@ -25,7 +25,7 @@
                 <span id="firstImageLabel" class="labeltext">{msg.firstImage}</span>
             </button>
             <!-- DISABLED -->
-            <span if="{isFirstPage()}">
+            <span if="{isFirstPage()}" role="button" aria-disabled="true" aria-label="{msg.firstImage}">
                 <virtual if="{!opts.rtl}">
                 	<yield from="first-page"/>
                 </virtual>
@@ -39,7 +39,7 @@
         <virtual each="{step in opts.navigationSteps.slice().reverse()}" if="{opts.numPages > step}">
         	<li class="image-controls__action page-browse prev {getPageNumberMinus(step) < opts.firstPageNumber ? 'inactive' : ''}">
             	<!-- NOT SEQUENCE MODE -->
-                <a if="{getPageNumberMinus(step) >= opts.firstPageNumber && !isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" href="{getPageUrl(getPageNumberMinus(step))}" title="{step + " " + msg.stepBack}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}">
+                <a if="{getPageNumberMinus(step) >= opts.firstPageNumber && !isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" href="{getPageUrl(getPageNumberMinus(step))}" title="{getStepLabel(step, false)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}">
 	                <virtual if="{!opts.rtl && step == 1}">
 	                	<yield from="prev-page"/>
 	                </virtual>
@@ -48,10 +48,10 @@
 	                </virtual>
                     <virtual if="{!opts.rtl && step > 1}">-{step}</virtual>
                     <virtual if="{opts.rtl && step > 1}">+{step}</virtual>
-                    <span id="imageLabel-back-{step}" class="labeltext">{step + msg.stepBack}</span>
+                    <span id="imageLabel-back-{step}" class="labeltext">{getStepLabel(step, false)}</span>
                 </a>
                 <!-- SEQUENCE MODE -->
-                <button if="{getPageNumberMinus(step) >= opts.firstPageNumber && isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" onclick="{navigateBack}"  type="button" title="{step + " " + msg.stepBack}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}">
+                <button if="{getPageNumberMinus(step) >= opts.firstPageNumber && isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" onclick="{navigateBack}"  type="button" title="{getStepLabel(step, false)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}">
 	                <virtual if="{!opts.rtl && step == 1}">
 	                	<yield from="prev-page"/>
 	                </virtual>
@@ -60,10 +60,10 @@
 	                </virtual>
                     <virtual if="{!opts.rtl && step > 1}">-{step}</virtual>
                     <virtual if="{opts.rtl && step > 1}">+{step}</virtual>
-                    <span id="imageLabel-back-{step}" class="labeltext">{step} {msg.stepBack}</span>
+                    <span id="imageLabel-back-{step}" class="labeltext">{getStepLabel(step, false)}</span>
                 </button>
                 <!-- DISABLED -->
-                <span if="{getPageNumberMinus(step) < opts.firstPageNumber}">
+                <span if="{getPageNumberMinus(step) < opts.firstPageNumber}" role="button" aria-disabled="true" aria-label="{getStepLabel(step, false)}">
 	                <virtual if="{!opts.rtl && step == 1}">
 	                	<yield from="prev-page"/>
 	                </virtual>
@@ -78,7 +78,7 @@
 		
         <li if="{opts.showDropdown}" class="image-controls__action select">
             <div class="custom-control custom-control--select">
-                <select ref="dropdown" id="pageDropdown" aria-label="{msg.aria_label__select_page}" onchange="{changeDropdownValue}">
+                <select ref="dropdown" id="pageDropdown" data-change-on-confirm aria-label="{msg.aria_label__select_page}" onchange="{changeDropdownValue}">
                     <option each="{item in opts.pageList}" value="{item.value}" title="{item.description ? item.description : item.label}">{item.label}</option>
                 </select>
             </div>
@@ -88,7 +88,7 @@
 		<virtual each="{step in opts.navigationSteps}" if="{opts.numPages > step}">
         	<li class="image-controls__action page-browse next {getPageNumberPlus(step) > opts.lastPageNumber ? 'inactive' : ''}">
                 <!-- NOT SEQUENCE MODE -->
-                <a if="{getPageNumberPlus(step) <= opts.lastPageNumber && !isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" href="{getPageUrl(getPageNumberPlus(step))}" title="{step + " " + msg.stepForward}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}">
+                <a if="{getPageNumberPlus(step) <= opts.lastPageNumber && !isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" href="{getPageUrl(getPageNumberPlus(step))}" title="{getStepLabel(step, true)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}">
 	                <virtual if="{!opts.rtl && step == 1}">
 	                	<yield from="next-page"/>
 	                </virtual> 
@@ -97,10 +97,10 @@
 	                </virtual>
                     <virtual if="{!opts.rtl && step > 1}">+{step}</virtual>
                     <virtual if="{opts.rtl && step > 1}">-{step}</virtual>
-                    <span id="imageLabel-forward-{step}" class="labeltext">{step} {msg.stepForward}</span>
+                    <span id="imageLabel-forward-{step}" class="labeltext">{getStepLabel(step, true)}</span>
                 </a>
                 <!-- SEQUENCE MODE -->
-                <button if="{getPageNumberPlus(step) <= opts.lastPageNumber && isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" onclick="{navigateForward}" type="button" title="{step + " " + msg.stepForward}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}">
+                <button if="{getPageNumberPlus(step) <= opts.lastPageNumber && isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" onclick="{navigateForward}" type="button" title="{getStepLabel(step, true)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}">
 	                <virtual if="{!opts.rtl && step == 1}">
 	                	<yield from="next-page"/>
 	                </virtual>
@@ -109,10 +109,10 @@
 	                </virtual>
                     <virtual if="{!opts.rtl && step > 1}">+{step}</virtual>
                     <virtual if="{opts.rtl && step > 1}">-{step}</virtual>
-                    <span id="imageLabel-forward-{step}" class="labeltext">{step} {msg.stepForward}</span>
+                    <span id="imageLabel-forward-{step}" class="labeltext">{getStepLabel(step, true)}</span>
                 </button>
                 <!-- DISABLED -->
-                <span if="{getPageNumberPlus(step) > opts.lastPageNumber}">
+                <span if="{getPageNumberPlus(step) > opts.lastPageNumber}" role="button" aria-disabled="true" aria-label="{getStepLabel(step, true)}">
 	                <virtual if="{!opts.rtl && step == 1}">
 	                	<yield from="next-page"/>
 	                </virtual>
@@ -148,7 +148,7 @@
                 <span id="lastImageLabel" class="labeltext">{msg.lastImage}</span>
             </button>
             <!-- DISABLED -->
-            <span if="{isLastPage()}">
+            <span if="{isLastPage()}" role="button" aria-disabled="true" aria-label="{msg.lastImage}">
                 <virtual if="{!opts.rtl}">
                 	<yield from="last-page"/>
                 </virtual>
@@ -201,6 +201,20 @@
         	}
         }
         
+        /**
+         * Returns the label of a page step control: the single-page message for step 1, otherwise the count and direction.
+         *
+         * @param {number} step number of pages the control moves
+         * @param {boolean} forward true for the forward direction
+         * @returns {string} the label
+         */
+        getStepLabel(step, forward) {
+            if (step === 1) {
+                return forward ? this.msg.nextImage : this.msg.prevImage;
+            }
+            return `${step} ${forward ? this.msg.stepForward : this.msg.stepBack}`;
+        }
+
         getPageNumberPlus(step) {
         	if(this.isDoublePageMode()) {
         		return this.currentPageNumbers[0] + 2 * step;

@@ -101,7 +101,7 @@
                                                         type="button"
                                                         class="btn btn--clean widget-toc__toggle"
                                                         aria-expanded="#{tocElement.expanded}"
-                                                        aria-label="#{tocElement.expanded ? msg.close : msg.open}">
+                                                        aria-label="#{tocElement.label != null ? tocElement.label : msg.open}">
                                                         <util:icon
                                                             icon="chevron-down"
                                                             svgClass="widget__body-icon-svg widget-toc__body-icon-svg widget-toc__toggle-icon-svg" />

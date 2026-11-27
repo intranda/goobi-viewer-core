@@ -94,12 +94,12 @@
 		<buildDate>${maven.build.timestamp}</buildDate>
 
 		<!-- intranda libraries -->
+		<ics.version>5.0.1-SNAPSHOT</ics.version>
 		<alto.version>1.9.0</alto.version>
-		<ics.version>4.7.4</ics.version>
 		<tei-conversion.version>1.4.0</tei-conversion.version>
 		<intranda-content-view.version>0.7.2</intranda-content-view.version>
 		<iiif-api-model.version>3.3.1</iiif-api-model.version>
-		<normdataimporter.version>2.1.6</normdataimporter.version>
+		<normdataimporter.version>2.1.7</normdataimporter.version>
 
 		<!-- other libraries -->
 		<activemq.version>6.4.0</activemq.version>
@@ -138,12 +138,12 @@
 		<jersey.version>3.1.12</jersey.version>
 		<jersey-guava.version>2.26-b03</jersey-guava.version>
 		<jsoup.version>1.24.1</jsoup.version>
-		<mariadb-java-client.version>3.5.10</mariadb-java-client.version>
+		<mariadb-java-client.version>3.5.11</mariadb-java-client.version>
 		<!-- see dependencyManagement below -->
 		<netty.version>4.2.21.Final</netty.version>
 		<omnifaces.version>4.7.13</omnifaces.version>
 		<openpdf.version>2.2.4</openpdf.version>
-		<poi.version>5.5.1</poi.version>
+		<poi.version>6.0.0</poi.version>
 		<prettyfaces.version>10.0.2.Final</prettyfaces.version>
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
@@ -155,7 +155,7 @@
 		<weld-servlet-shaded.version>5.1.7.Final</weld-servlet-shaded.version>
 		<xmlParserAPIs.version>2.6.2</xmlParserAPIs.version>
 		<xml-apis.version>1.4.01</xml-apis.version>
-		<zookeeper.version>3.9.7</zookeeper.version>
+		<zookeeper.version>3.10.0</zookeeper.version>
 		<sf-geojson.version>3.3.3</sf-geojson.version>
 	</properties>
 
@@ -228,6 +228,37 @@
 		<dependency>
 			<groupId>de.intranda.contentserver</groupId>
 			<artifactId>ics</artifactId>
+			<version>${ics.version}</version>
+			<exclusions>
+				<exclusion>
+					<groupId>com.lowagie</groupId>
+					<artifactId>itext</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>org.apache.xmlbeans</groupId>
+					<artifactId>xmlbeans</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>org.glassfish.jersey.containers</groupId>
+					<artifactId>jersey-container-servlet-core</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>joda-time</groupId>
+					<artifactId>joda-time</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>com.twelvemonkeys.imageio</groupId>
+					<artifactId>imageio-jpeg</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>com.twelvemonkeys.imageio</groupId>
+					<artifactId>imageio-tiff</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>de.intranda.contentserver</groupId>
+			<artifactId>ics-jaxrs</artifactId>
 			<version>${ics.version}</version>
 			<exclusions>
 				<exclusion>
@@ -514,6 +545,16 @@
 			<version>${jersey.version}</version>
 		</dependency>
 		<dependency>
+			<groupId>org.glassfish.jersey.media</groupId>
+			<artifactId>jersey-media-json-jackson</artifactId>
+			<version>${jersey.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.glassfish.jersey.inject</groupId>
+			<artifactId>jersey-hk2</artifactId>
+			<version>${jersey.version}</version>
+		</dependency>
+		<dependency>
 			<groupId>org.glassfish.jersey.containers</groupId>
 			<artifactId>jersey-container-servlet-core</artifactId>
 			<version>${jersey.version}</version>
@@ -676,6 +717,10 @@
 		<dependency>
 			<groupId>org.apache.logging.log4j</groupId>
 			<artifactId>log4j-api</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-core</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.solr</groupId>
@@ -934,6 +979,14 @@
 								<!-- The jersey-container-servlet dependency is used for startup during runtime Unit tests run without it though -->
 								<ignoredUnusedDeclaredDependency>org.glassfish.jersey.containers:jersey-container-servlet</ignoredUnusedDeclaredDependency>
 
+								<!-- jersey-hk2 provides the InjectionManagerFactory that Jersey loads via ServiceLoader at runtime;
+									 without it the REST application does not start (formerly a transitive dependency of ics 4.x) -->
+								<ignoredUnusedDeclaredDependency>org.glassfish.jersey.inject:jersey-hk2</ignoredUnusedDeclaredDependency>
+
+								<!-- jersey-media-json-jackson is auto-discovered by Jersey at runtime and serializes the JSON responses
+									 of the REST API (formerly a transitive dependency of ics 4.x) -->
+								<ignoredUnusedDeclaredDependency>org.glassfish.jersey.media:jersey-media-json-jackson</ignoredUnusedDeclaredDependency>
+
 								<!-- JXPath is used at XPathExpressionEngine from org.apache.commons.configuration2, i.e. LanguageHelper -->
 								<ignoredUnusedDeclaredDependency>commons-jxpath:commons-jxpath</ignoredUnusedDeclaredDependency>
 
@@ -1011,6 +1064,8 @@
 								<ignoredNonTestScopedDependency>org.glassfish.jersey.containers:jersey-container-servlet-core</ignoredNonTestScopedDependency>
 								<!-- swagger-core-jakarta is needed at runtime by swagger-jaxrs2-jakarta; only test sources reference its classes directly -->
 								<ignoredNonTestScopedDependency>io.swagger.core.v3:swagger-core-jakarta</ignoredNonTestScopedDependency>
+								<!-- log4j-core is the runtime logging backend of the WAR; in code only the log capture in TestUtils uses it -->
+								<ignoredNonTestScopedDependency>org.apache.logging.log4j:log4j-core</ignoredNonTestScopedDependency>
 							</ignoredNonTestScopedDependencies>
 						</configuration>
 					</execution>

@@ -40,8 +40,8 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.DownloadBinding;
 import io.goobi.viewer.api.rest.bindings.MediaResourceBinding;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
@@ -145,11 +145,11 @@ public class ApiCacheControlResponseFilter implements ContainerResponseFilter {
         if (hasBinding(RecordFileDownloadBinding.class) || hasBinding(DownloadBinding.class)) {
             return NO_STORE;
         }
-        if (hasBinding(ContentServerImageBinding.class)) {
+        if (hasBinding(ImageBinding.class)) {
             int maxAge = DataManager.getInstance().getConfiguration().getApiImageCacheMaxAge();
             return maxAge > 0 ? "private, max-age=" + maxAge : PRIVATE_NO_CACHE;
         }
-        if (hasBinding(ContentServerImageInfoBinding.class) || hasBinding(MediaResourceBinding.class)) {
+        if (hasBinding(ImageInfoBinding.class) || hasBinding(MediaResourceBinding.class)) {
             return PRIVATE_NO_CACHE;
         }
         return NO_STORE;
@@ -164,9 +164,8 @@ public class ApiCacheControlResponseFilter implements ContainerResponseFilter {
     /**
      * Returns true if the matched resource method carries the given binding.
      *
-     * <p>The check runs on the method rather than the class because JAX-RS name bindings are not
-     * inherited: several image resources inherit their endpoints from a superclass in the content
-     * library, and a class level lookup would miss exactly those.
+     * <p>The check runs on the method rather than the class because the image, image info and download
+     * bindings are declared per endpoint method.
      */
     private boolean hasBinding(Class<? extends Annotation> binding) {
         Method method = resourceInfo == null ? null : resourceInfo.getResourceMethod();

@@ -29,6 +29,71 @@
 
         <!-- ALL CONTENT/VALUES WRAPPER -->
         <div class="search-list__hit-info-wrapper #{not empty browseElement.secondaryMetadataListForCurrentLocale ? '-extraMetadataForGrid' : ''}">
+            <!-- DOCSTRUCT BREADCRUMBS -->
+            <h:panelGroup rendered="#{fn:length(browseElement.structElements) > 0 and browseElement.metadataGroupType == NULL and configurationBean.displayStructType}">
+                <div class="search-list__hit-docstruct">
+                    <ul>
+                        <ui:repeat
+                            value="#{browseElement.structElements}"
+                            varStatus="stat"
+                            var="struct">
+                            <li>
+                                <ui:fragment rendered="#{struct.sourceDocFormat != 'CMS'}">
+                                    <a
+                                        href="#{struct.url}"
+                                        aria-label="#{msg[struct.docStructType]}">
+                                        <h:outputText value="#{msg[struct.docStructType]}" />
+                                    </a>
+                                </ui:fragment>
+                                <ui:fragment rendered="#{struct.sourceDocFormat == 'CMS'}">
+                                    <h:outputText
+                                        value="#{msg['cms_category_'.concat(struct.getMetadataValue('MD_CATEGORY') != null ? struct.getMetadataValue('MD_CATEGORY') : 'default')]}" />
+                                </ui:fragment>
+                            </li>
+                        </ui:repeat>
+                    </ul>
+                </div>
+            </h:panelGroup>
+
+            <!-- GROUP STATUS -->
+            <h:panelGroup rendered="#{browseElement.displayGroupStatus}">
+                <div class="search-list__hit-docstruct">
+                    <h:outputText value="#{msg['doctype_'.concat(browseElement.docType)]}" />
+                </div>
+            </h:panelGroup>
+
+            <!-- TOP WRAPPER -->
+            <div class="search-list__hit-top-wrapper">
+                <!-- TITLE -->
+                <div
+                    class="search-list__hit-title #{browseElement.showThumbnail ? '' : '-noThumbnail'} #{configurationBean.displaySearchHitNumbers ? '-hitNumber' : ''} #{not empty browseElement.secondaryMetadataListForCurrentLocale ? '-extraMetadataForGrid' : ''}">
+                    <!-- HIT NUMBER -->
+                    <h2
+                        id="#{titleId}"
+                        class="search-list__hit-title-heading">
+                        <a
+                            class="search-list__hit-title-link"
+                            href="#{navigationHelper.applicationUrl}#{browseElement.url}"
+                            title="#{msg[browseElement.label]}">
+                            <h:panelGroup
+                                styleClass="search-list__hit-number-wrapper"
+                                rendered="#{configurationBean.displaySearchHitNumbers}">
+                                <span
+                                    title="#{hit.hitNumber}"
+                                    class="search-list__hit-number">
+                                    #{hit.hitNumber}
+                                </span>
+                            </h:panelGroup>
+                            <span class="search-list__hit-title-text">
+                                <h:outputText
+                                    value="#{msg[browseElement.labelShort]}"
+                                    escape="false" />
+                            </span>
+                        </a>
+                    </h2>
+                </div>
+            </div>
+
             <div class="search-list__hit-options-wrapper #{browseElement.showThumbnail ? '' : '-noThumbnail'}">
                 <!-- DOWNLOAD PDF BUTTON -->
                 <ui:fragment rendered="#{browseElement.downloadPdfAllowed}">
@@ -226,86 +291,10 @@
                     </button>
                 </ui:fragment>
 
-                <!-- TOOLTIP TOGGLE -->
-                <script>
-                    $('[data-trigger="bstooltip"]').each(function () {
-                        if (!$(this).data('bs.tooltip')) {
-                            $(this).tooltip({
-                                placement: 'top',
-                                trigger: 'hover',
-                            });
-                        }
-                    });
-                </script>
 
                 <!-- CLIPBOARD INIT -->
                 <script>viewerJS.clipboard.init(null, null, '#{msg.copied_to_clipboard}');</script>
             </div>
-
-            <!-- TOP WRAPPER -->
-            <div class="search-list__hit-top-wrapper">
-                <!-- TITLE -->
-                <div
-                    class="search-list__hit-title #{browseElement.showThumbnail ? '' : '-noThumbnail'} #{configurationBean.displaySearchHitNumbers ? '-hitNumber' : ''} #{not empty browseElement.secondaryMetadataListForCurrentLocale ? '-extraMetadataForGrid' : ''}">
-                    <!-- HIT NUMBER -->
-                    <h2
-                        id="#{titleId}"
-                        class="search-list__hit-title-heading">
-                        <a
-                            class="search-list__hit-title-link"
-                            href="#{navigationHelper.applicationUrl}#{browseElement.url}"
-                            title="#{msg[browseElement.label]}">
-                            <h:panelGroup
-                                styleClass="search-list__hit-number-wrapper"
-                                rendered="#{configurationBean.displaySearchHitNumbers}">
-                                <span
-                                    title="#{hit.hitNumber}"
-                                    class="search-list__hit-number">
-                                    #{hit.hitNumber}
-                                </span>
-                            </h:panelGroup>
-                            <span class="search-list__hit-title-text">
-                                <h:outputText
-                                    value="#{msg[browseElement.labelShort]}"
-                                    escape="false" />
-                            </span>
-                        </a>
-                    </h2>
-                </div>
-            </div>
-
-            <!-- DOCSTRUCT BREADCRUMBS -->
-            <h:panelGroup rendered="#{fn:length(browseElement.structElements) > 0 and browseElement.metadataGroupType == NULL and configurationBean.displayStructType}">
-                <div class="search-list__hit-docstruct">
-                    <ul>
-                        <ui:repeat
-                            value="#{browseElement.structElements}"
-                            varStatus="stat"
-                            var="struct">
-                            <li>
-                                <ui:fragment rendered="#{struct.sourceDocFormat != 'CMS'}">
-                                    <a
-                                        href="#{struct.url}"
-                                        aria-label="#{msg[struct.docStructType]}">
-                                        <h:outputText value="#{msg[struct.docStructType]}" />
-                                    </a>
-                                </ui:fragment>
-                                <ui:fragment rendered="#{struct.sourceDocFormat == 'CMS'}">
-                                    <h:outputText
-                                        value="#{msg['cms_category_'.concat(struct.getMetadataValue('MD_CATEGORY') != null ? struct.getMetadataValue('MD_CATEGORY') : 'default')]}" />
-                                </ui:fragment>
-                            </li>
-                        </ui:repeat>
-                    </ul>
-                </div>
-            </h:panelGroup>
-
-            <!-- GROUP STATUS -->
-            <h:panelGroup rendered="#{browseElement.displayGroupStatus}">
-                <div class="search-list__hit-docstruct">
-                    <h:outputText value="#{msg['doctype_'.concat(browseElement.docType)]}" />
-                </div>
-            </h:panelGroup>
 
             <!-- METADATA -->
             <ui:include src="/resources/includes/search/browseElementMetadata.xhtml">

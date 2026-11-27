@@ -154,3 +154,46 @@ describe('destroy', () => {
         expect(viewerJS.datePicker.destroy).not.toHaveBeenCalled();
     });
 });
+
+describe('keyboard and month navigation', () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const respond = (body) => () => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+
+    test('skips months without issues to the next month that has some', async () => {
+        fetch.mockImplementationOnce(respond([])).mockImplementationOnce(respond(['1882-03', '1882-07']));
+        const state = viewerJS.calendarWidget.init({
+            container: document.getElementById('cal'),
+            anchorPi: 'PPN1',
+            currentYear: '1882',
+            currentIssueDate: '1882-03-15',
+        });
+        await tick();
+        const { onMonthChange } = viewerJS.datePicker.createInlineCalendar.mock.calls[0][1];
+        const instance = { currentYear: 1882, currentMonth: 3, changeMonth: jest.fn(), calendarContainer: document.createElement('div') };
+        onMonthChange([], '', instance);
+        expect(instance.changeMonth).toHaveBeenCalledWith(6, false);
+        state.destroy();
+    });
+
+    test('arrow keys, Home and End move between the issues of the popover', async () => {
+        const issues = [1, 2, 3].map((n) => ({ date: '1882-03-15', label: `Issue ${n}`, url: `/image/PPN${n}/1/` }));
+        fetch.mockImplementationOnce(respond(issues)).mockImplementationOnce(respond([]));
+        const state = viewerJS.calendarWidget.init({
+            container: document.getElementById('cal'),
+            anchorPi: 'PPN1',
+            currentYear: '1882',
+            appUrl: '/viewer/',
+        });
+        await tick();
+        const day = document.createElement('span');
+        document.body.append(day);
+        viewerJS.datePicker.createInlineCalendar.mock.calls[0][1].onDayClick('1882-03-15', new Date(1882, 2, 15), day);
+        await tick();
+        const steps = ['ArrowDown', 'End', 'ArrowDown', 'ArrowUp', 'Home'].map((key) => {
+            document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            return document.activeElement.textContent;
+        });
+        expect(steps).toEqual(['Issue 2', 'Issue 3', 'Issue 1', 'Issue 3', 'Issue 1']);
+        state.destroy();
+    });
+});

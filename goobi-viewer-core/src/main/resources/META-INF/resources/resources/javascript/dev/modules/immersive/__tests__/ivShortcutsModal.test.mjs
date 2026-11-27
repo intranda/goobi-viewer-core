@@ -8,20 +8,22 @@ import { jest } from '@jest/globals';
 import { setupShortcutsModal } from '../ui/ivShortcutsModal.mjs';
 import { createKeyDispatcher } from '../shared/ivKeys.mjs';
 
-function mountMarkup() {
+function mountMarkup(storage) {
     document.body.innerHTML = `
         <button data-immersive-shortcuts-trigger aria-expanded="false"></button>
         <div id="immersiveShortcuts" hidden>
             <div class="immersive__shortcuts-dialog">
                 <button class="immersive__shortcuts-close"></button>
+                <input type="checkbox" data-immersive-shortcuts-char-keys checked />
             </div>
         </div>
         <input id="someInput" type="text" />`;
     const keys = createKeyDispatcher();
     const closePanels = jest.fn();
-    const modal = setupShortcutsModal(closePanels, keys);
+    const modal = setupShortcutsModal(closePanels, keys, storage);
     return {
         modal,
+        charKeysToggle: document.querySelector('[data-immersive-shortcuts-char-keys]'),
         keys,
         closePanels,
         overlay: document.getElementById('immersiveShortcuts'),
@@ -87,6 +89,63 @@ describe('setupShortcutsModal', () => {
         overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(overlay.hidden).toBe(true);
     });
+
+    test("with single-character shortcuts turned off, '?' no longer opens the modal but the switch shows the state", () => {
+        const data = { 'goobi.viewer.immersive.charKeys': 'off' };
+        const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { keys, overlay, charKeysToggle, trigger } = mountMarkup(storage);
+
+        expect(charKeysToggle.checked).toBe(false);
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(true);
+        expect(keys.handleEvent(question())).toBe(false);
+        expect(overlay.hidden).toBe(true);
+
+        charKeysToggle.checked = true;
+        charKeysToggle.dispatchEvent(new Event('change'));
+        expect(data['goobi.viewer.immersive.charKeys']).toBe('on');
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(false);
+        expect(keys.handleEvent(question())).toBe(true);
+    });
+
+    test('follows a change made in another tab, and checks again when the dialog opens', () => {
+        const data = {};
+        const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { charKeysToggle, trigger } = mountMarkup(storage);
+
+        data['goobi.viewer.immersive.charKeys'] = 'off';
+        window.dispatchEvent(new Event('storage'));
+        expect(charKeysToggle.checked).toBe(false);
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(true);
+
+        data['goobi.viewer.immersive.charKeys'] = 'on';
+        trigger.click();
+        expect(charKeysToggle.checked).toBe(true);
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(false);
+    });
+
+    test('closing hands the focus to the first rail button when the trigger cannot take it', () => {
+        const data = {};
+        const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { trigger, closeBtn } = mountMarkup(storage);
+        const first = document.createElement('button');
+        first.className = 'immersive__tool-btn';
+        document.body.prepend(first);
+        trigger.click();
+        trigger.focus = () => {};
+        closeBtn.click();
+        expect(document.activeElement).toBe(first);
+    });
+
+    test('the rail trigger is not marked while the single-character shortcuts are on', () => {
+        const data = {};
+        const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { charKeysToggle, trigger } = mountMarkup(storage);
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(false);
+
+        charKeysToggle.checked = false;
+        charKeysToggle.dispatchEvent(new Event('change'));
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(true);
+    });
 });
 
 describe('setupShortcutsModal teardown', () => {
@@ -96,5 +155,15 @@ describe('setupShortcutsModal teardown', () => {
         trigger.click();
         expect(overlay.hidden).toBe(true);
         expect(keys.handleEvent(question())).toBe(false);
+    });
+
+    test('destroy also stops following the single-character switch', () => {
+        const data = {};
+        const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { modal, trigger } = mountMarkup(storage);
+        modal.destroy();
+        data['goobi.viewer.immersive.charKeys'] = 'off';
+        window.dispatchEvent(new Event('storage'));
+        expect(trigger.hasAttribute('data-char-keys-off')).toBe(false);
     });
 });

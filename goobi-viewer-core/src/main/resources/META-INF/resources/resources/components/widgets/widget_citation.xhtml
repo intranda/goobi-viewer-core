@@ -15,10 +15,16 @@
             class="widget widget-citation"
             rendered="#{configurationBean.displaySidebarWidgetUsageCitationLinks and displayConditions.getTag('widgetCitation').getChildCount('widget-element') > 0}">
             <div
-                class="widget__topbar widget-citation__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'citation') ? 'in' : ''}"
-                tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? '0' : ''}"
-                role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? 'button' : ''}">
-                <h2 class="widget__title widget-citation__title">#{msg.widget_citation}</h2>
+                class="widget__topbar widget-citation__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'citation') ? 'in' : ''}">
+                <h2 class="widget__title widget-citation__title">
+                    <span
+                        class="widget__title-toggle"
+                        role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? 'button' : ''}"
+                        tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? '0' : ''}"
+                        aria-expanded="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'citation') ? !configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'citation') : ''}">
+                        #{msg.widget_citation}
+                    </span>
+                </h2>
                 <div class="widget__topbar-icons-container">
                     <div class="ajax_loader ajax_loader__image_update ajax_loader__sidebar -hidden">
                         <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
@@ -36,9 +42,7 @@
                 class="widget__body widget-citation__body #{configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'citation') ? '-collapsed' : ''}">
                 <!-- INTRODUCTION TEXT -->
                 <ui:fragment rendered="#{fn:length(msg['MASTERVALUE_INTRODUCTION_TEXT_CITATION']) > 0}">
-                    <p
-                        id="introductionText"
-                        class="widget-citation__license-text">
+                    <p class="widget-citation__license-text">
                         <h:outputText
                             value="#{msg['MASTERVALUE_INTRODUCTION_TEXT_CITATION']}"
                             escape="false" />
@@ -50,9 +54,7 @@
                     jsf:id="recordCitations"
                     class="widget-citation__work-downloads widget__badge-container"
                     rendered="#{displayConditions.getTag('recordCitations').getChildCount('widget-element') > 0}">
-                    <h3
-                        id="titleWork"
-                        class="widget-citation__subtitle widget__badge-container-heading">
+                    <h3 class="widget-citation__subtitle widget__badge-container-heading">
                         #{msg.widget__citation__complete_record}
                     </h3>
 
@@ -114,9 +116,7 @@
                     jsf:id="pageCitations"
                     class="widget-citation__page-downloads widget__badge-container"
                     rendered="#{displayConditions.getTag('pageCitations').getChildCount('widget-element') > 0}">
-                    <h3
-                        id="titleImage"
-                        class="widget-citation__subtitle widget__badge-container-heading">
+                    <h3 class="widget-citation__subtitle widget__badge-container-heading">
                         #{msg.widget__citation__this_page}
                     </h3>
                     <ui:repeat

@@ -14,6 +14,57 @@ export const KEY_PRIORITY = Object.freeze({
     annotationsToggle: 55,
 });
 
+const CHAR_KEYS_KEY = 'goobi.viewer.immersive.charKeys';
+
+let charKeysForThisPage;
+
+/**
+ * @returns {Storage|null} the storage of the page, or null where the browser denies access to it
+ */
+export function pageStorage() {
+    try {
+        return globalThis.localStorage;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Whether shortcuts made of a single character key (0, a, r, R, +, -, ?) are on.
+ * They are on by default and can be turned off in the shortcuts dialog, as
+ * WCAG 2.1.4 asks for; a missing or unreadable setting counts as on. A choice
+ * the storage could not take applies until the page is left.
+ *
+ * @param {Storage} storage
+ * @returns {boolean}
+ */
+export function readCharKeysEnabled(storage) {
+    if (charKeysForThisPage !== undefined) {
+        return charKeysForThisPage;
+    }
+    try {
+        return storage.getItem(CHAR_KEYS_KEY) !== 'off';
+    } catch {
+        return true;
+    }
+}
+
+/**
+ * Persists whether single-character shortcuts are on. If the storage refuses,
+ * the choice is kept for this page.
+ *
+ * @param {Storage} storage
+ * @param {boolean} enabled
+ */
+export function writeCharKeysEnabled(storage, enabled) {
+    charKeysForThisPage = undefined;
+    try {
+        storage.setItem(CHAR_KEYS_KEY, enabled ? 'on' : 'off');
+    } catch {
+        charKeysForThisPage = enabled;
+    }
+}
+
 /**
  * Creates the immersive key dispatcher: one document-level keydown listener,
  * handlers consulted in ascending priority order, the first handler that
@@ -75,18 +126,23 @@ export function createKeyDispatcher() {
  * the stage itself has focus -- then OSD's own canvas-key handler owns the
  * keys, so nothing fires twice. Zoom keys are ignored when the record forbids
  * zooming; rotation stays available. Plain Up/Down stay with OSD (image
- * panning) and page scroll.
+ * panning) and page scroll. Single-character keys are skipped while the
+ * visitor has turned them off.
  *
  * @param {{register: Function}} keys  the immersive key dispatcher
  * @param {IvViewer} viewer
  * @param {HTMLElement} stageEl        the OSD mount element ([data-immersive-image])
  * @param {number} [priority=KEY_PRIORITY.viewerNav]
+ * @param {() => boolean} [charKeysEnabled]  whether single-character keys are on; reads the switch by default
  * @returns {{destroy: function():void}}
  */
-export function registerViewerNavKeys(keys, viewer, stageEl, priority = KEY_PRIORITY.viewerNav) {
+export function registerViewerNavKeys(keys, viewer, stageEl, priority = KEY_PRIORITY.viewerNav, charKeysEnabled = () => readCharKeysEnabled(pageStorage())) {
     const unregister = keys.register(priority, (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return false;
         const key = e.key;
+        if (typeof key === 'string' && key.length === 1 && !charKeysEnabled()) {
+            return false;
+        }
         const zoomIn = key === '+' || key === '=' || (e.shiftKey && key === 'ArrowUp');
         const zoomOut = key === '-' || key === '_' || (e.shiftKey && key === 'ArrowDown');
         const prev = !e.shiftKey && key === 'ArrowLeft';

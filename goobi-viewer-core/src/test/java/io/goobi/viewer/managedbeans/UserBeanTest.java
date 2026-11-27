@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.security.authentication.AuthenticationProviderException;
@@ -290,6 +291,39 @@ class UserBeanTest extends AbstractDatabaseEnabledTest {
         bean.login();
 
         Mockito.verify(mockRequest).changeSessionId();
+    }
+
+    /**
+     * @see UserBean#completeLogin(IAuthenticationProvider, LoginResult)
+     * @verifies not log session ids
+     */
+    @Test
+    void completeLogin_shouldNotLogSessionIds() throws Exception {
+        HttpSession mockSession = Mockito.mock(HttpSession.class);
+        Mockito.when(mockSession.getId()).thenReturn("gvc89-old-session-id");
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(mockRequest.getSession(false)).thenReturn(mockSession);
+        Mockito.when(mockRequest.changeSessionId()).thenReturn("gvc89-new-session-id");
+
+        User user = DataManager.getInstance().getDao().getUserByEmail(userActive_email);
+        Assertions.assertNotNull(user);
+        LoginResult result = new LoginResult(mockRequest, Mockito.mock(HttpServletResponse.class), Optional.of(user), false);
+
+        IAuthenticationProvider provider = Mockito.mock(IAuthenticationProvider.class);
+        Mockito.when(provider.getType()).thenReturn("test");
+        Mockito.when(provider.getName()).thenReturn("test");
+        Mockito.when(provider.getAddUserToGroups()).thenReturn(Collections.emptyList());
+        Mockito.when(provider.login(Mockito.any(), Mockito.any())).thenReturn(CompletableFuture.completedFuture(result));
+        bean.setAuthenticationProvider(provider);
+        bean.setEmail(userActive_email);
+        bean.setPassword(userActive_pwHash);
+
+        String log = TestUtils.captureLog(UserBean.class, bean::login);
+
+        Mockito.verify(mockRequest).changeSessionId();
+        Assertions.assertTrue(log.contains("Session id rotated after login"), log);
+        Assertions.assertFalse(log.contains("gvc89-old-session-id"), log);
+        Assertions.assertFalse(log.contains("gvc89-new-session-id"), log);
     }
 
     /**

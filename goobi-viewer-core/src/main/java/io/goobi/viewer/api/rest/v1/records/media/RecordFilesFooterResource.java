@@ -22,51 +22,89 @@
 package io.goobi.viewer.api.rest.v1.records.media;
 
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_FOOTER_IIIF;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import java.util.Map;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.FooterResource;
-import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
+import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetImageAction;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.FooterRequest;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.StreamingOutput;
 
 /**
+ * Serves the watermark footer that is placed below record images.
+ *
+ * <p>The footer is the same for every image; the record identifier and filename in the path are not evaluated.
+ *
  * @author Florian Alpers
  */
 @Path(RECORDS_FILES_FOOTER)
-@ContentServerBinding
+@ContentBinding
 @CORSBinding
-public class RecordFilesFooterResource extends FooterResource {
+public class RecordFilesFooterResource {
 
-    private static final Logger logger = LogManager.getLogger(RecordFilesFooterResource.class);
+    private final ContainerRequestContext context;
+    private final HttpServletRequest request;
+    private final ContentServerCacheManager cacheManager;
 
     /**
      * @param context JAX-RS container request context
      * @param request incoming HTTP servlet request
-     * @param response outgoing HTTP servlet response
-     * @param urls API URL manager for building resource URIs
      * @param pi persistent identifier of the record
      * @param filename filename of the image file
      * @param cacheManager content server cache manager
-     * @throws ContentLibException
      */
     public RecordFilesFooterResource(
-            @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
-            @Context AbstractApiUrlManager urls,
+            @Context ContainerRequestContext context, @Context HttpServletRequest request,
             @Parameter(description = "Persistent identifier of the record") @PathParam("pi") String pi,
             @Parameter(description = "Filename of the image") @PathParam("filename") String filename,
-            @Context ContentServerCacheManager cacheManager) throws ContentLibException {
-        super(request, cacheManager);
+            @Context ContentServerCacheManager cacheManager) {
+        this.context = context;
+        this.request = request;
+        this.cacheManager = cacheManager;
     }
 
+    /**
+     * Renders the watermark footer for an image of the given size.
+     *
+     * @param region IIIF region
+     * @param size IIIF size of the image the footer is placed below
+     * @param rotation IIIF rotation
+     * @param quality IIIF quality
+     * @param format output format
+     * @return streaming output that writes the rendered footer
+     * @throws IllegalRequestException if any of the parameters is invalid
+     * @throws ServiceNotImplementedException if the requested operation is not implemented
+     */
+    @GET
+    @Path(RECORDS_FILES_FOOTER_IIIF)
+    @Produces({ "image/jpg", "image/png", "image/tif" })
+    public StreamingOutput getImage(@PathParam("region") String region, @PathParam("size") String size, @PathParam("rotation") String rotation,
+            @PathParam("quality") String quality, @PathParam("format") String format)
+            throws IllegalRequestException, ServiceNotImplementedException {
+        Map<String, String> parameters = new ImageDeliverySupport(request, context, cacheManager).parameters();
+        FooterRequest footerRequest = FooterRequest.fromIiifParameters(0L, region, size, rotation, quality, format, parameters);
+        return output -> {
+            try {
+                new GetImageAction(cacheManager).writeFooter(footerRequest, output);
+            } catch (ContentLibException e) {
+                throw new WebApplicationException(e);
+            }
+        };
+    }
 }

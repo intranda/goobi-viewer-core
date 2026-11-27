@@ -103,4 +103,13 @@ class UserAvatarResourceTest extends AbstractRestApiTest {
         assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath("a.pdf", 7L));
         assertThrows(IllegalArgumentException.class, () -> UserAvatarResource.getAvatarFilePath("a.gif", 7L));
     }
+
+    /**
+     * @see UserAvatarResource#UserAvatarResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void userAvatarResource_shouldNotExtendTheContentServerImageResource() {
+        assertEquals(Object.class, UserAvatarResource.class.getSuperclass());
+    }
 }

@@ -57,6 +57,8 @@
                     <li class="inputfield-paginator__navigate inputfield-paginator__navigate-first-svg #{cc.attrs.itemActive == cc.attrs.firstItem ? 'inactive' : ''}">
                         <a
                             onclick="if(#{cc.attrs.itemActive == cc.attrs.firstItem}){return false;}"
+                            aria-disabled="#{cc.attrs.itemActive == cc.attrs.firstItem}"
+                            tabindex="#{cc.attrs.itemActive == cc.attrs.firstItem ? '-1' : '0'}"
                             href="#{cc.attrs.urlPrefix}#{cc.attrs.firstItem}/#{cc.attrs.urlSuffix}"
                             aria-label="#{msg.aria_label__pagination_first}">
                             <ui:fragment rendered="#{!activeDocumentBean.viewManager.topStructElement.rtl}">
@@ -78,6 +80,8 @@
                     <li class="inputfield-paginator__navigate inputfield-paginator__navigate-prev-svg #{cc.attrs.itemActive == cc.attrs.firstItem ? 'inactive' : ''}">
                         <a
                             onclick="if(#{cc.attrs.itemActive == cc.attrs.firstItem}){return false;}"
+                            aria-disabled="#{cc.attrs.itemActive == cc.attrs.firstItem}"
+                            tabindex="#{cc.attrs.itemActive == cc.attrs.firstItem ? '-1' : '0'}"
                             href="#{cc.attrs.urlPrefix}#{cc.attrs.itemActive - 1}/#{cc.attrs.urlSuffix}"
                             aria-label="#{msg.aria_label__pagination_previous}"
                             class="image-controls__share-image-link">
@@ -128,6 +132,8 @@
                     <li class="inputfield-paginator__navigate inputfield-paginator__navigate-next-svg #{cc.attrs.itemActive == cc.attrs.lastItem ? 'inactive' : ''}">
                         <a
                             onclick="if(#{cc.attrs.itemActive == cc.attrs.lastItem}){return false;}"
+                            aria-disabled="#{cc.attrs.itemActive == cc.attrs.lastItem}"
+                            tabindex="#{cc.attrs.itemActive == cc.attrs.lastItem ? '-1' : '0'}"
                             href="#{cc.attrs.urlPrefix}#{cc.attrs.itemActive + 1}/#{cc.attrs.urlSuffix}"
                             aria-label="#{msg.aria_label__pagination_next}">
                             <ui:fragment rendered="#{!activeDocumentBean.viewManager.topStructElement.rtl}">
@@ -149,6 +155,8 @@
                     <li class="inputfield-paginator__navigate inputfield-paginator__navigate-last-svg #{cc.attrs.itemActive == cc.attrs.lastItem ? 'inactive' : ''}">
                         <a
                             onclick="if(#{cc.attrs.itemActive == cc.attrs.lastItem}){return false;}"
+                            aria-disabled="#{cc.attrs.itemActive == cc.attrs.lastItem}"
+                            tabindex="#{cc.attrs.itemActive == cc.attrs.lastItem ? '-1' : '0'}"
                             href="#{cc.attrs.urlPrefix}#{cc.attrs.lastItem}/#{cc.attrs.urlSuffix}"
                             aria-label="#{msg.aria_label__pagination_last}">
                             <ui:fragment rendered="#{!activeDocumentBean.viewManager.topStructElement.rtl}">

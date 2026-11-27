@@ -1,7 +1,7 @@
 /** DOM tests for the annotations toggle. */
 import { jest } from '@jest/globals';
 import { setupAnnotationsToggle } from '../ui/fulltext/ivAnnotations.mjs';
-import { createKeyDispatcher } from '../shared/ivKeys.mjs';
+import { createKeyDispatcher, writeCharKeysEnabled } from '../shared/ivKeys.mjs';
 
 describe('setupAnnotationsToggle (jsdom)', () => {
     const storage = { getItem: () => null, setItem: () => {} };
@@ -64,6 +64,29 @@ describe('setupAnnotationsToggle (jsdom)', () => {
         expect(keys.handleEvent({ key: 'a', target: document.body })).toBe(true);
         expect(checkbox.checked).toBe(true);
         document.body.innerHTML = '';
+    });
+
+    test("with single-character shortcuts turned off, the 'a' key leaves the annotations alone", () => {
+        const { root, checkbox } = buildToggle();
+        const keys = createKeyDispatcher();
+        const toggle = setupAnnotationsToggle({ root, checkbox, storage, keys, charKeysEnabled: () => false });
+        toggle.setPageData({ blocks: [{ id: 'b-1', author: 'gr_jacob_grimm' }], words: [], lines: [] });
+        expect(keys.handleEvent({ key: 'a', target: document.body })).toBe(false);
+        expect(checkbox.checked).toBe(false);
+    });
+
+    test("the 'a' key reads the switch of the page without being told to", () => {
+        const data = {};
+        const pageStorage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
+        const { root, checkbox } = buildToggle();
+        const keys = createKeyDispatcher();
+        const toggle = setupAnnotationsToggle({ root, checkbox, storage: pageStorage, keys });
+        toggle.setPageData({ blocks: [{ id: 'b-1', author: 'gr_jacob_grimm' }], words: [], lines: [] });
+        writeCharKeysEnabled(pageStorage, false);
+        expect(keys.handleEvent({ key: 'a', target: document.body })).toBe(false);
+        writeCharKeysEnabled(pageStorage, true);
+        expect(keys.handleEvent({ key: 'a', target: document.body })).toBe(true);
+        expect(checkbox.checked).toBe(true);
     });
 
     test('onChange returns an unsubscribe; destroy detaches checkbox and shortcut', () => {

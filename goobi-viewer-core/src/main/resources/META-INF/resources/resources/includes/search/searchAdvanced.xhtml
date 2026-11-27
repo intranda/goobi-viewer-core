@@ -5,6 +5,7 @@
     xmlns:c="http://java.sun.com/jsp/jstl/core"
     xmlns:h="http://xmlns.jcp.org/jsf/html"
     xmlns:f="http://xmlns.jcp.org/jsf/core"
+    xmlns:pt="http://xmlns.jcp.org/jsf/passthrough"
     xmlns:fn="http://java.sun.com/jsp/jstl/functions"
     xmlns:jsf="http://xmlns.jcp.org/jsf">
     <ui:param
@@ -218,48 +219,49 @@
                                     <div class="search-advanced__input-col">
                                         <!-- TEXT INPUT FIELD + RANGE -->
                                         <h:panelGroup rendered="#{!queryItem.displaySelectItems}">
-                                            <label
-                                                class="sr-only"
-                                                for="advsearchValueText_0-#{status.index}-#{lineStatus.index}" />
                                             <div class="search-advanced__input-group-field">
                                                 <ui:fragment rendered="#{queryItem.range and !queryItem.datepicker}">
-                                                    <div class="search-advanced__year-span-from d-none d-lg-inline-block">#{msg.searchAdvanced_range_value1}</div>
+                                                    <div
+                                                        id="advsearchRangeFrom_0-#{status.index}-#{lineStatus.index}"
+                                                        class="search-advanced__year-span-from d-none d-lg-inline-block">
+                                                        #{msg.searchAdvanced_range_value1}
+                                                    </div>
                                                     <h:inputText
                                                         id="advsearchValue1Text_0-#{status.index}-#{lineStatus.index}"
+                                                        pt:aria-labelledby="advsearch_field_0-#{status.index}-#{lineStatus.index} advsearchRangeFrom_0-#{status.index}-#{lineStatus.index}"
                                                         styleClass="form-control value-text -with-right-border search-advanced__input-value"
-                                                        value="#{line.value}">
-                                                        <f:passThroughAttribute
-                                                            name="placeholder"
-                                                            value="#{msg.year}" />
-                                                    </h:inputText>
+                                                        value="#{line.value}"
+                                                        pt:placeholder="#{msg.year}" />
                                                     <util:icon
                                                         icon="arrows-horizontal"
                                                         styleClass="search-advanced__between-arrow d-lg-none"
                                                         ariaHidden="true" />
-                                                    <div class="search-advanced__year-span-to d-none d-lg-inline-block">#{msg.searchAdvanced_range_value2}</div>
+                                                    <div
+                                                        id="advsearchRangeTo_0-#{status.index}-#{lineStatus.index}"
+                                                        class="search-advanced__year-span-to d-none d-lg-inline-block">
+                                                        #{msg.searchAdvanced_range_value2}
+                                                    </div>
                                                     <h:inputText
                                                         id="advsearchValue2Text_0-#{status.index}-#{lineStatus.index}"
+                                                        pt:aria-labelledby="advsearch_field_0-#{status.index}-#{lineStatus.index} advsearchRangeTo_0-#{status.index}-#{lineStatus.index}"
                                                         styleClass="form-control value-text -with-right-border search-advanced__input-value"
-                                                        value="#{line.value2}">
-                                                        <f:passThroughAttribute
-                                                            name="placeholder"
-                                                            value="#{msg.year}" />
-                                                    </h:inputText>
+                                                        value="#{line.value2}"
+                                                        pt:placeholder="#{msg.year}" />
                                                 </ui:fragment>
                                                 <ui:fragment rendered="#{queryItem.range and queryItem.datepicker}">
-                                                    <div class="search-advanced__year-span-from d-none d-lg-inline-block">#{msg.searchAdvanced_range_value1}</div>
+                                                    <div
+                                                        id="advsearchRangeFrom_0-#{status.index}-#{lineStatus.index}"
+                                                        class="search-advanced__year-span-from d-none d-lg-inline-block">
+                                                        #{msg.searchAdvanced_range_value1}
+                                                    </div>
                                                     <div class="datepicker-input">
                                                         <h:inputText
                                                             id="advsearchDatepicker1_0-#{status.index}-#{lineStatus.index}"
+                                                            pt:aria-labelledby="advsearch_field_0-#{status.index}-#{lineStatus.index} advsearchRangeFrom_0-#{status.index}-#{lineStatus.index}"
                                                             styleClass="form-control value-text -with-right-border search-advanced__input-value"
-                                                            value="#{line.value}">
-                                                            <f:passThroughAttribute
-                                                                name="data-datepicker-range-group"
-                                                                value="advSearchRange_#{status.index}_#{lineStatus.index}" />
-                                                            <f:passThroughAttribute
-                                                                name="placeholder"
-                                                                value="#{msg.year}" />
-                                                        </h:inputText>
+                                                            value="#{line.value}"
+                                                            pt:data-datepicker-range-group="advSearchRange_#{status.index}_#{lineStatus.index}"
+                                                            pt:placeholder="#{msg.year}" />
                                                         <span class="datepicker-input__icon">
                                                             <util:icon
                                                                 icon="calendar"
@@ -270,19 +272,19 @@
                                                         icon="arrows-horizontal"
                                                         styleClass="search-advanced__between-arrow d-lg-none"
                                                         ariaHidden="true" />
-                                                    <div class="search-advanced__year-span-to d-none d-lg-inline-block">#{msg.searchAdvanced_range_value2}</div>
+                                                    <div
+                                                        id="advsearchRangeTo_0-#{status.index}-#{lineStatus.index}"
+                                                        class="search-advanced__year-span-to d-none d-lg-inline-block">
+                                                        #{msg.searchAdvanced_range_value2}
+                                                    </div>
                                                     <div class="datepicker-input">
                                                         <h:inputText
                                                             id="advsearchDatepicker2_0-#{status.index}-#{lineStatus.index}"
+                                                            pt:aria-labelledby="advsearch_field_0-#{status.index}-#{lineStatus.index} advsearchRangeTo_0-#{status.index}-#{lineStatus.index}"
                                                             styleClass="form-control value-text -with-right-border search-advanced__input-value"
-                                                            value="#{line.value2}">
-                                                            <f:passThroughAttribute
-                                                                name="data-datepicker-range-end"
-                                                                value="advSearchRange_#{status.index}_#{lineStatus.index}" />
-                                                            <f:passThroughAttribute
-                                                                name="placeholder"
-                                                                value="#{msg.year}" />
-                                                        </h:inputText>
+                                                            value="#{line.value2}"
+                                                            pt:data-datepicker-range-end="advSearchRange_#{status.index}_#{lineStatus.index}"
+                                                            pt:placeholder="#{msg.year}" />
                                                         <span class="datepicker-input__icon">
                                                             <util:icon
                                                                 icon="calendar"
@@ -294,14 +296,10 @@
                                                     <h:inputText
                                                         id="advsearchValueText_0-#{status.index}-#{lineStatus.index}"
                                                         styleClass="form-control value-text search-advanced__input-value"
-                                                        value="#{queryItem.value}">
-                                                        <f:passThroughAttribute
-                                                            name="placeholder"
-                                                            value="#{msg.searchFieldDemoText}" />
-                                                        <f:passThroughAttribute
-                                                            name="aria-label"
-                                                            value="#{msg.searchFieldDemoText}" />
-                                                    </h:inputText>
+                                                        pt:aria-labelledby="advsearch_field_0-#{status.index}-#{lineStatus.index} advsearchValueText_0-#{status.index}-#{lineStatus.index}"
+                                                        value="#{queryItem.value}"
+                                                        pt:placeholder="#{msg.searchFieldDemoText}"
+                                                        pt:aria-label="#{msg.searchFieldDemoText}" />
                                                 </ui:fragment>
                                             </div>
                                         </h:panelGroup>
@@ -415,10 +413,16 @@
 
                     <!-- FUZZY SEARCH OPTION -->
                     <div class="search-advanced__fuzzy-search-option-wrapper">
-                        <span class="search-advanced__fuzzy-search-option-label">#{msg.search__fuzzy_search}:</span>
+                        <span
+                            id="searchAdvancedFuzzyLabel"
+                            class="search-advanced__fuzzy-search-option-label">
+                            #{msg.search__fuzzy_search}:
+                        </span>
                         <div
                             class="admin__radio-switch"
-                            id="searchAdvancedFuzzyToggle">
+                            id="searchAdvancedFuzzyToggle"
+                            role="radiogroup"
+                            aria-labelledby="searchAdvancedFuzzyLabel">
                             <h:selectOneRadio
                                 group="fuzzeSearchToggle"
                                 value="#{searchBean.fuzzySearchEnabled}"

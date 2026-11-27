@@ -90,10 +90,24 @@ var viewerJS = (function (viewer) {
                     confirmButton: 'btn btn--full',
                 },
                 buttonsStyling: false,
+                didOpen: (popup) => this.nameDialog(popup),
             }).then(() => {
                 // console.log("accepted disclaimer");
                 this.setStoredSettings({ lastAccepted: Date.now(), sessionId: this.config.sessionId }, this.config.storage);
             });
+        },
+        /**
+         * Names the dialog after the first heading of the disclaimer text, or after the text itself; it is shown without a title.
+         *
+         * @param {HTMLElement} popup dialog element of the opened disclaimer
+         */
+        nameDialog(popup) {
+            const content = popup.querySelector('.swal2-html-container');
+            const label = content ? content.querySelector('h1, h2, h3, h4, h5, h6') || content : null;
+            if (label) {
+                label.id = label.id || 'disclaimerModalLabel';
+                popup.setAttribute('aria-labelledby', label.id);
+            }
         },
         getStoredSettings(location) {
             let string = undefined;

@@ -53,6 +53,25 @@ class PdfRequestFilterTest extends AbstractDatabaseAndSolrEnabledTest {
     private static final String RESTRICTED_PI = "PPNsas1_2_194";
 
     /**
+     * @see PdfRequestFilter#getFirstImageName(String)
+     * @verifies return first name when multiple names are joined by dollar sign
+     */
+    @Test
+    void getFirstImageName_shouldReturnFirstNameWhenMultipleNamesAreJoinedByDollarSign() throws Exception {
+        Assertions.assertEquals("a.tif", PdfRequestFilter.getFirstImageName("a.tif$b.tif"));
+        Assertions.assertEquals("a.tif", PdfRequestFilter.getFirstImageName("a.tif$b.tif$c.tif"));
+    }
+
+    /**
+     * @see PdfRequestFilter#getFirstImageName(String)
+     * @verifies return name unchanged when it contains no dollar sign
+     */
+    @Test
+    void getFirstImageName_shouldReturnNameUnchangedWhenItContainsNoDollarSign() throws Exception {
+        Assertions.assertEquals("a.tif", PdfRequestFilter.getFirstImageName("a.tif"));
+    }
+
+    /**
      * @see PdfRequestFilter#getNumAllowedPages(int,int)
      * @verifies return 0 if percentage 0
      */

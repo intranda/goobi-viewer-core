@@ -403,6 +403,7 @@
     }
     &__hit-title-link {
         display: block;
+        min-height: 2.4rem;
     }
     &__hit-number-wrapper {
         border-radius: 50%;
@@ -561,14 +562,17 @@
         line-height: 1.4;
         gap: 5px 3px;
     }
+
+    &__hit-metadata-second-inner {
+        margin: 0;
+    }
+
     &__hit-text-label,
     &__hit-text-value {
         word-wrap: break-word;
     }
     &__hit-text-label {
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        overflow: hidden;
+        min-width: 0;
         font-weight: 400;
         margin-bottom: 0;
     }

@@ -123,9 +123,8 @@ public class OpenApiResource {
      * Returns the security scheme describing the API token.
      *
      * <p>The token is a static value the operator configures; it is sent in the request header named by
-     * {@link AuthorizationFilter#TOKEN_HEADER}. The deprecated query parameter fall-back is deliberately left
-     * undocumented: a machine readable spec is an invitation to use what it describes, and a token in the URL
-     * leaks into access logs, Referer headers and browser history.
+     * {@link AuthorizationFilter#TOKEN_HEADER}. A token passed as URL query parameter is not accepted: a token in
+     * the URL leaks into access logs, Referer headers and browser history.
      *
      * @return the api key security scheme for the token header
      * @should describe an api key scheme for the token header

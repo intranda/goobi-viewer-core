@@ -35,16 +35,6 @@ var cmsJS = (function (cms) {
         language: 'de',
     };
 
-    // DOM-Elements
-    var $gridItem = null;
-    var $gridItemImage = null;
-    var $gridItemImageLink = null;
-    var $gridItemTitle = null;
-    var $gridItemTitleLink = null;
-    var $gridItemCaption = null;
-    var $gridItemCaptionHeading = null;
-    var $gridItemCaptionLink = null;
-
     cms.masonry = {
         /**
          * Method which initializes the Masonry Grid.
@@ -109,7 +99,8 @@ var cmsJS = (function (cms) {
     };
 
     /**
-     * Method which renders the masonry grid.
+     * Method which renders the masonry grid. A tile with a link is one link around title, caption and image, so it is one tab stop;
+     * the title is hidden from assistive technology where the caption heading repeats it, and the image needs no alternative of its own.
      *
      * @method _renderMasonryGrid
      * @param {Object} data An data object which contains the images sources for the grid.
@@ -122,91 +113,53 @@ var cmsJS = (function (cms) {
 
         // create items
         data.mediaItems.forEach(function (item) {
-            // grid item
-            $gridItem = $('<div />');
-            if (item.important) {
-                $gridItem.addClass('grid-item important ' + item.tags.join(' '));
-            } else {
-                $gridItem.addClass('grid-item ' + item.tags.join(' '));
-            }
-
-            let label = viewerJS.getMetadataValue(item.label, config.language);
-            let description = viewerJS.getMetadataValue(item.description, config.language);
+            const $gridItem = $('<div />').addClass(`grid-item ${item.important ? 'important ' : ''}${item.tags.join(' ')}`);
+            const label = viewerJS.getMetadataValue(item.label, config.language);
+            const description = viewerJS.getMetadataValue(item.description, config.language);
 
             let image = item.image['@id'];
             if (item.image.service) {
                 image = item.image.service['@id'] + '/full/max/0/default.jpg';
             }
 
-            // grid item title
+            const $content = item.link ? $('<a />').attr('href', item.link) : $gridItem;
+
             if (label) {
-                $gridItemTitle = $('<div />');
-                if (item.link) {
-                    $gridItemTitleLink = $('<a />');
-                    $gridItemTitleLink.attr('href', item.link);
-                    $gridItemTitleLink.attr('title', label);
+                const $gridItemTitle = $('<div />').addClass('grid-item-title').text(label);
+                if (description) {
+                    $gridItemTitle.attr('aria-hidden', 'true');
                 }
-                $gridItemTitle.addClass('grid-item-title');
-                $gridItemTitle.text(label);
-                if (item.link) {
-                    $gridItemTitleLink.append($gridItemTitle);
-                    $gridItem.append($gridItemTitleLink);
-                } else {
-                    $gridItem.append($gridItemTitle);
-                }
+                $content.append($gridItemTitle);
             }
 
-            // grid item caption
             if (description) {
-                $gridItemCaption = $('<div />');
-                $gridItemCaption.addClass('grid-item-caption');
                 // Use .text() on a dedicated <span> rather than .html('<span>' + description + '</span>')
                 // to prevent stored XSS via CMS media description (CWE-79). The description field is
                 // backed by a plain-text <h:inputTextarea> in adminCmsMedia, so plain-text rendering
                 // matches the editorial intent and removes any HTML interpretation surface.
-                $gridItemCaption.append($('<span></span>').text(description));
-
-                // grid item caption heading
-                $gridItemCaptionHeading = $('<h2 />');
-                $gridItemCaptionHeading.addClass('h3');
-                $gridItemCaptionHeading.text(label);
-                $gridItemCaption.prepend($gridItemCaptionHeading);
-
-                if (item.link !== '') {
-                    // grid item caption link
-                    $gridItemCaptionLink = $('<a />');
-                    $gridItemCaptionLink.attr('href', item.link);
-                    $gridItemCaptionLink.attr('title', label);
-
-                    // append to grid item
-                    $gridItemCaptionLink.append($gridItemCaption);
-                    $gridItem.append($gridItemCaptionLink);
-                } else {
-                    $gridItem.append($gridItemCaption);
+                const $gridItemCaption = $('<div />').addClass('grid-item-caption');
+                if (label) {
+                    $gridItemCaption.append($('<h2 />').addClass('h3').text(label));
                 }
+                $gridItemCaption.append($('<span></span>').text(description));
+                $content.append($gridItemCaption);
             }
 
-            // grid item image
-            $gridItemImage = $('<img />');
-            $gridItemImage.attr('src', image);
-            $gridItemImage.attr('alt', label);
-            $gridItemImage.addClass('img-fluid');
+            // A linked tile without label and description is named by its target, so the link is never empty.
+            const alt = item.link && !label && !description ? item.link : '';
+            $content.append($('<img />').attr('src', image).attr('alt', alt).addClass('img-fluid'));
 
-            if (item.link !== '') {
-                // grid item image link
-                $gridItemImageLink = $('<a />');
-                $gridItemImageLink.attr('href', item.link);
-                $gridItemImageLink.attr('title', label);
-                $gridItemImageLink.append($gridItemImage);
-                $gridItem.append($gridItemImageLink);
-            } else {
-                $gridItem.append($gridItemImage);
+            if (item.link) {
+                $gridItem.append($content);
             }
-
-            // append to grid
             config.$grid.append($gridItem);
         });
     }
 
     return cms;
 })(cmsJS || {}, jQuery);
+
+// CommonJS export for Jest. No-op in the browser where `module` is undefined.
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = cmsJS;
+}

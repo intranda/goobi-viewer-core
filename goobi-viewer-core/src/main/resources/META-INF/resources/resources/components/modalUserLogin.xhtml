@@ -24,6 +24,7 @@
             class="modal user-login-modal #{alwaysVisible ? 'show':'fade'}"
             tabindex="-1"
             role="dialog"
+            aria-labelledby="#{cc.attrs.id}-title"
             aria-hidden="#{cc.attrs.ariaHidden == true ? true : false}">
             <div
                 class="modal-dialog modal-dialog-centered user-login-modal__outer-wrapper"
@@ -33,8 +34,23 @@
                     <!-- MODAL LEFT SIDE -->
                     <div class="user-login-modal__left">
                         <div class="modal-header">
-                            <h1 class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h1>
-                            <h1 class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h1>
+                            <!-- PAGE TITLE ON THE LOGIN PAGE, DIALOG TITLE ELSEWHERE -->
+                            <ui:fragment rendered="#{alwaysVisible}">
+                                <h1
+                                    id="#{cc.attrs.id}-title"
+                                    class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h1>
+                                <h1
+                                    id="#{cc.attrs.id}-title-create-account"
+                                    class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h1>
+                            </ui:fragment>
+                            <ui:fragment rendered="#{!alwaysVisible}">
+                                <h2
+                                    id="#{cc.attrs.id}-title"
+                                    class="modal-title user-login-modal__header-title">#{msg.login__header_title}</h2>
+                                <h2
+                                    id="#{cc.attrs.id}-title-create-account"
+                                    class="modal-title user-login-modal__header-title-create-account">#{msg.login__create_new_account}</h2>
+                            </ui:fragment>
                         </div>
                         <div class="modal-body">
                             <!-- USER LOGIN -->
@@ -88,7 +104,16 @@
                                         <!-- USER LOGIN DETAILS -->
                                         <h:form
                                             id="userLoginForm"
-                                            prependId="false">
+                                            prependId="false"
+                                            pt:data-reopen-on-error="true"
+                                            pt:data-error-focus="input[type=password]"
+                                            pt:data-error-fields="input.user-login-modal__form-control">
+                                            <!-- LOGIN ERROR -->
+                                            <div
+                                                id="#{cc.attrs.id}:loginError"
+                                                class="alert alert-danger user-login-modal__error"
+                                                data-form-errors="true"
+                                                hidden="hidden" />
                                             <ui:fragment rendered="#{userBean.authenticationProvider != null}">
                                                 <div
                                                     id="loginType"
@@ -98,17 +123,14 @@
                                                         <div class="user-login-modal__form-row">
                                                             <h:inputText
                                                                 id="userEMail"
+                                                                pt:autocomplete="username"
                                                                 styleClass="form-control user-login-modal__form-control"
                                                                 value="#{userBean.email}"
                                                                 required="true"
-                                                                requiredMessage="#{msg.loginEnterUserName}">
+                                                                requiredMessage="#{msg.loginEnterUserName}"
+                                                                pt:placeholder=""
+                                                                pt:aria-labelledby="labelUserEMail">
                                                                 <f:validator validatorId="emailValidator" />
-                                                                <f:passThroughAttribute
-                                                                    name="placeholder"
-                                                                    value="" />
-                                                                <f:passThroughAttribute
-                                                                    name="aria-labelledby"
-                                                                    value="labelUserEMail" />
                                                             </h:inputText>
                                                             <label
                                                                 id="labelUserEMail"
@@ -150,14 +172,9 @@
                                                             type="password"
                                                             value="#{userBean.password}"
                                                             required="true"
-                                                            requiredMessage="#{msg.login__enter_password}">
-                                                            <f:passThroughAttribute
-                                                                name="aria-labelledby"
-                                                                value="labelUserPassword" />
-                                                            <f:passThroughAttribute
-                                                                name="autocomplete"
-                                                                value="off" />
-                                                        </h:inputSecret>
+                                                            requiredMessage="#{msg.login__enter_password}"
+                                                            pt:aria-labelledby="labelUserPassword"
+                                                            pt:autocomplete="current-password" />
                                                         <label
                                                             id="labelUserPassword"
                                                             for="#{cc.attrs.id}:userPassword"
@@ -173,7 +190,6 @@
                                                                 <button
                                                                     type="button"
                                                                     class="btn btn--link"
-                                                                    aria-label="#{msg.user_forgotPassword}"
                                                                     data-open="retrieve-account">
                                                                     #{msg.login__forgot_password}
                                                                 </button>
@@ -202,7 +218,6 @@
                                                                     <button
                                                                         type="button"
                                                                         class="btn btn--clean user-login-modal__new-account-submit"
-                                                                        aria-label="#{msg.user_createNewAccount}"
                                                                         data-open="create-account">
                                                                         #{msg.login__create_new_account}
                                                                     </button>
@@ -241,12 +256,13 @@
                                             <h:form id="loginTypeRetrieveAccountForm">
                                                 <div class="form-group form-row no-gutters no-gutters">
                                                     <label
-                                                        for="#{cc.attrs.id}:userEMailToRetrieve"
+                                                        for="#{cc.attrs.id}:loginTypeRetrieveAccountForm:userEMailToRetrieve"
                                                         class="col-12 col-lg-3 contro-label">
                                                         #{msg.email}:
                                                     </label>
                                                     <h:inputText
                                                         id="userEMailToRetrieve"
+                                                        pt:autocomplete="email"
                                                         styleClass="form-control col-12 col-lg-9"
                                                         value="#{userBean.email}"
                                                         required="true"
@@ -286,7 +302,7 @@
                                                 <h:form id="loginTypeCreateAccountForm">
                                                     <div class="form-group form-row no-gutters lastname">
                                                         <label
-                                                            for="#{cc.attrs.id}:userCreateAccountLastName"
+                                                            for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountLastName"
                                                             class="col-12 col-lg-3 control-label">
                                                             #{msg.nameLast}:
                                                         </label>
@@ -297,7 +313,7 @@
                                                     </div>
                                                     <div class="form-group form-row no-gutters">
                                                         <label
-                                                            for="#{cc.attrs.id}:userCreateAccountEMail"
+                                                            for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountEMail"
                                                             class="col-12 col-lg-3 control-label">
                                                             #{msg.email}:
                                                         </label>
@@ -316,7 +332,7 @@
                                                     </div>
                                                     <div class="form-group form-row no-gutters">
                                                         <label
-                                                            for="#{cc.attrs.id}:userCreateAccountPW1"
+                                                            for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountPW1"
                                                             class="col-12 col-lg-3 control-label">
                                                             #{msg.newUserPasswordOne}:
                                                         </label>
@@ -335,7 +351,7 @@
                                                     </div>
                                                     <div class="form-group form-row no-gutters">
                                                         <label
-                                                            for="#{cc.attrs.id}:userCreateAccountPW2"
+                                                            for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountPW2"
                                                             class="control-label col-12 col-lg-3">
                                                             #{msg.newUserPasswordTwo}:
                                                         </label>
@@ -354,7 +370,7 @@
                                                     <ui:fragment rendered="#{captchaBean.securityQuestion != null}">
                                                         <div class="form-group form-row no-gutters">
                                                             <label
-                                                                for="#{cc.attrs.id}:userCreateAccountConfirm"
+                                                                for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountConfirm"
                                                                 class="control-label col-12 col-lg-12">
                                                                 #{msg.user__security_question}:
                                                                 #{msg[captchaBean.securityQuestion.questionKey]}
@@ -382,7 +398,9 @@
                                                             </div>
                                                             <div class="col-12 mb-1 pr-0">
                                                                 <!-- FAKE TEXTBOX SO HTML CAN BE USED -->
-                                                                <div class="user-login-modal__terms-text">
+                                                                <div
+                                                                    id="#{cc.attrs.id}__createAccountTermsText"
+                                                                    class="user-login-modal__terms-text">
                                                                     <h:outputText
                                                                         value="#{termsOfUseBean.getDescription()}"
                                                                         escape="false" />
@@ -391,9 +409,15 @@
                                                             <div
                                                                 id="createAccountAcceptTerms"
                                                                 class="col-12 d-flex align-items-center admin__form-input user-login-modal__terms-accept">
-                                                                <label class="mr-3 mb-0">#{msg.admin__terms_of_use__accept}:</label>
+                                                                <label
+                                                                    id="#{cc.attrs.id}__createAccountAcceptTermsLabel"
+                                                                    class="mr-3 mb-0">
+                                                                    #{msg.admin__terms_of_use__accept}:
+                                                                </label>
                                                                 <div>
                                                                     <viewerComponent:toggleSwitch
+                                                                        labelledBy="#{cc.attrs.id}__createAccountAcceptTermsLabel"
+                                                                        describedBy="#{cc.attrs.id}__createAccountTermsText"
                                                                         name="activateUserTerms"
                                                                         value="false"
                                                                         id="user-login-modal__terms-toggle" />
@@ -407,11 +431,7 @@
                                                         <h:commandButton
                                                             styleClass="btn btn--full user-login-modal__create-account-submit"
                                                             value="#{msg.submit}"
-                                                            action="#{userBean.createNewUserAccount}">
-                                                            <f:passThroughAttribute
-                                                                name="aria-label"
-                                                                value="#{msg.login__create_new_account}" />
-                                                        </h:commandButton>
+                                                            action="#{userBean.createNewUserAccount}" />
                                                         <br />
                                                         <button
                                                             type="button"
@@ -438,7 +458,7 @@
                                 type="button"
                                 class="fancy-close"
                                 data-dismiss="modal"
-                                aria-label="Close">
+                                aria-label="#{msg.overlay__close}">
                                 <span aria-hidden="true">x</span>
                             </button>
                         </ui:fragment>
