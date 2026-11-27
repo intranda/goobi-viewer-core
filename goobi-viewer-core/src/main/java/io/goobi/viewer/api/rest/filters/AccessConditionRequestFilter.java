@@ -29,11 +29,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import de.intranda.api.annotation.oa.ImageResource;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringTools;
@@ -66,8 +67,9 @@ import jakarta.ws.rs.ext.Provider;
  * to work properly. Additionally {@link FilterTools#ATTRIBUTE_LOGID} and {@link FilterTools#ATTRIBUTE_FILENAME} may be set in the request to check
  * access to specific files or child documents.
  *
- * <p>A denied request is answered with 403, unless the matched resource class or method carries {@link DeferredAccessConditionCheck}: then the denial
- * is stored in the request attribute {@link ImageResource#REQUEST_ATTRIBUTE_ERROR} for the resource to evaluate.
+ * <p>
+ * A denied request is answered with 403, unless the matched resource class or method carries {@link DeferredAccessConditionCheck}: then the denial is
+ * stored in the request attribute {@link ImageResource#REQUEST_ATTRIBUTE_ERROR} for the resource to evaluate.
  */
 @Provider
 @AccessConditionBinding
@@ -125,11 +127,11 @@ public class AccessConditionRequestFilter implements ContainerRequestFilter {
     static void handleDenial(ContainerRequestContext request, HttpServletRequest servletRequest, ResourceInfo resourceInfo,
             ServiceNotAllowedException e) {
         if (isDeferred(resourceInfo)) {
-            servletRequest.setAttribute(ImageResource.REQUEST_ATTRIBUTE_ERROR, e);
+            servletRequest.setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
         } else {
             request.abortWith(Response.status(Status.FORBIDDEN)
                     .type(MediaType.APPLICATION_JSON)
-                    .entity(new ErrorMessage(Status.FORBIDDEN, e, false))
+                    .entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e))
                     .build());
         }
     }

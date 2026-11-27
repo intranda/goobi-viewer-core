@@ -43,7 +43,7 @@ import de.intranda.api.iiif.image.ImageTile;
 import de.intranda.api.iiif.image.v3.ImageInformation3;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
@@ -73,7 +73,7 @@ import jakarta.ws.rs.ext.Provider;
  * Filter for IIIF Image info.json requests. Sets the tile sizes, image sizes and maximum sizes configured in config_viewer.xml
  */
 @Provider
-@ContentServerImageInfoBinding
+@ImageInfoBinding
 public class ImageInformationFilter implements ContainerResponseFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageInformationFilter.class);
@@ -81,20 +81,26 @@ public class ImageInformationFilter implements ContainerResponseFilter {
     @Context
     private HttpServletRequest servletRequest;
 
-    private PageType pageType = PageType.viewImage;
-    private ImageType imageType = null;
-
-    /** {@inheritDoc} */
+    /**
+     * Sets the image sizes, tiles and maximum sizes configured for the page type of the request on the image information response.
+     *
+     * @param request JAX-RS container request context
+     * @param response JAX-RS container response context holding the image information
+     * @throws IOException if any.
+     * @should derive sizes from the page type of each request without carrying over state
+     * @should not declare request specific instance fields
+     */
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) throws IOException {
         Object responseObject = response.getEntity();
         if (responseObject instanceof ImageInformation) {
 
             Path requestPath = Paths.get(request.getUriInfo().getPath());
+            PageType pageType;
 
             if (request.getUriInfo().getQueryParameters().containsKey("pageType")) {
                 String pageTypeName = request.getUriInfo().getQueryParameters().get("pageType").stream().findAny().orElse("image");
-                this.pageType = PageType.getByName(pageTypeName);
+                pageType = PageType.getByName(pageTypeName);
             } else {
 
                 switch (requestPath.getName(0).toString().toLowerCase()) {
@@ -114,15 +120,15 @@ public class ImageInformationFilter implements ContainerResponseFilter {
                 }
             }
 
-            imageType = getImageType((ImageInformation) responseObject);
+            ImageType imageType = getImageType((ImageInformation) responseObject);
 
             try {
                 boolean mayZoom = isZoomingAllowed();
-                List<Integer> imageSizes = getImageSizesFromConfig(mayZoom);
+                List<Integer> imageSizes = getImageSizesFromConfig(mayZoom, pageType, imageType);
                 setImageSizes((ImageInformation) responseObject, imageSizes);
                 setMaxImageSizes((ImageInformation) responseObject, mayZoom);
                 if (mayZoom) {
-                    List<ImageTile> tileSizes = getTileSizesFromConfig();
+                    List<ImageTile> tileSizes = getTileSizesFromConfig(pageType, imageType);
                     setTileSizes((ImageInformation) responseObject, tileSizes);
                 } else {
                     ((ImageInformation) responseObject).setTiles(null);
@@ -159,9 +165,10 @@ public class ImageInformationFilter implements ContainerResponseFilter {
 
     /**
      * @param info IIIF image information object to enrich with watermark logo URL
+     * @param pageType page type the watermark is resolved for
      * @throws ViewerConfigurationException
      */
-    private void setWatermark(ImageInformation info) {
+    private void setWatermark(ImageInformation info, PageType pageType) {
         Path path = Paths.get(info.getId());
         String filename = path.getName(path.getNameCount() - 1).toString();
         String pi = path.getName(path.getNameCount() - 2).toString();
@@ -284,11 +291,14 @@ public class ImageInformationFilter implements ContainerResponseFilter {
 
     /**
      * @param mayZoom true if zooming is permitted; used to cap sizes at the unzoomed max width
+     * @param pageType page type selecting the zoom configuration
+     * @param imageType image type selecting the zoom configuration, may be null
      * @return List<Integer>
      * @throws ViewerConfigurationException
      */
-    private List<Integer> getImageSizesFromConfig(boolean mayZoom) throws ViewerConfigurationException {
-        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(), null, null, null, pageType);
+    private static List<Integer> getImageSizesFromConfig(boolean mayZoom, PageType pageType, ImageType imageType)
+            throws ViewerConfigurationException {
+        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(imageType), null, null, null, pageType);
         List<String> sizeStrings = DataManager.getInstance()
                 .getConfiguration()
                 .getImageViewZoomScales(viewAttributes);
@@ -310,16 +320,18 @@ public class ImageInformationFilter implements ContainerResponseFilter {
         return sizes;
     }
 
-    private MimeType getMediaType() {
+    private static MimeType getMediaType(ImageType imageType) {
         return Optional.ofNullable(imageType).map(ImageType::getFormat).map(ImageFileFormat::getMimeType).map(MimeType::new).orElse(null);
     }
 
     /**
+     * @param pageType page type selecting the tile configuration
+     * @param imageType image type selecting the tile configuration, may be null
      * @return List<ImageTile>
      * @throws ViewerConfigurationException
      */
-    private List<ImageTile> getTileSizesFromConfig() throws ViewerConfigurationException {
-        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(), null, null, null, pageType);
+    private static List<ImageTile> getTileSizesFromConfig(PageType pageType, ImageType imageType) throws ViewerConfigurationException {
+        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(imageType), null, null, null, pageType);
         Map<Integer, List<Integer>> configSizes = Collections.emptyMap();
         if (DataManager.getInstance()
                 .getConfiguration()

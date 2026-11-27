@@ -1,0 +1,7 @@
+DELETE /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} [AdminLoggedInBinding, CORSBinding] [application/json]
+GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} [AdminLoggedInBinding, CORSBinding, ImageInfoBinding] [application/json, application/ld+json]
+GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif [AdminLoggedInBinding, CORSBinding, ImageBinding] [image/gif]
+GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf [AdminLoggedInBinding, CORSBinding, PdfBinding] [application/pdf]
+GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.json [AdminLoggedInBinding, CORSBinding, ImageInfoBinding] [application/ld+json, application/json]
+GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.xml [AdminLoggedInBinding, CORSBinding, ImageInfoBinding] [application/xml]
+GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format} [AdminLoggedInBinding, CORSBinding, ImageBinding] [image/jpeg, image/png, image/tif]

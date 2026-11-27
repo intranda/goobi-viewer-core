@@ -32,15 +32,15 @@
         General rendering options.
          *~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ -->
    <imageTypeSettings>
-        <type format="png">
+        <type name="png" format="png">
             <settings scaleWithScalr="false" forwardDirectlyIfPossible="true"></settings>
         </type>
-        <type format="jpg2000">
+        <type name="jp2" format="jp2">
             <settings scaleWithScalr="true" allowSubSampling="true"></settings>
         </type>
-    	<type format="default" colorType="default" compression="default" embeddedColorProfile="both" minSize="0" maxSize="0">
-    		<settings allowRenderWithJAI="false" allowSubSampling="true" scaleWithScalr="false" mergeWithJAI="false" forceConvertToBuffered="false" forceConvertToRGB="false" forwardDirectlyIfPossible="false"></settings>
-    	</type>
+    	<default>
+    		<settings allowRenderWithJAI="false" allowSubSampling="true" scaleWithScalr="false" mergeWithJAI="false" forceConvertToBuffered="false" forceConvertToRGB="true" forwardDirectlyIfPossible="false"></settings>
+    	</default>
     </imageTypeSettings>
     
     <!--~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ * default 

@@ -21,7 +21,6 @@
  */
 package io.goobi.viewer.controller;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -33,13 +32,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import io.goobi.viewer.solr.SolrSearchIndex;
-
 import io.goobi.viewer.exceptions.IndexAugmenterException;
 import io.goobi.viewer.model.job.ITaskType;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.modules.interfaces.IURLBuilder;
+import io.goobi.viewer.solr.SolrSearchIndex;
 
 class DataManagerTest {
 
@@ -147,7 +145,7 @@ class DataManagerTest {
             public List<String> getWidgets(String type) {
                 return null;
             }
-            
+
             @Override
             public List<ITaskType> getTaskTypes() {
                 return Collections.emptyList();
@@ -236,4 +234,5 @@ class DataManagerTest {
         Mockito.verify(mockIndex).close();
         Mockito.verify(mockIndex, Mockito.never()).checkReloadNeeded();
     }
+
 }

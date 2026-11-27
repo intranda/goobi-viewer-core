@@ -32,7 +32,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ApplicationInfo;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ApplicationResource;
 import io.goobi.viewer.Version;
 import io.goobi.viewer.api.rest.model.monitoring.MonitoringStatus;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -156,7 +155,7 @@ public class MonitoringResource {
         // ICS version
         Map<String, String> icsVersion = ret.getVersions().computeIfAbsent("contentserver", k -> new HashMap<>(2));
         try {
-            ApplicationInfo info = new ApplicationResource().getApplicationInfo();
+            ApplicationInfo info = ApplicationInfo.load();
             String json = new ObjectMapper().writeValueAsString(info);
             setVersionValues(icsVersion, json);
         } catch (ContentNotFoundException | IOException e) {

@@ -34,9 +34,9 @@ import org.apache.solr.common.SolrDocument;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -76,7 +76,7 @@ import jakarta.ws.rs.core.StreamingOutput;
  * @author Florian Alpers
  */
 @Path(ApiUrls.RECORDS_SECTIONS)
-@ContentServerBinding
+@ContentBinding
 public class ViewerSectionPDFResource {
 
     private static final Logger logger = LogManager.getLogger(ViewerSectionPDFResource.class);
@@ -133,7 +133,7 @@ public class ViewerSectionPDFResource {
     @GET
     @Path(ApiUrls.RECORDS_SECTIONS_PDF)
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @Operation(tags = { "records" }, summary = "Get PDF for section of record",
             description = "Pages of only the given structural division are merged into a single PDF on every call; there is no whole-document"
                     + " cache or download queue, though individual page renderings may still come from the content server's page cache."
@@ -179,7 +179,7 @@ public class ViewerSectionPDFResource {
     @GET
     @Path(ApiUrls.RECORDS_SECTIONS_PDF_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about PDF for section of record",
             description = "The size is the sum of the MDNUM_FILESIZE field across the Solr page documents of this division; neither the"
                     + " record nor the division is verified to exist, so an unknown identifier returns a zero size rather than an error.")

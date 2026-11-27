@@ -51,4 +51,13 @@ class UserAvatarResourceTest extends AbstractRestApiTest {
             assertEquals(404, response.getStatus(), "Should return status 404");
         }
     }
+
+    /**
+     * @see UserAvatarResource#UserAvatarResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void userAvatarResource_shouldNotExtendTheContentServerImageResource() {
+        assertEquals(Object.class, UserAvatarResource.class.getSuperclass());
+    }
 }

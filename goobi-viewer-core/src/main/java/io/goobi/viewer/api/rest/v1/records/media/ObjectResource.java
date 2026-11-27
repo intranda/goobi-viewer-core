@@ -55,7 +55,7 @@ import org.apache.logging.log4j.Logger;
 import org.eclipse.persistence.exceptions.JSONException;
 import org.json.JSONObject;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.AdminLoggedInBinding;

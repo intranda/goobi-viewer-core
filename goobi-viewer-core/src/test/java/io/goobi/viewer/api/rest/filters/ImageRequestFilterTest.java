@@ -51,6 +51,34 @@ class ImageRequestFilterTest {
     }
 
     /**
+     * @see ImageRequestFilter#filter(ContainerRequestContext)
+     * @verifies abort with 302 and resolved filename when filename is a page number
+     */
+    @Test
+    void filter_shouldAbortWith302AndResolvedFilenameWhenFilenameIsAPageNumber()
+            throws IOException, PresentationException, IndexUnreachableException {
+        String pageNumber = "2";
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        ImageRequestFilter filter = new ImageRequestFilter(request, searchIndex);
+        ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
+
+        Mockito.when(searchIndex.getFilename(PI, pageNumber)).thenReturn(Optional.of("00000002.tif"));
+        Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_PI)).thenReturn(PI);
+        Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_FILENAME)).thenReturn(pageNumber);
+        Mockito.when(request.getRequestURI()).thenReturn("/api/v1/records/" + PI + "/files/images/2/full/max/0/default.jpg");
+
+        filter.filter(requestContext);
+
+        ArgumentCaptor<Response> responseCaptor = ArgumentCaptor.forClass(Response.class);
+        Mockito.verify(requestContext, Mockito.times(1)).abortWith(responseCaptor.capture());
+        assertEquals(302, responseCaptor.getValue().getStatus());
+        assertEquals(URI.create("/api/v1/records/12345/files/images/00000002.tif/full/max/0/default.jpg"),
+                responseCaptor.getValue().getLocation());
+        Mockito.verify(request).setAttribute(FilterTools.ATTRIBUTE_FILENAME, "00000002.tif");
+    }
+
+    /**
      * Regression guard: real production logs showed crawler hits with 13-digit numeric "image
      * orders" (ms-epoch-shaped) like 1563951015211. The \d+ regex lets them through, but
      * Integer.parseInt overflows. The catch must swallow the NumberFormatException and return
