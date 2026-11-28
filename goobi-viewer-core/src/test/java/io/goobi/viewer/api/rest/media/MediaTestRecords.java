@@ -80,8 +80,10 @@ public final class MediaTestRecords {
     /** JPEG content behind a .gif file name. */
     public static final String NAME_FAKE_GIF = "fake_14.gif";
     public static final String NAME_TIF = "00000015.tif";
+    /** Name of page 16 of {@link #OPEN_PI}: listed in the METS and indexed, but without any file on disk. */
+    public static final String NAME_MISSING_ON_DISK = "fehlt_99.jpg";
 
-    /** Page file names of {@link #OPEN_PI} in page order (page 1 first). */
+    /** Page file names of {@link #OPEN_PI} with a file on disk, in page order (page 1 first); page 16 is {@link #NAME_MISSING_ON_DISK}. */
     public static final List<String> OPEN_PAGE_NAMES = List.of(NAME_SPACE, NAME_LEADING_SPACE, NAME_COMMA, NAME_PARENS, NAME_UMLAUT, NAME_APOS,
             NAME_AT, NAME_EQ, NAME_BANG, NAME_AMP, NAME_PLUS, NAME_DOTDOT, NAME_GIF, NAME_FAKE_GIF, NAME_TIF);
     /** Page file names of {@link #RESTRICTED_PI} in page order. */

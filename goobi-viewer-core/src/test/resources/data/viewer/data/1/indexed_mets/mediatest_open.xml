@@ -29,6 +29,7 @@
       <mets:file ID="FILE_0013_PRESENTATION" MIMETYPE="image/gif"><mets:FLocat LOCTYPE="URL" xlink:href="anim_13.gif"/></mets:file>
       <mets:file ID="FILE_0014_PRESENTATION" MIMETYPE="image/gif"><mets:FLocat LOCTYPE="URL" xlink:href="fake_14.gif"/></mets:file>
       <mets:file ID="FILE_0015_PRESENTATION" MIMETYPE="image/tiff"><mets:FLocat LOCTYPE="URL" xlink:href="00000015.tif"/></mets:file>
+      <mets:file ID="FILE_0016_PRESENTATION" MIMETYPE="image/jpeg"><mets:FLocat LOCTYPE="URL" xlink:href="fehlt_99.jpg"/></mets:file>
     </mets:fileGrp>
     <mets:fileGrp USE="DOWNLOAD_RESOURCE">
       <mets:file ID="FILE_0001_DOWNLOAD_RESOURCE" MIMETYPE="application/pdf"><mets:FLocat LOCTYPE="URL" xlink:href="beilage.pdf"/></mets:file>
@@ -93,6 +94,9 @@
       <mets:div ID="PHYS_0015" ORDER="15" ORDERLABEL="15" TYPE="page">
         <mets:fptr FILEID="FILE_0015_PRESENTATION"/>
       </mets:div>
+      <mets:div ID="PHYS_0016" ORDER="16" ORDERLABEL="16" TYPE="page">
+        <mets:fptr FILEID="FILE_0016_PRESENTATION"/>
+      </mets:div>
     </mets:div>
   </mets:structMap>
   <mets:structLink>
@@ -111,5 +115,6 @@
     <mets:smLink xlink:from="LOG_0000" xlink:to="PHYS_0013"/>
     <mets:smLink xlink:from="LOG_0000" xlink:to="PHYS_0014"/>
     <mets:smLink xlink:from="LOG_0000" xlink:to="PHYS_0015"/>
+    <mets:smLink xlink:from="LOG_0000" xlink:to="PHYS_0016"/>
   </mets:structLink>
 </mets:mets>

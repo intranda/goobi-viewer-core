@@ -51,6 +51,9 @@ import jakarta.ws.rs.core.Response;
 /**
  * Pins the current behaviour of the v2 record image routes for the synthetic media test records.
  *
+ * <p>The tests need the synthetic mediatest records (see {@link MediaTestRecords}) in the Solr index and their files in the data repository
+ * named by the index. Tests whose Javadoc says "pins current behaviour" describe behaviour that is arguably defective and is expected to change.
+ *
  * <p>Requests are made from localhost, so full access for localhost is switched off; otherwise every access condition would be granted. The test
  * configuration limits delivered images to 6x7 pixels and sets the image cache lifetime to 77 seconds.
  */
@@ -61,6 +64,9 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     private static final String INFO = "/info.json";
     private static final String PDF = "/full.pdf";
     private static final String GIF = "/full.gif";
+
+    /** File name that no page of the mediatest records has. */
+    private static final String NAME_NOT_INDEXED = "unbekannt_98.jpg";
 
     private static final String CACHE_IMAGE = "private, max-age=77";
     private static final String CACHE_INFO = "private, no-cache";
@@ -96,6 +102,8 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
+     * Pins current behaviour: the test configuration limits delivered images to 6x7 pixels, so the size the viewer requests is rejected.
+     *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies return 400 for viewer image size above configured maximum image size
      */
@@ -128,6 +136,9 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
+     * Pins current behaviour: the viewer encodes the space as '+'; the access check sees the literal '+', finds no page and treats the open
+     * image as restricted, while the content server decodes the '+' and finds the file.
+     *
      * @see RecordsFilesImageResource#getInfoAsJson()
      * @verifies return info without tiles and with auth services for space in file name of open record
      */
@@ -201,6 +212,8 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
+     * Pins current behaviour: the access check sees the literal '+' of the viewer url, finds no page and denies the open image.
+     *
      * @see RecordsFilesImageResource#getPdf()
      * @verifies return 403 for space in file name of open record
      */
@@ -248,7 +261,8 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
      */
     @Test
     void getImage_shouldRedirect302WhenPageOrderGiven() {
-        String url = "/records/" + MediaTestRecords.OPEN_PI + "/files/images/" + MediaTestRecords.OPEN_PAGE_NAMES.size() + SMALL_IMAGE;
+        int order = MediaTestRecords.OPEN_PAGE_NAMES.indexOf(MediaTestRecords.NAME_TIF) + 1;
+        String url = "/records/" + MediaTestRecords.OPEN_PI + "/files/images/" + order + SMALL_IMAGE;
         try (Response response = get(url)) {
             assertEquals(302, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
@@ -258,6 +272,9 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
+     * Pins current behaviour: the redirect url is built with the unencoded file name, which is not a valid URI; the redirect is dropped and
+     * the page order number is looked up as file name.
+     *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies return 404 when page order resolves to file name with space
      */
@@ -270,6 +287,9 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
+     * Pins current behaviour: the redirect of a v2 request points to the v1 API and encodes the space as %20, unlike the urls the viewer
+     * builds ('+').
+     *
      * @see RecordsFilesImageResource#getInfoAsJson()
      * @verifies redirect 302 to v1 url with percent encoded file name when page order given
      */
@@ -284,30 +304,37 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
+     * Pins current behaviour: a file name unknown to the index is reported as access denied instead of not found.
+     *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies return 403 for file name not in index of open record
      */
     @Test
     void getImage_shouldReturn403ForFileNameNotInIndexOfOpenRecord() {
-        try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, "fehlt_99.jpg", SMALL_IMAGE))) {
+        try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, NAME_NOT_INDEXED, SMALL_IMAGE))) {
             assertEquals(403, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
         }
     }
 
     /**
+     * Pins current behaviour: the image information is not access checked, so an unknown file name ends as not found while the image
+     * request reports access denied.
+     *
      * @see RecordsFilesImageResource#getInfoAsJson()
      * @verifies return 404 for file name not in index of open record
      */
     @Test
     void getInfoAsJson_shouldReturn404ForFileNameNotInIndexOfOpenRecord() {
-        try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, "fehlt_99.jpg", INFO))) {
+        try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, NAME_NOT_INDEXED, INFO))) {
             assertEquals(404, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
         }
     }
 
     /**
+     * Pins current behaviour: the content server falls back to a file with the same base name and another extension.
+     *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies deliver file on disk for indexed name with other extension
      */
@@ -316,6 +343,42 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
         try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.FALLBACK_PI, MediaTestRecords.NAME_FALLBACK_INDEXED, SMALL_IMAGE))) {
             assertEquals(200, response.getStatus());
             assertTrue(response.getHeaderString("Content-Location").endsWith("/" + MediaTestRecords.NAME_FALLBACK_DISK));
+        }
+    }
+
+    /**
+     * Pins current behaviour: the id and the redirect target encode the comma twice ({@code a%252Cb_03.jpg}), unlike the urls the viewer builds
+     * ({@code a%2Cb_03.jpg}).
+     *
+     * @see RecordsFilesImageResource#getInfoAsJson()
+     * @verifies use double encoded comma in id and redirect target
+     */
+    @Test
+    void getInfoAsJson_shouldUseDoubleEncodedCommaInIdAndRedirectTarget() throws IOException {
+        String baseUrl = MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_COMMA, "");
+        String doubleEncoded = CONFIGURED_API_URL + "/records/" + MediaTestRecords.OPEN_PI + "/files/images/a%252Cb_03.jpg";
+        try (Response response = get(baseUrl + INFO)) {
+            assertEquals(200, response.getStatus());
+            JsonNode info = mapper.readTree(response.readEntity(String.class));
+            assertEquals(doubleEncoded, info.get("id").asText());
+        }
+        try (Response response = get(baseUrl)) {
+            assertEquals(303, response.getStatus());
+            assertEquals(doubleEncoded + INFO, response.getLocation().toString());
+        }
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
+     * @verifies return 404 for indexed file missing on disk
+     */
+    @Test
+    void getImage_shouldReturn404ForIndexedFileMissingOnDisk() {
+        for (String suffix : List.of(SMALL_IMAGE, INFO)) {
+            try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_MISSING_ON_DISK, suffix))) {
+                assertEquals(404, response.getStatus(), suffix);
+                assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL), suffix);
+            }
         }
     }
 
