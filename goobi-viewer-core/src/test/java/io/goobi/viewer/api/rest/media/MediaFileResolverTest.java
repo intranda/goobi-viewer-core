@@ -36,12 +36,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,6 +57,9 @@ import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.solr.SolrConstants;
 
 class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -211,6 +216,76 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies deduplicate and limit parts of page range
+     */
+    @Test
+    void resolve_shouldDeduplicateAndLimitPartsOfPageRange() throws Exception {
+        String space = encode(MediaTestRecords.NAME_SPACE);
+        String comma = encode(MediaTestRecords.NAME_COMMA);
+        ResolvedMediaFile resolved =
+                resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, space + "$" + comma + "$" + space + "$" + comma));
+        assertEquals(List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA), resolved.indexedNames());
+        assertEquals(2, resolved.paths().size());
+
+        String maxParts = String.join("$", Collections.nCopies(MediaFileResolver.MAX_PDF_PARTS, space));
+        assertEquals(1, resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, maxParts)).paths().size());
+        MediaRequest tooMany = request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, maxParts + "$" + comma);
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(tooMany));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found if indexed file does not fit kind
+     */
+    @Test
+    void resolve_shouldThrowNotFoundIfIndexedFileDoesNotFitKind() throws Exception {
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_TIF)));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.AUDIO, encode(MediaTestRecords.NAME_SPACE)));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.VIDEO, encode(MediaTestRecords.NAME_SPACE)));
+        assertNotFound(request(MediaTestRecords.AV_PI, MediaFileKind.VIDEO, encode(MediaTestRecords.NAME_AUDIO_MP3)));
+        assertNotFound(request(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, encode(MediaTestRecords.NAME_VIDEO_MP4)));
+        assertNotFound(request(MediaTestRecords.AV_PI, MediaFileKind.PAGE_IMAGE, encode(MediaTestRecords.NAME_VIDEO_MP4)));
+        assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.PAGE_IMAGE, encode(MediaTestRecords.NAME_OBJECT)));
+
+        assertTrue(resolver.resolve(request(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, encode(MediaTestRecords.NAME_AUDIO_MP3))).granted());
+        assertTrue(resolver.resolve(request(MediaTestRecords.AV_PI, MediaFileKind.VIDEO, encode(MediaTestRecords.NAME_VIDEO_WEBM))).granted());
+        assertTrue(resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT))).granted());
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_DOWNLOAD_RESOURCE))
+                .granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies skip base name candidate listed for other page
+     */
+    @Test
+    void resolve_shouldSkipBaseNameCandidateListedForOtherPage() throws Exception {
+        SolrDocument otherPage = new SolrDocument();
+        otherPage.setField(SolrConstants.IDDOC, "other-page");
+        Mockito.doReturn(Optional.of(new IndexMatch(MediaTestRecords.NAME_FALLBACK_DISK, List.of(otherPage))))
+                .when(lookup)
+                .find(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_FALLBACK_DISK, false);
+
+        assertNotFound(request(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_IMAGE, encode(MediaTestRecords.NAME_FALLBACK_INDEXED)));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies derive media download privilege from requested name
+     */
+    @Test
+    void resolve_shouldDeriveMediaDownloadPrivilegeFromRequestedName() throws Exception {
+        ResolvedMediaFile image = resolver.resolve(new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD,
+                encode(MediaTestRecords.NAME_SPACE), Map.of("filename", "x.pdf"), null, anonymous()));
+        assertTrue(image.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES));
+        ResolvedMediaFile pdf = resolver.resolve(new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD,
+                MediaTestRecords.NAME_DOWNLOAD_RESOURCE, Map.of("filename", "x.jpg"), null, anonymous()));
+        assertTrue(pdf.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
+        assertFalse(pdf.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
      * @verifies return denied access for restricted record
      */
     @Test
@@ -285,6 +360,58 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(escape));
         // A page image of the record is no companion file of the model
         assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, model + "/" + folder + "/" + model));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies reject 3d companions that are files of the record
+     */
+    @Test
+    void resolve_shouldReject3dCompanionsThatAreFilesOfTheRecord() throws Exception {
+        String notIndexed = MediaTestRecords.NAME_ON_DISK_NOT_INDEXED;
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.OBJECT_3D_AUX,
+                encode(MediaTestRecords.NAME_SPACE) + "/" + encode("seite 01") + "/" + notIndexed));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.OBJECT_3D_AUX, encode(MediaTestRecords.NAME_SPACE) + "/" + notIndexed));
+        assertNotFound(request(MediaTestRecords.FALLBACK_PI, MediaFileKind.OBJECT_3D_AUX,
+                MediaTestRecords.NAME_FALLBACK_INDEXED + "/00000001/" + MediaTestRecords.NAME_FALLBACK_DISK));
+        assertNotFound(request(MediaTestRecords.FALLBACK_PI, MediaFileKind.OBJECT_3D_AUX,
+                MediaTestRecords.NAME_FALLBACK_INDEXED + "/" + MediaTestRecords.NAME_FALLBACK_DISK));
+        assertNotFound(request(MediaTestRecords.AV_PI, MediaFileKind.OBJECT_3D_AUX,
+                MediaTestRecords.NAME_VIDEO_MP4 + "/clip/" + MediaTestRecords.NAME_VIDEO_WEBM));
+        assertNotFound(request(MediaTestRecords.AV_PI, MediaFileKind.OBJECT_3D_AUX,
+                MediaTestRecords.NAME_VIDEO_MP4 + "/" + MediaTestRecords.NAME_VIDEO_WEBM));
+
+        String model = MediaTestRecords.NAME_OBJECT;
+        String texture = model + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/" + MediaTestRecords.NAME_OBJECT_TEXTURE;
+        assertNotFound(
+                request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, model + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/notiz.txt"));
+        assertTrue(resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX,
+                model + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL)).granted());
+
+        // A companion name that the index lists for the record, or the base name of another page file, belongs to that file
+        Mockito.doReturn(true).when(lookup).isFileNameListed(MediaTestRecords.OBJECT_PI, MediaTestRecords.NAME_OBJECT_TEXTURE);
+        assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, texture));
+        Mockito.reset(lookup);
+        Mockito.doReturn(List.of(model, "textur.png")).when(lookup).findFileNamesByBaseName(MediaTestRecords.OBJECT_PI, "textur");
+        assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, texture));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve again if cached path is no longer confined
+     */
+    @Test
+    void resolve_shouldResolveAgainIfCachedPathIsNoLongerConfined() throws Exception {
+        Path taskFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI).resolve(TASK_ID));
+        Path file = Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
+        MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/" + RESOURCE_NAME, Map.of(),
+                null, new AccessContext(new MockHttpSession(), null, IP_ADDRESS, Optional.empty()));
+        assertEquals(file, resolver.resolve(req).path());
+
+        Files.delete(file);
+        Files.createSymbolicLink(file, Files.writeString(outsideFolder.resolve("geheim.txt"), "secret"));
+
+        assertNotFound(req);
     }
 
     /**

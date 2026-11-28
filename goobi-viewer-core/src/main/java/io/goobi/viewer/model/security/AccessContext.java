@@ -19,13 +19,12 @@
  * You should have received a copy of the GNU General Public License along with
  * this program. If not, see <http://www.gnu.org/licenses/>.
  */
-package io.goobi.viewer.api.rest.media;
+package io.goobi.viewer.model.security;
 
 import java.util.Optional;
 
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
-import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.clients.ClientApplication;
 import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.goobi.viewer.model.security.user.User;
@@ -57,13 +56,15 @@ public record AccessContext(HttpSession session, User user, String ipAddress, Op
     /**
      * Returns the access context of the given request. No session is created.
      *
-     * @param request current request
+     * @param request current request; may be null
      * @return access context with the existing session, the logged in user, the remote address and the client application of the request
      * @should use existing session only
      */
     public static AccessContext of(HttpServletRequest request) {
         HttpSession session = request != null ? request.getSession(false) : null;
-        return new AccessContext(session, AccessConditionUtils.retrieveUserFromContext(session), NetTools.getIpAddress(request),
+        // Without a request, NetTools would log a warning and fall back to the same localhost address
+        String ipAddress = request != null ? NetTools.getIpAddress(request) : NetTools.ADDRESS_LOCALHOST_IPV4;
+        return new AccessContext(session, AccessConditionUtils.retrieveUserFromContext(session), ipAddress,
                 ClientApplicationManager.getClientFromRequest(request));
     }
 

@@ -24,6 +24,8 @@ package io.goobi.viewer.api.rest.media;
 import java.lang.reflect.Method;
 import java.util.Map;
 
+import io.goobi.viewer.model.security.AccessContext;
+
 /**
  * Describes a request for a media file as the resolution needs it.
  *

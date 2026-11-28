@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -317,6 +318,35 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
         assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "seite").isEmpty());
         assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "beilage").isEmpty());
         assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "").isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#findFileNamesByBaseName(String, String)
+     * @verifies return names of all pages with exact base name
+     */
+    @Test
+    void findFileNamesByBaseName_shouldReturnNamesOfAllPagesWithExactBaseName() throws Exception {
+        assertEquals(List.of(MediaTestRecords.NAME_SPACE), lookup.findFileNamesByBaseName(MediaTestRecords.OPEN_PI, "seite 01"));
+        assertEquals(List.of(MediaTestRecords.NAME_OBJECT), lookup.findFileNamesByBaseName(MediaTestRecords.OBJECT_PI, "modell"));
+        assertEquals(List.of(), lookup.findFileNamesByBaseName(MediaTestRecords.OBJECT_PI, "textur"));
+        assertEquals(List.of(), lookup.findFileNamesByBaseName(MediaTestRecords.OPEN_PI, "seite"));
+    }
+
+    /**
+     * @see MediaIndexLookup#isFileNameListed(String, String)
+     * @verifies find names in any file name field
+     */
+    @Test
+    void isFileNameListed_shouldFindNamesInAnyFileNameField() throws Exception {
+        assertTrue(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE));
+        assertTrue(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_DOWNLOAD_RESOURCE));
+        assertTrue(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TRANSCRIPT_VTT));
+        assertTrue(lookup.isFileNameListed(MediaTestRecords.AV_PI, MediaTestRecords.NAME_VIDEO_WEBM));
+        assertTrue(lookup.isFileNameListed(MediaTestRecords.AV_PI, MediaTestRecords.NAME_AUDIO_OGG));
+        assertFalse(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_ON_DISK_NOT_INDEXED));
+        assertFalse(lookup.isFileNameListed(MediaTestRecords.OBJECT_PI, MediaTestRecords.NAME_OBJECT_TEXTURE));
+        assertFalse(lookup.isFileNameListed(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_UMLAUT));
+        assertFalse(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, "seite*"));
     }
 
     /**

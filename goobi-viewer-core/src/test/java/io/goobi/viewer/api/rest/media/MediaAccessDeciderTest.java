@@ -54,6 +54,7 @@ import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
@@ -271,13 +272,44 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
             assertArrayEquals(entry.getValue(), decider.requiredPrivileges(entry.getKey(), null, Map.of(), config).getPrivileges(DocType.PAGE),
                     entry.getKey().name());
         }
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES },
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
                 decider.requiredPrivileges(MediaFileKind.MEDIA_DOWNLOAD, null, Map.of("filename", "bild.jpg"), config).getPrivileges(null));
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
-                decider.requiredPrivileges(MediaFileKind.MEDIA_DOWNLOAD, null, Map.of("filename", "beilage.pdf"), config).getPrivileges(null));
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
-                decider.requiredPrivileges(MediaFileKind.MEDIA_DOWNLOAD, null, Map.of(), config).getPrivileges(null));
         assertThrows(IllegalArgumentException.class, () -> decider.requiredPrivileges(MediaFileKind.EXTERNAL_IMAGE, null, Map.of(), config));
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies require zoom for image routes without region or size
+     */
+    @Test
+    void requiredPrivileges_shouldRequireZoomForImageRoutesWithoutRegionOrSize() throws Exception {
+        Configuration config = limitConfig(UNZOOMED_MAX_WIDTH);
+        assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), Map.of(), config).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+        assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, null, Map.of(), config).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+        assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), Map.of("region", "full"), config)
+                .contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+        for (Method info : List.of(infoMethod(), RecordsFilesImageResource.class.getMethod("getInfoAsXml"),
+                RecordsFilesImageResource.class.getMethod("redirectToCanonicalImageInfo"))) {
+            assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
+                    decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, info, Map.of(), config).getPrivileges(DocType.PAGE), info.getName());
+        }
+        assertFalse(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, null, Map.of(), limitConfig(0)).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+    }
+
+    /**
+     * @see MediaAccessDecider#mediaDownloadPrivileges(String)
+     * @verifies derive privilege from extension
+     */
+    @Test
+    void mediaDownloadPrivileges_shouldDerivePrivilegeFromExtension() {
+        for (String name : List.of("bild.jpg", "BILD.TIF", "scan.png", "grafik.svg")) {
+            assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES }, decider.mediaDownloadPrivileges(name).getPrivileges(null),
+                    name);
+        }
+        for (String name : List.of("beilage.pdf", "archiv.wacz", "modell.obj", "ohne_endung", "bild.jpg.exe")) {
+            assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
+                    decider.mediaDownloadPrivileges(name).getPrivileges(null), name);
+        }
     }
 
     /**
@@ -370,7 +402,7 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies not reuse entry for other name
      */
     @Test
-    void sessionCache_shouldNotReuseEntryForOtherName() throws Exception {
+    void getCachedResolution_shouldNotReuseEntryForOtherName() throws Exception {
         MockHttpSession session = new MockHttpSession();
         ResolvedMediaFile first = resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(session)));
         ResolvedMediaFile second = resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_COMMA, anonymous(session)));
@@ -386,7 +418,7 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies be cleared on record change
      */
     @Test
-    void sessionCache_shouldBeClearedOnRecordChange() throws Exception {
+    void getCachedResolution_shouldBeClearedOnRecordChange() throws Exception {
         MockHttpSession session = new MockHttpSession();
         resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(session)));
         String openKey = cacheKey(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE);
@@ -403,14 +435,14 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies not confuse pi and name boundaries
      */
     @Test
-    void sessionCache_shouldNotConfusePiAndNameBoundaries() throws Exception {
+    void cacheKey_shouldNotConfusePiAndNameBoundaries() throws Exception {
         String shortPiKey = cacheKey("a", "b_c.jpg");
         String longPiKey = cacheKey("a_b", "c.jpg");
         assertNotEquals(shortPiKey, longPiKey);
         assertTrue(shortPiKey.startsWith(IPrivilegeHolder.PREFIX_PRIV));
 
         MockHttpSession session = new MockHttpSession();
-        CachedResolution resolution = new CachedResolution(List.of("x.jpg"), List.of("/x.jpg"), AccessPermission.granted(), true);
+        CachedResolution resolution = new CachedResolution(List.of("x.jpg"), List.of("/x.jpg"), List.of("/"), AccessPermission.granted(), true);
         AccessConditionUtils.switchCurrentRecord(session, "a");
         decider.cacheResolution(session, shortPiKey, resolution);
         decider.cacheResolution(session, longPiKey, resolution);
@@ -425,7 +457,7 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies be cleared on login
      */
     @Test
-    void sessionCache_shouldBeClearedOnLogin() throws Exception {
+    void getCachedResolution_shouldBeClearedOnLogin() throws Exception {
         MockHttpSession session = new MockHttpSession();
         assertFalse(resolver.resolve(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, anonymous(session))).granted());
         // Without clearing, the decision of the anonymous user is reused within the session
@@ -437,16 +469,19 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see MediaAccessDecider.CachedResolution
-     * @verifies survive java serialization
+     * @see MediaAccessDecider#cacheResolution(jakarta.servlet.http.HttpSession, String, CachedResolution)
+     * @verifies store serializable value
      */
     @Test
-    void cachedResolution_shouldSurviveJavaSerialization() throws Exception {
+    void cacheResolution_shouldStoreSerializableValue() throws Exception {
+        MockHttpSession session = new MockHttpSession();
         CachedResolution resolution = new CachedResolution(new ArrayList<>(List.of("a b.jpg")), List.of("/data/media/pi/a b.jpg"),
-                AccessPermission.denied(), false);
+                List.of("/data/media/pi"), AccessPermission.denied(), false);
+        decider.cacheResolution(session, "PRIV_MEDIA|key", resolution);
+
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
-            out.writeObject(resolution);
+            out.writeObject(session.getAttribute("PRIV_MEDIA|key"));
         }
         CachedResolution copy;
         try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
@@ -454,6 +489,7 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         }
         assertEquals(resolution.indexedNames(), copy.indexedNames());
         assertEquals(resolution.paths(), copy.paths());
+        assertEquals(resolution.folders(), copy.folders());
         assertFalse(copy.access().isGranted());
         assertFalse(copy.zoomAllowed());
     }

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.stream.Stream;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -40,6 +41,7 @@ import org.apache.solr.common.SolrDocumentList;
 
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrSearchIndex;
@@ -75,6 +77,13 @@ public class MediaIndexLookup {
     private static final String PLAINTEXT_EXTENSION = ".txt";
     private static final String ALTO_EXTENSION = ".xml";
     private static final String PATH_SEPARATORS = "/\\";
+
+    /** Fields that list single file names of a record (not paths). */
+    static final List<String> FILE_NAME_FIELDS = Stream.concat(
+            Stream.of(SolrConstants.FILENAME, SolrConstants.FILENAME_MP4, SolrConstants.FILENAME_WEBM, SolrConstants.FILENAME_OGG,
+                    SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3, SolrConstants.FILENAME_JSON, SolrConstants.FILENAME_VTT,
+                    SolrConstants.FILENAME_HTML_SANDBOXED, SolrConstants.FILENAME_ALTO_SHORT, SolrConstants.FILENAME_FULLTEXT_SHORT),
+            Stream.of("tif", "jpg", "png", "gif", "jp2", "pdf").map(AccessConditionUtils::getImageFileNameField)).toList();
 
     private final SolrSearchIndex index;
 
@@ -251,8 +260,24 @@ public class MediaIndexLookup {
      * @should pass client values only as value parameters
      */
     public Optional<String> findFileNameByBaseName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
+        return findFileNamesByBaseName(pi, baseName).stream().findFirst();
+    }
+
+    /**
+     * Returns the file names of all pages whose file name without extension is the given base name, in page order.
+     *
+     * <p>The base name is everything before the last dot of the file name. At most {@link #BASE_NAME_MAX_HITS} pages are examined.
+     *
+     * @param pi record identifier
+     * @param baseName file name without extension
+     * @return the file names; empty if no page has a file with that base name
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should return names of all pages with exact base name
+     */
+    public List<String> findFileNamesByBaseName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
         if (StringUtils.isBlank(pi) || StringUtils.isEmpty(baseName)) {
-            return Optional.empty();
+            return List.of();
         }
         SolrQuery query = pageQuery(pi);
         query.addFilterQuery(uncached("{!prefix f=" + SolrConstants.FILENAME + " v=$" + PARAM_BASE_NAME + "}"));
@@ -265,13 +290,54 @@ public class MediaIndexLookup {
             logger.warn("Base name lookup of length {} found {} pages, only the first {} are examined.", baseName.length(), hits.getNumFound(),
                     BASE_NAME_MAX_HITS);
         }
+        List<String> ret = new ArrayList<>();
         for (SolrDocument doc : hits) {
             if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) && doc.getFirstValue(SolrConstants.FILENAME) instanceof String name
                     && baseName.equals(FilenameUtils.getBaseName(name))) {
-                return Optional.of(name);
+                ret.add(name);
             }
         }
-        return Optional.empty();
+        return ret;
+    }
+
+    /**
+     * Checks whether any document of the record lists the given name in one of its file name fields.
+     *
+     * @param pi record identifier
+     * @param name file name
+     * @return true if a document of the record lists the name exactly in one of {@link #FILE_NAME_FIELDS}
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should find names in any file name field
+     * @should pass client values only as value parameters
+     */
+    public boolean isFileNameListed(String pi, String name) throws IndexUnreachableException, PresentationException {
+        if (StringUtils.isBlank(pi) || StringUtils.isEmpty(name)) {
+            return false;
+        }
+        SolrQuery query = new SolrQuery(MAIN_QUERY);
+        List<String> clauses = new ArrayList<>();
+        int i = 0;
+        for (String field : FILE_NAME_FIELDS) {
+            i++;
+            query.set("f" + i, termQuery(field, PARAM_FILE_NAME));
+            clauses.add("$f" + i);
+        }
+        query.addFilterQuery(uncached(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI)));
+        query.addFilterQuery(uncached(boolQuery("should", clauses)));
+        query.set(PARAM_PI, pi);
+        query.set(PARAM_FILE_NAME, name);
+        query.setRows(MAX_HITS);
+        Set<String> fields = new LinkedHashSet<>(FILE_NAME_FIELDS);
+        fields.add(SolrConstants.PI_TOPSTRUCT);
+        query.setFields(fields.toArray(String[]::new));
+
+        for (SolrDocument doc : index.searchWithLocalParams(query)) {
+            if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) && FILE_NAME_FIELDS.stream().anyMatch(field -> hasValue(doc, field, name))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static SolrQuery pageQuery(String pi) {
@@ -326,7 +392,8 @@ public class MediaIndexLookup {
 
     private static Set<String> fieldList(MediaFileKind kind) {
         Set<String> fields = new LinkedHashSet<>(List.of(SolrConstants.IDDOC, SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE,
-                SolrConstants.ACCESSCONDITION, SolrConstants.ORDER, SolrConstants.THUMBNAIL, SolrConstants.FILENAME_ALTO_SHORT));
+                SolrConstants.ACCESSCONDITION, SolrConstants.ORDER, SolrConstants.THUMBNAIL, SolrConstants.FILENAME_ALTO_SHORT,
+                SolrConstants.MIMETYPE));
         fields.addAll(kind.indexFields());
         return fields;
     }

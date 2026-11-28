@@ -45,7 +45,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
@@ -61,6 +60,7 @@ import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.AdminLoggedInBinding;
 import io.goobi.viewer.api.rest.bindings.MediaResourceBinding;
 import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
+import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.api.rest.model.MediaResourceHelper;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
@@ -113,10 +113,6 @@ import jakarta.ws.rs.core.StreamingOutput;
 public class ObjectResource {
 
     private static final Logger logger = LogManager.getLogger(ObjectResource.class);
-
-    private static final Set<String> MODEL_EXTENSIONS = Set.of("obj", "ply", "stl", "fbx", "3ds", "gltf", "glb", "x3d", "x3dv", "x3db");
-    /** Files loaded relative to a model file: OBJ materials and glTF buffers. */
-    private static final Set<String> COMPANION_EXTENSIONS = Set.of("mtl", "bin");
 
     @Context
     private HttpServletRequest servletRequest;
@@ -500,7 +496,7 @@ public class ObjectResource {
      * @should return false for companion files
      */
     static boolean isModelFile(String name) {
-        return isPlainFileName(name) && MODEL_EXTENSIONS.contains(FilenameUtils.getExtension(name).toLowerCase(Locale.ROOT));
+        return isPlainFileName(name) && MediaPaths.MODEL_EXTENSIONS.contains(FilenameUtils.getExtension(name).toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -513,7 +509,7 @@ public class ObjectResource {
      */
     static boolean isObjectFile(String name) {
         return isModelFile(name)
-                || isPlainFileName(name) && COMPANION_EXTENSIONS.contains(FilenameUtils.getExtension(name).toLowerCase(Locale.ROOT));
+                || isPlainFileName(name) && MediaPaths.COMPANION_EXTENSIONS.contains(FilenameUtils.getExtension(name).toLowerCase(Locale.ROOT));
     }
 
     /**

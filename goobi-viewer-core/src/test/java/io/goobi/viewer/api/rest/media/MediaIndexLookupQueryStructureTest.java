@@ -162,4 +162,21 @@ class MediaIndexLookupQueryStructureTest {
         assertStructure(query, Map.of("pi", PI, "bn", BASE_NAME + "."), PI, BASE_NAME, "evil", "bad");
         assertEquals(String.valueOf(MediaIndexLookup.BASE_NAME_MAX_HITS), query.get("rows"));
     }
+
+    /**
+     * @see MediaIndexLookup#isFileNameListed(String, String)
+     * @verifies pass client values only as value parameters
+     */
+    @Test
+    void isFileNameListed_shouldPassClientValuesOnlyAsValueParameters() throws Exception {
+        lookup.isFileNameListed(PI, NAME);
+        SolrQuery query = capturedQuery();
+        Map<String, String> expected = new HashMap<>();
+        expected.put("pi", PI);
+        expected.put("fn", NAME);
+        assertStructure(query, expected, PI, NAME, "evil", "bad");
+        for (String field : MediaIndexLookup.FILE_NAME_FIELDS) {
+            assertTrue(query.get("fl").contains(field), field);
+        }
+    }
 }

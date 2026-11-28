@@ -21,16 +21,16 @@
  */
 package io.goobi.viewer.api.rest.media;
 
-import java.io.IOException;
 import java.io.Serializable;
 import java.lang.reflect.Method;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
@@ -45,11 +45,11 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.RequiredPrivileges;
-import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import jakarta.servlet.http.HttpSession;
@@ -63,14 +63,17 @@ import jakarta.ws.rs.Path;
  * <table>
  * <caption>Required privileges</caption>
  * <tr><th>Kind</th><th>Privileges</th><th>Checked against</th></tr>
- * <tr><td>PAGE_IMAGE: info, IIIF image, full.gif</td><td>VIEW_IMAGES*, plus ZOOM_IMAGES if a maximum unzoomed width is configured and the
- * region is not full/square or the width exceeds the limit or cannot be determined; full.gif counts as region full, size max</td>
+ * <tr><td>PAGE_IMAGE: info.json, info.xml, resource root</td><td>VIEW_IMAGES*</td><td>every document listing the file</td></tr>
+ * <tr><td>PAGE_IMAGE: any other method (IIIF image, full.gif, unknown)</td><td>VIEW_IMAGES*, plus ZOOM_IMAGES if a maximum unzoomed width is
+ * configured and the region is not full/square or the width exceeds the limit or cannot be determined (also if region or size are missing);
+ * full.gif counts as region full, size max</td>
  * <td>every document listing the file</td></tr>
  * <tr><td>PAGE_IMAGE: thumbnail (region full, width at most the thumbnail width)</td><td>VIEW_THUMBNAILS</td>
  * <td>every document listing the file, including the work thumbnail</td></tr>
  * <tr><td>PAGE_PDF</td><td>VIEW_IMAGES and DOWNLOAD_PAGE_PDF*</td><td>every document listing each page</td></tr>
  * <tr><td>ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT</td><td>VIEW_FULLTEXT</td><td>every document listing the file</td></tr>
- * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES</td>
+ * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES (see
+ * {@link #mediaDownloadPrivileges(String)}; {@link #requiredPrivileges(MediaFileKind, Method, Map, Configuration)} returns the latter)</td>
  * <td>every document listing the file</td></tr>
  * <tr><td>AUDIO / VIDEO</td><td>VIEW_AUDIO / VIEW_VIDEO</td><td>every document listing the file</td></tr>
  * <tr><td>OBJECT_3D, OBJECT_3D_AUX</td><td>VIEW_IMAGES*</td><td>every document listing the model</td></tr>
@@ -90,12 +93,15 @@ public class MediaAccessDecider {
 
     static final String PARAM_REGION = "region";
     static final String PARAM_SIZE = "size";
-    static final String PARAM_FILENAME = "filename";
 
     private static final String REGION_FULL = "full";
     private static final String REGION_SQUARE = "square";
     private static final String SIZE_MAX = "max";
     private static final String GIF_RESOURCE_PATH = "/full.gif";
+    private static final Set<String> INFO_RESOURCE_PATHS = Set.of("/info.json", "/info.xml");
+    /** Extensions of files that the media download route delivers with the image download privilege. */
+    private static final Set<String> DOWNLOAD_IMAGE_EXTENSIONS =
+            Set.of("tif", "tiff", "jpg", "jpeg", "jpe", "png", "jp2", "jpx", "j2k", "gif", "webp", "bmp", "svg");
     private static final String QUERY_PREFIX_IDDOC = SolrConstants.IDDOC + ":";
 
     /**
@@ -103,11 +109,12 @@ public class MediaAccessDecider {
      *
      * @param indexedNames file names as listed in the index
      * @param paths logical, confined paths as strings
+     * @param folders folder each path was confined to, as strings
      * @param access access decision
      * @param zoomAllowed true if zooming is allowed
-     * @should survive java serialization
      */
-    record CachedResolution(List<String> indexedNames, List<String> paths, AccessPermission access, boolean zoomAllowed) implements Serializable {
+    record CachedResolution(List<String> indexedNames, List<String> paths, List<String> folders, AccessPermission access, boolean zoomAllowed)
+            implements Serializable {
 
         private static final long serialVersionUID = 2735113469231504312L;
 
@@ -116,12 +123,14 @@ public class MediaAccessDecider {
          *
          * @param indexedNames file names as listed in the index
          * @param paths logical, confined paths as strings
+         * @param folders folder each path was confined to, as strings
          * @param access access decision
          * @param zoomAllowed true if zooming is allowed
          */
         CachedResolution {
             indexedNames = List.copyOf(indexedNames);
             paths = List.copyOf(paths);
+            folders = List.copyOf(folders);
         }
     }
 
@@ -142,6 +151,7 @@ public class MediaAccessDecider {
      * @should require thumbnail privilege for small full image
      * @should map download resources to born digital privilege
      * @should require privileges of the route for other kinds
+     * @should require zoom for image routes without region or size
      */
     public RequiredPrivileges requiredPrivileges(MediaFileKind kind, Method resourceMethod, Map<String, String> decodedPathParams,
             Configuration config) {
@@ -151,8 +161,7 @@ public class MediaAccessDecider {
             case PAGE_PDF -> withBornDigitalResources(
                     RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
             case ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT, TEI, CMDI -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT);
-            case MEDIA_DOWNLOAD -> RequiredPrivileges.of(isImageFileName(params.get(PARAM_FILENAME)) ? IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES
-                    : IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
+            case MEDIA_DOWNLOAD -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
             case AUDIO -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_AUDIO);
             case VIDEO -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_VIDEO);
             case OBJECT_3D, OBJECT_3D_AUX -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES));
@@ -165,16 +174,14 @@ public class MediaAccessDecider {
     }
 
     private static RequiredPrivileges imagePrivileges(Method resourceMethod, Map<String, String> params, Configuration config) {
-        String region;
-        String size;
+        if (isInfoMethod(resourceMethod)) {
+            return withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES));
+        }
+        String region = params.get(PARAM_REGION);
+        String size = params.get(PARAM_SIZE);
         if (isGifMethod(resourceMethod)) {
             region = REGION_FULL;
             size = SIZE_MAX;
-        } else if (params.containsKey(PARAM_REGION) || params.containsKey(PARAM_SIZE)) {
-            region = params.get(PARAM_REGION);
-            size = params.get(PARAM_SIZE);
-        } else {
-            return withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES));
         }
 
         OptionalInt width = requestedWidth(size);
@@ -187,6 +194,21 @@ public class MediaAccessDecider {
             return withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES));
         }
         return withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES));
+    }
+
+    /**
+     * Checks whether the resource method delivers image information instead of image data: <code>info.json</code>, <code>info.xml</code> or the
+     * resource root, which redirects to <code>info.json</code>.
+     *
+     * @param resourceMethod matched resource method; may be null
+     * @return true for information routes; false otherwise, including an unknown method
+     */
+    private static boolean isInfoMethod(Method resourceMethod) {
+        if (resourceMethod == null) {
+            return false;
+        }
+        Path path = resourceMethod.getAnnotation(Path.class);
+        return path == null || INFO_RESOURCE_PATHS.contains(path.value());
     }
 
     private static boolean isGifMethod(Method resourceMethod) {
@@ -214,16 +236,16 @@ public class MediaAccessDecider {
         }
     }
 
-    private static boolean isImageFileName(String fileName) {
-        if (fileName == null) {
-            return false;
-        }
-        try {
-            var name = Paths.get(fileName).getFileName();
-            return name != null && MimeType.of(name).isImage();
-        } catch (IOException | InvalidPathException e) {
-            return false;
-        }
+    /**
+     * Returns the privileges for the media download route, which depend on the type of the requested file.
+     *
+     * @param canonicalName canonical requested file name, which equals the indexed name
+     * @return {@link IPrivilegeHolder#PRIV_DOWNLOAD_IMAGES} for image file names, otherwise {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES}
+     * @should derive privilege from extension
+     */
+    public RequiredPrivileges mediaDownloadPrivileges(String canonicalName) {
+        return RequiredPrivileges.of(DOWNLOAD_IMAGE_EXTENSIONS.contains(FilenameUtils.getExtension(canonicalName).toLowerCase(Locale.ROOT))
+                ? IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES : IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
     }
 
     private static RequiredPrivileges withBornDigitalResources(RequiredPrivileges privileges) {
@@ -371,6 +393,7 @@ public class MediaAccessDecider {
      * @param session HTTP session; may be null
      * @param key cache key from {@link #cacheKey(MediaFileKind, RequiredPrivileges, String, String)}
      * @param resolution resolution to cache
+     * @should store serializable value
      */
     void cacheResolution(HttpSession session, String key, CachedResolution resolution) {
         AccessConditionUtils.addSessionPermission(key, resolution, session);

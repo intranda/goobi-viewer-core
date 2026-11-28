@@ -46,7 +46,6 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jboss.weld.contexts.ContextNotActiveException;
 
-import io.goobi.viewer.api.rest.media.AccessContext;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.NetTools;
@@ -1109,45 +1108,10 @@ public final class AccessConditionUtils {
      */
     public static AccessPermission checkAccessPermissionByIdentifierAndLogId(String identifier, String logId, String privilegeName,
             HttpServletRequest request) throws IndexUnreachableException, DAOException, RecordNotFoundException {
-        // logger.trace("checkAccessPermissionByIdentifierAndLogId({}, {}, {})", identifier, logId, privilegeName); //NOSONAR Debug
         if (StringUtils.isEmpty(identifier)) {
             return AccessPermission.denied();
         }
-
-        String attributeName = IPrivilegeHolder.PREFIX_PRIV + privilegeName + "_" + identifier + "_" + logId;
-        AccessPermission ret = (AccessPermission) getSessionPermission(attributeName, request != null ? request.getSession(false) : null);
-        if (ret != null) {
-            // logger.trace("Permission '{}' already in session: {}", attributeName, ret.isGranted()); //NOSONAR Debug
-            return ret;
-        }
-
-        String query = buildAccessCheckQueryForIdentifierAndLogId(identifier, logId);
-        // Fetch two rows so that an ambiguous LOGID can be detected
-        int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
-
-        try {
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, rows, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
-            if (results == null || results.isEmpty()) {
-                throw new RecordNotFoundException(identifier);
-            }
-            if (results.size() > 1) {
-                // A LOGID must identify exactly one structure element; never let an arbitrary match decide (GVC-2026-31)
-                logger.warn("More than one structure element found for {}/{}, denying access.", identifier, logId);
-                return AccessPermission.denied();
-            }
-
-            ret = checkAccessPermissionBySolrDoc(results.get(0), query, privilegeName, request);
-
-            // Add permission check outcome to user session
-            addSessionPermission(attributeName, ret, request != null ? request.getSession(false) : null);
-
-            return ret;
-        } catch (PresentationException e) {
-            logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
-            return AccessPermission.denied();
-        }
+        return checkAccessPermissionByIdentifierAndLogIdInContext(identifier, logId, privilegeName, AccessContext.of(request));
     }
 
     /**
@@ -1178,6 +1142,7 @@ public final class AccessConditionUtils {
         }
 
         String query = buildAccessCheckQueryForIdentifierAndLogId(identifier, logId);
+        // Fetch two rows so that an ambiguous LOGID can be detected
         int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
         try {
             SolrDocumentList results = DataManager.getInstance()
@@ -1187,6 +1152,7 @@ public final class AccessConditionUtils {
                 throw new RecordNotFoundException(identifier);
             }
             if (results.size() > 1) {
+                // A LOGID must identify exactly one structure element; never let an arbitrary match decide
                 logger.warn("More than one structure element found for {}/{}, denying access.", identifier, logId);
                 return AccessPermission.denied();
             }

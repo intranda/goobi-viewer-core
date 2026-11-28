@@ -55,7 +55,6 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
-import io.goobi.viewer.api.rest.media.AccessContext;
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;

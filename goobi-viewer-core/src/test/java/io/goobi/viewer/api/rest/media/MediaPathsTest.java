@@ -141,6 +141,20 @@ class MediaPathsTest {
     }
 
     /**
+     * @see MediaPaths#baseNameCandidates(Path, String, Set)
+     * @verifies list same named images sorted
+     */
+    @Test
+    void baseNameCandidates_shouldListSameNamedImagesSorted() throws IOException {
+        Path folder = Files.createDirectory(tmp.resolve("pi"));
+        for (String name : List.of("1.tif", "1.png", "1.JPG", "1.xml", "10.jpg")) {
+            Files.writeString(folder.resolve(name), "x");
+        }
+        assertEquals(List.of("1.JPG", "1.png"), MediaPaths.baseNameCandidates(folder, "1.tif", MediaPaths.IMAGE_EXTENSIONS));
+        assertEquals(List.of(), MediaPaths.baseNameCandidates(tmp.resolve("missing"), "1.tif", MediaPaths.IMAGE_EXTENSIONS));
+    }
+
+    /**
      * @see MediaPaths#confineWithBaseNameFallback(Path, String, Set)
      * @verifies find a jpg for an indexed tif
      */

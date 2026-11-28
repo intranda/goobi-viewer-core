@@ -46,6 +46,10 @@ public final class MediaPaths {
 
     /** Extensions of image files that may stand in for an indexed file name. */
     public static final Set<String> IMAGE_EXTENSIONS = Set.of("tif", "tiff", "jpg", "jpeg", "png", "jp2", "gif", "webp");
+    /** Extensions of 3D model files. */
+    public static final Set<String> MODEL_EXTENSIONS = Set.of("obj", "ply", "stl", "fbx", "3ds", "gltf", "glb", "x3d", "x3dv", "x3db");
+    /** Files loaded relative to a model file: OBJ materials and glTF buffers. */
+    public static final Set<String> COMPANION_EXTENSIONS = Set.of("mtl", "bin");
 
     private static final String GIF_EXTENSION = ".gif";
     private static final byte[] GIF87A = "GIF87a".getBytes(StandardCharsets.US_ASCII);
@@ -111,30 +115,44 @@ public final class MediaPaths {
         if (exact.isPresent()) {
             return exact;
         }
-        String baseName = baseName(indexedName);
-        List<String> candidates = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folder)) {
-            for (Path entry : stream) {
-                String name = entry.getFileName().toString();
-                int dot = name.lastIndexOf('.');
-                if (dot > 0 && baseName(name).equalsIgnoreCase(baseName)
-                        && imageExtensions.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT))) {
-                    candidates.add(name);
-                }
-            }
-        } catch (NoSuchFileException | NotDirectoryException e) {
-            return Optional.empty();
-        } catch (DirectoryIteratorException e) {
-            throw e.getCause();
-        }
-        candidates.sort(null);
-        for (String candidate : candidates) {
+        for (String candidate : baseNameCandidates(folder, indexedName, imageExtensions)) {
             Optional<Path> confined = confine(folder, List.of(candidate));
             if (confined.isPresent()) {
                 return confined;
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Lists the names of the entries in the folder that have the base name of the indexed name and one of the given extensions.
+     *
+     * @param folder base folder
+     * @param indexedName indexed file name
+     * @param imageExtensions lower-case extensions accepted for the fallback
+     * @return the names sorted, without the indexed name itself; empty if the folder does not exist. The entries are not confined yet.
+     * @throws IOException on I/O errors other than a missing folder; the message may contain a path, so callers must not expose it
+     * @should list same named images sorted
+     */
+    public static List<String> baseNameCandidates(Path folder, String indexedName, Set<String> imageExtensions) throws IOException {
+        String baseName = baseName(indexedName);
+        List<String> candidates = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folder)) {
+            for (Path entry : stream) {
+                String name = entry.getFileName().toString();
+                int dot = name.lastIndexOf('.');
+                if (dot > 0 && !name.equals(indexedName) && baseName(name).equalsIgnoreCase(baseName)
+                        && imageExtensions.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT))) {
+                    candidates.add(name);
+                }
+            }
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            return List.of();
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
+        }
+        candidates.sort(null);
+        return candidates;
     }
 
     /**

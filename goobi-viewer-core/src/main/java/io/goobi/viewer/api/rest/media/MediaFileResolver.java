@@ -26,8 +26,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -48,21 +52,48 @@ import io.goobi.viewer.solr.SolrConstants;
 
 /**
  * Resolves a requested media file to a confined path and decides access to it, in this order: canonicalization of the raw name, lookup in the
- * index (or the folder for kinds without index entries), confinement of the path built from the indexed name, access decision.
+ * index (or the folder for kinds without index entries), check that the indexed file fits the requested kind, confinement of the path built
+ * from the indexed name, access decision.
  *
  * <p>Resolutions of record files are cached in the session of the access context, keyed by kind, required privileges, record and canonical
- * requested name. Not found results are not cached.
+ * requested name. A cached resolution is only used while its paths are still confined to their folders. Not found results are not cached.
  */
 public class MediaFileResolver {
+
+    /** Maximum number of files in one page range request. */
+    public static final int MAX_PDF_PARTS = 500;
 
     private static final String MSG_NOT_FOUND = "Requested file not found";
     private static final String PLAINTEXT_EXTENSION = ".txt";
     private static final String ALTO_EXTENSION = ".xml";
+    private static final String PDF_EXTENSION = "pdf";
     private static final String NAME_SEPARATOR_MULTI_FILE = "$";
     private static final String NAME_SEPARATOR_PATH = "/";
+    private static final String MIMETYPE_PREFIX_AUDIO = "audio/";
+    private static final String MIMETYPE_PREFIX_VIDEO = "video/";
+    private static final Set<String> AUDIO_EXTENSIONS = Set.of("mp3", "mpga", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac");
+    private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "m4v", "webm", "ogv", "mov", "mkv");
 
     private final MediaIndexLookup lookup;
     private final MediaAccessDecider decider;
+
+    /**
+     * Holds a resolved file together with the folder it is confined to.
+     *
+     * @param folder folder the file was confined to
+     * @param path logical path of the file
+     */
+    private record Located(Path folder, Path path) {
+    }
+
+    /**
+     * Holds a resolution together with the folders its paths are confined to.
+     *
+     * @param file resolved file
+     * @param folders folder of each path
+     */
+    private record Resolution(ResolvedMediaFile file, List<Path> folders) {
+    }
 
     /**
      * Creates a new MediaFileResolver instance that uses the search index of the application.
@@ -87,8 +118,10 @@ public class MediaFileResolver {
      *
      * @param req media request
      * @return the resolved file; access may be denied, which is no error
-     * @throws InvalidMediaFileNameException if the raw name violates the canonicalization rules
-     * @throws MediaFileNotFoundException if the file is not listed for the record, does not exist or lies outside its folder
+     * @throws InvalidMediaFileNameException if the raw name violates the canonicalization rules or a page range has more than
+     *             {@link #MAX_PDF_PARTS} parts
+     * @throws MediaFileNotFoundException if the file is not listed for the record, does not fit the requested kind, does not exist or lies
+     *             outside its folder
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects a query
      * @throws DAOException if the license types cannot be loaded
@@ -102,11 +135,17 @@ public class MediaFileResolver {
      * @should throw not found for file on disk not in index
      * @should resolve each part of page range
      * @should throw not found if any part is unknown
+     * @should deduplicate and limit parts of page range
      * @should return denied access for restricted record
      * @should confine non indexed kinds to folder
      * @should resolve 3d aux only inside model folder
+     * @should reject 3d companions that are files of the record
+     * @should throw not found if indexed file does not fit kind
+     * @should skip base name candidate listed for other page
      * @should resolve plain text of page listed by alto name
      * @should reuse cached resolution for same request
+     * @should resolve again if cached path is no longer confined
+     * @should derive media download privilege from requested name
      * @should resolve cms media in its folder
      * @should throw illegal argument exception for external image
      */
@@ -125,32 +164,38 @@ public class MediaFileResolver {
         }
 
         Configuration config = DataManager.getInstance().getConfiguration();
-        RequiredPrivileges privileges = decider.requiredPrivileges(kind, req.resourceMethod(), req.decodedPathParams(), config);
+        RequiredPrivileges privileges = kind == MediaFileKind.MEDIA_DOWNLOAD ? decider.mediaDownloadPrivileges(names.get(0))
+                : decider.requiredPrivileges(kind, req.resourceMethod(), req.decodedPathParams(), config);
         String key = MediaAccessDecider.cacheKey(kind, privileges, req.pi(),
                 String.join(kind.multiFile() ? NAME_SEPARATOR_MULTI_FILE : NAME_SEPARATOR_PATH, names));
         Optional<CachedResolution> cached = decider.getCachedResolution(req.access().session(), req.pi(), key);
-        if (cached.isPresent()) {
+        if (cached.isPresent() && isStillConfined(cached.get())) {
             CachedResolution c = cached.get();
             return new ResolvedMediaFile(req.pi(), kind, c.indexedNames(), c.paths().stream().map(Paths::get).toList(), null, c.access(),
                     privileges, c.zoomAllowed());
         }
 
-        ResolvedMediaFile ret;
+        Resolution resolution;
         if (kind.indexed()) {
-            ret = resolveIndexed(req, names, privileges, config);
+            resolution = resolveIndexed(req, names, privileges, config);
         } else if (kind == MediaFileKind.OBJECT_3D_AUX) {
-            ret = resolveObjectCompanion(req, names, privileges, config);
+            resolution = resolveObjectCompanion(req, names, privileges, config);
         } else {
-            ret = resolveInRecordFolder(req, names, privileges, config);
+            resolution = resolveInRecordFolder(req, names, privileges, config);
         }
-        decider.cacheResolution(req.access().session(), key,
-                new CachedResolution(ret.indexedNames(), ret.paths().stream().map(Path::toString).toList(), ret.access(), ret.zoomAllowed()));
+        ResolvedMediaFile ret = resolution.file();
+        decider.cacheResolution(req.access().session(), key, new CachedResolution(ret.indexedNames(), toStrings(ret.paths()),
+                toStrings(resolution.folders()), ret.access(), ret.zoomAllowed()));
         return ret;
     }
 
     private static List<String> canonicalNames(MediaFileKind kind, String rawParam) {
         if (kind.multiFile()) {
-            return MediaFileName.canonicalizeMulti(rawParam);
+            List<String> parts = MediaFileName.canonicalizeMulti(rawParam);
+            if (parts.size() > MAX_PDF_PARTS) {
+                throw new InvalidMediaFileNameException("Too many files requested");
+            }
+            return List.copyOf(new LinkedHashSet<>(parts));
         }
         if (kind.multiSegment() || kind == MediaFileKind.TEMP_MEDIA) {
             List<String> segments = MediaFileName.canonicalizePath(rawParam);
@@ -167,18 +212,49 @@ public class MediaFileResolver {
         return PIValidator.validatePi(pi) && !StringUtils.containsAny(pi, '/', '\\');
     }
 
-    private ResolvedMediaFile resolveIndexed(MediaRequest req, List<String> names, RequiredPrivileges privileges, Configuration config)
+    /**
+     * Checks whether every cached path still lies inside its folder.
+     *
+     * @param cached cached resolution
+     * @return true if every path is still a readable regular file inside its folder
+     * @throws IOException on file system errors other than a missing file
+     */
+    private static boolean isStillConfined(CachedResolution cached) throws IOException {
+        if (cached.paths().size() != cached.folders().size()) {
+            return false;
+        }
+        for (int i = 0; i < cached.paths().size(); i++) {
+            Path folder = Paths.get(cached.folders().get(i));
+            Path path = Paths.get(cached.paths().get(i));
+            List<String> segments = new ArrayList<>();
+            for (Path segment : folder.relativize(path)) {
+                segments.add(segment.toString());
+            }
+            if (segments.isEmpty() || segments.contains("..") || !MediaPaths.confine(folder, segments).equals(Optional.of(path))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Resolution resolveIndexed(MediaRequest req, List<String> names, RequiredPrivileges privileges, Configuration config)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
         MediaFileKind kind = req.kind();
         boolean thumbnailRequest = privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
         List<IndexMatch> matches = new ArrayList<>(names.size());
         List<String> indexedNames = new ArrayList<>(names.size());
         List<Path> paths = new ArrayList<>(names.size());
+        List<Path> folders = new ArrayList<>(names.size());
         for (String name : names) {
             IndexMatch match = lookup.find(req.pi(), kind, name, thumbnailRequest).orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
+            if (!fitsKind(kind, match)) {
+                throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+            }
+            Located located = locateIndexedFile(req.pi(), kind, match, config).orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
             matches.add(match);
             indexedNames.add(match.indexedName());
-            paths.add(locateIndexedFile(req.pi(), kind, match, config).orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND)));
+            paths.add(located.path());
+            folders.add(located.folder());
         }
 
         AccessPermission access = null;
@@ -194,11 +270,48 @@ public class MediaFileResolver {
             zoomAllowed = access.isGranted()
                     && (privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES) || decider.isZoomAllowed(req, matches.get(0)));
         }
-        return new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, privileges, zoomAllowed);
+        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, privileges, zoomAllowed), folders);
+    }
+
+    /**
+     * Checks whether the indexed file fits the requested kind, so that e.g. the audio route cannot deliver page images.
+     *
+     * @param kind requested kind
+     * @param match index match
+     * @return true if the file type of the match fits the kind
+     */
+    private static boolean fitsKind(MediaFileKind kind, IndexMatch match) {
+        String extension = extension(match.indexedName());
+        return switch (kind) {
+            case PAGE_IMAGE, PAGE_PDF -> MediaPaths.IMAGE_EXTENSIONS.contains(extension) || PDF_EXTENSION.equals(extension);
+            case AUDIO -> fitsMediaType(match, MIMETYPE_PREFIX_AUDIO, AUDIO_EXTENSIONS);
+            case VIDEO -> fitsMediaType(match, MIMETYPE_PREFIX_VIDEO, VIDEO_EXTENSIONS);
+            case OBJECT_3D -> MediaPaths.MODEL_EXTENSIONS.contains(extension);
+            default -> true;
+        };
+    }
+
+    /**
+     * Checks the MIME type of the documents; only if none of them has one, the extension of the indexed name decides.
+     */
+    private static boolean fitsMediaType(IndexMatch match, String mimeTypePrefix, Set<String> extensions) {
+        List<String> mimeTypes = match.documents()
+                .stream()
+                .map(doc -> doc.getFirstValue(SolrConstants.MIMETYPE))
+                .filter(String.class::isInstance)
+                .map(String.class::cast)
+                .toList();
+        if (!mimeTypes.isEmpty()) {
+            return mimeTypes.stream().anyMatch(mimeType -> mimeType.toLowerCase(Locale.ROOT).startsWith(mimeTypePrefix));
+        }
+        return extensions.contains(extension(match.indexedName()));
     }
 
     /**
      * Finds the file of an index match in the folders of its kind, the preferred folder first.
+     *
+     * <p>For images, a file with the same base name stands in for a missing indexed file, unless that file is listed in the index for another
+     * document, whose access conditions would then be bypassed.
      *
      * @param pi record identifier
      * @param kind kind of the file
@@ -206,18 +319,20 @@ public class MediaFileResolver {
      * @param config viewer configuration
      * @return the confined path; empty if the file exists in none of the folders
      * @throws IOException on file system errors other than a missing file
-     * @throws IndexUnreachableException if the data repository cannot be looked up
-     * @throws PresentationException if the data repository cannot be looked up
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
      */
-    private static Optional<Path> locateIndexedFile(String pi, MediaFileKind kind, IndexMatch match, Configuration config)
+    private Optional<Located> locateIndexedFile(String pi, MediaFileKind kind, IndexMatch match, Configuration config)
             throws IOException, PresentationException, IndexUnreachableException {
         boolean imageKind = kind == MediaFileKind.PAGE_IMAGE || kind == MediaFileKind.PAGE_PDF;
         for (String folderName : kind.folderNames(config)) {
             Path folder = DataFileTools.getDataFolder(pi, folderName);
-            Optional<Path> path = imageKind ? MediaPaths.confineWithBaseNameFallback(folder, match.indexedName(), MediaPaths.IMAGE_EXTENSIONS)
-                    : MediaPaths.confine(folder, List.of(match.indexedName()));
+            Optional<Path> path = MediaPaths.confine(folder, List.of(match.indexedName()));
+            if (path.isEmpty() && imageKind) {
+                path = confineBaseNameCandidate(pi, folder, match);
+            }
             if (path.isPresent()) {
-                return path;
+                return Optional.of(new Located(folder, path.get()));
             }
         }
         if (kind == MediaFileKind.PLAINTEXT && match.indexedName().endsWith(PLAINTEXT_EXTENSION)) {
@@ -225,9 +340,10 @@ public class MediaFileResolver {
             String altoName = match.indexedName().substring(0, match.indexedName().length() - PLAINTEXT_EXTENSION.length()) + ALTO_EXTENSION;
             if (match.documents().stream().anyMatch(doc -> hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName))) {
                 for (String folderName : MediaFileKind.ALTO.folderNames(config)) {
-                    Optional<Path> path = MediaPaths.confine(DataFileTools.getDataFolder(pi, folderName), List.of(altoName));
+                    Path folder = DataFileTools.getDataFolder(pi, folderName);
+                    Optional<Path> path = MediaPaths.confine(folder, List.of(altoName));
                     if (path.isPresent()) {
-                        return path;
+                        return Optional.of(new Located(folder, path.get()));
                     }
                 }
             }
@@ -235,42 +351,75 @@ public class MediaFileResolver {
         return Optional.empty();
     }
 
+    private Optional<Path> confineBaseNameCandidate(String pi, Path folder, IndexMatch match)
+            throws IOException, IndexUnreachableException, PresentationException {
+        Set<Object> matchIddocs = new HashSet<>();
+        for (SolrDocument doc : match.documents()) {
+            matchIddocs.add(doc.getFirstValue(SolrConstants.IDDOC));
+        }
+        for (String candidate : MediaPaths.baseNameCandidates(folder, match.indexedName(), MediaPaths.IMAGE_EXTENSIONS)) {
+            Optional<IndexMatch> listed = lookup.find(pi, MediaFileKind.PAGE_IMAGE, candidate, false);
+            if (listed.isPresent()
+                    && listed.get().documents().stream().anyMatch(doc -> !matchIddocs.contains(doc.getFirstValue(SolrConstants.IDDOC)))) {
+                continue;
+            }
+            Optional<Path> path = MediaPaths.confine(folder, List.of(candidate));
+            if (path.isPresent()) {
+                return path;
+            }
+        }
+        return Optional.empty();
+    }
+
     /**
-     * Resolves a companion file of a 3D model. The model must be listed in the index; the companion file must lie in the companion folder
-     * <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> or directly in <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file directly in
-     * the media folder that is listed in the index is no companion file; it is only delivered through its own route.
+     * Resolves a companion file of a 3D model.
+     *
+     * <p>The model must be listed in the index and have a model extension. The companion file must have a companion or texture extension and
+     * lie in the companion folder <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> or directly in
+     * <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file that the index lists for the record, or whose base name is that of another indexed page
+     * file, is no companion file; it is only delivered through its own route, so that its own access conditions apply.
      */
-    private ResolvedMediaFile resolveObjectCompanion(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
+    private Resolution resolveObjectCompanion(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
         IndexMatch model = lookup.find(req.pi(), MediaFileKind.OBJECT_3D, segments.get(0), false)
                 .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
+        if (!fitsKind(MediaFileKind.OBJECT_3D, model)) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
         List<String> companion = segments.subList(1, segments.size());
-        if (companion.size() > 1 && !FilenameUtils.getBaseName(model.indexedName()).equals(companion.get(0))) {
+        String fileName = companion.get(companion.size() - 1);
+        String extension = extension(fileName);
+        if (!MediaPaths.COMPANION_EXTENSIONS.contains(extension) && !MediaPaths.IMAGE_EXTENSIONS.contains(extension)
+                || companion.size() > 1 && !FilenameUtils.getBaseName(model.indexedName()).equals(companion.get(0))) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
+        if (lookup.isFileNameListed(req.pi(), fileName) || lookup.findFileNamesByBaseName(req.pi(), FilenameUtils.getBaseName(fileName))
+                .stream()
+                .anyMatch(name -> !name.equals(model.indexedName()))) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
 
         Path folder = DataFileTools.getDataFolder(req.pi(), config.getMediaFolder());
         Optional<Path> path = companion.size() > 1 ? MediaPaths.confine(folder, companion) : Optional.empty();
         if (path.isEmpty() && companion.size() <= 2) {
-            String flatName = companion.get(companion.size() - 1);
-            path = MediaPaths.confine(folder, List.of(flatName));
-            if (path.isPresent() && lookup.find(req.pi(), MediaFileKind.PAGE_IMAGE, flatName, false).isPresent()) {
-                throw new MediaFileNotFoundException(MSG_NOT_FOUND);
-            }
+            path = MediaPaths.confine(folder, List.of(fileName));
         }
         Path file = path.orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
         AccessPermission access = decider.decide(req, model, privileges);
-        return new ResolvedMediaFile(req.pi(), req.kind(), List.of(model.indexedName()), List.of(file), null, access, privileges, true);
+        return new Resolution(
+                new ResolvedMediaFile(req.pi(), req.kind(), List.of(model.indexedName()), List.of(file), null, access, privileges, true),
+                List.of(folder));
     }
 
-    private ResolvedMediaFile resolveInRecordFolder(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
+    private Resolution resolveInRecordFolder(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
         AccessPermission access = decider.decide(req, null, privileges);
         for (String folderName : req.kind().folderNames(config)) {
-            Optional<Path> path = MediaPaths.confine(DataFileTools.getDataFolder(req.pi(), folderName), segments);
+            Path folder = DataFileTools.getDataFolder(req.pi(), folderName);
+            Optional<Path> path = MediaPaths.confine(folder, segments);
             if (path.isPresent()) {
-                return new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, segments)), List.of(path.get()), null,
-                        access, privileges, true);
+                return new Resolution(new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, segments)),
+                        List.of(path.get()), null, access, privileges, true), List.of(folder));
             }
         }
         throw new MediaFileNotFoundException(MSG_NOT_FOUND);
@@ -286,6 +435,14 @@ public class MediaFileResolver {
             }
         }
         throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+    }
+
+    private static String extension(String fileName) {
+        return FilenameUtils.getExtension(fileName).toLowerCase(Locale.ROOT);
+    }
+
+    private static List<String> toStrings(List<Path> paths) {
+        return paths.stream().map(Path::toString).toList();
     }
 
     private static boolean hasValue(SolrDocument doc, String field, String value) {
