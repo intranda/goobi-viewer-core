@@ -36,4 +36,14 @@ public class InvalidMediaFileNameException extends RuntimeException {
     public InvalidMediaFileNameException(String message) {
         super(message);
     }
+
+    /**
+     * Creates a new exception with a cause.
+     *
+     * @param message reason for the rejection; must not contain the rejected name
+     * @param cause underlying exception
+     */
+    public InvalidMediaFileNameException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

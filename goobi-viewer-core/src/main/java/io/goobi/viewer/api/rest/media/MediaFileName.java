@@ -46,7 +46,8 @@ public final class MediaFileName {
     /**
      * Decodes a raw percent-encoded path segment exactly once and validates the result.
      *
-     * <p>The name is not trimmed; spaces, also leading ones, are preserved.
+     * <p>The name is not trimmed; spaces, also leading ones, are preserved. Invalid UTF-8 is detected through the replacement character
+     * U+FFFD that {@link URLDecoder} substitutes, so a literal U+FFFD in the name is rejected as well.
      *
      * @param rawEncodedSegment raw, still percent-encoded segment
      * @return decoded file name
@@ -58,6 +59,9 @@ public final class MediaFileName {
      * @should accept real world characters
      * @should accept dot dot inside name
      * @should reject forbidden input
+     * @should reject replacement character
+     * @should reject segment exceeding max bytes
+     * @should accept segment of max bytes
      */
     public static String canonicalize(String rawEncodedSegment) {
         String name = decode(rawEncodedSegment);
@@ -113,7 +117,7 @@ public final class MediaFileName {
         try {
             decoded = URLDecoder.decode(raw, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
-            throw new InvalidMediaFileNameException("File name contains an invalid percent escape");
+            throw new InvalidMediaFileNameException("File name contains an invalid percent escape", e);
         }
         // URLDecoder silently substitutes malformed UTF-8 sequences with the replacement character
         if (decoded.indexOf(REPLACEMENT_CHAR) >= 0) {

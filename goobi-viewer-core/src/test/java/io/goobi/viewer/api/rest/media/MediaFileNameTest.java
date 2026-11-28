@@ -104,18 +104,38 @@ class MediaFileNameTest {
      */
     @ParameterizedTest
     @ValueSource(strings = { "", "%2F", "a%2Fb", "a%5Cb", "a%3Ab", "..%2Fx", "%252F", "..U002Fx.tif", "xu002fy", "aU005Cb", "aU003Fb",
-            "aU0025b", "aU007Cb", "aU002Bb", "U00252F", "a%00b", "a%1Fb", "a%7Fb", "%C3%28", ".", "..", "%2E%2E", "x:U005Cdatei.tif", "a$b" })
+            "aU0025b", "aU007Cb", "aU002Bb", "U00252F", "a%00b", "a%1Fb", "a%7Fb", "%C3%28", "%", "a%2", "%G1", "%C0%AF", "%E0%80%AF", ".", "..", "%2E%2E", "x:U005Cdatei.tif", "a$b" })
     void canonicalize_shouldRejectForbiddenInput(String raw) {
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize(raw));
     }
 
     /**
      * @see MediaFileName#canonicalize(String)
-     * @verifies reject forbidden input
+     * @verifies reject replacement character
      */
     @Test
-    void canonicalize_shouldRejectForbiddenInputWhenSegmentExceedsMaxBytes() {
+    void canonicalize_shouldRejectReplacementCharacter() {
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize("a%EF%BF%BDb.jpg"));
+    }
+
+    /**
+     * @see MediaFileName#canonicalize(String)
+     * @verifies reject segment exceeding max bytes
+     */
+    @Test
+    void canonicalize_shouldRejectSegmentExceedingMaxBytes() {
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize("a".repeat(MediaFileName.MAX_SEGMENT_BYTES + 1)));
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize("%C3%A4".repeat(128)));
+    }
+
+    /**
+     * @see MediaFileName#canonicalize(String)
+     * @verifies accept segment of max bytes
+     */
+    @Test
+    void canonicalize_shouldAcceptSegmentOfMaxBytes() {
+        assertEquals("a".repeat(MediaFileName.MAX_SEGMENT_BYTES), MediaFileName.canonicalize("a".repeat(MediaFileName.MAX_SEGMENT_BYTES)));
+        assertEquals("ä".repeat(127) + "a", MediaFileName.canonicalize("%C3%A4".repeat(127) + "a"));
     }
 
     /**
