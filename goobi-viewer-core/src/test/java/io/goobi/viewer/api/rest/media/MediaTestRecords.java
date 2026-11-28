@@ -22,6 +22,12 @@
 package io.goobi.viewer.api.rest.media;
 
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.controller.imaging.IIIFUrlHandler;
+import io.goobi.viewer.controller.imaging.ImageHandler;
 
 /**
  * Holds the identifiers and file names of the synthetic media test records in the test index.
@@ -111,6 +117,31 @@ public final class MediaTestRecords {
     /** Group thumbnail in the media folder of {@link #GROUP_VOLUME_OPEN_PI}. */
     public static final String NAME_GROUP_THUMBNAIL = "gruppe.jpg";
 
+    /** IIIF image request suffix: region, size, rotation, quality and format. */
+    private static final Pattern IIIF_IMAGE_SUFFIX = Pattern.compile("^/([^/]+)/([^/]+)/([^/]+)/([^/.]+)\\.([^/.]+)$");
+
     private MediaTestRecords() {
+    }
+
+    /**
+     * Builds the API url of a record image the way the viewer builds it, relative to the REST API root.
+     *
+     * <p>IIIF image requests are built by {@link IIIFUrlHandler}, everything else is appended to the image base url that {@link ImageHandler}
+     * builds for the image information, so that url generation and url resolution are tested together.
+     *
+     * @param pi record identifier
+     * @param name file name as indexed
+     * @param suffix part after the image base url, e.g. <code>/info.json</code>, <code>/full/max/0/default.jpg</code>, <code>/full.pdf</code>
+     *            or an empty string for the image base url itself
+     * @return url path starting with <code>/records/</code>
+     */
+    public static String imageUrl(String pi, String name, String suffix) {
+        ApiUrls urls = new ApiUrls("");
+        Matcher iiif = IIIF_IMAGE_SUFFIX.matcher(suffix);
+        if (iiif.matches()) {
+            return new IIIFUrlHandler(urls).getIIIFImageUrl(name, pi, iiif.group(1), iiif.group(2), iiif.group(3), iiif.group(4), iiif.group(5));
+        }
+        String infoUrl = new ImageHandler(urls).getImageUrl(null, pi, name, name);
+        return infoUrl.substring(0, infoUrl.length() - ApiUrls.RECORDS_FILES_IMAGE_INFO.length()) + suffix;
     }
 }
