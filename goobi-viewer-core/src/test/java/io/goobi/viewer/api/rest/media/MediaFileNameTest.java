@@ -104,7 +104,8 @@ class MediaFileNameTest {
      */
     @ParameterizedTest
     @ValueSource(strings = { "", "%2F", "a%2Fb", "a%5Cb", "a%3Ab", "..%2Fx", "%252F", "..U002Fx.tif", "xu002fy", "aU005Cb", "aU003Fb",
-            "aU0025b", "aU007Cb", "aU002Bb", "U00252F", "a%00b", "a%1Fb", "a%7Fb", "%C3%28", "%", "a%2", "%G1", "%C0%AF", "%E0%80%AF", ".", "..", "%2E%2E", "x:U005Cdatei.tif", "a$b" })
+            "aU0025b", "aU007Cb", "aU002Bb", "U00252F", "a%00b", "a%1Fb", "a%7Fb", "%C3%28", "%", "a%2", "%G1", "%C0%AF", "%E0%80%AF", ".", "..",
+            "%2E%2E", "x:U005Cdatei.tif", "a$b" })
     void canonicalize_shouldRejectForbiddenInput(String raw) {
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize(raw));
     }
