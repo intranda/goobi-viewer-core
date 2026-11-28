@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,7 +77,8 @@ class MediaPathsTest {
         Path pi = Files.createDirectory(media.resolve("pi"));
         Files.writeString(pi.resolve("a.txt"), "x");
         Files.createSymbolicLink(media.resolve("pi_001"), Path.of("pi"));
-        assertTrue(MediaPaths.confine(media.resolve("pi_001"), List.of("a.txt")).isPresent());
+        Optional<Path> result = MediaPaths.confine(media.resolve("pi_001"), List.of("a.txt"));
+        assertEquals(Optional.of(media.resolve("pi_001").resolve("a.txt")), result);
     }
 
     /**
@@ -105,6 +107,19 @@ class MediaPathsTest {
 
     /**
      * @see MediaPaths#confine(Path, List)
+     * @verifies reject a symlinked subdirectory leaving the folder
+     */
+    @Test
+    void confine_shouldRejectASymlinkedSubdirectoryLeavingTheFolder() throws IOException {
+        Path folder = Files.createDirectory(tmp.resolve("pi"));
+        Path outside = Files.createDirectory(tmp.resolve("outside"));
+        Files.writeString(outside.resolve("m.bin"), "x");
+        Files.createSymbolicLink(folder.resolve("model"), outside);
+        assertTrue(MediaPaths.confine(folder, List.of("model", "m.bin")).isEmpty());
+    }
+
+    /**
+     * @see MediaPaths#confine(Path, List)
      * @verifies reject a missing file
      */
     @Test
@@ -126,7 +141,7 @@ class MediaPathsTest {
     }
 
     /**
-     * @see MediaPaths#confineWithBaseNameFallback(Path, String, java.util.Set)
+     * @see MediaPaths#confineWithBaseNameFallback(Path, String, Set)
      * @verifies find a jpg for an indexed tif
      */
     @Test
@@ -138,7 +153,7 @@ class MediaPathsTest {
     }
 
     /**
-     * @see MediaPaths#confineWithBaseNameFallback(Path, String, java.util.Set)
+     * @see MediaPaths#confineWithBaseNameFallback(Path, String, Set)
      * @verifies prefer the exact name
      */
     @Test
@@ -151,7 +166,20 @@ class MediaPathsTest {
     }
 
     /**
-     * @see MediaPaths#confineWithBaseNameFallback(Path, String, java.util.Set)
+     * @see MediaPaths#confineWithBaseNameFallback(Path, String, Set)
+     * @verifies skip a directory named like an image
+     */
+    @Test
+    void confineWithBaseNameFallback_shouldSkipADirectoryNamedLikeAnImage() throws IOException {
+        Path folder = Files.createDirectory(tmp.resolve("pi"));
+        Files.createDirectory(folder.resolve("00000001.jpg"));
+        Files.writeString(folder.resolve("00000001.png"), "x");
+        Optional<Path> result = MediaPaths.confineWithBaseNameFallback(folder, "00000001.tif", MediaPaths.IMAGE_EXTENSIONS);
+        assertEquals(Optional.of(folder.resolve("00000001.png")), result);
+    }
+
+    /**
+     * @see MediaPaths#confineWithBaseNameFallback(Path, String, Set)
      * @verifies ignore non-image extensions
      */
     @Test
@@ -163,7 +191,7 @@ class MediaPathsTest {
     }
 
     /**
-     * @see MediaPaths#confineWithBaseNameFallback(Path, String, java.util.Set)
+     * @see MediaPaths#confineWithBaseNameFallback(Path, String, Set)
      * @verifies be deterministic with several candidates
      */
     @Test

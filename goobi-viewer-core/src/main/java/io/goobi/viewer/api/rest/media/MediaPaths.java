@@ -22,6 +22,7 @@ package io.goobi.viewer.api.rest.media;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -62,12 +63,14 @@ public final class MediaPaths {
      * @param folder base folder
      * @param segments file name segments below the folder
      * @return the logical path folder/segments if it is a readable regular file inside the folder, otherwise empty
-     * @throws IOException on I/O errors other than a missing file
+     * @throws IOException on I/O errors other than a missing file (e.g. AccessDeniedException, symlink loops); the message may contain a
+     *             path, so callers must not expose it
      * @should return logical path of a file inside the folder
      * @should return logical path for multi-segment lists
      * @should allow a folder that is a symlink
      * @should allow a media root on another mount
      * @should reject a file symlink leaving the folder
+     * @should reject a symlinked subdirectory leaving the folder
      * @should reject a missing file
      * @should reject a directory
      */
@@ -76,7 +79,6 @@ public final class MediaPaths {
         for (String segment : segments) {
             logical = logical.resolve(segment);
         }
-        logical = logical.normalize();
         try {
             Path base = folder.toRealPath();
             Path real = logical.toRealPath();
@@ -96,10 +98,12 @@ public final class MediaPaths {
      * @param indexedName indexed file name
      * @param imageExtensions lower-case extensions accepted for the fallback
      * @return the confined path of the exact name or the first same-named image sorted by file name, otherwise empty
-     * @throws IOException on I/O errors other than a missing file
+     * @throws IOException on I/O errors other than a missing file (e.g. AccessDeniedException, symlink loops, failures while listing the
+     *             folder); the message may contain a path, so callers must not expose it
      * @should find a jpg for an indexed tif
      * @should prefer the exact name
      * @should ignore non-image extensions
+     * @should skip a directory named like an image
      * @should be deterministic with several candidates
      */
     public static Optional<Path> confineWithBaseNameFallback(Path folder, String indexedName, Set<String> imageExtensions) throws IOException {
@@ -120,6 +124,8 @@ public final class MediaPaths {
             }
         } catch (NoSuchFileException | NotDirectoryException e) {
             return Optional.empty();
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
         }
         candidates.sort(null);
         for (String candidate : candidates) {
