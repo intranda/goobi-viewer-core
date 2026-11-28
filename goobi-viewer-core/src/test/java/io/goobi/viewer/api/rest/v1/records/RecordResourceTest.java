@@ -36,18 +36,27 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RIS_TEXT;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_TOC;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
@@ -56,6 +65,9 @@ import de.intranda.api.annotation.wa.collection.AnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
 import de.intranda.api.iiif.presentation.v2.Layer;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+import io.goobi.viewer.controller.DataFileTools;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.MediaType;
@@ -70,6 +82,11 @@ class RecordResourceTest extends AbstractRestApiTest {
     private static final String PI = "74241";
     private static final String PI_ANNOTATIONS = "PI_1";
     private static final String PI_NER = "PPN743674162";
+    /** Access condition pdf_locked, for which the test database grants anonymous users no license. */
+    private static final String PI_ACCESS_RESTRICTED = "PPNsas1_2_194";
+    /** Open access record; its METS file is in src/test/resources/data/viewer/data/1/indexed_mets/ and has a PRESENTATION file group. */
+    private static final String PI_WITH_METS_FILE = "PPN517154005";
+    private static final Path METS_FIXTURE = Paths.get("src/test/resources/data/viewer/data/1/indexed_mets/PPN517154005.xml");
 
     /**
      * @throws java.lang.Exception
@@ -212,6 +229,80 @@ class RecordResourceTest extends AbstractRestApiTest {
             JSONObject error = new JSONObject(entity);
             assertEquals("No source file found for 74241", error.getString("message"));
         }
+    }
+
+    /**
+     * @verifies return 403 if metadata download is not allowed
+     * @see RecordResource#getSource
+     */
+    @Test
+    void getSource_shouldReturn403IfMetadataDownloadIsNotAllowed() {
+        try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_METADATA_SOURCE).params(PI_ACCESS_RESTRICTED).build())
+                .request()
+                .header("x-forwarded-for", "1.2.3.4")
+                .accept(MediaType.TEXT_XML)
+                .get()) {
+            assertEquals(403, response.getStatus(), "Should return status 403");
+            assertFalse(response.readEntity(String.class).contains("mets:"), "No METS content may be delivered");
+        }
+        // Control: an open access record passes the access check (404 here, because its source file is not on this machine)
+        try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_METADATA_SOURCE).params(PI_WITH_METS_FILE).build())
+                .request()
+                .header("x-forwarded-for", "1.2.3.4")
+                .accept(MediaType.TEXT_XML)
+                .get()) {
+            assertEquals(404, response.getStatus(), "Open access record should pass the access check");
+        }
+    }
+
+    /**
+     * @verifies filter METS for non superuser
+     * @see RecordResource#getSource
+     */
+    @Test
+    void getSource_shouldFilterMETSForNonSuperuser() throws Exception {
+        DataManager.getInstance().getConfiguration().overrideValue("configFolder", "src/test/resources/xsl/");
+        String entity;
+        try (MockedStatic<DataFileTools> dataFileTools = mockSourceFilePath()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            createRecordResource(PI_WITH_METS_FILE).getSource().write(out);
+            entity = out.toString(StandardCharsets.UTF_8);
+        }
+        assertTrue(Files.readString(METS_FIXTURE).contains("USE=\"PRESENTATION\""), "Fixture should contain a PRESENTATION file group");
+        assertTrue(entity.contains("USE=\"DEFAULT\""), "Other file groups should be kept");
+        assertFalse(entity.contains("USE=\"PRESENTATION\""), "PRESENTATION file group should be removed");
+        assertFalse(entity.contains("FILEID=\"FILE_0000_PRESENTATION\""), "PRESENTATION file references should be removed");
+    }
+
+    /**
+     * @verifies return 500 if METS filter fails
+     * @see RecordResource#getSource
+     */
+    @Test
+    void getSource_shouldReturn500IfMETSFilterFails() throws Exception {
+        // The default test config folder (src/test/resources/) has no METS_filter.xsl; PresentationException is mapped to 500
+        try (MockedStatic<DataFileTools> dataFileTools = mockSourceFilePath()) {
+            RecordResource resource = createRecordResource(PI_WITH_METS_FILE);
+            assertThrows(PresentationException.class, resource::getSource);
+        }
+    }
+
+    /**
+     * Static mocks only apply to the current thread, so tests that need a METS file on disk call the resource method directly instead of going
+     * through the Jersey container. The test index points the record to a data repository that does not exist here.
+     */
+    private static MockedStatic<DataFileTools> mockSourceFilePath() {
+        MockedStatic<DataFileTools> dataFileTools = Mockito.mockStatic(DataFileTools.class, Mockito.CALLS_REAL_METHODS);
+        dataFileTools.when(() -> DataFileTools.getSourceFilePath(Mockito.eq(PI_WITH_METS_FILE + ".xml"), Mockito.any(), Mockito.anyString()))
+                .thenReturn(METS_FIXTURE.toAbsolutePath().toString());
+        return dataFileTools;
+    }
+
+    private static RecordResource createRecordResource(String pi) throws IllegalAccessException {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        RecordResource resource = new RecordResource(request, pi);
+        FieldUtils.writeField(resource, "servletRequest", request, true);
+        return resource;
     }
 
     /**

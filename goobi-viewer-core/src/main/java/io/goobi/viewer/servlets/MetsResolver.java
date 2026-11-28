@@ -32,15 +32,13 @@ import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.Document;
-import org.jdom2.JDOMException;
 import org.jdom2.output.Format;
 import org.jdom2.output.XMLOutputter;
-import org.jdom2.transform.XSLTransformException;
-import org.jdom2.transform.XSLTransformer;
 
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetAction;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.MetsFilter;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.XmlTools;
@@ -48,14 +46,10 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.faces.validators.PIValidator;
-import io.goobi.viewer.managedbeans.UserBean;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
-import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
@@ -74,6 +68,7 @@ public class MetsResolver extends HttpServlet {
     static final String ERRTXT_DOC_NOT_FOUND = "No matching document could be found.";
     static final String ERRTXT_ILLEGAL_IDENTIFIER = "Illegal identifier";
     static final String ERRTXT_MULTIMATCH = "Multiple documents matched the search query. No unambiguous mapping possible.";
+    static final String ERRTXT_FILTER_FAILED = "The metadata file could not be prepared for delivery.";
 
     private static final String[] FIELDS =
             { SolrConstants.ACCESSCONDITION, SolrConstants.DATAREPOSITORY, SolrConstants.PI_TOPSTRUCT, SolrConstants.SOURCEDOCFORMAT };
@@ -89,6 +84,7 @@ public class MetsResolver extends HttpServlet {
      * @should return 404 if file not found
      * @should return 409 if more than one record matched
      * @should return 400 if record identifier bad
+     * @should return 500 if METS filter fails
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -176,20 +172,6 @@ public class MetsResolver extends HttpServlet {
             return;
         }
 
-        User user = BeanUtils.getUserFromSession(request.getSession(false));
-        if (user == null) {
-            try {
-                UserBean userBean = BeanUtils.getUserBean();
-                if (userBean != null) {
-                    user = userBean.getUser();
-                }
-            } catch (ContextNotActiveException e) {
-                logger.trace("Cannot access bean method from different thread: UserBean.getUser()");
-            }
-
-        }
-        boolean superuserAccess = user != null && user.isSuperuser();
-
         String format = (String) doc.getFieldValue(SolrConstants.SOURCEDOCFORMAT);
         String dataRepository = (String) doc.getFieldValue(SolrConstants.DATAREPOSITORY);
 
@@ -202,18 +184,23 @@ public class MetsResolver extends HttpServlet {
         response.setHeader("Content-Disposition", "filename=\"" + file.getName() + "\"");
 
         try (FileInputStream fis = new FileInputStream(file); ServletOutputStream out = response.getOutputStream()) {
-            if (!superuserAccess && SolrConstants.SOURCEDOCFORMAT_METS.equals(format)) {
+            if (MetsFilter.isFilterRequired(format, request)) {
                 // Filters METS documents, unless client has superuser access
+                Document cleanDoc;
                 try {
-                    Document metsDoc = XmlTools.readXmlFile(filePath);
-                    Document cleanDoc = filterRestrictedMetadata(metsDoc);
-                    if (cleanDoc != null) {
-                        XMLOutputter outputter = XmlTools.getXMLOutputter();
-                        outputter.setFormat(Format.getPrettyFormat());
-                        outputter.output(cleanDoc, response.getOutputStream());
-                    }
-                } catch (IOException | JDOMException e) {
-                    if (e instanceof IOException && GetAction.isClientAbort(e)) {
+                    cleanDoc = MetsFilter.filter(file.toPath());
+                } catch (IOException e) {
+                    // Fail closed: deliver nothing rather than the unfiltered file
+                    logger.error("Cannot filter the METS file of record {}: {}", id, e.getMessage());
+                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, ERRTXT_FILTER_FAILED);
+                    return;
+                }
+                try {
+                    XMLOutputter outputter = XmlTools.getXMLOutputter();
+                    outputter.setFormat(Format.getPrettyFormat());
+                    outputter.output(cleanDoc, out);
+                } catch (IOException e) {
+                    if (GetAction.isClientAbort(e)) {
                         logger.debug("Client {} disconnected while serving METS for {}: {}", NetTools.getIpAddress(request), id, e.getMessage());
                     } else {
                         logger.error(e.getMessage());
@@ -255,24 +242,5 @@ public class MetsResolver extends HttpServlet {
                 }
             }
         }
-    }
-
-    /**
-     * 
-     * @param metsDoc METS XML document to filter
-     * @return {@link Document} without restricted metadata elements
-     */
-    static Document filterRestrictedMetadata(Document metsDoc) {
-        String stylesheetFilePath = DataManager.getInstance().getConfiguration().getConfigLocalPath() + "METS_filter.xsl";
-        try (FileInputStream fis = new FileInputStream(stylesheetFilePath)) {
-            XSLTransformer transformer = new XSLTransformer(fis);
-            return transformer.transform(metsDoc);
-        } catch (FileNotFoundException e) {
-            logger.error(e.getMessage());
-        } catch (IOException | XSLTransformException e) {
-            logger.error(e.getMessage(), e);
-        }
-
-        return null;
     }
 }
