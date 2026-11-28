@@ -114,6 +114,25 @@ class ImageDeliverySupportTest {
     }
 
     /**
+     * @see ImageDeliverySupport#parameters()
+     * @verifies pass only allowed request parameters
+     */
+    @Test
+    void parameters_shouldPassOnlyAllowedRequestParameters() {
+        Mockito.when(request.getParameterMap())
+                .thenReturn(Map.of("usePdfSource", new String[] { "true" }, "imageSource", new String[] { "file:///etc/" }, "watermarkText",
+                        new String[] { "text" }));
+        Mockito.when(context.getPropertyNames()).thenReturn(List.of());
+
+        Map<String, String> parameters = new ImageDeliverySupport(request, context, noCache).parameters();
+        assertEquals(Map.of("usePdfSource", "true"), parameters);
+
+        Map<String, String> footer =
+                new ImageDeliverySupport(request, null, context, noCache, IcsParameterAllowlistRequest.FOOTER_PARAMETERS).parameters();
+        assertEquals(Map.of("usePdfSource", "true", "watermarkText", "text"), footer);
+    }
+
+    /**
      * @see ImageDeliverySupport#imageInformation(URI, URI)
      * @verifies throw a stored access error
      */

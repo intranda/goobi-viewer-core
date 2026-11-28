@@ -25,6 +25,7 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -63,6 +64,7 @@ public class ImageDeliverySupport {
     private final HttpServletResponse response;
     private final ContainerRequestContext context;
     private final ContentServerCacheManager cacheManager;
+    private final Set<String> allowedParameters;
 
     private IiifDelivery delivery;
 
@@ -86,7 +88,8 @@ public class ImageDeliverySupport {
      * Creates a new ImageDeliverySupport instance that also writes headers to the servlet response.
      *
      * <p>
-     * Stores the request objects only; reads nothing from them until a method is called.
+     * Stores the request objects only; reads nothing from them until a method is called. Only the request parameters in
+     * {@link IcsParameterAllowlistRequest#IMAGE_AND_PDF_PARAMETERS} reach the content server.
      *
      * @param request servlet request, may be null
      * @param response servlet response for headers of methods that do not return a {@link Response}, may be null
@@ -95,10 +98,28 @@ public class ImageDeliverySupport {
      */
     public ImageDeliverySupport(HttpServletRequest request, HttpServletResponse response, ContainerRequestContext context,
             ContentServerCacheManager cacheManager) {
+        this(request, response, context, cacheManager, IcsParameterAllowlistRequest.IMAGE_AND_PDF_PARAMETERS);
+    }
+
+    /**
+     * Creates a new ImageDeliverySupport instance that passes only the given request parameters to the content server.
+     *
+     * <p>
+     * Stores the request objects only; reads nothing from them until a method is called.
+     *
+     * @param request servlet request, may be null
+     * @param response servlet response for headers of methods that do not return a {@link Response}, may be null
+     * @param context JAX-RS request context
+     * @param cacheManager content server cache manager, may be null as long as no service needs it
+     * @param allowedParameters names of the request parameters the content server may read; see {@link IcsParameterAllowlistRequest}
+     */
+    public ImageDeliverySupport(HttpServletRequest request, HttpServletResponse response, ContainerRequestContext context,
+            ContentServerCacheManager cacheManager, Set<String> allowedParameters) {
         this.request = request;
         this.response = response;
         this.context = context;
         this.cacheManager = cacheManager;
+        this.allowedParameters = Set.copyOf(allowedParameters);
     }
 
     /**
@@ -106,6 +127,7 @@ public class ImageDeliverySupport {
      *
      * @return a new map; without a servlet request only the filter properties
      * @should read filter properties set after construction
+     * @should pass only allowed request parameters
      */
     public Map<String, String> parameters() {
         return new HashMap<>(delivery().parameters(options()));
@@ -240,7 +262,8 @@ public class ImageDeliverySupport {
 
     private IiifDelivery delivery() {
         if (delivery == null) {
-            delivery = new IiifDelivery(request, response, context == null ? null : context.getUriInfo(), cacheManager, this::throwAccessError);
+            HttpServletRequest allowlisted = request == null ? null : new IcsParameterAllowlistRequest(request, allowedParameters);
+            delivery = new IiifDelivery(allowlisted, response, context == null ? null : context.getUriInfo(), cacheManager, this::throwAccessError);
         }
         return delivery;
     }
