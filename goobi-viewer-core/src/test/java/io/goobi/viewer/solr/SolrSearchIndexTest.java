@@ -35,9 +35,11 @@ import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.response.FieldStatsInfo;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
@@ -351,5 +353,48 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
         assertEquals(209, rows.getJSONArray(0).getInt(4));
         assertEquals(JSONObject.NULL, rows.get(2));
         assertEquals(JSONObject.NULL, rows.get(3));
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies pass local params unchanged
+     */
+    @Test
+    void searchWithLocalParams_shouldPassLocalParamsUnchanged() throws Exception {
+        SolrQuery query = new SolrQuery("*:*");
+        query.addFilterQuery("{!term f=" + SolrConstants.PI_TOPSTRUCT + " v=$pi}");
+        query.addFilterQuery("{!term f=" + SolrConstants.DOCTYPE + " v=$doctype}");
+        query.set("pi", PI_KLEIUNIV);
+        query.set("doctype", "PAGE");
+        query.setRows(5);
+        query.setFields(SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE);
+
+        SolrDocumentList result = DataManager.getInstance().getSearchIndex().searchWithLocalParams(query);
+        assertFalse(result.isEmpty());
+        assertTrue(result.getNumFound() > 5);
+        assertEquals(5, result.size());
+        for (SolrDocument doc : result) {
+            assertEquals(PI_KLEIUNIV, doc.getFirstValue(SolrConstants.PI_TOPSTRUCT));
+            assertEquals("PAGE", doc.getFirstValue(SolrConstants.DOCTYPE));
+        }
+        assertEquals("{!term f=" + SolrConstants.PI_TOPSTRUCT + " v=$pi}", query.getFilterQueries()[0]);
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies not expand macros in parameter values
+     */
+    @Test
+    void searchWithLocalParams_shouldNotExpandMacrosInParameterValues() throws Exception {
+        SolrQuery query = new SolrQuery("*:*");
+        query.addFilterQuery("{!term f=" + SolrConstants.PI + " v=$pi}");
+        query.set("pi", "${unknown:" + PI_KLEIUNIV + "}");
+        query.setRows(1);
+
+        assertTrue(DataManager.getInstance().getSearchIndex().searchWithLocalParams(query).isEmpty());
+        query.set("pi", PI_KLEIUNIV);
+        assertEquals(1, DataManager.getInstance().getSearchIndex().searchWithLocalParams(query).getNumFound());
+        query.set("pi", "${pi}");
+        assertTrue(DataManager.getInstance().getSearchIndex().searchWithLocalParams(query).isEmpty());
     }
 }

@@ -1,0 +1,327 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest.media;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.SolrSearchIndex;
+
+class MediaIndexLookupTest extends AbstractSolrEnabledTest {
+
+    private MediaIndexLookup lookup;
+
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        lookup = new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+    }
+
+    static Stream<String> openPageNames() {
+        return Stream.concat(MediaTestRecords.OPEN_PAGE_NAMES.stream(), Stream.of(MediaTestRecords.NAME_MISSING_ON_DISK));
+    }
+
+    static Stream<MediaFileKind> indexedKinds() {
+        return Stream.of(MediaFileKind.values()).filter(MediaFileKind::indexed);
+    }
+
+    private static boolean hasDocType(IndexMatch match, DocType docType) {
+        return match.documents().stream().anyMatch(doc -> docType.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE)));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies match exact name for every real world character
+     */
+    @ParameterizedTest
+    @MethodSource("openPageNames")
+    void find_shouldMatchExactNameForEveryRealWorldCharacter(String name) throws Exception {
+        Optional<IndexMatch> match = lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, name, false);
+        assertTrue(match.isPresent(), name);
+        assertEquals(name, match.get().indexedName());
+        assertFalse(match.get().documents().isEmpty());
+        for (SolrDocument doc : match.get().documents()) {
+            assertEquals(MediaTestRecords.OPEN_PI, doc.getFirstValue(SolrConstants.PI_TOPSTRUCT));
+        }
+        assertTrue(hasDocType(match.get(), DocType.PAGE));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies not match name of other record
+     */
+    @Test
+    void find_shouldNotMatchNameOfOtherRecord() throws Exception {
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_TIF, false).isPresent());
+        assertTrue(lookup.find(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_TIF, false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_TIF, true).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies not be injectable
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "a\" ORDER:1 FILENAME:\"\\x.tif", "a\" * \"\\x.tif", "a * \\x.xml", "a {!terms f=PI_TOPSTRUCT}mediatest_open \\x.xml",
+            "*", "?", "seite*", "x)) OR ((PI_TOPSTRUCT:*", "seite 01.*", "$fn", "${fn}", "${x:seite 01.jpg}", "${x:seite 01.xml}" })
+    void find_shouldNotBeInjectable(String name) throws Exception {
+        for (MediaFileKind kind : indexedKinds().toList()) {
+            assertTrue(lookup.find(MediaTestRecords.OPEN_PI, kind, name, false).isEmpty(), kind + ": " + name);
+            assertTrue(lookup.find(MediaTestRecords.OPEN_PI, kind, name, true).isEmpty(), kind + ": " + name);
+        }
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies not use thumbnail field for image request
+     */
+    @Test
+    void find_shouldNotUseThumbnailFieldForImageRequest() throws Exception {
+        Optional<IndexMatch> match = lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false);
+        assertTrue(match.isPresent());
+        assertFalse(hasDocType(match.get(), DocType.DOCSTRCT));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies use work thumbnail for thumbnail request
+     */
+    @Test
+    void find_shouldUseWorkThumbnailForThumbnailRequest() throws Exception {
+        Optional<IndexMatch> match = lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, true);
+        assertTrue(match.isPresent());
+        assertTrue(hasDocType(match.get(), DocType.DOCSTRCT));
+        assertTrue(hasDocType(match.get(), DocType.PAGE));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies use group thumbnail for thumbnail request
+     */
+    @Test
+    void find_shouldUseGroupThumbnailForThumbnailRequest() throws Exception {
+        for (boolean thumbnailRequest : new boolean[] { true, false }) {
+            Optional<IndexMatch> match = lookup.find(MediaTestRecords.GROUP_VOLUME_OPEN_PI, MediaFileKind.PAGE_IMAGE,
+                    MediaTestRecords.NAME_GROUP_THUMBNAIL, thumbnailRequest);
+            assertTrue(match.isPresent());
+            assertEquals(MediaTestRecords.NAME_GROUP_THUMBNAIL, match.get().indexedName());
+            SolrDocument group = match.get()
+                    .documents()
+                    .stream()
+                    .filter(doc -> DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE)))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(MediaTestRecords.GROUP_PI, group.getFirstValue(SolrConstants.PI_TOPSTRUCT));
+        }
+        // The group thumbnail lies in the media folder of the open volume only
+        Optional<IndexMatch> other =
+                lookup.find(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_GROUP_THUMBNAIL, true);
+        assertTrue(other.isEmpty());
+        // Only image requests consider group documents
+        Optional<IndexMatch> download =
+                lookup.find(MediaTestRecords.GROUP_VOLUME_OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_GROUP_THUMBNAIL, true);
+        assertTrue(download.isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies require exact name for audio
+     */
+    @Test
+    void find_shouldRequireExactNameForAudio() throws Exception {
+        assertTrue(lookup.find(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, "ton.wav", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, "ton", false).isEmpty());
+        Optional<IndexMatch> mp3 = lookup.find(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_MP3, false);
+        assertTrue(mp3.isPresent());
+        assertEquals(MediaTestRecords.NAME_AUDIO_MP3, mp3.get().indexedName());
+        assertTrue(lookup.find(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_OGG, false).isPresent());
+        assertTrue(lookup.find(MediaTestRecords.AV_PI, MediaFileKind.VIDEO, MediaTestRecords.NAME_VIDEO_WEBM, false).isPresent());
+        assertTrue(lookup.find(MediaTestRecords.AV_PI, MediaFileKind.VIDEO, "clip.ogv", false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies match alto by exact name
+     */
+    @Test
+    void find_shouldMatchAltoByExactName() throws Exception {
+        Optional<IndexMatch> match = lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "seite 01.xml", false);
+        assertTrue(match.isPresent());
+        assertEquals("seite 01.xml", match.get().indexedName());
+        assertEquals(1, match.get().documents().size());
+        assertEquals(1, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, " 00000002.xml", false).isPresent());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "seite 01", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "Seite 01.xml", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "alto/mediatest_open/seite 01.xml", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, MediaTestRecords.NAME_SPACE, false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies fall back to alto name for plain text
+     */
+    @Test
+    void find_shouldFallBackToAltoNameForPlainText() throws Exception {
+        Optional<IndexMatch> match = lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01.txt", false);
+        assertTrue(match.isPresent());
+        assertEquals("seite 01.txt", match.get().indexedName());
+        assertEquals(1, match.get().documents().size());
+        assertEquals(1, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01.xml", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PLAINTEXT, "anim_13.txt", false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies match download resource
+     */
+    @Test
+    void find_shouldMatchDownloadResource() throws Exception {
+        Optional<IndexMatch> match =
+                lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_DOWNLOAD_RESOURCE, false);
+        assertTrue(match.isPresent());
+        assertTrue(hasDocType(match.get(), DocType.DOWNLOAD_RESOURCE));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies throw illegal argument exception for non indexed kind
+     */
+    @Test
+    void find_shouldThrowIllegalArgumentExceptionForNonIndexedKind() {
+        assertThrows(IllegalArgumentException.class, () -> lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "mediatest_open_de.xml", false));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies return empty if blank pi or name
+     */
+    @Test
+    void find_shouldReturnEmptyIfBlankPiOrName() throws Exception {
+        assertTrue(lookup.find("", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find(null, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, "", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, null, false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies return empty if more than max hits
+     */
+    @Test
+    void find_shouldReturnEmptyIfMoreThanMaxHits() throws Exception {
+        SolrDocumentList hits = new SolrDocumentList();
+        for (int i = 0; i <= MediaIndexLookup.MAX_HITS; i++) {
+            SolrDocument doc = new SolrDocument();
+            doc.setField(SolrConstants.PI_TOPSTRUCT, MediaTestRecords.OPEN_PI);
+            doc.setField(SolrConstants.DOCTYPE, DocType.PAGE.name());
+            doc.setField(SolrConstants.FILENAME, MediaTestRecords.NAME_SPACE);
+            hits.add(doc);
+        }
+        hits.setNumFound(MediaIndexLookup.MAX_HITS + 1L);
+        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        when(index.searchWithLocalParams(any(SolrQuery.class))).thenReturn(hits);
+
+        assertTrue(new MediaIndexLookup(index).find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false)
+                .isEmpty());
+        hits.remove(0);
+        hits.setNumFound(MediaIndexLookup.MAX_HITS);
+        assertTrue(new MediaIndexLookup(index).find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false)
+                .isPresent());
+    }
+
+    /**
+     * @see MediaIndexLookup#findFileNameByOrder(String, int)
+     * @verifies return name of page
+     */
+    @Test
+    void findFileNameByOrder_shouldReturnNameOfPage() throws Exception {
+        assertEquals(Optional.of(MediaTestRecords.NAME_SPACE), lookup.findFileNameByOrder(MediaTestRecords.OPEN_PI, 1));
+        assertEquals(Optional.of(MediaTestRecords.NAME_PARENS), lookup.findFileNameByOrder(MediaTestRecords.OPEN_PI, 4));
+        assertEquals(Optional.of(MediaTestRecords.NAME_AUDIO_MP3), lookup.findFileNameByOrder(MediaTestRecords.AV_PI, 2));
+        assertTrue(lookup.findFileNameByOrder(MediaTestRecords.OPEN_PI, 99).isEmpty());
+        assertTrue(lookup.findFileNameByOrder(MediaTestRecords.OPEN_PI, -1).isEmpty());
+        assertTrue(lookup.findFileNameByOrder("*", 1).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#findFileNameByBaseName(String, String)
+     * @verifies return name of page with exact base name
+     */
+    @Test
+    void findFileNameByBaseName_shouldReturnNameOfPageWithExactBaseName() throws Exception {
+        assertEquals(Optional.of(MediaTestRecords.NAME_SPACE), lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "seite 01"));
+        assertEquals(Optional.of(MediaTestRecords.NAME_DOTDOT), lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "00000012."));
+        assertEquals(Optional.of(MediaTestRecords.NAME_PLUS), lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "03+04_11"));
+        assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "00000012").isEmpty());
+        assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "seite").isEmpty());
+        assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "beilage").isEmpty());
+        assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, "").isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#findFileNameByBaseName(String, String)
+     * @verifies not be injectable
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "seite*", "a\" OR \"b", "*", "?", "seite 0?", "{!terms f=PI_TOPSTRUCT}mediatest_open", "x)) OR ((PI_TOPSTRUCT:*",
+            "${x:seite 01}", "${bn}" })
+    void findFileNameByBaseName_shouldNotBeInjectable(String baseName) throws Exception {
+        assertTrue(lookup.findFileNameByBaseName(MediaTestRecords.OPEN_PI, baseName).isEmpty());
+        assertTrue(lookup.findFileNameByBaseName("*", baseName).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies not accept wildcard pi
+     */
+    @Test
+    void find_shouldNotAcceptWildcardPi() throws Exception {
+        assertTrue(lookup.find("*", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find("mediatest_*", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, true).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI + " OR *", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+    }
+}

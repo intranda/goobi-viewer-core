@@ -86,6 +86,8 @@ import io.goobi.viewer.solr.SolrConstants.DocType;
 public class SolrSearchIndex implements java.io.Closeable {
 
     private static final METHOD DEFAULT_QUERY_METHOD = METHOD.POST;
+    /** Solr request parameter that controls the expansion of <code>${name}</code> macros in parameter values. */
+    private static final String PARAM_EXPAND_MACROS = "expandMacros";
 
     private static final Logger logger = LogManager.getLogger(SolrSearchIndex.class);
 
@@ -503,6 +505,56 @@ public class SolrSearchIndex implements java.io.Closeable {
     public SolrDocumentList search(String query) throws PresentationException, IndexUnreachableException {
         //        logger.trace("search: {}", query); //NOSONAR Debug
         return search(query, 0, MAX_HITS, null, null, null).getResults();
+    }
+
+    /**
+     * Executes the given query as it is, without {@link SolrTools#cleanUpQuery(String)}, so that Solr local params such as
+     * <code>{!term f=FILENAME v=$fn}</code> stay intact.
+     *
+     * <p>Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as
+     * <code>$name</code>; never for queries that contain client values in the query strings themselves. The sole caller is
+     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Error messages contain the main query but no parameter values.
+     *
+     * <p>Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value
+     * could pull in other parameter values or defaults of its own.
+     *
+     * @param query complete Solr query including rows, field list and parameters
+     * @return {@link SolrDocumentList}
+     * @throws PresentationException if Solr rejects the query
+     * @throws IndexUnreachableException if Solr cannot be reached
+     * @should pass local params unchanged
+     * @should not expand macros in parameter values
+     */
+    public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
+        SolrQuery request = query.getCopy();
+        request.set(PARAM_EXPAND_MACROS, false);
+        try {
+            return client.query(request, DEFAULT_QUERY_METHOD).getResults();
+        } catch (SolrServerException e) {
+            if (e.getMessage().startsWith("Server refused connection")) {
+                logger.warn("Solr offline; Query: {}", query.getQuery());
+                throw new IndexUnreachableException(e.getMessage());
+            } else if (e.getMessage().startsWith("IOException occured when talking to server") || e.getMessage().contains("Timeout")) {
+                logger.warn("Solr communication timeout; Query: {}", query.getQuery());
+                throw new IndexUnreachableException(e.getMessage());
+            } else if (e.getMessage().contains("is stopped")) {
+                logger.warn("Solr client stopped; Query: {}", query.getQuery());
+                throw new IndexUnreachableException(e.getMessage());
+            }
+            logger.error("Bad query: {}", query.getQuery());
+            logger.error(e.getMessage(), e);
+            throw new PresentationException(e.getMessage());
+        } catch (RemoteSolrException e) {
+            if (SolrTools.isQuerySyntaxError(e)) {
+                logger.warn("Bad Solr query syntax; Solr query: {}", query.getQuery());
+                throw new PresentationException("Bad query.");
+            }
+            logger.error("{} (this usually means Solr is returning 403); Query: {}", SolrTools.extractExceptionMessageHtmlTitle(e.getMessage()),
+                    query.getQuery());
+            throw new IndexUnreachableException(e.getMessage());
+        } catch (IOException e) {
+            throw new IndexUnreachableException(e.getMessage());
+        }
     }
 
     /**

@@ -1014,6 +1014,7 @@ public final class SolrTools {
      * @should keep terms local param
      * @should strip function query injection
      * @should strip graph local param
+     * @should still strip local params
      */
     public static String cleanUpQuery(String query) {
         if (StringUtils.isBlank(query)) {

@@ -1,0 +1,302 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest.media;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.StringJoiner;
+
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrQuery.ORDER;
+import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
+
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.SolrSearchIndex;
+
+/**
+ * Looks up client requested media file names in the Solr index by exact term.
+ *
+ * <p>Client values never become part of a query string. They are passed as separate request parameters and only referenced by name
+ * (<code>v=$fn</code>) from <code>{!term}</code> and <code>{!prefix}</code> local params, which take the referenced value literally without
+ * parsing it. Every hit is additionally compared in Java against the requested value.
+ */
+public class MediaIndexLookup {
+
+    private static final Logger logger = LogManager.getLogger(MediaIndexLookup.class);
+
+    /** Maximum number of index documents that may list one requested file; more hits are treated as no match. */
+    static final int MAX_HITS = 20;
+
+    private static final String PARAM_PI = "pi";
+    private static final String PARAM_FILE_NAME = "fn";
+    private static final String PARAM_ALTO_NAME = "altofn";
+    private static final String PARAM_GROUP_THUMBNAIL = "gthumb";
+    private static final String PARAM_BASE_NAME = "bn";
+    private static final String PARAM_ORDER = "order";
+    private static final String PLAINTEXT_EXTENSION = ".txt";
+    private static final String ALTO_EXTENSION = ".xml";
+
+    private final SolrSearchIndex index;
+
+    /**
+     * Creates a new MediaIndexLookup instance.
+     *
+     * @param index the search index to query
+     */
+    public MediaIndexLookup(SolrSearchIndex index) {
+        this.index = index;
+    }
+
+    /**
+     * Finds the index documents that list the given file of the given record.
+     *
+     * <p>A document counts only if one of the file name fields of <code>kind</code> contains <code>canonicalName</code> exactly. In addition:
+     * <ul>
+     * <li>for {@link MediaFileKind#PAGE_IMAGE}, a {@link DocType#GROUP} document whose {@link SolrConstants#THUMBNAIL} is
+     * <code>pi/canonicalName</code> (group image in the media folder of the record);</li>
+     * <li>for {@link MediaFileKind#PAGE_IMAGE} thumbnail requests, the work document of the record if its {@link SolrConstants#THUMBNAIL} is
+     * <code>canonicalName</code>;</li>
+     * <li>for {@link MediaFileKind#PLAINTEXT}, the indexer does not list plain text files of pages that have ALTO. If no plain text field
+     * matches, the pages whose {@link SolrConstants#FILENAME_ALTO_SHORT} is the base name of the requested <code>.txt</code> file plus
+     * <code>.xml</code> are returned; the {@link IndexMatch#indexedName()} is the requested <code>.txt</code> name then.</li>
+     * </ul>
+     * All documents of the result are relevant for the access check. Everything is fetched with a single Solr request.
+     *
+     * @param pi record identifier
+     * @param kind kind of the requested file; must be indexed
+     * @param canonicalName canonical single segment file name
+     * @param thumbnailRequest true if the file is requested as a thumbnail
+     * @return the matching documents; empty if no document lists the file or if more than {@link #MAX_HITS} documents were found
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should match exact name for every real world character
+     * @should not match name of other record
+     * @should not be injectable
+     * @should not accept wildcard pi
+     * @should not use thumbnail field for image request
+     * @should use work thumbnail for thumbnail request
+     * @should use group thumbnail for thumbnail request
+     * @should require exact name for audio
+     * @should match alto by exact name
+     * @should fall back to alto name for plain text
+     * @should match download resource
+     * @should throw illegal argument exception for non indexed kind
+     * @should return empty if blank pi or name
+     * @should return empty if more than max hits
+     */
+    public Optional<IndexMatch> find(String pi, MediaFileKind kind, String canonicalName, boolean thumbnailRequest)
+            throws IndexUnreachableException, PresentationException {
+        if (!kind.indexed()) {
+            throw new IllegalArgumentException("Files of kind " + kind + " are not listed in the index");
+        }
+        if (StringUtils.isEmpty(pi) || StringUtils.isEmpty(canonicalName)) {
+            return Optional.empty();
+        }
+
+        boolean imageKind = kind == MediaFileKind.PAGE_IMAGE;
+        boolean workThumbnail = imageKind && thumbnailRequest;
+        String altoName = kind == MediaFileKind.PLAINTEXT ? altoNameForPlainText(canonicalName) : null;
+        String groupThumbnailValue = pi + "/" + canonicalName;
+
+        SolrQuery query = new SolrQuery("*:*");
+        List<String> recordClauses = new ArrayList<>();
+        int i = 0;
+        for (String field : kind.indexFields()) {
+            i++;
+            query.set("f" + i, termQuery(field, PARAM_FILE_NAME));
+            recordClauses.add("$f" + i);
+        }
+        if (altoName != null) {
+            query.set("alto", termQuery(SolrConstants.FILENAME_ALTO_SHORT, PARAM_ALTO_NAME));
+            recordClauses.add("$alto");
+            query.set(PARAM_ALTO_NAME, altoName);
+        }
+        if (workThumbnail) {
+            query.set("wthumb", "+" + termQuery(SolrConstants.PI, PARAM_PI) + " +" + termQuery(SolrConstants.THUMBNAIL, PARAM_FILE_NAME));
+            recordClauses.add("$wthumb");
+        }
+        if (imageKind) {
+            // The group document has its own PI_TOPSTRUCT, so the record filter becomes one branch of a disjunction
+            query.set("files", boolQuery("should", recordClauses));
+            query.set("pif", termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
+            query.set("rec", boolQuery("filter", List.of("$pif", "$files")));
+            query.set("grp", "+{!term f=" + SolrConstants.DOCTYPE + " v=" + DocType.GROUP.name() + "} +"
+                    + termQuery(SolrConstants.THUMBNAIL, PARAM_GROUP_THUMBNAIL));
+            query.set(PARAM_GROUP_THUMBNAIL, groupThumbnailValue);
+            query.addFilterQuery(boolQuery("should", List.of("$rec", "$grp")));
+        } else {
+            query.addFilterQuery(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
+            query.addFilterQuery(boolQuery("should", recordClauses));
+        }
+        query.set(PARAM_PI, pi);
+        query.set(PARAM_FILE_NAME, canonicalName);
+        query.setRows(MAX_HITS + 1);
+        query.setFields(fieldList(kind).toArray(String[]::new));
+
+        SolrDocumentList hits = index.searchWithLocalParams(query);
+        if (hits.getNumFound() > MAX_HITS) {
+            logger.warn("Media file lookup for a {} name of length {} found {} index documents, more than the allowed {}; treated as no match.",
+                    kind, canonicalName.length(), hits.getNumFound(), MAX_HITS);
+            return Optional.empty();
+        }
+
+        List<SolrDocument> fileDocs = new ArrayList<>();
+        List<SolrDocument> altoDocs = new ArrayList<>();
+        for (SolrDocument doc : hits) {
+            boolean ownRecord = pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT));
+            if (ownRecord && (kind.indexFields().stream().anyMatch(field -> hasValue(doc, field, canonicalName))
+                    || workThumbnail && pi.equals(doc.getFirstValue(SolrConstants.PI)) && hasValue(doc, SolrConstants.THUMBNAIL, canonicalName))) {
+                fileDocs.add(doc);
+            } else if (ownRecord && altoName != null && hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName)) {
+                altoDocs.add(doc);
+            } else if (imageKind && DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))
+                    && hasValue(doc, SolrConstants.THUMBNAIL, groupThumbnailValue)) {
+                fileDocs.add(doc);
+            }
+        }
+        if (fileDocs.isEmpty()) {
+            fileDocs = altoDocs;
+        }
+        if (fileDocs.isEmpty()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new IndexMatch(canonicalName, List.copyOf(fileDocs)));
+    }
+
+    /**
+     * Returns the file name of the page with the given order.
+     *
+     * @param pi record identifier
+     * @param order page order
+     * @return the file name of the page; empty if the record has no such page
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should return name of page
+     */
+    public Optional<String> findFileNameByOrder(String pi, int order) throws IndexUnreachableException, PresentationException {
+        if (StringUtils.isEmpty(pi)) {
+            return Optional.empty();
+        }
+        SolrQuery query = pageQuery(pi);
+        query.addFilterQuery(termQuery(SolrConstants.ORDER, PARAM_ORDER));
+        query.set(PARAM_ORDER, Integer.toString(order));
+        query.setRows(1);
+
+        for (SolrDocument doc : index.searchWithLocalParams(query)) {
+            if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) && doc.getFirstValue(SolrConstants.FILENAME) instanceof String name) {
+                return Optional.of(name);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Returns the file name of the first page whose file name without extension is the given base name.
+     *
+     * <p>The base name is everything before the last dot of the file name.
+     *
+     * @param pi record identifier
+     * @param baseName file name without extension
+     * @return the file name of the page; empty if no page has a file with that base name
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should return name of page with exact base name
+     * @should not be injectable
+     */
+    public Optional<String> findFileNameByBaseName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
+        if (StringUtils.isEmpty(pi) || StringUtils.isEmpty(baseName)) {
+            return Optional.empty();
+        }
+        SolrQuery query = pageQuery(pi);
+        query.addFilterQuery("{!prefix f=" + SolrConstants.FILENAME + " v=$" + PARAM_BASE_NAME + "}");
+        query.set(PARAM_BASE_NAME, baseName + ".");
+        query.addSort(SolrConstants.ORDER, ORDER.asc);
+        query.setRows(MAX_HITS);
+
+        for (SolrDocument doc : index.searchWithLocalParams(query)) {
+            if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) && doc.getFirstValue(SolrConstants.FILENAME) instanceof String name
+                    && baseName.equals(FilenameUtils.getBaseName(name))) {
+                return Optional.of(name);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static SolrQuery pageQuery(String pi) {
+        SolrQuery query = new SolrQuery("*:*");
+        query.addFilterQuery(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
+        query.addFilterQuery("{!term f=" + SolrConstants.DOCTYPE + " v=" + DocType.PAGE.name() + "}");
+        query.set(PARAM_PI, pi);
+        query.setFields(SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.FILENAME);
+        return query;
+    }
+
+    /**
+     * Returns the name of the ALTO file a plain text file is generated from.
+     *
+     * @param plainTextName requested plain text file name
+     * @return <code>&lt;base name&gt;.xml</code>; null if the name does not end with <code>.txt</code>
+     */
+    private static String altoNameForPlainText(String plainTextName) {
+        if (!plainTextName.endsWith(PLAINTEXT_EXTENSION) || plainTextName.length() == PLAINTEXT_EXTENSION.length()) {
+            return null;
+        }
+        return plainTextName.substring(0, plainTextName.length() - PLAINTEXT_EXTENSION.length()) + ALTO_EXTENSION;
+    }
+
+    private static String termQuery(String field, String param) {
+        return "{!term f=" + field + " v=$" + param + "}";
+    }
+
+    private static String boolQuery(String occur, List<String> clauses) {
+        StringJoiner joiner = new StringJoiner(" ", "{!bool ", "}");
+        for (String clause : clauses) {
+            joiner.add(occur + "=" + clause);
+        }
+        return joiner.toString();
+    }
+
+    private static boolean hasValue(SolrDocument doc, String field, String value) {
+        Collection<Object> values = doc.getFieldValues(field);
+        return values != null && values.stream().anyMatch(value::equals);
+    }
+
+    private static Set<String> fieldList(MediaFileKind kind) {
+        Set<String> fields = new LinkedHashSet<>(List.of(SolrConstants.IDDOC, SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE,
+                SolrConstants.ACCESSCONDITION, SolrConstants.ORDER, SolrConstants.THUMBNAIL, SolrConstants.FILENAME_ALTO_SHORT));
+        fields.addAll(kind.indexFields());
+        return fields;
+    }
+}
