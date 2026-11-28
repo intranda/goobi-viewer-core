@@ -137,10 +137,10 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
 
     /**
      * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
-     * @verifies use group thumbnail for thumbnail request
+     * @verifies use group thumbnail for image and thumbnail requests
      */
     @Test
-    void find_shouldUseGroupThumbnailForThumbnailRequest() throws Exception {
+    void find_shouldUseGroupThumbnailForImageAndThumbnailRequests() throws Exception {
         for (boolean thumbnailRequest : new boolean[] { true, false }) {
             Optional<IndexMatch> match = lookup.find(MediaTestRecords.GROUP_VOLUME_OPEN_PI, MediaFileKind.PAGE_IMAGE,
                     MediaTestRecords.NAME_GROUP_THUMBNAIL, thumbnailRequest);
@@ -154,14 +154,18 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
                     .orElseThrow();
             assertEquals(MediaTestRecords.GROUP_PI, group.getFirstValue(SolrConstants.PI_TOPSTRUCT));
         }
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies not use group thumbnail of other record
+     */
+    @Test
+    void find_shouldNotUseGroupThumbnailOfOtherRecord() throws Exception {
         // The group thumbnail lies in the media folder of the open volume only
-        Optional<IndexMatch> other =
-                lookup.find(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_GROUP_THUMBNAIL, true);
-        assertTrue(other.isEmpty());
-        // Only image requests consider group documents
-        Optional<IndexMatch> download =
-                lookup.find(MediaTestRecords.GROUP_VOLUME_OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_GROUP_THUMBNAIL, true);
-        assertTrue(download.isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_GROUP_THUMBNAIL, true)
+                .isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.GROUP_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_GROUP_THUMBNAIL, true).isEmpty());
     }
 
     /**
@@ -245,6 +249,23 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
         assertTrue(lookup.find(null, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
         assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, "", false).isEmpty());
         assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, null, false).isEmpty());
+        assertTrue(lookup.find(" ", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, " ", false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies return empty if pi or name contains path separator
+     */
+    @Test
+    void find_shouldReturnEmptyIfPiOrNameContainsPathSeparator() throws Exception {
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isPresent());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI + "/", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI + "\\x", MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, "x/" + MediaTestRecords.NAME_SPACE, false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, "x\\" + MediaTestRecords.NAME_SPACE, false).isEmpty());
+        // The group thumbnail value is built as pi/name; a name with a slash must not be able to reach another folder
+        assertTrue(lookup.find("mediatest_group_v1", MediaFileKind.PAGE_IMAGE, "x/../" + MediaTestRecords.NAME_GROUP_THUMBNAIL, true).isEmpty());
     }
 
     /**
@@ -253,24 +274,20 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
      */
     @Test
     void find_shouldReturnEmptyIfMoreThanMaxHits() throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.PI_TOPSTRUCT, MediaTestRecords.OPEN_PI);
+        doc.setField(SolrConstants.DOCTYPE, DocType.PAGE.name());
+        doc.setField(SolrConstants.FILENAME, MediaTestRecords.NAME_SPACE);
         SolrDocumentList hits = new SolrDocumentList();
-        for (int i = 0; i <= MediaIndexLookup.MAX_HITS; i++) {
-            SolrDocument doc = new SolrDocument();
-            doc.setField(SolrConstants.PI_TOPSTRUCT, MediaTestRecords.OPEN_PI);
-            doc.setField(SolrConstants.DOCTYPE, DocType.PAGE.name());
-            doc.setField(SolrConstants.FILENAME, MediaTestRecords.NAME_SPACE);
-            hits.add(doc);
-        }
+        hits.add(doc);
         hits.setNumFound(MediaIndexLookup.MAX_HITS + 1L);
         SolrSearchIndex index = mock(SolrSearchIndex.class);
         when(index.searchWithLocalParams(any(SolrQuery.class))).thenReturn(hits);
+        MediaIndexLookup mockedLookup = new MediaIndexLookup(index);
 
-        assertTrue(new MediaIndexLookup(index).find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false)
-                .isEmpty());
-        hits.remove(0);
+        assertTrue(mockedLookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isEmpty());
         hits.setNumFound(MediaIndexLookup.MAX_HITS);
-        assertTrue(new MediaIndexLookup(index).find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false)
-                .isPresent());
+        assertTrue(mockedLookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_SPACE, false).isPresent());
     }
 
     /**

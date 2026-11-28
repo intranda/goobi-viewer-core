@@ -88,6 +88,7 @@ public class SolrSearchIndex implements java.io.Closeable {
     private static final METHOD DEFAULT_QUERY_METHOD = METHOD.POST;
     /** Solr request parameter that controls the expansion of <code>${name}</code> macros in parameter values. */
     private static final String PARAM_EXPAND_MACROS = "expandMacros";
+    private static final String MSG_SEARCH_INDEX_UNAVAILABLE = "Search index unavailable.";
 
     private static final Logger logger = LogManager.getLogger(SolrSearchIndex.class);
 
@@ -513,7 +514,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      *
      * <p>Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as
      * <code>$name</code>; never for queries that contain client values in the query strings themselves. The sole caller is
-     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Error messages contain the main query but no parameter values.
+     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Log entries and exception messages contain neither parameter values nor the Solr
+     * URL; the Solr exception is attached as cause.
      *
      * <p>Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value
      * could pull in other parameter values or defaults of its own.
@@ -524,36 +526,25 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws IndexUnreachableException if Solr cannot be reached
      * @should pass local params unchanged
      * @should not expand macros in parameter values
+     * @should send expand macros false without changing the given query
+     * @should throw generic message if solr unreachable
      */
     public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
         SolrQuery request = query.getCopy();
         request.set(PARAM_EXPAND_MACROS, false);
         try {
             return client.query(request, DEFAULT_QUERY_METHOD).getResults();
-        } catch (SolrServerException e) {
-            if (e.getMessage().startsWith("Server refused connection")) {
-                logger.warn("Solr offline; Query: {}", query.getQuery());
-                throw new IndexUnreachableException(e.getMessage());
-            } else if (e.getMessage().startsWith("IOException occured when talking to server") || e.getMessage().contains("Timeout")) {
-                logger.warn("Solr communication timeout; Query: {}", query.getQuery());
-                throw new IndexUnreachableException(e.getMessage());
-            } else if (e.getMessage().contains("is stopped")) {
-                logger.warn("Solr client stopped; Query: {}", query.getQuery());
-                throw new IndexUnreachableException(e.getMessage());
-            }
-            logger.error("Bad query: {}", query.getQuery());
-            logger.error(e.getMessage(), e);
-            throw new PresentationException(e.getMessage());
         } catch (RemoteSolrException e) {
+            // Solr error messages can echo parameter values (client input) and contain the Solr URL; both stay out of the log and the message
             if (SolrTools.isQuerySyntaxError(e)) {
-                logger.warn("Bad Solr query syntax; Solr query: {}", query.getQuery());
-                throw new PresentationException("Bad query.");
+                logger.warn("Solr rejected a local params query (HTTP {}); Query: {}", e.code(), query.getQuery());
+                throw new PresentationException("Bad query.", e);
             }
-            logger.error("{} (this usually means Solr is returning 403); Query: {}", SolrTools.extractExceptionMessageHtmlTitle(e.getMessage()),
-                    query.getQuery());
-            throw new IndexUnreachableException(e.getMessage());
-        } catch (IOException e) {
-            throw new IndexUnreachableException(e.getMessage());
+            logger.error("Solr returned an error for a local params query (HTTP {}); Query: {}", e.code(), query.getQuery());
+            throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE, e);
+        } catch (SolrServerException | IOException e) {
+            logger.warn("Solr not reachable for a local params query ({}); Query: {}", e.getClass().getSimpleName(), query.getQuery());
+            throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE, e);
         }
     }
 

@@ -50,13 +50,21 @@ import io.goobi.viewer.solr.SolrSearchIndex;
  * <p>Client values never become part of a query string. They are passed as separate request parameters and only referenced by name
  * (<code>v=$fn</code>) from <code>{!term}</code> and <code>{!prefix}</code> local params, which take the referenced value literally without
  * parsing it. Every hit is additionally compared in Java against the requested value.
+ *
+ * <p>The main query and every filter query that refers to a client value carry <code>cache=false</code>, so that arbitrary client values
+ * cannot fill the Solr filter and query result caches.
  */
 public class MediaIndexLookup {
 
     private static final Logger logger = LogManager.getLogger(MediaIndexLookup.class);
 
     /** Maximum number of index documents that may list one requested file; more hits are treated as no match. */
-    static final int MAX_HITS = 20;
+    static final int MAX_HITS = 1000;
+    /** Maximum number of pages whose file name starts with a requested base name that are examined. */
+    static final int BASE_NAME_MAX_HITS = 100;
+
+    /** Main query of every lookup; not cached because the filters carry client values. */
+    static final String MAIN_QUERY = "{!cache=false}*:*";
 
     private static final String PARAM_PI = "pi";
     private static final String PARAM_FILE_NAME = "fn";
@@ -66,6 +74,7 @@ public class MediaIndexLookup {
     private static final String PARAM_ORDER = "order";
     private static final String PLAINTEXT_EXTENSION = ".txt";
     private static final String ALTO_EXTENSION = ".xml";
+    private static final String PATH_SEPARATORS = "/\\";
 
     private final SolrSearchIndex index;
 
@@ -103,16 +112,19 @@ public class MediaIndexLookup {
      * @should match exact name for every real world character
      * @should not match name of other record
      * @should not be injectable
+     * @should pass client values only as value parameters
      * @should not accept wildcard pi
      * @should not use thumbnail field for image request
      * @should use work thumbnail for thumbnail request
-     * @should use group thumbnail for thumbnail request
+     * @should use group thumbnail for image and thumbnail requests
+     * @should not use group thumbnail of other record
      * @should require exact name for audio
      * @should match alto by exact name
      * @should fall back to alto name for plain text
      * @should match download resource
      * @should throw illegal argument exception for non indexed kind
      * @should return empty if blank pi or name
+     * @should return empty if pi or name contains path separator
      * @should return empty if more than max hits
      */
     public Optional<IndexMatch> find(String pi, MediaFileKind kind, String canonicalName, boolean thumbnailRequest)
@@ -120,7 +132,8 @@ public class MediaIndexLookup {
         if (!kind.indexed()) {
             throw new IllegalArgumentException("Files of kind " + kind + " are not listed in the index");
         }
-        if (StringUtils.isEmpty(pi) || StringUtils.isEmpty(canonicalName)) {
+        if (StringUtils.isBlank(pi) || StringUtils.isBlank(canonicalName) || StringUtils.containsAny(pi, PATH_SEPARATORS)
+                || StringUtils.containsAny(canonicalName, PATH_SEPARATORS)) {
             return Optional.empty();
         }
 
@@ -129,7 +142,7 @@ public class MediaIndexLookup {
         String altoName = kind == MediaFileKind.PLAINTEXT ? altoNameForPlainText(canonicalName) : null;
         String groupThumbnailValue = pi + "/" + canonicalName;
 
-        SolrQuery query = new SolrQuery("*:*");
+        SolrQuery query = new SolrQuery(MAIN_QUERY);
         List<String> recordClauses = new ArrayList<>();
         int i = 0;
         for (String field : kind.indexFields()) {
@@ -154,10 +167,10 @@ public class MediaIndexLookup {
             query.set("grp", "+{!term f=" + SolrConstants.DOCTYPE + " v=" + DocType.GROUP.name() + "} +"
                     + termQuery(SolrConstants.THUMBNAIL, PARAM_GROUP_THUMBNAIL));
             query.set(PARAM_GROUP_THUMBNAIL, groupThumbnailValue);
-            query.addFilterQuery(boolQuery("should", List.of("$rec", "$grp")));
+            query.addFilterQuery(uncached(boolQuery("should", List.of("$rec", "$grp"))));
         } else {
-            query.addFilterQuery(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
-            query.addFilterQuery(boolQuery("should", recordClauses));
+            query.addFilterQuery(uncached(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI)));
+            query.addFilterQuery(uncached(boolQuery("should", recordClauses)));
         }
         query.set(PARAM_PI, pi);
         query.set(PARAM_FILE_NAME, canonicalName);
@@ -204,13 +217,14 @@ public class MediaIndexLookup {
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects the query
      * @should return name of page
+     * @should pass client values only as value parameters
      */
     public Optional<String> findFileNameByOrder(String pi, int order) throws IndexUnreachableException, PresentationException {
-        if (StringUtils.isEmpty(pi)) {
+        if (StringUtils.isBlank(pi)) {
             return Optional.empty();
         }
         SolrQuery query = pageQuery(pi);
-        query.addFilterQuery(termQuery(SolrConstants.ORDER, PARAM_ORDER));
+        query.addFilterQuery(uncached(termQuery(SolrConstants.ORDER, PARAM_ORDER)));
         query.set(PARAM_ORDER, Integer.toString(order));
         query.setRows(1);
 
@@ -234,18 +248,24 @@ public class MediaIndexLookup {
      * @throws PresentationException if the index rejects the query
      * @should return name of page with exact base name
      * @should not be injectable
+     * @should pass client values only as value parameters
      */
     public Optional<String> findFileNameByBaseName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
-        if (StringUtils.isEmpty(pi) || StringUtils.isEmpty(baseName)) {
+        if (StringUtils.isBlank(pi) || StringUtils.isEmpty(baseName)) {
             return Optional.empty();
         }
         SolrQuery query = pageQuery(pi);
-        query.addFilterQuery("{!prefix f=" + SolrConstants.FILENAME + " v=$" + PARAM_BASE_NAME + "}");
+        query.addFilterQuery(uncached("{!prefix f=" + SolrConstants.FILENAME + " v=$" + PARAM_BASE_NAME + "}"));
         query.set(PARAM_BASE_NAME, baseName + ".");
         query.addSort(SolrConstants.ORDER, ORDER.asc);
-        query.setRows(MAX_HITS);
+        query.setRows(BASE_NAME_MAX_HITS);
 
-        for (SolrDocument doc : index.searchWithLocalParams(query)) {
+        SolrDocumentList hits = index.searchWithLocalParams(query);
+        if (hits.getNumFound() > BASE_NAME_MAX_HITS) {
+            logger.warn("Base name lookup of length {} found {} pages, only the first {} are examined.", baseName.length(), hits.getNumFound(),
+                    BASE_NAME_MAX_HITS);
+        }
+        for (SolrDocument doc : hits) {
             if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) && doc.getFirstValue(SolrConstants.FILENAME) instanceof String name
                     && baseName.equals(FilenameUtils.getBaseName(name))) {
                 return Optional.of(name);
@@ -255,8 +275,8 @@ public class MediaIndexLookup {
     }
 
     private static SolrQuery pageQuery(String pi) {
-        SolrQuery query = new SolrQuery("*:*");
-        query.addFilterQuery(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
+        SolrQuery query = new SolrQuery(MAIN_QUERY);
+        query.addFilterQuery(uncached(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI)));
         query.addFilterQuery("{!term f=" + SolrConstants.DOCTYPE + " v=" + DocType.PAGE.name() + "}");
         query.set(PARAM_PI, pi);
         query.setFields(SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.FILENAME);
@@ -274,6 +294,17 @@ public class MediaIndexLookup {
             return null;
         }
         return plainTextName.substring(0, plainTextName.length() - PLAINTEXT_EXTENSION.length()) + ALTO_EXTENSION;
+    }
+
+    /**
+     * Adds <code>cache=false</code> to the local params of a top level filter query.
+     *
+     * @param localParamsQuery query starting with <code>{!type</code>
+     * @return the query with <code>cache=false</code> as first local param after the type
+     */
+    private static String uncached(String localParamsQuery) {
+        int typeEnd = localParamsQuery.indexOf(' ');
+        return localParamsQuery.substring(0, typeEnd) + " cache=false" + localParamsQuery.substring(typeEnd);
     }
 
     private static String termQuery(String field, String param) {
