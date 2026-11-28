@@ -336,7 +336,7 @@ public final class AccessConditionUtils {
      * @param extension lower case file extension of an image file
      * @return name of the format specific file name field
      */
-    private static String getImageFileNameField(String extension) {
+    public static String getImageFileNameField(String extension) {
         return switch (extension) {
             case "tif" -> SolrConstants.FILENAME + "_TIFF";
             case "jpg" -> SolrConstants.FILENAME + "_JPEG";
