@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic test record for the Goobi viewer media delivery tests. Contains no real data. -->
+<mets:mets xmlns:mets="http://www.loc.gov/METS/" xmlns:mods="http://www.loc.gov/mods/v3" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <mets:dmdSec ID="DMDLOG_0000">
+    <mets:mdWrap MDTYPE="MODS">
+      <mets:xmlData>
+        <mods:mods>
+          <mods:titleInfo><mods:title>Mediatest Gruppe Band 1</mods:title></mods:titleInfo>
+          <mods:classification authority="ivdcc">mediatest</mods:classification>
+          <mods:recordInfo><mods:recordIdentifier source="internal">mediatest_group_v1</mods:recordIdentifier></mods:recordInfo>
+          <mods:relatedItem type="series" otherType="series"><mods:titleInfo><mods:title>Mediatest Gruppe</mods:title></mods:titleInfo><mods:recordInfo><mods:recordIdentifier>mediatest_group</mods:recordIdentifier></mods:recordInfo><mods:part order="1"/></mods:relatedItem>
+        </mods:mods>
+      </mets:xmlData>
+    </mets:mdWrap>
+  </mets:dmdSec>
+  <mets:fileSec>
+    <mets:fileGrp USE="PRESENTATION">
+      <mets:file ID="FILE_0001_PRESENTATION" MIMETYPE="image/jpeg"><mets:FLocat LOCTYPE="URL" xlink:href="00000001.jpg"/></mets:file>
+    </mets:fileGrp>
+    <mets:fileGrp USE="SERIES-TEASER">
+      <mets:file ID="FILE_0000_SERIES-TEASER" MIMETYPE="image/jpeg"><mets:FLocat LOCTYPE="URL" xlink:href="gruppe.jpg"/></mets:file>
+    </mets:fileGrp>
+  </mets:fileSec>
+  <mets:structMap TYPE="LOGICAL">
+    <mets:div DMDID="DMDLOG_0000" ID="LOG_0000" LABEL="Mediatest Gruppe Band 1" TYPE="monograph"/>
+  </mets:structMap>
+  <mets:structMap TYPE="PHYSICAL">
+    <mets:div ID="PHYS_0000" TYPE="physSequence">
+      <mets:div ID="PHYS_0001" ORDER="1" ORDERLABEL="1" TYPE="page">
+        <mets:fptr FILEID="FILE_0001_PRESENTATION"/>
+      </mets:div>
+    </mets:div>
+  </mets:structMap>
+  <mets:structLink>
+    <mets:smLink xlink:from="LOG_0000" xlink:to="PHYS_0001"/>
+  </mets:structLink>
+</mets:mets>
