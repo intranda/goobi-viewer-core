@@ -278,34 +278,40 @@ public class MediaIndexLookup {
     }
 
     /**
-     * Returns all documents of the record that list file names, together with the group documents whose thumbnail is a file of the record.
+     * Returns the documents from which {@link #find(String, MediaFileKind, String, boolean)} can deliver files of the record: its pages and
+     * download resources, its top document (work thumbnail) and the group documents whose thumbnail is a file of the record.
      *
      * <p>The documents carry {@link SolrConstants#IDDOC}, {@link SolrConstants#DOCTYPE}, {@link SolrConstants#THUMBNAIL} and every stored
      * <code>FILENAME*</code> field, including dynamic format fields.
      *
      * @param pi record identifier
-     * @return the documents; empty if the record has more than {@link #RECORD_FILES_MAX_HITS} such documents, so that callers can fail
-     *         closed instead of treating an incomplete list as complete
-     * @throws IndexUnreachableException if the index cannot be reached
+     * @return the documents; empty if the list cannot be complete (blank identifier, identifier with a path separator, or more than
+     *         {@link #RECORD_FILES_MAX_HITS} documents), so that callers fail closed instead of treating an incomplete list as complete
+     * @throws IndexUnreachableException if the index cannot be reached or returns partial results
      * @throws PresentationException if the index rejects the query
      * @should return file documents and group thumbnail documents of the record
+     * @should not return structure elements other than the top document
      * @should return empty if more than max hits
+     * @should return empty for blank pi or pi with path separator
      * @should pass client values only as value parameters
      */
     public Optional<List<SolrDocument>> findRecordFileDocuments(String pi) throws IndexUnreachableException, PresentationException {
         if (StringUtils.isBlank(pi) || StringUtils.containsAny(pi, PATH_SEPARATORS)) {
-            return Optional.of(List.of());
+            return Optional.empty();
         }
         String groupThumbnailPrefix = pi + "/";
         SolrQuery query = new SolrQuery(MAIN_QUERY);
-        query.set("rec", termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
+        query.set("pif", termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI));
+        query.set("types", "{!terms f=" + SolrConstants.DOCTYPE + "}" + DocType.PAGE.name() + "," + DocType.DOWNLOAD_RESOURCE.name());
+        query.set("files", boolQuery("filter", List.of("$pif", "$types")));
+        query.set("top", termQuery(SolrConstants.PI, PARAM_PI));
         query.set("grp", "+{!term f=" + SolrConstants.DOCTYPE + " v=" + DocType.GROUP.name() + "} +{!prefix f=" + SolrConstants.THUMBNAIL
                 + " v=$" + PARAM_GROUP_THUMBNAIL_PREFIX + "}");
-        query.addFilterQuery(uncached(boolQuery("should", List.of("$rec", "$grp"))));
+        query.addFilterQuery(uncached(boolQuery("should", List.of("$files", "$top", "$grp"))));
         query.set(PARAM_PI, pi);
         query.set(PARAM_GROUP_THUMBNAIL_PREFIX, groupThumbnailPrefix);
         query.setRows(RECORD_FILES_MAX_HITS + 1);
-        query.setFields(SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE, SolrConstants.THUMBNAIL,
+        query.setFields(SolrConstants.IDDOC, SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE, SolrConstants.THUMBNAIL,
                 SolrConstants.FILENAME + "*");
 
         SolrDocumentList hits = index.searchWithLocalParams(query);
@@ -316,10 +322,12 @@ public class MediaIndexLookup {
         }
         List<SolrDocument> ret = new ArrayList<>();
         for (SolrDocument doc : hits) {
-            boolean groupThumbnail = DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))
-                    && doc.getFieldValues(SolrConstants.THUMBNAIL) != null
+            Object docType = doc.getFirstValue(SolrConstants.DOCTYPE);
+            boolean fileDocument = pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT))
+                    && (DocType.PAGE.name().equals(docType) || DocType.DOWNLOAD_RESOURCE.name().equals(docType));
+            boolean groupThumbnail = DocType.GROUP.name().equals(docType) && doc.getFieldValues(SolrConstants.THUMBNAIL) != null
                     && doc.getFieldValues(SolrConstants.THUMBNAIL).stream().anyMatch(v -> v.toString().startsWith(groupThumbnailPrefix));
-            if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) || groupThumbnail) {
+            if (fileDocument || pi.equals(doc.getFirstValue(SolrConstants.PI)) || groupThumbnail) {
                 ret.add(doc);
             }
         }

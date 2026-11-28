@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.apache.solr.common.SolrDocument;
@@ -269,6 +271,26 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         // An incomplete list of indexed files disables the fallback
         Mockito.doReturn(Optional.empty()).when(lookup).findRecordFileDocuments(MediaTestRecords.FALLBACK_PI);
         assertNotFound(req);
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies query record files once per resolution
+     */
+    @Test
+    void resolve_shouldQueryRecordFilesOncePerResolution() throws Exception {
+        IndexMatch fallback =
+                lookup.find(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_PDF, MediaTestRecords.NAME_FALLBACK_INDEXED, false).orElseThrow();
+        Mockito.doReturn(Optional.of(fallback))
+                .when(lookup)
+                .find(eq(MediaTestRecords.FALLBACK_PI), eq(MediaFileKind.PAGE_PDF), startsWith("p"), anyBoolean());
+        String raw = IntStream.rangeClosed(1, MediaFileResolver.MAX_PDF_PARTS).mapToObj(i -> "p" + i + ".tif").collect(Collectors.joining("$"));
+
+        ResolvedMediaFile resolved = resolver.resolve(request(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_PDF, raw));
+
+        assertEquals(MediaFileResolver.MAX_PDF_PARTS, resolved.paths().size());
+        assertTrue(resolved.paths().stream().allMatch(path -> path.endsWith(MediaTestRecords.NAME_FALLBACK_DISK)));
+        verify(lookup, times(1)).findRecordFileDocuments(MediaTestRecords.FALLBACK_PI);
     }
 
     /**

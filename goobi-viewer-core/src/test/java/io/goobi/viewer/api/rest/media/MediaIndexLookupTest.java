@@ -344,12 +344,39 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
 
     /**
      * @see MediaIndexLookup#findRecordFileDocuments(String)
+     * @verifies not return structure elements other than the top document
+     */
+    @Test
+    void findRecordFileDocuments_shouldNotReturnStructureElementsOtherThanTheTopDocument() throws Exception {
+        List<SolrDocument> docs = lookup.findRecordFileDocuments(PI_KLEIUNIV).orElseThrow();
+        assertEquals(1, docs.stream().filter(doc -> DocType.DOCSTRCT.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))).count());
+        assertTrue(docs.stream()
+                .allMatch(doc -> PI_KLEIUNIV.equals(doc.getFirstValue(SolrConstants.PI))
+                        || DocType.PAGE.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))
+                        || DocType.DOWNLOAD_RESOURCE.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))));
+        assertTrue(docs.stream().anyMatch(doc -> DocType.PAGE.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))));
+    }
+
+    /**
+     * @see MediaIndexLookup#findRecordFileDocuments(String)
+     * @verifies return empty for blank pi or pi with path separator
+     */
+    @Test
+    void findRecordFileDocuments_shouldReturnEmptyForBlankPiOrPiWithPathSeparator() throws Exception {
+        for (String pi : new String[] { null, "", " ", "a/b", "a\\b" }) {
+            assertTrue(lookup.findRecordFileDocuments(pi).isEmpty(), String.valueOf(pi));
+        }
+    }
+
+    /**
+     * @see MediaIndexLookup#findRecordFileDocuments(String)
      * @verifies return empty if more than max hits
      */
     @Test
     void findRecordFileDocuments_shouldReturnEmptyIfMoreThanMaxHits() throws Exception {
         SolrDocument doc = new SolrDocument();
         doc.setField(SolrConstants.PI_TOPSTRUCT, MediaTestRecords.OPEN_PI);
+        doc.setField(SolrConstants.DOCTYPE, DocType.PAGE.name());
         doc.setField(SolrConstants.FILENAME, MediaTestRecords.NAME_SPACE);
         SolrDocumentList hits = new SolrDocumentList();
         hits.add(doc);

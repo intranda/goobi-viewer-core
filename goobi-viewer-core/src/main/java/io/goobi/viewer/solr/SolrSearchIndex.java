@@ -88,6 +88,8 @@ public class SolrSearchIndex implements java.io.Closeable {
     private static final METHOD DEFAULT_QUERY_METHOD = METHOD.POST;
     /** Solr request parameter that controls the expansion of <code>${name}</code> macros in parameter values. */
     private static final String PARAM_EXPAND_MACROS = "expandMacros";
+    /** Response header entry Solr sets when a result is incomplete, e.g. because a time limit was hit. */
+    private static final String PARAM_PARTIAL_RESULTS = "partialResults";
     private static final String MSG_SEARCH_INDEX_UNAVAILABLE = "Search index unavailable.";
 
     private static final Logger logger = LogManager.getLogger(SolrSearchIndex.class);
@@ -523,17 +525,19 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param query complete Solr query including rows, field list and parameters
      * @return {@link SolrDocumentList}
      * @throws PresentationException if Solr rejects the query
-     * @throws IndexUnreachableException if Solr cannot be reached
+     * @throws IndexUnreachableException if Solr cannot be reached or returns partial results (e.g. after a time limit)
      * @should pass local params unchanged
      * @should not expand macros in parameter values
      * @should send expand macros false without changing the given query
      * @should throw generic message if solr unreachable
+     * @should throw if solr returns partial results
      */
     public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
         SolrQuery request = query.getCopy();
         request.set(PARAM_EXPAND_MACROS, false);
+        QueryResponse response;
         try {
-            return client.query(request, DEFAULT_QUERY_METHOD).getResults();
+            response = client.query(request, DEFAULT_QUERY_METHOD);
         } catch (RemoteSolrException e) {
             // Solr error messages can echo parameter values (client input) and contain the Solr URL; both stay out of the log and the message
             if (SolrTools.isQuerySyntaxError(e)) {
@@ -546,6 +550,12 @@ public class SolrSearchIndex implements java.io.Closeable {
             logger.warn("Solr not reachable for a local params query ({}); Query: {}", e.getClass().getSimpleName(), query.getQuery());
             throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE, e);
         }
+        // Callers decide access over all returned documents; an incomplete result would silently drop documents from that decision
+        if (response.getResponseHeader() != null && "true".equals(String.valueOf(response.getResponseHeader().get(PARAM_PARTIAL_RESULTS)))) {
+            logger.warn("Solr returned partial results for a local params query; Query: {}", query.getQuery());
+            throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE);
+        }
+        return response.getResults();
     }
 
     /**

@@ -51,11 +51,13 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.params.SolrParams;
+import org.apache.solr.common.util.NamedList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
@@ -434,6 +436,28 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
         assertEquals("{!term cache=false f=PI v=$pi}", captor.getValue().get("fq"));
         assertEquals("${x}", captor.getValue().get("pi"));
         assertNull(query.get("expandMacros"));
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies throw if solr returns partial results
+     */
+    @Test
+    void searchWithLocalParams_shouldThrowIfSolrReturnsPartialResults() throws Exception {
+        SolrClient client = mock(SolrClient.class);
+        QueryResponse response = mock(QueryResponse.class);
+        SolrDocumentList results = new SolrDocumentList();
+        when(response.getResults()).thenReturn(results);
+        NamedList<Object> header = new NamedList<>();
+        header.add("partialResults", Boolean.TRUE);
+        Mockito.doReturn(header).when(response).getResponseHeader();
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenReturn(response);
+        SolrSearchIndex searchIndex = new SolrSearchIndex(client);
+        SolrQuery query = new SolrQuery("*:*");
+
+        assertThrows(IndexUnreachableException.class, () -> searchIndex.searchWithLocalParams(query));
+        header.setVal(0, Boolean.FALSE);
+        assertEquals(results, searchIndex.searchWithLocalParams(query));
     }
 
     /**

@@ -96,6 +96,33 @@ public class MediaFileResolver {
     }
 
     /**
+     * Loads the indexed files of a record at most once per resolution, however many names or candidates are checked against them.
+     */
+    private final class RecordFiles {
+
+        private final String pi;
+        private Optional<List<SolrDocument>> documents = Optional.empty();
+        private boolean loaded = false;
+
+        private RecordFiles(String pi) {
+            this.pi = pi;
+        }
+
+        /**
+         * @return the record documents; empty if the list cannot be complete
+         * @throws IndexUnreachableException if the index cannot be reached
+         * @throws PresentationException if the index rejects the query
+         */
+        private Optional<List<SolrDocument>> get() throws IndexUnreachableException, PresentationException {
+            if (!loaded) {
+                documents = lookup.findRecordFileDocuments(pi);
+                loaded = true;
+            }
+            return documents;
+        }
+    }
+
+    /**
      * Creates a new MediaFileResolver instance that uses the search index of the application.
      */
     public MediaFileResolver() {
@@ -142,6 +169,7 @@ public class MediaFileResolver {
      * @should reject 3d companions that are files of the record
      * @should throw not found if indexed file does not fit kind
      * @should skip base name candidate listed for other page
+     * @should query record files once per resolution
      * @should resolve plain text of page listed by alto name
      * @should reuse cached resolution for same request
      * @should resolve again if cached path is no longer confined
@@ -175,11 +203,12 @@ public class MediaFileResolver {
                     privileges, c.zoomAllowed());
         }
 
+        RecordFiles recordFiles = new RecordFiles(req.pi());
         Resolution resolution;
         if (kind.indexed()) {
-            resolution = resolveIndexed(req, names, privileges, config);
+            resolution = resolveIndexed(req, names, privileges, config, recordFiles);
         } else if (kind == MediaFileKind.OBJECT_3D_AUX) {
-            resolution = resolveObjectCompanion(req, names, privileges, config);
+            resolution = resolveObjectCompanion(req, names, privileges, config, recordFiles);
         } else {
             resolution = resolveInRecordFolder(req, names, privileges, config);
         }
@@ -237,8 +266,8 @@ public class MediaFileResolver {
         return true;
     }
 
-    private Resolution resolveIndexed(MediaRequest req, List<String> names, RequiredPrivileges privileges, Configuration config)
-            throws IndexUnreachableException, PresentationException, DAOException, IOException {
+    private Resolution resolveIndexed(MediaRequest req, List<String> names, RequiredPrivileges privileges, Configuration config,
+            RecordFiles recordFiles) throws IndexUnreachableException, PresentationException, DAOException, IOException {
         MediaFileKind kind = req.kind();
         boolean thumbnailRequest = privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
         List<IndexMatch> matches = new ArrayList<>(names.size());
@@ -250,7 +279,8 @@ public class MediaFileResolver {
             if (!fitsKind(kind, match)) {
                 throw new MediaFileNotFoundException(MSG_NOT_FOUND);
             }
-            Located located = locateIndexedFile(req.pi(), kind, match, config).orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
+            Located located = locateIndexedFile(req.pi(), kind, match, config, recordFiles)
+                    .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
             matches.add(match);
             indexedNames.add(match.indexedName());
             paths.add(located.path());
@@ -317,19 +347,20 @@ public class MediaFileResolver {
      * @param kind kind of the file
      * @param match index match
      * @param config viewer configuration
+     * @param recordFiles indexed files of the record
      * @return the confined path; empty if the file exists in none of the folders
      * @throws IOException on file system errors other than a missing file
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects a query
      */
-    private Optional<Located> locateIndexedFile(String pi, MediaFileKind kind, IndexMatch match, Configuration config)
+    private Optional<Located> locateIndexedFile(String pi, MediaFileKind kind, IndexMatch match, Configuration config, RecordFiles recordFiles)
             throws IOException, PresentationException, IndexUnreachableException {
         boolean imageKind = kind == MediaFileKind.PAGE_IMAGE || kind == MediaFileKind.PAGE_PDF;
         for (String folderName : kind.folderNames(config)) {
             Path folder = DataFileTools.getDataFolder(pi, folderName);
             Optional<Path> path = MediaPaths.confine(folder, List.of(match.indexedName()));
             if (path.isEmpty() && imageKind) {
-                path = confineBaseNameCandidate(pi, folder, match);
+                path = confineBaseNameCandidate(pi, folder, match, recordFiles);
             }
             if (path.isPresent()) {
                 return Optional.of(new Located(folder, path.get()));
@@ -351,13 +382,13 @@ public class MediaFileResolver {
         return Optional.empty();
     }
 
-    private Optional<Path> confineBaseNameCandidate(String pi, Path folder, IndexMatch match)
+    private static Optional<Path> confineBaseNameCandidate(String pi, Path folder, IndexMatch match, RecordFiles recordFiles)
             throws IOException, IndexUnreachableException, PresentationException {
         List<String> candidates = MediaPaths.baseNameCandidates(folder, match.indexedName(), MediaPaths.IMAGE_EXTENSIONS);
         if (candidates.isEmpty()) {
             return Optional.empty();
         }
-        Optional<List<SolrDocument>> recordDocuments = lookup.findRecordFileDocuments(pi);
+        Optional<List<SolrDocument>> recordDocuments = recordFiles.get();
         if (recordDocuments.isEmpty()) {
             // Without the complete list of indexed files, a candidate could be the file of another document
             return Optional.empty();
@@ -385,11 +416,11 @@ public class MediaFileResolver {
      * <p>The model must be listed in the index and have a model extension. The companion file must have a companion or texture extension and
      * lie in the companion folder <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> or directly in
      * <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file that belongs to the indexed files of the record (see
-     * {@link #isFileOfRecord(String, String, IndexMatch)}) is no companion file; it is only delivered through its own route, so that its own
-     * access conditions apply.
+     * {@link #isFileOfRecord(String, String, IndexMatch, RecordFiles)}) is no companion file; it is only delivered through its own route, so
+     * that its own access conditions apply.
      */
-    private Resolution resolveObjectCompanion(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
-            throws IndexUnreachableException, PresentationException, DAOException, IOException {
+    private Resolution resolveObjectCompanion(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config,
+            RecordFiles recordFiles) throws IndexUnreachableException, PresentationException, DAOException, IOException {
         IndexMatch model = lookup.find(req.pi(), MediaFileKind.OBJECT_3D, segments.get(0), false)
                 .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
         if (!fitsKind(MediaFileKind.OBJECT_3D, model)) {
@@ -402,7 +433,7 @@ public class MediaFileResolver {
                 || companion.size() > 1 && !FilenameUtils.getBaseName(model.indexedName()).equals(companion.get(0))) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
-        if (isFileOfRecord(req.pi(), fileName, model)) {
+        if (isFileOfRecord(req.pi(), fileName, model, recordFiles)) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
 
@@ -427,12 +458,14 @@ public class MediaFileResolver {
      * @param pi record identifier
      * @param fileName requested companion file name
      * @param model index match of the model
+     * @param recordFiles indexed files of the record
      * @return true if the file must not be delivered as a companion file
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects the query
      */
-    private boolean isFileOfRecord(String pi, String fileName, IndexMatch model) throws IndexUnreachableException, PresentationException {
-        Optional<List<SolrDocument>> recordDocuments = lookup.findRecordFileDocuments(pi);
+    private static boolean isFileOfRecord(String pi, String fileName, IndexMatch model, RecordFiles recordFiles)
+            throws IndexUnreachableException, PresentationException {
+        Optional<List<SolrDocument>> recordDocuments = recordFiles.get();
         if (recordDocuments.isEmpty()) {
             return true;
         }
