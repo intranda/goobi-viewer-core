@@ -1,0 +1,414 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest.media;
+
+import java.io.IOException;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.function.Supplier;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
+import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.filters.ImageRequestFilter;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.faces.validators.PIValidator;
+import io.goobi.viewer.model.security.AccessContext;
+import jakarta.annotation.Priority;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Priorities;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.container.ContainerResponseContext;
+import jakarta.ws.rs.container.ContainerResponseFilter;
+import jakarta.ws.rs.container.ResourceInfo;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.UriBuilder;
+import jakarta.ws.rs.core.UriInfo;
+import jakarta.ws.rs.ext.Provider;
+
+/**
+ * Resolves the media file of every resource method bound with {@link MediaFileBinding} before the method runs, and decides access to it.
+ *
+ * <p>The kind and the name of the file name path parameter are read from the {@link MediaFileBinding} of the matched method, or else of its
+ * class; the <code>kind</code> of the binding on this filter class has no meaning, Jersey binds by annotation type only. The file name is
+ * passed to {@link MediaFileResolver} as the raw, still percent-encoded path parameter, so that it is decoded exactly once. Kinds whose file
+ * name consists of several path parameters get them joined with <code>/</code> in this order:
+ * <ul>
+ * <li>{@link MediaFileKind#OBJECT_3D_AUX}: file name parameter (model), <code>subfolder</code>, <code>subsubfolder</code>,
+ * <code>auxfilename</code>; missing parameters are skipped</li>
+ * <li>{@link MediaFileKind#EXTERNAL_RESOURCE}: <code>taskId</code>, file name parameter (the path below the task folder)</li>
+ * <li>{@link MediaFileKind#TEMP_MEDIA}: <code>folder</code>, file name parameter</li>
+ * </ul>
+ *
+ * <p>A granted resolution is stored in the request property {@link MediaFiles#PROPERTY}. Errors are answered with a fixed message per status,
+ * never with a path, a file name, a query or an exception text: invalid name or record identifier 400, file not found 404, access denied or
+ * concurrent view limit reached 403, index unreachable 503, other failures 500. Image information routes ({@link ImageInfoBinding}) are not
+ * rejected when access is denied; the denial is stored in the request attribute {@link ImageDeliverySupport#REQUEST_ATTRIBUTE_ERROR}, so that
+ * the resource can answer with the authentication services. As a response filter, it replaces the body of every error response of a bound
+ * route by the fixed message of its status and removes the Content-Location header, so that exception mappers cannot disclose paths either.
+ *
+ * <p>For page images and page pdfs, a name without extension that is not an indexed file name is taken as page order (if numeric) or base name
+ * and redirected (302) to the same url with the indexed name of that page.
+ */
+@Provider
+@MediaFileBinding(kind = MediaFileKind.PAGE_IMAGE)
+@Priority(Priorities.AUTHORIZATION)
+public class MediaFileResolutionFilter implements ContainerRequestFilter, ContainerResponseFilter {
+
+    private static final Logger logger = LogManager.getLogger(MediaFileResolutionFilter.class);
+
+    static final String PARAM_PI = "pi";
+    static final String PARAM_SUBFOLDER = "subfolder";
+    static final String PARAM_SUBSUBFOLDER = "subsubfolder";
+    static final String PARAM_AUX_FILENAME = "auxfilename";
+    static final String PARAM_TASK_ID = "taskId";
+    static final String PARAM_FOLDER = "folder";
+
+    /** Path parameters of IIIF image routes, copied to request attributes with the prefix {@value #ATTRIBUTE_PREFIX_IIIF}. */
+    private static final List<String> IIIF_PARAMETERS = List.of("region", "size", "rotation", "format");
+    private static final String ATTRIBUTE_PREFIX_IIIF = "iiif-";
+
+    /** Kinds whose routes count as views of the record for the concurrent view limit. */
+    private static final Set<MediaFileKind> VIEW_LIMITED_KINDS =
+            Set.of(MediaFileKind.PAGE_IMAGE, MediaFileKind.PAGE_PDF, MediaFileKind.OBJECT_3D, MediaFileKind.OBJECT_3D_AUX);
+
+    private static final String MSG_FORBIDDEN = "Access denied";
+
+    /**
+     * Checks whether the concurrent view limit of a record allows the request.
+     */
+    @FunctionalInterface
+    public interface ViewLimitCheck {
+
+        /**
+         * Checks whether the record may be viewed by the request.
+         *
+         * @param pi record identifier
+         * @param request current request
+         * @return true if the record may be viewed
+         */
+        boolean allows(String pi, HttpServletRequest request);
+    }
+
+    @Context
+    private HttpServletRequest servletRequest;
+    @Context
+    private ResourceInfo resourceInfo;
+
+    private final Supplier<MediaFileResolver> resolver;
+    private final Supplier<MediaIndexLookup> lookup;
+    private final ViewLimitCheck viewLimitCheck;
+
+    /**
+     * Creates a new MediaFileResolutionFilter instance that uses the search index of the application at the time of each request.
+     */
+    public MediaFileResolutionFilter() {
+        this.resolver = MediaFileResolver::new;
+        this.lookup = () -> new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        this.viewLimitCheck = FilterTools::checkForConcurrentViewLimit;
+    }
+
+    /**
+     * Creates a new MediaFileResolutionFilter instance for testing.
+     *
+     * @param servletRequest current request
+     * @param resourceInfo matched resource
+     * @param resolver media file resolver
+     * @param lookup index lookup for page order redirects
+     * @param viewLimitCheck concurrent view limit check
+     */
+    MediaFileResolutionFilter(HttpServletRequest servletRequest, ResourceInfo resourceInfo, MediaFileResolver resolver, MediaIndexLookup lookup,
+            ViewLimitCheck viewLimitCheck) {
+        this.servletRequest = servletRequest;
+        this.resourceInfo = resourceInfo;
+        this.resolver = () -> resolver;
+        this.lookup = () -> lookup;
+        this.viewLimitCheck = viewLimitCheck;
+    }
+
+    /**
+     * Resolves the requested media file, decides access to it and stores the result in the request property {@link MediaFiles#PROPERTY}.
+     *
+     * @param request request context
+     * @should abort 400 for invalid name
+     * @should abort 404 for not found
+     * @should abort 403 for denied
+     * @should abort 503 when index unreachable
+     * @should abort 500 without message for io exception
+     * @should abort 400 for invalid pi
+     * @should defer denial for info json
+     * @should abort 403 when concurrent view limit reached
+     * @should redirect page order to encoded indexed name
+     * @should redirect base name to indexed name
+     * @should abort 404 if page order is unknown
+     * @should serve indexed name without extension without redirect
+     * @should not redirect kinds other than page image and pdf
+     * @should store resolved file as property
+     * @should read raw not decoded path parameter
+     * @should pass decoded path parameters and resource method
+     * @should assemble raw path of multi segment kinds
+     * @should set iiif attributes and thumbnail compression
+     * @should not set thumbnail compression for larger images
+     */
+    @Override
+    public void filter(ContainerRequestContext request) {
+        Method method = resourceInfo.getResourceMethod();
+        MediaFileBinding binding = binding(method, resourceInfo.getResourceClass());
+        if (binding == null || binding.kind() == MediaFileKind.EXTERNAL_IMAGE) {
+            logger.error("Media file resolution is not applicable to resource method {}", method);
+            abort(request, Status.INTERNAL_SERVER_ERROR);
+            return;
+        }
+        MediaFileKind kind = binding.kind();
+        UriInfo uriInfo = request.getUriInfo();
+        MultivaluedMap<String, String> rawParams = uriInfo.getPathParameters(false);
+        Map<String, String> decodedParams = firstValues(uriInfo.getPathParameters(true));
+
+        String pi = null;
+        if (kind.recordScoped()) {
+            pi = decodedParams.get(PARAM_PI);
+            if (!PIValidator.validatePi(pi)) {
+                abort(request, Status.BAD_REQUEST);
+                return;
+            }
+        }
+        setIiifAttributes(decodedParams);
+        String rawParam = rawParam(kind, binding.param(), rawParams);
+        MediaRequest mediaRequest = new MediaRequest(pi, kind, rawParam, decodedParams, method, AccessContext.of(servletRequest));
+        try {
+            ResolvedMediaFile resolved;
+            try {
+                resolved = resolver.get().resolve(mediaRequest);
+            } catch (MediaFileNotFoundException e) {
+                Optional<URI> redirect = pageRedirect(uriInfo, kind, pi, binding.param(), rawParam);
+                if (redirect.isPresent()) {
+                    request.abortWith(Response.status(Status.FOUND).location(redirect.get()).build());
+                    return;
+                }
+                throw e;
+            }
+            accept(request, kind, resolved);
+        } catch (InvalidMediaFileNameException e) {
+            logger.debug("Invalid media file name requested: {}", e.getMessage());
+            abort(request, Status.BAD_REQUEST);
+        } catch (MediaFileNotFoundException e) {
+            abort(request, Status.NOT_FOUND);
+        } catch (IndexUnreachableException e) {
+            logger.error("Media file cannot be resolved, index unreachable: {}", e.getMessage());
+            abort(request, Status.SERVICE_UNAVAILABLE);
+        } catch (DAOException | PresentationException | IOException e) {
+            logger.error("Media file cannot be resolved: {}", e.getMessage());
+            abort(request, Status.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private void accept(ContainerRequestContext request, MediaFileKind kind, ResolvedMediaFile resolved) {
+        request.setProperty(MediaFiles.PROPERTY, resolved);
+        if (resolved.pi() != null) {
+            servletRequest.setAttribute(FilterTools.ATTRIBUTE_PI, resolved.pi());
+        }
+        servletRequest.setAttribute(FilterTools.ATTRIBUTE_FILENAME,
+                String.join(String.valueOf(FilterTools.FILE_NAME_SEPARATOR), resolved.indexedNames()));
+
+        if (!resolved.granted() || VIEW_LIMITED_KINDS.contains(kind) && !viewLimitCheck.allows(resolved.pi(), servletRequest)) {
+            deny(request);
+            return;
+        }
+        if (kind == MediaFileKind.PAGE_IMAGE && FilterTools.isThumbnail(servletRequest)) {
+            ImageRequestFilter.addThumbnailCompression(request);
+        }
+    }
+
+    private void deny(ContainerRequestContext request) {
+        Method method = resourceInfo.getResourceMethod();
+        if (method != null && method.isAnnotationPresent(ImageInfoBinding.class)) {
+            servletRequest.setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, new ServiceNotAllowedException(MSG_FORBIDDEN));
+        } else {
+            abort(request, Status.FORBIDDEN);
+        }
+    }
+
+    /**
+     * Replaces the body of error responses of bound routes by the fixed message of their status and removes the Content-Location header.
+     *
+     * @param request request context
+     * @param response response context
+     * @should replace error body and remove content location
+     * @should keep successful responses
+     */
+    @Override
+    public void filter(ContainerRequestContext request, ContainerResponseContext response) {
+        int status = response.getStatus();
+        if (status < Status.BAD_REQUEST.getStatusCode()) {
+            return;
+        }
+        response.getHeaders().remove(HttpHeaders.CONTENT_LOCATION);
+        response.setEntity(errorMessage(status), new Annotation[0], MediaType.APPLICATION_JSON_TYPE);
+    }
+
+    private static MediaFileBinding binding(Method method, Class<?> resourceClass) {
+        if (method != null && method.isAnnotationPresent(MediaFileBinding.class)) {
+            return method.getAnnotation(MediaFileBinding.class);
+        }
+        return resourceClass != null ? resourceClass.getAnnotation(MediaFileBinding.class) : null;
+    }
+
+    private static Map<String, String> firstValues(MultivaluedMap<String, String> params) {
+        Map<String, String> ret = new HashMap<>();
+        if (params != null) {
+            params.forEach((name, values) -> {
+                if (values != null && !values.isEmpty() && values.get(0) != null) {
+                    ret.put(name, values.get(0));
+                }
+            });
+        }
+        return ret;
+    }
+
+    private void setIiifAttributes(Map<String, String> decodedParams) {
+        for (String name : IIIF_PARAMETERS) {
+            String value = decodedParams.get(name);
+            if (value != null) {
+                servletRequest.setAttribute(ATTRIBUTE_PREFIX_IIIF + name, value);
+            }
+        }
+    }
+
+    /**
+     * Returns the raw file name parameter in the form {@link MediaRequest#rawParam()} expects for the kind.
+     *
+     * @param kind requested kind
+     * @param param name of the file name path parameter
+     * @param rawParams raw path parameters
+     * @return the raw parameter; null if the file name parameter is missing
+     */
+    static String rawParam(MediaFileKind kind, String param, MultivaluedMap<String, String> rawParams) {
+        List<String> names = switch (kind) {
+            case OBJECT_3D_AUX -> List.of(param, PARAM_SUBFOLDER, PARAM_SUBSUBFOLDER, PARAM_AUX_FILENAME);
+            case EXTERNAL_RESOURCE -> List.of(PARAM_TASK_ID, param);
+            case TEMP_MEDIA -> List.of(PARAM_FOLDER, param);
+            default -> List.of(param);
+        };
+        if (rawParams.getFirst(param) == null) {
+            return null;
+        }
+        StringJoiner ret = new StringJoiner("/");
+        for (String name : names) {
+            String value = rawParams.getFirst(name);
+            if (value != null) {
+                ret.add(value);
+            }
+        }
+        return ret.toString();
+    }
+
+    /**
+     * Returns the redirect to the indexed name of a page requested by page order or base name.
+     *
+     * @return the redirect uri; empty if the request does not name a page that way
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     */
+    private Optional<URI> pageRedirect(UriInfo uriInfo, MediaFileKind kind, String pi, String param, String rawParam)
+            throws IndexUnreachableException, PresentationException {
+        if (kind != MediaFileKind.PAGE_IMAGE && kind != MediaFileKind.PAGE_PDF || rawParam == null) {
+            return Optional.empty();
+        }
+        String name;
+        try {
+            name = MediaFileName.canonicalize(rawParam);
+        } catch (InvalidMediaFileNameException e) {
+            return Optional.empty();
+        }
+        if (name.indexOf('.') >= 0) {
+            return Optional.empty();
+        }
+        Optional<String> indexedName;
+        if (name.matches("\\d+")) {
+            try {
+                indexedName = lookup.get().findFileNameByOrder(pi, Integer.parseInt(name));
+            } catch (NumberFormatException e) {
+                indexedName = Optional.empty();
+            }
+        } else {
+            indexedName = lookup.get().findFileNameByBaseName(pi, name);
+        }
+        return indexedName.map(indexed -> redirectUri(uriInfo, param, indexed));
+    }
+
+    /**
+     * Builds the request url from the route template with the file name parameter replaced by the URL-encoded indexed name.
+     */
+    private URI redirectUri(UriInfo uriInfo, String param, String indexedName) {
+        UriBuilder builder = uriInfo.getBaseUriBuilder().path(resourceInfo.getResourceClass());
+        Method method = resourceInfo.getResourceMethod();
+        if (method != null && method.isAnnotationPresent(Path.class)) {
+            builder.path(method);
+        }
+        Map<String, Object> values = new HashMap<>(firstValues(uriInfo.getPathParameters(false)));
+        values.put(param, URLEncoder.encode(indexedName, StandardCharsets.UTF_8));
+        return builder.replaceQuery(uriInfo.getRequestUri().getRawQuery()).buildFromEncodedMap(values);
+    }
+
+    private static void abort(ContainerRequestContext request, Status status) {
+        request.abortWith(Response.status(status).type(MediaType.APPLICATION_JSON).entity(errorMessage(status.getStatusCode())).build());
+    }
+
+    /**
+     * Returns the error body of a status; its message never depends on the request.
+     */
+    private static ErrorMessage errorMessage(int status) {
+        String message = switch (status) {
+            case 400 -> "Invalid request";
+            case 403 -> MSG_FORBIDDEN;
+            case 404 -> "File not found";
+            case 503 -> "Service unavailable";
+            default -> Optional.ofNullable(Status.fromStatusCode(status)).map(Status::getReasonPhrase).orElse("Error");
+        };
+        return new ErrorMessage(status, message);
+    }
+}

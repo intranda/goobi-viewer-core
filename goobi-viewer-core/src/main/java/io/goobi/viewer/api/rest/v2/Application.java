@@ -110,6 +110,7 @@ public class Application extends ResourceConfig {
         packages(true, "io.goobi.viewer.api.rest.v2");
         packages(true, "io.goobi.viewer.api.rest.filters");
         packages(true, "io.goobi.viewer.api.rest.exceptions");
+        packages(true, "io.goobi.viewer.api.rest.media");
         packages(true, "io.swagger");
         // Use setStatus() instead of sendError() so the servlet container's <error-page> mapping
         // does not intercept JAX-RS error responses and replace them with HTML pages.
