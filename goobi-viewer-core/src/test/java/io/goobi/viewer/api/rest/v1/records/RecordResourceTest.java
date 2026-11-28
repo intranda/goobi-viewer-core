@@ -245,13 +245,16 @@ class RecordResourceTest extends AbstractRestApiTest {
             assertEquals(403, response.getStatus(), "Should return status 403");
             assertFalse(response.readEntity(String.class).contains("mets:"), "No METS content may be delivered");
         }
-        // Control: an open access record passes the access check (404 here, because its source file is not on this machine)
+        // Control: an open access record passes the access check. Whether its source file exists depends on the machine (the test index points
+        // it to /opt/digiverso/viewer/data/2), so the answer is 200 (filtered file) or 404, but never 403
+        DataManager.getInstance().getConfiguration().overrideValue("configFolder", "src/test/resources/xsl/");
         try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_METADATA_SOURCE).params(PI_WITH_METS_FILE).build())
                 .request()
                 .header("x-forwarded-for", "1.2.3.4")
                 .accept(MediaType.TEXT_XML)
                 .get()) {
-            assertEquals(404, response.getStatus(), "Open access record should pass the access check");
+            int status = response.getStatus();
+            assertTrue(status == 200 || status == 404, "Open access record should pass the access check, but got " + status);
         }
     }
 
