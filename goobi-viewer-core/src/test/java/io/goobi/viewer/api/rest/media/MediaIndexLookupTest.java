@@ -321,32 +321,46 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see MediaIndexLookup#findFileNamesByBaseName(String, String)
-     * @verifies return names of all pages with exact base name
+     * @see MediaIndexLookup#findRecordFileDocuments(String)
+     * @verifies return file documents and group thumbnail documents of the record
      */
     @Test
-    void findFileNamesByBaseName_shouldReturnNamesOfAllPagesWithExactBaseName() throws Exception {
-        assertEquals(List.of(MediaTestRecords.NAME_SPACE), lookup.findFileNamesByBaseName(MediaTestRecords.OPEN_PI, "seite 01"));
-        assertEquals(List.of(MediaTestRecords.NAME_OBJECT), lookup.findFileNamesByBaseName(MediaTestRecords.OBJECT_PI, "modell"));
-        assertEquals(List.of(), lookup.findFileNamesByBaseName(MediaTestRecords.OBJECT_PI, "textur"));
-        assertEquals(List.of(), lookup.findFileNamesByBaseName(MediaTestRecords.OPEN_PI, "seite"));
+    void findRecordFileDocuments_shouldReturnFileDocumentsAndGroupThumbnailDocumentsOfTheRecord() throws Exception {
+        List<SolrDocument> open = lookup.findRecordFileDocuments(MediaTestRecords.OPEN_PI).orElseThrow();
+        assertTrue(open.stream().allMatch(doc -> MediaTestRecords.OPEN_PI.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT))));
+        assertTrue(open.stream().anyMatch(doc -> MediaTestRecords.NAME_SPACE.equals(doc.getFirstValue(SolrConstants.FILENAME))));
+        // Dynamic format fields are stored and returned
+        assertTrue(open.stream().anyMatch(doc -> MediaTestRecords.NAME_SPACE.equals(doc.getFirstValue("FILENAME_JPEG"))));
+        assertTrue(open.stream().anyMatch(doc -> MediaTestRecords.NAME_DOWNLOAD_RESOURCE.equals(doc.getFirstValue("FILENAME_PDF"))));
+        assertTrue(open.stream().allMatch(doc -> doc.getFirstValue(SolrConstants.IDDOC) != null));
+
+        List<SolrDocument> volume = lookup.findRecordFileDocuments(MediaTestRecords.GROUP_VOLUME_OPEN_PI).orElseThrow();
+        assertTrue(volume.stream().anyMatch(doc -> DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))));
+        assertTrue(lookup.findRecordFileDocuments(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI)
+                .orElseThrow()
+                .stream()
+                .noneMatch(doc -> DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))));
     }
 
     /**
-     * @see MediaIndexLookup#isFileNameListed(String, String)
-     * @verifies find names in any file name field
+     * @see MediaIndexLookup#findRecordFileDocuments(String)
+     * @verifies return empty if more than max hits
      */
     @Test
-    void isFileNameListed_shouldFindNamesInAnyFileNameField() throws Exception {
-        assertTrue(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE));
-        assertTrue(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_DOWNLOAD_RESOURCE));
-        assertTrue(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TRANSCRIPT_VTT));
-        assertTrue(lookup.isFileNameListed(MediaTestRecords.AV_PI, MediaTestRecords.NAME_VIDEO_WEBM));
-        assertTrue(lookup.isFileNameListed(MediaTestRecords.AV_PI, MediaTestRecords.NAME_AUDIO_OGG));
-        assertFalse(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_ON_DISK_NOT_INDEXED));
-        assertFalse(lookup.isFileNameListed(MediaTestRecords.OBJECT_PI, MediaTestRecords.NAME_OBJECT_TEXTURE));
-        assertFalse(lookup.isFileNameListed(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_UMLAUT));
-        assertFalse(lookup.isFileNameListed(MediaTestRecords.OPEN_PI, "seite*"));
+    void findRecordFileDocuments_shouldReturnEmptyIfMoreThanMaxHits() throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.PI_TOPSTRUCT, MediaTestRecords.OPEN_PI);
+        doc.setField(SolrConstants.FILENAME, MediaTestRecords.NAME_SPACE);
+        SolrDocumentList hits = new SolrDocumentList();
+        hits.add(doc);
+        hits.setNumFound(MediaIndexLookup.RECORD_FILES_MAX_HITS + 1L);
+        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        when(index.searchWithLocalParams(any(SolrQuery.class))).thenReturn(hits);
+        MediaIndexLookup mockedLookup = new MediaIndexLookup(index);
+
+        assertTrue(mockedLookup.findRecordFileDocuments(MediaTestRecords.OPEN_PI).isEmpty());
+        hits.setNumFound(MediaIndexLookup.RECORD_FILES_MAX_HITS);
+        assertEquals(1, mockedLookup.findRecordFileDocuments(MediaTestRecords.OPEN_PI).orElseThrow().size());
     }
 
     /**

@@ -55,7 +55,7 @@ class MediaIndexLookupQueryStructureTest {
     private static final String NAME = "bad\"}{!bool should=$f1}${x}$fn.txt";
     private static final String BASE_NAME = "bad\"}{!prefix f=FILENAME}${x}$bn";
     /** Parameters that may carry client values; everything else must be built from constants only. */
-    private static final Set<String> VALUE_PARAMS = Set.of("pi", "fn", "altofn", "gthumb", "bn", "order");
+    private static final Set<String> VALUE_PARAMS = Set.of("pi", "fn", "altofn", "gthumb", "gthumbp", "bn", "order");
 
     private SolrSearchIndex index;
     private MediaIndexLookup lookup;
@@ -164,19 +164,18 @@ class MediaIndexLookupQueryStructureTest {
     }
 
     /**
-     * @see MediaIndexLookup#isFileNameListed(String, String)
+     * @see MediaIndexLookup#findRecordFileDocuments(String)
      * @verifies pass client values only as value parameters
      */
     @Test
-    void isFileNameListed_shouldPassClientValuesOnlyAsValueParameters() throws Exception {
-        lookup.isFileNameListed(PI, NAME);
+    void findRecordFileDocuments_shouldPassClientValuesOnlyAsValueParameters() throws Exception {
+        lookup.findRecordFileDocuments(PI);
         SolrQuery query = capturedQuery();
         Map<String, String> expected = new HashMap<>();
         expected.put("pi", PI);
-        expected.put("fn", NAME);
-        assertStructure(query, expected, PI, NAME, "evil", "bad");
-        for (String field : MediaIndexLookup.FILE_NAME_FIELDS) {
-            assertTrue(query.get("fl").contains(field), field);
-        }
+        expected.put("gthumbp", PI + "/");
+        assertStructure(query, expected, PI, "evil");
+        assertEquals(String.valueOf(MediaIndexLookup.RECORD_FILES_MAX_HITS + 1), query.get("rows"));
+        assertTrue(query.get("fl").contains("FILENAME*"));
     }
 }

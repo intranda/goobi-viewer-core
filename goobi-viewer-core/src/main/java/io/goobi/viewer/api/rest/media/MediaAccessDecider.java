@@ -38,6 +38,7 @@ import org.apache.solr.common.SolrDocument;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -63,7 +64,8 @@ import jakarta.ws.rs.Path;
  * <table>
  * <caption>Required privileges</caption>
  * <tr><th>Kind</th><th>Privileges</th><th>Checked against</th></tr>
- * <tr><td>PAGE_IMAGE: info.json, info.xml, resource root</td><td>VIEW_IMAGES*</td><td>every document listing the file</td></tr>
+ * <tr><td>PAGE_IMAGE: methods with {@link ImageInfoBinding} (info.json, info.xml, redirect to info.json)</td><td>VIEW_IMAGES*</td>
+ * <td>every document listing the file</td></tr>
  * <tr><td>PAGE_IMAGE: any other method (IIIF image, full.gif, unknown)</td><td>VIEW_IMAGES*, plus ZOOM_IMAGES if a maximum unzoomed width is
  * configured and the region is not full/square or the width exceeds the limit or cannot be determined (also if region or size are missing);
  * full.gif counts as region full, size max</td>
@@ -72,10 +74,10 @@ import jakarta.ws.rs.Path;
  * <td>every document listing the file, including the work thumbnail</td></tr>
  * <tr><td>PAGE_PDF</td><td>VIEW_IMAGES and DOWNLOAD_PAGE_PDF*</td><td>every document listing each page</td></tr>
  * <tr><td>ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT</td><td>VIEW_FULLTEXT</td><td>every document listing the file</td></tr>
- * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES (see
+ * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES* for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES (see
  * {@link #mediaDownloadPrivileges(String)}; {@link #requiredPrivileges(MediaFileKind, Method, Map, Configuration)} returns the latter)</td>
  * <td>every document listing the file</td></tr>
- * <tr><td>AUDIO / VIDEO</td><td>VIEW_AUDIO / VIEW_VIDEO</td><td>every document listing the file</td></tr>
+ * <tr><td>AUDIO / VIDEO</td><td>VIEW_AUDIO* / VIEW_VIDEO*</td><td>every document listing the file</td></tr>
  * <tr><td>OBJECT_3D, OBJECT_3D_AUX</td><td>VIEW_IMAGES*</td><td>every document listing the model</td></tr>
  * <tr><td>TEI, CMDI</td><td>VIEW_FULLTEXT</td><td>record</td></tr>
  * <tr><td>SOURCE</td><td>DOWNLOAD_ORIGINAL_CONTENT</td><td>record</td></tr>
@@ -98,7 +100,6 @@ public class MediaAccessDecider {
     private static final String REGION_SQUARE = "square";
     private static final String SIZE_MAX = "max";
     private static final String GIF_RESOURCE_PATH = "/full.gif";
-    private static final Set<String> INFO_RESOURCE_PATHS = Set.of("/info.json", "/info.xml");
     /** Extensions of files that the media download route delivers with the image download privilege. */
     private static final Set<String> DOWNLOAD_IMAGE_EXTENSIONS =
             Set.of("tif", "tiff", "jpg", "jpeg", "jpe", "png", "jp2", "jpx", "j2k", "gif", "webp", "bmp", "svg");
@@ -161,9 +162,9 @@ public class MediaAccessDecider {
             case PAGE_PDF -> withBornDigitalResources(
                     RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
             case ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT, TEI, CMDI -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT);
-            case MEDIA_DOWNLOAD -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
-            case AUDIO -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_AUDIO);
-            case VIDEO -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_VIDEO);
+            case MEDIA_DOWNLOAD -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
+            case AUDIO -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_AUDIO));
+            case VIDEO -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_VIDEO));
             case OBJECT_3D, OBJECT_3D_AUX -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES));
             case SOURCE -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_ORIGINAL_CONTENT);
             case EXTERNAL_RESOURCE -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
@@ -197,18 +198,14 @@ public class MediaAccessDecider {
     }
 
     /**
-     * Checks whether the resource method delivers image information instead of image data: <code>info.json</code>, <code>info.xml</code> or the
-     * resource root, which redirects to <code>info.json</code>.
+     * Checks whether the resource method delivers image information instead of image data. Information routes carry
+     * {@link ImageInfoBinding}.
      *
      * @param resourceMethod matched resource method; may be null
      * @return true for information routes; false otherwise, including an unknown method
      */
     private static boolean isInfoMethod(Method resourceMethod) {
-        if (resourceMethod == null) {
-            return false;
-        }
-        Path path = resourceMethod.getAnnotation(Path.class);
-        return path == null || INFO_RESOURCE_PATHS.contains(path.value());
+        return resourceMethod != null && resourceMethod.isAnnotationPresent(ImageInfoBinding.class);
     }
 
     private static boolean isGifMethod(Method resourceMethod) {
@@ -244,8 +241,9 @@ public class MediaAccessDecider {
      * @should derive privilege from extension
      */
     public RequiredPrivileges mediaDownloadPrivileges(String canonicalName) {
-        return RequiredPrivileges.of(DOWNLOAD_IMAGE_EXTENSIONS.contains(FilenameUtils.getExtension(canonicalName).toLowerCase(Locale.ROOT))
-                ? IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES : IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
+        return withBornDigitalResources(
+                RequiredPrivileges.of(DOWNLOAD_IMAGE_EXTENSIONS.contains(FilenameUtils.getExtension(canonicalName).toLowerCase(Locale.ROOT))
+                        ? IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES : IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
     }
 
     private static RequiredPrivileges withBornDigitalResources(RequiredPrivileges privileges) {

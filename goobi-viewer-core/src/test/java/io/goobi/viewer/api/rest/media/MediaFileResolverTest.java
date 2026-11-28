@@ -260,13 +260,15 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void resolve_shouldSkipBaseNameCandidateListedForOtherPage() throws Exception {
-        SolrDocument otherPage = new SolrDocument();
-        otherPage.setField(SolrConstants.IDDOC, "other-page");
-        Mockito.doReturn(Optional.of(new IndexMatch(MediaTestRecords.NAME_FALLBACK_DISK, List.of(otherPage))))
+        MediaRequest req = request(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_IMAGE, encode(MediaTestRecords.NAME_FALLBACK_INDEXED));
+        Mockito.doReturn(Optional.of(List.of(recordDocument("other-page", SolrConstants.FILENAME, "00000001.JPG"))))
                 .when(lookup)
-                .find(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_IMAGE, MediaTestRecords.NAME_FALLBACK_DISK, false);
+                .findRecordFileDocuments(MediaTestRecords.FALLBACK_PI);
+        assertNotFound(req);
 
-        assertNotFound(request(MediaTestRecords.FALLBACK_PI, MediaFileKind.PAGE_IMAGE, encode(MediaTestRecords.NAME_FALLBACK_INDEXED)));
+        // An incomplete list of indexed files disables the fallback
+        Mockito.doReturn(Optional.empty()).when(lookup).findRecordFileDocuments(MediaTestRecords.FALLBACK_PI);
+        assertNotFound(req);
     }
 
     /**
@@ -388,12 +390,27 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX,
                 model + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL)).granted());
 
-        // A companion name that the index lists for the record, or the base name of another page file, belongs to that file
-        Mockito.doReturn(true).when(lookup).isFileNameListed(MediaTestRecords.OBJECT_PI, MediaTestRecords.NAME_OBJECT_TEXTURE);
-        assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, texture));
+        // Companion names that belong to indexed files of the record, compared ignoring case
+        String flatTexture = model + "/" + MediaTestRecords.NAME_OBJECT_TEXTURE;
+        for (SolrDocument doc : List.of(recordDocument("other-page", SolrConstants.FILENAME, "Textur.tif"),
+                recordDocument("other-page", "FILENAME_WEBP", "TEXTUR.JPG"),
+                recordDocument("group", SolrConstants.THUMBNAIL, MediaTestRecords.OBJECT_PI + "/" + MediaTestRecords.NAME_OBJECT_TEXTURE))) {
+            Mockito.reset(lookup);
+            Mockito.doReturn(Optional.of(List.of(doc))).when(lookup).findRecordFileDocuments(MediaTestRecords.OBJECT_PI);
+            assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, texture));
+            assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, flatTexture));
+        }
+        // An incomplete list of indexed files fails closed
         Mockito.reset(lookup);
-        Mockito.doReturn(List.of(model, "textur.png")).when(lookup).findFileNamesByBaseName(MediaTestRecords.OBJECT_PI, "textur");
+        Mockito.doReturn(Optional.empty()).when(lookup).findRecordFileDocuments(MediaTestRecords.OBJECT_PI);
         assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, texture));
+    }
+
+    private static SolrDocument recordDocument(String iddoc, String field, String value) {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC, iddoc);
+        doc.setField(field, value);
+        return doc;
     }
 
     /**

@@ -241,6 +241,13 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
                 decider.requiredPrivileges(MediaFileKind.PAGE_PDF, null, Map.of(), config).getPrivileges(DocType.DOWNLOAD_RESOURCE));
         assertArrayEquals(bornDigital,
                 decider.requiredPrivileges(MediaFileKind.OBJECT_3D, null, Map.of(), config).getPrivileges(DocType.DOWNLOAD_RESOURCE));
+        for (MediaFileKind kind : List.of(MediaFileKind.AUDIO, MediaFileKind.VIDEO, MediaFileKind.MEDIA_DOWNLOAD)) {
+            assertArrayEquals(bornDigital, decider.requiredPrivileges(kind, null, Map.of(), config).getPrivileges(DocType.DOWNLOAD_RESOURCE),
+                    kind.name());
+        }
+        assertArrayEquals(bornDigital, decider.mediaDownloadPrivileges("bild.jpg").getPrivileges(DocType.DOWNLOAD_RESOURCE));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES },
+                decider.mediaDownloadPrivileges("bild.jpg").getPrivileges(DocType.PAGE));
     }
 
     /**
@@ -286,6 +293,9 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         Configuration config = limitConfig(UNZOOMED_MAX_WIDTH);
         assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), Map.of(), config).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
         assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, null, Map.of(), config).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+        // A method without information binding counts as image route, even without @Path
+        assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, Object.class.getMethod("toString"), Map.of(), config)
+                .contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
         assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), Map.of("region", "full"), config)
                 .contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
         for (Method info : List.of(infoMethod(), RecordsFilesImageResource.class.getMethod("getInfoAsXml"),

@@ -353,14 +353,22 @@ public class MediaFileResolver {
 
     private Optional<Path> confineBaseNameCandidate(String pi, Path folder, IndexMatch match)
             throws IOException, IndexUnreachableException, PresentationException {
-        Set<Object> matchIddocs = new HashSet<>();
-        for (SolrDocument doc : match.documents()) {
-            matchIddocs.add(doc.getFirstValue(SolrConstants.IDDOC));
+        List<String> candidates = MediaPaths.baseNameCandidates(folder, match.indexedName(), MediaPaths.IMAGE_EXTENSIONS);
+        if (candidates.isEmpty()) {
+            return Optional.empty();
         }
-        for (String candidate : MediaPaths.baseNameCandidates(folder, match.indexedName(), MediaPaths.IMAGE_EXTENSIONS)) {
-            Optional<IndexMatch> listed = lookup.find(pi, MediaFileKind.PAGE_IMAGE, candidate, false);
-            if (listed.isPresent()
-                    && listed.get().documents().stream().anyMatch(doc -> !matchIddocs.contains(doc.getFirstValue(SolrConstants.IDDOC)))) {
+        Optional<List<SolrDocument>> recordDocuments = lookup.findRecordFileDocuments(pi);
+        if (recordDocuments.isEmpty()) {
+            // Without the complete list of indexed files, a candidate could be the file of another document
+            return Optional.empty();
+        }
+        Set<Object> matchIddocs = iddocs(match.documents());
+        for (String candidate : candidates) {
+            boolean listedElsewhere = recordDocuments.get()
+                    .stream()
+                    .filter(doc -> !matchIddocs.contains(doc.getFirstValue(SolrConstants.IDDOC)))
+                    .anyMatch(doc -> fileNameValues(doc, pi).stream().anyMatch(candidate::equalsIgnoreCase));
+            if (listedElsewhere) {
                 continue;
             }
             Optional<Path> path = MediaPaths.confine(folder, List.of(candidate));
@@ -376,8 +384,9 @@ public class MediaFileResolver {
      *
      * <p>The model must be listed in the index and have a model extension. The companion file must have a companion or texture extension and
      * lie in the companion folder <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> or directly in
-     * <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file that the index lists for the record, or whose base name is that of another indexed page
-     * file, is no companion file; it is only delivered through its own route, so that its own access conditions apply.
+     * <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file that belongs to the indexed files of the record (see
+     * {@link #isFileOfRecord(String, String, IndexMatch)}) is no companion file; it is only delivered through its own route, so that its own
+     * access conditions apply.
      */
     private Resolution resolveObjectCompanion(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -393,9 +402,7 @@ public class MediaFileResolver {
                 || companion.size() > 1 && !FilenameUtils.getBaseName(model.indexedName()).equals(companion.get(0))) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
-        if (lookup.isFileNameListed(req.pi(), fileName) || lookup.findFileNamesByBaseName(req.pi(), FilenameUtils.getBaseName(fileName))
-                .stream()
-                .anyMatch(name -> !name.equals(model.indexedName()))) {
+        if (isFileOfRecord(req.pi(), fileName, model)) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
 
@@ -409,6 +416,63 @@ public class MediaFileResolver {
         return new Resolution(
                 new ResolvedMediaFile(req.pi(), req.kind(), List.of(model.indexedName()), List.of(file), null, access, privileges, true),
                 List.of(folder));
+    }
+
+    /**
+     * Checks whether a requested companion file belongs to the indexed files of the record. That is the case if a document lists it (in any
+     * <code>FILENAME*</code> field or as thumbnail, also of a group) or if a document other than the model lists a file with the same base
+     * name, which the base name fallback could resolve to it. Names are compared ignoring case. If the indexed files of the record cannot be
+     * listed completely, the file counts as belonging to the record.
+     *
+     * @param pi record identifier
+     * @param fileName requested companion file name
+     * @param model index match of the model
+     * @return true if the file must not be delivered as a companion file
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     */
+    private boolean isFileOfRecord(String pi, String fileName, IndexMatch model) throws IndexUnreachableException, PresentationException {
+        Optional<List<SolrDocument>> recordDocuments = lookup.findRecordFileDocuments(pi);
+        if (recordDocuments.isEmpty()) {
+            return true;
+        }
+        Set<Object> modelIddocs = iddocs(model.documents());
+        String baseName = FilenameUtils.getBaseName(fileName);
+        for (SolrDocument doc : recordDocuments.get()) {
+            boolean modelDocument = modelIddocs.contains(doc.getFirstValue(SolrConstants.IDDOC));
+            for (String value : fileNameValues(doc, pi)) {
+                if (value.equalsIgnoreCase(fileName) || !modelDocument && !value.equalsIgnoreCase(model.indexedName())
+                        && FilenameUtils.getBaseName(value).equalsIgnoreCase(baseName)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the file names a document lists: all <code>FILENAME*</code> values and the thumbnail, a group thumbnail
+     * <code>pi/name</code> as <code>name</code>.
+     */
+    private static Set<String> fileNameValues(SolrDocument doc, String pi) {
+        Set<String> ret = new HashSet<>();
+        for (String field : doc.getFieldNames()) {
+            if (field.startsWith(SolrConstants.FILENAME) || field.equals(SolrConstants.THUMBNAIL)) {
+                for (Object value : doc.getFieldValues(field)) {
+                    String name = value.toString();
+                    ret.add(name.startsWith(pi + "/") ? name.substring(pi.length() + 1) : name);
+                }
+            }
+        }
+        return ret;
+    }
+
+    private static Set<Object> iddocs(List<SolrDocument> documents) {
+        Set<Object> ret = new HashSet<>();
+        for (SolrDocument doc : documents) {
+            ret.add(doc.getFirstValue(SolrConstants.IDDOC));
+        }
+        return ret;
     }
 
     private Resolution resolveInRecordFolder(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
