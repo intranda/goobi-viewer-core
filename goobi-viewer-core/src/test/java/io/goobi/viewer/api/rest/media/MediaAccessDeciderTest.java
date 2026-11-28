@@ -1,0 +1,460 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest.media;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.lang.reflect.Method;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.apache.solr.common.SolrDocument;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpSession;
+
+import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.MediaAccessDecider.CachedResolution;
+import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.RequiredPrivileges;
+import io.goobi.viewer.model.security.user.User;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
+
+class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
+
+    private static final String IP_ADDRESS = "192.0.2.1";
+    private static final int UNZOOMED_MAX_WIDTH = 800;
+    private static final int THUMBNAIL_MAX_WIDTH = 200;
+
+    private MediaAccessDecider decider;
+    private MediaIndexLookup lookup;
+    private MediaFileResolver resolver;
+
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
+        DataManager.getInstance().injectConfiguration(config);
+        decider = new MediaAccessDecider();
+        lookup = new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        resolver = new MediaFileResolver(lookup, decider);
+    }
+
+    private static Configuration limitConfig(int unzoomedMaxWidth) {
+        Configuration config = Mockito.mock(Configuration.class);
+        Mockito.when(config.getUnzoomedImageAccessMaxWidth()).thenReturn(unzoomedMaxWidth);
+        Mockito.when(config.getThumbnailImageAccessMaxWidth()).thenReturn(THUMBNAIL_MAX_WIDTH);
+        return config;
+    }
+
+    private static Method imageMethod() throws NoSuchMethodException {
+        return RecordsFilesImageResource.class.getMethod("getImage", String.class, String.class, String.class, String.class, String.class);
+    }
+
+    private static Method infoMethod() throws NoSuchMethodException {
+        return RecordsFilesImageResource.class.getMethod("getInfoAsJson");
+    }
+
+    private static Method gifMethod() throws NoSuchMethodException {
+        return RecordsFilesImageResource.class.getMethod("getGif");
+    }
+
+    private static Map<String, String> iiif(String region, String size) {
+        return Map.of("region", region, "size", size, "rotation", "0", "quality", "default", "format", "jpg");
+    }
+
+    private static AccessContext anonymous(MockHttpSession session) {
+        return new AccessContext(session, null, IP_ADDRESS, Optional.empty());
+    }
+
+    private static AccessContext superuser(MockHttpSession session) {
+        User user = new User();
+        user.setSuperuser(true);
+        return new AccessContext(session, user, IP_ADDRESS, Optional.empty());
+    }
+
+    private static MediaRequest infoRequest(String pi, String name, AccessContext context) throws NoSuchMethodException {
+        return new MediaRequest(pi, MediaFileKind.PAGE_IMAGE, URLEncoder.encode(name, StandardCharsets.UTF_8), Map.of(), infoMethod(), context);
+    }
+
+    private RequiredPrivileges infoPrivileges() throws NoSuchMethodException {
+        return decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, infoMethod(), Map.of(), DataManager.getInstance().getConfiguration());
+    }
+
+    private IndexMatch find(String pi, String name) throws Exception {
+        return lookup.find(pi, MediaFileKind.PAGE_IMAGE, name, false).orElseThrow();
+    }
+
+    private static IndexMatch combine(String name, IndexMatch... matches) {
+        List<SolrDocument> docs = new ArrayList<>();
+        for (IndexMatch match : matches) {
+            docs.addAll(match.documents());
+        }
+        return new IndexMatch(name, docs);
+    }
+
+    private static String cacheKey(String pi, String name) throws NoSuchMethodException {
+        return MediaAccessDecider.cacheKey(MediaFileKind.PAGE_IMAGE, new MediaAccessDecider().requiredPrivileges(MediaFileKind.PAGE_IMAGE,
+                infoMethod(), Map.of(), DataManager.getInstance().getConfiguration()), pi, name);
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies require zoom when width unknown
+     */
+    @Test
+    void requiredPrivileges_shouldRequireZoomWhenWidthUnknown() throws Exception {
+        for (String size : List.of("pct:50", "max", "^max", ",300", "full", "invalid")) {
+            RequiredPrivileges privileges = decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", size),
+                    limitConfig(UNZOOMED_MAX_WIDTH));
+            assertTrue(privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES), size);
+            assertTrue(privileges.contains(IPrivilegeHolder.PRIV_VIEW_IMAGES), size);
+        }
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies not require zoom for full region within limit
+     */
+    @Test
+    void requiredPrivileges_shouldNotRequireZoomForFullRegionWithinLimit() throws Exception {
+        for (Map<String, String> params : List.of(iiif("full", "800,"), iiif("square", "500,"), iiif("full", "!800,600"))) {
+            RequiredPrivileges privileges = decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), params,
+                    limitConfig(UNZOOMED_MAX_WIDTH));
+            assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES }, privileges.getPrivileges(DocType.PAGE), params.toString());
+        }
+        assertTrue(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", "801,"), limitConfig(UNZOOMED_MAX_WIDTH))
+                .contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies use decoded parameters not raw uri
+     */
+    @Test
+    void requiredPrivileges_shouldUseDecodedParametersNotRawUri() throws Exception {
+        // Raw region 0%2C0%2C10%2C10 arrives decoded; a small width must not turn a region request into an unzoomed one
+        RequiredPrivileges privileges = decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("0,0,10,10", "100,"),
+                limitConfig(UNZOOMED_MAX_WIDTH));
+        assertTrue(privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+        assertFalse(privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies treat full gif as full resolution
+     */
+    @Test
+    void requiredPrivileges_shouldTreatFullGifAsFullResolution() throws Exception {
+        for (Map<String, String> params : List.of(Map.<String, String> of(), iiif("full", "100,"))) {
+            RequiredPrivileges privileges =
+                    decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, gifMethod(), params, limitConfig(UNZOOMED_MAX_WIDTH));
+            assertTrue(privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+            assertTrue(privileges.contains(IPrivilegeHolder.PRIV_VIEW_IMAGES));
+            assertFalse(privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+        }
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies not require zoom without configured limit
+     */
+    @Test
+    void requiredPrivileges_shouldNotRequireZoomWithoutConfiguredLimit() throws Exception {
+        RequiredPrivileges privileges = decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("0,0,10,10", "max"),
+                limitConfig(0));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES }, privileges.getPrivileges(DocType.PAGE));
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies require thumbnail privilege for small full image
+     */
+    @Test
+    void requiredPrivileges_shouldRequireThumbnailPrivilegeForSmallFullImage() throws Exception {
+        RequiredPrivileges privileges = decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", "200,"),
+                limitConfig(UNZOOMED_MAX_WIDTH));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_THUMBNAILS }, privileges.getPrivileges(DocType.PAGE));
+        assertFalse(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", "201,"), limitConfig(UNZOOMED_MAX_WIDTH))
+                .contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+        assertFalse(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("square", "100,"), limitConfig(UNZOOMED_MAX_WIDTH))
+                .contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies map download resources to born digital privilege
+     */
+    @Test
+    void requiredPrivileges_shouldMapDownloadResourcesToBornDigitalPrivilege() throws Exception {
+        String[] bornDigital = { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES };
+        Configuration config = limitConfig(UNZOOMED_MAX_WIDTH);
+        assertArrayEquals(bornDigital,
+                decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, infoMethod(), Map.of(), config).getPrivileges(DocType.DOWNLOAD_RESOURCE));
+        assertArrayEquals(bornDigital, decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", "max"), config)
+                .getPrivileges(DocType.DOWNLOAD_RESOURCE));
+        assertArrayEquals(bornDigital,
+                decider.requiredPrivileges(MediaFileKind.PAGE_PDF, null, Map.of(), config).getPrivileges(DocType.DOWNLOAD_RESOURCE));
+        assertArrayEquals(bornDigital,
+                decider.requiredPrivileges(MediaFileKind.OBJECT_3D, null, Map.of(), config).getPrivileges(DocType.DOWNLOAD_RESOURCE));
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaFileKind, Method, Map, Configuration)
+     * @verifies require privileges of the route for other kinds
+     */
+    @Test
+    void requiredPrivileges_shouldRequirePrivilegesOfTheRouteForOtherKinds() {
+        Configuration config = limitConfig(UNZOOMED_MAX_WIDTH);
+        Map<MediaFileKind, String[]> expected = Map.ofEntries(
+                Map.entry(MediaFileKind.PAGE_PDF, new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF }),
+                Map.entry(MediaFileKind.ALTO, new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }),
+                Map.entry(MediaFileKind.PLAINTEXT, new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }),
+                Map.entry(MediaFileKind.TRANSCRIPT_JSON, new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }),
+                Map.entry(MediaFileKind.TRANSCRIPT_VTT, new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }),
+                Map.entry(MediaFileKind.TEI, new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }),
+                Map.entry(MediaFileKind.CMDI, new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }),
+                Map.entry(MediaFileKind.AUDIO, new String[] { IPrivilegeHolder.PRIV_VIEW_AUDIO }),
+                Map.entry(MediaFileKind.VIDEO, new String[] { IPrivilegeHolder.PRIV_VIEW_VIDEO }),
+                Map.entry(MediaFileKind.OBJECT_3D, new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES }),
+                Map.entry(MediaFileKind.OBJECT_3D_AUX, new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES }),
+                Map.entry(MediaFileKind.SOURCE, new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_ORIGINAL_CONTENT }),
+                Map.entry(MediaFileKind.EXTERNAL_RESOURCE, new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }),
+                Map.entry(MediaFileKind.MEI, new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_METADATA }),
+                Map.entry(MediaFileKind.CMS_MEDIA, new String[0]),
+                Map.entry(MediaFileKind.TEMP_MEDIA, new String[0]),
+                Map.entry(MediaFileKind.AVATAR, new String[0]));
+        for (Map.Entry<MediaFileKind, String[]> entry : expected.entrySet()) {
+            assertArrayEquals(entry.getValue(), decider.requiredPrivileges(entry.getKey(), null, Map.of(), config).getPrivileges(DocType.PAGE),
+                    entry.getKey().name());
+        }
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES },
+                decider.requiredPrivileges(MediaFileKind.MEDIA_DOWNLOAD, null, Map.of("filename", "bild.jpg"), config).getPrivileges(null));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
+                decider.requiredPrivileges(MediaFileKind.MEDIA_DOWNLOAD, null, Map.of("filename", "beilage.pdf"), config).getPrivileges(null));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
+                decider.requiredPrivileges(MediaFileKind.MEDIA_DOWNLOAD, null, Map.of(), config).getPrivileges(null));
+        assertThrows(IllegalArgumentException.class, () -> decider.requiredPrivileges(MediaFileKind.EXTERNAL_IMAGE, null, Map.of(), config));
+    }
+
+    /**
+     * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
+     * @verifies require all documents to grant
+     */
+    @Test
+    void decide_shouldRequireAllDocumentsToGrant() throws Exception {
+        IndexMatch open = find(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE);
+        IndexMatch restricted = find(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE);
+        MediaRequest req = infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(null));
+        RequiredPrivileges privileges = infoPrivileges();
+
+        assertTrue(decider.decide(req, open, privileges).isGranted());
+        assertFalse(decider.decide(req, restricted, privileges).isGranted());
+        assertFalse(decider.decide(req, combine(MediaTestRecords.NAME_SPACE, open, restricted), privileges).isGranted());
+        assertFalse(decider.decide(req, combine(MediaTestRecords.NAME_SPACE, restricted, open), privileges).isGranted());
+        assertFalse(decider.decide(req, new IndexMatch(MediaTestRecords.NAME_SPACE, List.of()), privileges).isGranted());
+    }
+
+    /**
+     * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
+     * @verifies not grant full image via work thumbnail
+     */
+    @Test
+    void decide_shouldNotGrantFullImageViaWorkThumbnail() throws Exception {
+        // The work document lists the first page as THUMBNAIL; it only counts for thumbnail requests
+        IndexMatch imageMatch = find(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE);
+        assertTrue(imageMatch.documents().stream().noneMatch(doc -> DocType.DOCSTRCT.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))));
+
+        // An open group thumbnail document must not grant a restricted page that lists the same file
+        IndexMatch groupThumbnail = find(MediaTestRecords.GROUP_VOLUME_OPEN_PI, MediaTestRecords.NAME_GROUP_THUMBNAIL);
+        assertTrue(groupThumbnail.documents().stream().anyMatch(doc -> DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))));
+        IndexMatch restrictedPage = find(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI, MediaTestRecords.NAME_SINGLE_PAGE);
+        MediaRequest req = infoRequest(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI, MediaTestRecords.NAME_SINGLE_PAGE, anonymous(null));
+
+        assertTrue(decider.decide(req, groupThumbnail, infoPrivileges()).isGranted());
+        assertFalse(decider.decide(req, combine(MediaTestRecords.NAME_SINGLE_PAGE, groupThumbnail, restrictedPage), infoPrivileges()).isGranted());
+    }
+
+    /**
+     * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
+     * @verifies evaluate moving wall per record
+     */
+    @Test
+    void decide_shouldEvaluateMovingWallPerRecord() throws Exception {
+        IndexMatch expired = find(MediaTestRecords.MOVINGWALL_EXPIRED_PI, MediaTestRecords.NAME_SINGLE_PAGE);
+        IndexMatch active = find(MediaTestRecords.MOVINGWALL_ACTIVE_PI, MediaTestRecords.NAME_SINGLE_PAGE);
+
+        assertTrue(decider.decide(infoRequest(MediaTestRecords.MOVINGWALL_EXPIRED_PI, MediaTestRecords.NAME_SINGLE_PAGE, anonymous(null)),
+                expired, infoPrivileges()).isGranted());
+        assertFalse(decider.decide(infoRequest(MediaTestRecords.MOVINGWALL_ACTIVE_PI, MediaTestRecords.NAME_SINGLE_PAGE, anonymous(null)),
+                active, infoPrivileges()).isGranted());
+    }
+
+    /**
+     * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
+     * @verifies check record for kinds without index entries
+     */
+    @Test
+    void decide_shouldCheckRecordForKindsWithoutIndexEntries() throws Exception {
+        RequiredPrivileges privileges = RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT);
+        assertTrue(decider.decide(new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "x.xml", null, null, anonymous(null)), null,
+                privileges).isGranted());
+        assertFalse(decider.decide(new MediaRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.TEI, "x.xml", null, null, anonymous(null)), null,
+                privileges).isGranted());
+        MediaRequest unknownRecord = new MediaRequest("mediatest_unknown", MediaFileKind.TEI, "x.xml", null, null, anonymous(null));
+        assertThrows(MediaFileNotFoundException.class, () -> decider.decide(unknownRecord, null, privileges));
+        MediaRequest indexedKind = new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "x.xml", null, null, anonymous(null));
+        assertThrows(IllegalArgumentException.class, () -> decider.decide(indexedKind, null, privileges));
+    }
+
+    /**
+     * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
+     * @verifies use user of access context
+     */
+    @Test
+    void decide_shouldUseUserOfAccessContext() throws Exception {
+        IndexMatch restricted = find(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE);
+        assertFalse(decider.decide(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, anonymous(null)), restricted,
+                infoPrivileges()).isGranted());
+        assertTrue(decider.decide(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, superuser(null)), restricted,
+                infoPrivileges()).isGranted());
+        MediaRequest tei = new MediaRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.TEI, "x.xml", null, null, superuser(null));
+        assertTrue(decider.decide(tei, null, RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT)).isGranted());
+    }
+
+    /**
+     * @see MediaAccessDecider#getCachedResolution(jakarta.servlet.http.HttpSession, String, String)
+     * @verifies not reuse entry for other name
+     */
+    @Test
+    void sessionCache_shouldNotReuseEntryForOtherName() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        ResolvedMediaFile first = resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(session)));
+        ResolvedMediaFile second = resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_COMMA, anonymous(session)));
+
+        assertEquals(MediaTestRecords.NAME_SPACE, first.path().getFileName().toString());
+        assertEquals(MediaTestRecords.NAME_COMMA, second.path().getFileName().toString());
+        assertNotNull(session.getAttribute(cacheKey(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE)));
+        assertNotNull(session.getAttribute(cacheKey(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_COMMA)));
+    }
+
+    /**
+     * @see MediaAccessDecider#getCachedResolution(jakarta.servlet.http.HttpSession, String, String)
+     * @verifies be cleared on record change
+     */
+    @Test
+    void sessionCache_shouldBeClearedOnRecordChange() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(session)));
+        String openKey = cacheKey(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE);
+        assertNotNull(session.getAttribute(openKey));
+
+        resolver.resolve(infoRequest(MediaTestRecords.FALLBACK_PI, MediaTestRecords.NAME_FALLBACK_INDEXED, anonymous(session)));
+
+        assertNull(session.getAttribute(openKey));
+        assertNotNull(session.getAttribute(cacheKey(MediaTestRecords.FALLBACK_PI, MediaTestRecords.NAME_FALLBACK_INDEXED)));
+    }
+
+    /**
+     * @see MediaAccessDecider#cacheKey(MediaFileKind, RequiredPrivileges, String, String)
+     * @verifies not confuse pi and name boundaries
+     */
+    @Test
+    void sessionCache_shouldNotConfusePiAndNameBoundaries() throws Exception {
+        String shortPiKey = cacheKey("a", "b_c.jpg");
+        String longPiKey = cacheKey("a_b", "c.jpg");
+        assertNotEquals(shortPiKey, longPiKey);
+        assertTrue(shortPiKey.startsWith(IPrivilegeHolder.PREFIX_PRIV));
+
+        MockHttpSession session = new MockHttpSession();
+        CachedResolution resolution = new CachedResolution(List.of("x.jpg"), List.of("/x.jpg"), AccessPermission.granted(), true);
+        AccessConditionUtils.switchCurrentRecord(session, "a");
+        decider.cacheResolution(session, shortPiKey, resolution);
+        decider.cacheResolution(session, longPiKey, resolution);
+
+        assertTrue(decider.getCachedResolution(session, "a_b", longPiKey).isPresent());
+        assertNull(session.getAttribute(shortPiKey));
+        assertNotNull(session.getAttribute(longPiKey));
+    }
+
+    /**
+     * @see MediaAccessDecider#getCachedResolution(jakarta.servlet.http.HttpSession, String, String)
+     * @verifies be cleared on login
+     */
+    @Test
+    void sessionCache_shouldBeClearedOnLogin() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        assertFalse(resolver.resolve(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, anonymous(session))).granted());
+        // Without clearing, the decision of the anonymous user is reused within the session
+        assertFalse(resolver.resolve(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, superuser(session))).granted());
+
+        AccessConditionUtils.clearSessionPermissions(session);
+
+        assertTrue(resolver.resolve(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, superuser(session))).granted());
+    }
+
+    /**
+     * @see MediaAccessDecider.CachedResolution
+     * @verifies survive java serialization
+     */
+    @Test
+    void cachedResolution_shouldSurviveJavaSerialization() throws Exception {
+        CachedResolution resolution = new CachedResolution(new ArrayList<>(List.of("a b.jpg")), List.of("/data/media/pi/a b.jpg"),
+                AccessPermission.denied(), false);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(resolution);
+        }
+        CachedResolution copy;
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (CachedResolution) in.readObject();
+        }
+        assertEquals(resolution.indexedNames(), copy.indexedNames());
+        assertEquals(resolution.paths(), copy.paths());
+        assertFalse(copy.access().isGranted());
+        assertFalse(copy.zoomAllowed());
+    }
+}

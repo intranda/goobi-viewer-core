@@ -83,6 +83,9 @@ public final class MediaTestRecords {
     /** Name of page 16 of {@link #OPEN_PI}: listed in the METS and indexed, but without any file on disk. */
     public static final String NAME_MISSING_ON_DISK = "fehlt_99.jpg";
 
+    /** File in the media folder of {@link #OPEN_PI} that is not listed in the index. */
+    public static final String NAME_ON_DISK_NOT_INDEXED = "nicht_im_index.jpg";
+
     /** Page file names of {@link #OPEN_PI} with a file on disk, in page order (page 1 first); page 16 is {@link #NAME_MISSING_ON_DISK}. */
     public static final List<String> OPEN_PAGE_NAMES = List.of(NAME_SPACE, NAME_LEADING_SPACE, NAME_COMMA, NAME_PARENS, NAME_UMLAUT, NAME_APOS,
             NAME_AT, NAME_EQ, NAME_BANG, NAME_AMP, NAME_PLUS, NAME_DOTDOT, NAME_GIF, NAME_FAKE_GIF, NAME_TIF);

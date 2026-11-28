@@ -1,0 +1,80 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest.media;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.List;
+
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
+
+/**
+ * Represents a requested media file after resolution and access decision.
+ *
+ * @param pi record identifier; null for kinds that do not belong to a record
+ * @param kind kind of the file
+ * @param indexedNames file names as listed in the index, in request order; for kinds without index entries the canonical requested names
+ * @param paths logical, confined paths of the files in request order; empty for external images
+ * @param externalUrl checked url of an external image; null for local files
+ * @param access access decision; a denial is no error but this value
+ * @param requiredPrivileges privileges the decision was made for
+ * @param zoomAllowed true if zooming is allowed for the file or no zoom restriction applies
+ */
+public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
+        RequiredPrivileges requiredPrivileges, boolean zoomAllowed) {
+
+    /**
+     * Creates a new ResolvedMediaFile instance with unmodifiable copies of the lists.
+     *
+     * @param pi record identifier
+     * @param kind kind of the file
+     * @param indexedNames file names as listed in the index
+     * @param paths logical, confined paths
+     * @param externalUrl checked url of an external image
+     * @param access access decision
+     * @param requiredPrivileges privileges the decision was made for
+     * @param zoomAllowed true if zooming is allowed
+     */
+    public ResolvedMediaFile {
+        indexedNames = List.copyOf(indexedNames);
+        paths = List.copyOf(paths);
+    }
+
+    /**
+     * Returns the first resolved path.
+     *
+     * @return the first path; null if there is none
+     */
+    public Path path() {
+        return paths.isEmpty() ? null : paths.get(0);
+    }
+
+    /**
+     * Returns whether access to the file is granted.
+     *
+     * @return true if the access decision grants access
+     */
+    public boolean granted() {
+        return access != null && access.isGranted();
+    }
+}

@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -50,8 +52,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpSession;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.AccessContext;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
@@ -1118,6 +1123,90 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(store.containsKey("PRIV_VIEW_FULLTEXT_KEEP_PI"));
         assertTrue(store.containsKey("currentPi"));
         assertTrue(store.containsKey("user"));
+    }
+
+    /**
+     * @see AccessConditionUtils#removePrivAttributesForPi(HttpSession, String)
+     * @verifies remove media resolutions of the given pi only
+     */
+    @Test
+    void removePrivAttributesForPi_shouldRemoveMediaResolutionsOfTheGivenPiOnly() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|1:a|b_c.jpg", new Object());
+        session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|3:a_b|c.jpg", new Object());
+        session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg", new Object());
+
+        assertEquals(1, AccessConditionUtils.removePrivAttributesForPi(session, "a"));
+
+        assertNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|1:a|b_c.jpg"));
+        assertNotNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|3:a_b|c.jpg"));
+        assertNotNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg"));
+        assertEquals(1, AccessConditionUtils.removePrivAttributesForPi(session, "a_b"));
+        assertNotNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg"));
+    }
+
+    /**
+     * @see AccessConditionUtils#switchCurrentRecord(HttpSession, String)
+     * @verifies remove permissions of previous record on change
+     */
+    @Test
+    void switchCurrentRecord_shouldRemovePermissionsOfPreviousRecordOnChange() {
+        MockHttpSession session = new MockHttpSession();
+        assertTrue(AccessConditionUtils.switchCurrentRecord(session, "OLD_PI"));
+        session.setAttribute("PRIV_VIEW_IMAGES_OLD_PI_page1.png", new HashMap<>());
+        session.setAttribute("PRIV_VIEW_IMAGES_NEW_PI_page1.png", new HashMap<>());
+
+        assertTrue(AccessConditionUtils.switchCurrentRecord(session, "NEW_PI"));
+
+        assertNull(session.getAttribute("PRIV_VIEW_IMAGES_OLD_PI_page1.png"));
+        assertNotNull(session.getAttribute("PRIV_VIEW_IMAGES_NEW_PI_page1.png"));
+        assertEquals("NEW_PI", session.getAttribute("currentPi"));
+    }
+
+    /**
+     * @see AccessConditionUtils#switchCurrentRecord(HttpSession, String)
+     * @verifies keep permissions if record unchanged
+     */
+    @Test
+    void switchCurrentRecord_shouldKeepPermissionsIfRecordUnchanged() {
+        MockHttpSession session = new MockHttpSession();
+        AccessConditionUtils.switchCurrentRecord(session, "PI");
+        session.setAttribute("PRIV_VIEW_IMAGES_PI_page1.png", new HashMap<>());
+
+        assertFalse(AccessConditionUtils.switchCurrentRecord(session, "PI"));
+        assertFalse(AccessConditionUtils.switchCurrentRecord(null, "PI"));
+
+        assertNotNull(session.getAttribute("PRIV_VIEW_IMAGES_PI_page1.png"));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogIdInContext(String, String, String, AccessContext)
+     * @verifies use user of context
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogIdInContext_shouldUseUserOfContext() throws Exception {
+        User superuser = new User();
+        superuser.setSuperuser(true);
+        AccessContext anonymous = new AccessContext(new MockHttpSession(), null, "192.0.2.1", Optional.empty());
+        AccessContext admin = new AccessContext(new MockHttpSession(), superuser, "192.0.2.1", Optional.empty());
+
+        assertFalse(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.RESTRICTED_PI, null,
+                IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous).isGranted());
+        assertTrue(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.RESTRICTED_PI, null,
+                IPrivilegeHolder.PRIV_VIEW_FULLTEXT, admin).isGranted());
+        assertTrue(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.OPEN_PI, null,
+                IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous).isGranted());
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogIdInContext(String, String, String, AccessContext)
+     * @verifies throw RecordNotFoundException if record not found
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogIdInContext_shouldThrowRecordNotFoundExceptionIfRecordNotFound() {
+        AccessContext anonymous = new AccessContext(null, null, "192.0.2.1", Optional.empty());
+        assertThrows(RecordNotFoundException.class, () -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext("mediatest_unknown",
+                null, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous));
     }
 
     /**

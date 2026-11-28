@@ -46,6 +46,7 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jboss.weld.contexts.ContextNotActiveException;
 
+import io.goobi.viewer.api.rest.media.AccessContext;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.NetTools;
@@ -81,6 +82,9 @@ import jakarta.servlet.http.HttpSession;
 public final class AccessConditionUtils {
 
     private static final Logger logger = LogManager.getLogger(AccessConditionUtils.class);
+
+    /** Session attribute holding the identifier of the record whose permissions are currently cached. */
+    private static final String SESSION_ATTRIBUTE_CURRENT_PI = "currentPi";
 
     /** Maximum number of identifiers per Solr terms query before chunking kicks in. */
     private static final int PERMISSION_BATCH_CHUNK_SIZE = 500;
@@ -486,7 +490,7 @@ public final class AccessConditionUtils {
      * @should require all privileges
      * @should deny if no hits
      */
-    static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
+    public static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
             List<LicenseType> licenseTypes, User user, String ipAddress, Optional<ClientApplication> client, String query)
             throws IndexUnreachableException, PresentationException, DAOException {
         AccessPermission ret = null;
@@ -1139,6 +1143,57 @@ public final class AccessConditionUtils {
             // Add permission check outcome to user session
             addSessionPermission(attributeName, ret, request != null ? request.getSession(false) : null);
 
+            return ret;
+        } catch (PresentationException e) {
+            logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
+            return AccessPermission.denied();
+        }
+    }
+
+    /**
+     * Checks whether the user, client and IP address of the given access context have the given access permission to the element with the given
+     * identifier and LOGID. The outcome is cached in the session of the context, under the same key as
+     * {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}.
+     *
+     * @param identifier The PI to check.
+     * @param logId The LOGID to check (optional).
+     * @param privilegeName Particular privilege for which to check the permission.
+     * @param context user, client, IP address and session on whose behalf the permission is checked
+     * @return {@link AccessPermission}
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if the license types cannot be loaded
+     * @throws RecordNotFoundException if no element with the given identifier and LOGID exists
+     * @should use user of context
+     * @should throw RecordNotFoundException if record not found
+     */
+    public static AccessPermission checkAccessPermissionByIdentifierAndLogIdInContext(String identifier, String logId, String privilegeName,
+            AccessContext context) throws IndexUnreachableException, DAOException, RecordNotFoundException {
+        if (StringUtils.isEmpty(identifier)) {
+            return AccessPermission.denied();
+        }
+
+        String attributeName = IPrivilegeHolder.PREFIX_PRIV + privilegeName + "_" + identifier + "_" + logId;
+        if (getSessionPermission(attributeName, context.session()) instanceof AccessPermission cached) {
+            return cached;
+        }
+
+        String query = buildAccessCheckQueryForIdentifierAndLogId(identifier, logId);
+        int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
+        try {
+            SolrDocumentList results = DataManager.getInstance()
+                    .getSearchIndex()
+                    .search(query, rows, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
+            if (results == null || results.isEmpty()) {
+                throw new RecordNotFoundException(identifier);
+            }
+            if (results.size() > 1) {
+                logger.warn("More than one structure element found for {}/{}, denying access.", identifier, logId);
+                return AccessPermission.denied();
+            }
+
+            AccessPermission ret = checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
+                    getAccessConditions(results.get(0)), privilegeName, context.user(), context.ipAddress(), context.client(), query);
+            addSessionPermission(attributeName, ret, context.session());
             return ret;
         } catch (PresentationException e) {
             logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
@@ -1808,16 +1863,7 @@ public final class AccessConditionUtils {
         }
         // logger.debug("Permissions found, " + permissions.size() + " items."); //NOSONAR Debug
         // new pi -> remove PRIV_ caches tied to the previous pi so they do not accumulate
-        if (session != null && !pi.equals(session.getAttribute("currentPi"))) {
-            // Remove only PRIV_ keys that refer to the old pi, capturing it before currentPi is
-            // overwritten. Removing just the current attributeName would leave stale
-            // PRIV_VIEW_IMAGES_<oldPi>_* and similar entries accumulating in the session; removing all
-            // PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
-            String oldPi = (String) session.getAttribute("currentPi");
-            session.setAttribute("currentPi", pi);
-            if (oldPi != null) {
-                removePrivAttributesForPi(session, oldPi);
-            }
+        if (switchCurrentRecord(session, pi)) {
             session.removeAttribute(attributeName);
             permissions = new HashMap<>();
             // logger.trace("PI has changed, old-pi PRIV_ attributes purged."); //NOSONAR Debug
@@ -2491,13 +2537,38 @@ public final class AccessConditionUtils {
     }
 
     /**
+     * Stores the given pi as the current record of the session and removes the cached permissions of the previous record if the record changed.
+     *
+     * <p>Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
+     * PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
+     *
+     * @param session HTTP session; may be null
+     * @param pi persistent identifier of the record that is accessed now
+     * @return true if the current record of the session changed; false otherwise
+     * @should remove permissions of previous record on change
+     * @should keep permissions if record unchanged
+     */
+    public static boolean switchCurrentRecord(HttpSession session, String pi) {
+        if (session == null || pi == null || pi.equals(session.getAttribute(SESSION_ATTRIBUTE_CURRENT_PI))) {
+            return false;
+        }
+        String oldPi = (String) session.getAttribute(SESSION_ATTRIBUTE_CURRENT_PI);
+        session.setAttribute(SESSION_ATTRIBUTE_CURRENT_PI, pi);
+        if (oldPi != null) {
+            removePrivAttributesForPi(session, oldPi);
+        }
+        return true;
+    }
+
+    /**
      * Removes all PRIV_* session attributes whose key references the given pi. The key schemes used in this class are
      * <ul>
      * <li>{@code PRIV_<privilegeType>_<pi>_<fileName>} (see line 1113),</li>
      * <li>{@code PRIV_<privilegeName>_<identifier>} (see line 756),</li>
-     * <li>{@code PRIV_DOWNLOAD_ORIGINAL_CONTENT_<identifier>} (see line 828).</li>
+     * <li>{@code PRIV_DOWNLOAD_ORIGINAL_CONTENT_<identifier>} (see line 828),</li>
+     * <li>{@code PRIV_MEDIA|<kind>|<privileges>|<pi length>:<pi>|<fileName>} (media file resolutions).</li>
      * </ul>
-     * The middle-match catches the first scheme, the suffix-match catches the other two.
+     * The middle-match catches the first scheme, the suffix-match the second and third, the length-prefixed match the last.
      *
      * <p>
      * Package-private so the unit test can exercise it in isolation from the Solr/DB-backed permission pipeline.
@@ -2506,6 +2577,7 @@ public final class AccessConditionUtils {
      * @param pi persistent identifier whose cached PRIV_* attributes should be removed
      * @return number of attributes removed
      * @should remove only PRIV_ attributes of the given pi
+     * @should remove media resolutions of the given pi only
      */
     static int removePrivAttributesForPi(HttpSession session, String pi) {
         if (session == null || pi == null) {
@@ -2520,10 +2592,11 @@ public final class AccessConditionUtils {
         Set<String> toRemove = new HashSet<>();
         String middle = "_" + pi + "_";
         String suffix = "_" + pi;
+        String lengthPrefixed = "|" + pi.length() + ":" + pi + "|";
         while (attributeNames.hasMoreElements()) {
             String name = attributeNames.nextElement();
             if (name.startsWith(IPrivilegeHolder.PREFIX_PRIV)
-                    && (name.contains(middle) || name.endsWith(suffix))) {
+                    && (name.contains(middle) || name.endsWith(suffix) || name.contains(lengthPrefixed))) {
                 toRemove.add(name);
             }
         }
