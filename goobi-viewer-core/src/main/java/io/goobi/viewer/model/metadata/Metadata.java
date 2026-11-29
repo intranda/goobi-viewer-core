@@ -90,7 +90,7 @@ public class Metadata implements MetadataListElement, Serializable {
     /** React-style Tabler component name, e.g. "IconInfoCircleFilled". */
     private static final Pattern PATTERN_REACT_ICON_NAME = Pattern.compile("Icon[A-Z0-9][A-Za-z0-9]*");
     /** Tabler icon file name, e.g. "info-circle" or "number-1-small". */
-    private static final Pattern PATTERN_ICON_FILE_NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
+    private static final Pattern PATTERN_ICON_FILE_NAME = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
 
     private static final String FIELD_NORM_TYPE = "NORM_TYPE";
 

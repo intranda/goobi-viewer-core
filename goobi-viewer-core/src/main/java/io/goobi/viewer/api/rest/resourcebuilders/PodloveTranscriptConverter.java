@@ -40,7 +40,7 @@ public final class PodloveTranscriptConverter {
 
     private static final Pattern PATTERN_TIMING = Pattern.compile("^(\\S+)\\s+-->\\s+(\\S+)");
     private static final Pattern PATTERN_TIMESTAMP = Pattern.compile("^(?:(\\d+):)?(\\d{2}):(\\d{2})\\.(\\d{3})$");
-    private static final Pattern PATTERN_VOICE_TAG = Pattern.compile("<v(?:\\.[^\\s>]*)?\\s+([^>]+)>");
+    private static final Pattern PATTERN_VOICE_TAG = Pattern.compile("<v(?:\\.[^\\s>]*)?\\s([^>]+)>");
     private static final Pattern PATTERN_SPEAKER_LABEL = Pattern.compile("^((?:Speaker|SPEAKER|Sprecher|SPRECHER)[ _]?(\\w+)):\\s*");
     private static final Pattern PATTERN_TAG = Pattern.compile("<[^>]*>");
     private static final Pattern PATTERN_BLOCK_SEPARATOR = Pattern.compile("\\n\\s*\\n");
