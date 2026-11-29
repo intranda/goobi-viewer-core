@@ -30,7 +30,6 @@ import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
-import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -154,7 +153,8 @@ public class RecordsFilesImageResource {
     @RecordFileDownloadBinding
     @Operation(tags = { "records" }, summary = "Returns the image for the given filename as PDF",
             description = "Renders the source image as a single-page PDF document, not a paginated export of the entire record, and delivers it"
-                    + " as an attachment named \"{pi}_{basename}.pdf\", where {basename} is the source file name without its extension.")
+                    + " as an attachment named \"{pi}_{basename}.pdf\", where {basename} is the source file name without its extension; a page range"
+                    + " is named \"{pi}_{first}_{last}.pdf\" after the base names of its first and last file.")
     @ApiResponse(responseCode = "200", description = "PDF document",
             content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
@@ -166,11 +166,10 @@ public class RecordsFilesImageResource {
         ResolvedMediaFile resolved = MediaFiles.require(context);
         String pi = resolved.pi();
         try {
-            String names = String.join(ImageDeliverySupport.MULTI_FILE_SEPARATOR, resolved.indexedNames());
-            String filename = pi + "_" + FilenameUtils.getBaseName(names) + ".pdf";
+            String filename = ImageDeliverySupport.pagePdfFileName(pi, resolved.indexedNames());
             logger.trace("getPdf: {}", filename);
             response.addHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, ClientApplicationManager.isClientApplicationRequest(request)
-                    ? NetTools.HTTP_HEADER_VALUE_INLINE : NetTools.HTTP_HEADER_VALUE_ATTACHMENT_FILENAME + filename + "\"");
+                    ? NetTools.HTTP_HEADER_VALUE_INLINE : NetTools.buildAttachmentContentDisposition(filename));
 
             if (context.getProperty("param:metsSource") != null) {
                 try {

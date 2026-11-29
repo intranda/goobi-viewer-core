@@ -198,7 +198,8 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
             assertNotNull(response.getEntity(), "Should return user object as JSON");
             byte[] entity = response.readEntity(byte[].class);
             String contentDisposition = response.getHeaderString("Content-Disposition");
-            assertEquals("attachment; filename=\"" + PI + "_" + FILENAME + ".pdf" + "\"", contentDisposition);
+            String name = PI + "_" + FILENAME + ".pdf";
+            assertEquals("attachment; filename=\"" + name + "\"; filename*=UTF-8''" + name, contentDisposition);
             assertTrue(entity.length >= 5 * 5 * 8 * 3); //entity is at least as long as the image data
         }
     }

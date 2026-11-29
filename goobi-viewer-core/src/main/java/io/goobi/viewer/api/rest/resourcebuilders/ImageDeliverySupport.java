@@ -30,6 +30,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +38,7 @@ import java.util.StringJoiner;
 
 import javax.imageio.IIOException;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.ProtocolException;
 import org.apache.logging.log4j.LogManager;
@@ -507,6 +509,24 @@ public class ImageDeliverySupport {
             // Without variant and text the content server draws its default footer
             logger.warn("Watermark footer of the page cannot be determined: {}", e.getMessage());
         }
+    }
+
+    /**
+     * Returns the name of the pdf file of one or more page files: <code>{pi}_{basename}.pdf</code> for a single page, and for a page range
+     * <code>{pi}_{first}_{last}.pdf</code> with the base names of its first and last page file.
+     *
+     * @param pi record identifier
+     * @param indexedNames indexed names of the page files in page order
+     * @return the file name
+     * @should name single page after its base name
+     * @should name page range after first and last page
+     */
+    public static String pagePdfFileName(String pi, List<String> indexedNames) {
+        String first = FilenameUtils.getBaseName(indexedNames.get(0));
+        if (indexedNames.size() == 1) {
+            return pi + "_" + first + ".pdf";
+        }
+        return pi + "_" + first + "_" + FilenameUtils.getBaseName(indexedNames.get(indexedNames.size() - 1)) + ".pdf";
     }
 
     /**

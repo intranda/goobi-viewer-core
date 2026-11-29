@@ -204,7 +204,7 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
         try (Response response = get(pdfUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TIF))) {
             assertEquals(200, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals("attachment; filename=\"mediatest_open_00000015.pdf\"", response.getHeaderString("Content-Disposition"));
+            assertEquals("attachment; filename=\"mediatest_open_00000015.pdf\"; filename*=UTF-8''mediatest_open_00000015.pdf", response.getHeaderString("Content-Disposition"));
             assertTrue(startsWith(response.readEntity(byte[].class), "%PDF"));
         }
     }

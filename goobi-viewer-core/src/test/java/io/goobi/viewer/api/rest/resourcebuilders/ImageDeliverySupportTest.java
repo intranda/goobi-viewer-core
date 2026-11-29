@@ -567,4 +567,23 @@ class ImageDeliverySupportTest {
         ContentLibException failure = new ImageManagerException(new IIOException("bad image"));
         assertSame(failure, externalSupport().refusedSourceToNotFound(URI.create("https://example.org/x.jpg"), failure));
     }
+
+    /**
+     * @see ImageDeliverySupport#pagePdfFileName(String, List)
+     * @verifies name single page after its base name
+     */
+    @Test
+    void pagePdfFileName_shouldNameSinglePageAfterItsBaseName() {
+        assertEquals("PPN123_00000001.pdf", ImageDeliverySupport.pagePdfFileName("PPN123", List.of("00000001.tif")));
+    }
+
+    /**
+     * @see ImageDeliverySupport#pagePdfFileName(String, List)
+     * @verifies name page range after first and last page
+     */
+    @Test
+    void pagePdfFileName_shouldNamePageRangeAfterFirstAndLastPage() {
+        assertEquals("PPN123_seite 01_00000015.pdf",
+                ImageDeliverySupport.pagePdfFileName("PPN123", List.of("seite 01.jpg", "00000002.jpg", "00000015.tif")));
+    }
 }

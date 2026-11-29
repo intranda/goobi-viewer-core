@@ -175,7 +175,7 @@ class RecordPdfCharacterizationTest extends AbstractRestApiTest {
             assertEquals(200, response.getStatus());
             assertEquals("application/pdf", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals("attachment; filename=\"mediatest_open_seite 01.jpg$00000015.pdf\"", response.getHeaderString("Content-Disposition"));
+            assertEquals("attachment; filename=\"mediatest_open_seite 01_00000015.pdf\"; filename*=UTF-8''mediatest_open_seite%2001_00000015.pdf", response.getHeaderString("Content-Disposition"));
             assertEquals(WATERMARK_TEXT, response.getHeaderString(WatermarkTextHeaderFilter.HEADER));
             assertTrue(startsWith(response.readEntity(byte[].class), "%PDF"));
         }
