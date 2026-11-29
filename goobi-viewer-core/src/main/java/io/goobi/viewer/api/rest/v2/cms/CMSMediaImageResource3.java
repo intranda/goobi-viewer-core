@@ -209,7 +209,7 @@ public class CMSMediaImageResource3 {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getPdf() throws ContentLibException {
-        return support.pdf(ImageDeliverySupport.pdfSourceURI(MediaFiles.require(context)));
+        return support.pdf(MediaFiles.require(context));
     }
 
     /**

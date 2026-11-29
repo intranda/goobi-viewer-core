@@ -58,6 +58,8 @@ import org.junit.jupiter.api.Assumptions;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PdfDictionary;
+import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfReader;
 
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
@@ -369,8 +371,7 @@ public final class RecordImageApiChecks {
      *
      * <p>Not checked here: {@link MediaTestRecords#NAME_FAKE_GIF}, whose JPEG content behind a gif name the content server cannot read; the
      * gif route is checked for gif files only; info.xml, for which the test application has no XML writer, is only checked to pass the
-     * resolution; pdf for {@link MediaTestRecords#NAME_PLUS}, which the content server cannot open for a pdf (see
-     * {@link #assertPlusNameNotDeliveredAsLookalike(URI)}).
+     * resolution.
      *
      * @param baseUri base uri of the test container
      * @throws IOException if a request fails
@@ -383,9 +384,6 @@ public final class RecordImageApiChecks {
                 continue;
             }
             for (String operation : List.of(IMAGE, INFO_JSON, INFO_XML, PDF, ROOT)) {
-                if (PDF.equals(operation) && MediaTestRecords.NAME_PLUS.equals(name)) {
-                    continue;
-                }
                 Answer viewerForm = get(baseUri, MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, name, operation));
                 if (INFO_XML.equals(operation)) {
                     if (Set.of(400, 403, 404).contains(viewerForm.status())) {
@@ -553,8 +551,8 @@ public final class RecordImageApiChecks {
     public static void assertPageRangeContainsAllPages(URI baseUri) throws IOException, InterruptedException {
         List<String> names = List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_LEADING_SPACE, MediaTestRecords.NAME_COMMA,
                 MediaTestRecords.NAME_PARENS, MediaTestRecords.NAME_UMLAUT, MediaTestRecords.NAME_APOS, MediaTestRecords.NAME_AT,
-                MediaTestRecords.NAME_EQ, MediaTestRecords.NAME_BANG, MediaTestRecords.NAME_AMP, MediaTestRecords.NAME_DOTDOT,
-                MediaTestRecords.NAME_TIF);
+                MediaTestRecords.NAME_EQ, MediaTestRecords.NAME_BANG, MediaTestRecords.NAME_AMP, MediaTestRecords.NAME_PLUS,
+                MediaTestRecords.NAME_DOTDOT, MediaTestRecords.NAME_TIF);
         for (boolean percentForm : new boolean[] { false, true }) {
             String raw = String.join("$", names.stream().map(name -> percentForm ? encodePercent(name) : encode(name)).toList());
             Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, raw, PDF));
@@ -564,9 +562,8 @@ public final class RecordImageApiChecks {
     }
 
     /**
-     * Checks that page pdfs of a file with <code>+</code> in its name are not found, alone and in a page range, while files with the names the
-     * content server would read instead lie in the same folder. The content server cannot open such a file for a pdf; it must not deliver the
-     * other file instead.
+     * Checks that page pdfs of a file with <code>+</code> in its name contain exactly this file, alone and in a page range, while files with
+     * the names a second decoding of the name would produce lie in the same folder. A page requested twice in a range is delivered once.
      *
      * <p>The other files are created in the media folder of {@link MediaTestRecords#OPEN_PI} and deleted afterwards; the check is skipped if
      * the folder is not writable.
@@ -577,21 +574,28 @@ public final class RecordImageApiChecks {
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects the query
      */
-    public static void assertPlusNameNotDeliveredAsLookalike(URI baseUri)
+    public static void assertPlusNamePagePdfDelivered(URI baseUri)
             throws IOException, InterruptedException, PresentationException, IndexUnreachableException {
         Path folder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
         Assumptions.assumeTrue(Files.isWritable(folder), "media folder of the test record is not writable: " + folder);
         String baseName = MediaTestRecords.NAME_PLUS.replace('+', ' ').substring(0, MediaTestRecords.NAME_PLUS.length() - ".jpg".length());
         List<Path> lookalikes = List.of(folder.resolve(baseName + ".jpg"), folder.resolve(baseName + ".png"));
+        BufferedImage plusImage = ImageIO.read(folder.resolve(MediaTestRecords.NAME_PLUS).toFile());
+        String plusSize = plusImage.getWidth() + "x" + plusImage.getHeight();
         try {
             ImageIO.write(new BufferedImage(20, 60, BufferedImage.TYPE_INT_RGB), "jpg", lookalikes.get(0).toFile());
             ImageIO.write(new BufferedImage(30, 30, BufferedImage.TYPE_INT_RGB), "png", lookalikes.get(1).toFile());
             String plus = encode(MediaTestRecords.NAME_PLUS);
-            for (String raw : List.of(plus, encode(MediaTestRecords.NAME_SPACE) + "$" + plus)) {
-                Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, raw, PDF));
-                assertEquals(404, answer.status(), raw);
-                assertEquals("404 File not found", errorOf(answer), raw);
-            }
+            String tif = encode(MediaTestRecords.NAME_TIF);
+            Answer single = get(baseUri, path(MediaTestRecords.OPEN_PI, plus, PDF));
+            assertEquals(200, single.status());
+            assertEquals(List.of(plusSize), pageImageSizes(single));
+
+            Answer range = get(baseUri, path(MediaTestRecords.OPEN_PI, plus + "$" + tif + "$" + plus, PDF));
+            assertEquals(200, range.status());
+            List<String> sizes = pageImageSizes(range);
+            assertEquals(2, sizes.size());
+            assertEquals(plusSize, sizes.get(0));
         } finally {
             for (Path lookalike : lookalikes) {
                 Files.deleteIfExists(lookalike);
@@ -681,6 +685,32 @@ public final class RecordImageApiChecks {
             licenseType.getPrivileges().removeAll(added);
             DataManager.getInstance().getDao().updateLicenseType(licenseType);
         }
+    }
+
+    /**
+     * Returns the sizes of the images of a pdf answer, page by page, as <code>widthxheight</code>.
+     *
+     * @param answer answer with a pdf body
+     * @return the image sizes
+     * @throws IOException if the body is no pdf
+     */
+    public static List<String> pageImageSizes(Answer answer) throws IOException {
+        List<String> sizes = new ArrayList<>();
+        PdfReader reader = new PdfReader(answer.body());
+        try {
+            for (int i = 1; i <= reader.getNumberOfPages(); i++) {
+                PdfDictionary xObjects = reader.getPageN(i).getAsDict(PdfName.RESOURCES).getAsDict(PdfName.XOBJECT);
+                for (PdfName name : xObjects.getKeys()) {
+                    PdfDictionary xObject = (PdfDictionary) PdfReader.getPdfObject(xObjects.get(name));
+                    if (PdfName.IMAGE.equals(xObject.getAsName(PdfName.SUBTYPE))) {
+                        sizes.add(xObject.getAsNumber(PdfName.WIDTH).intValue() + "x" + xObject.getAsNumber(PdfName.HEIGHT).intValue());
+                    }
+                }
+            }
+        } finally {
+            reader.close();
+        }
+        return sizes;
     }
 
     /**

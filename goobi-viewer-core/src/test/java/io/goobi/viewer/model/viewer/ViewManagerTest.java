@@ -1584,16 +1584,17 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see ViewManager#pagePdfRequest(ResolvedMediaFile, Map)
-     * @verifies hand over paths with percent and hash encoded once
+     * @verifies hand over paths with percent hash plus and dollar sign unchanged
      */
     @Test
-    void pagePdfRequest_shouldHandOverPathsWithPercentAndHashEncodedOnce(@TempDir Path folder) throws Exception {
-        List<Path> pages = List.of(folder.resolve("seite%2001.tif"), folder.resolve("a#b.tif"), folder.resolve("seite 03.tif"));
+    void pagePdfRequest_shouldHandOverPathsWithPercentHashPlusAndDollarSignUnchanged(@TempDir Path tempDir) throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("PPN$1"));
+        List<Path> pages = List.of(folder.resolve("seite%2001.tif"), folder.resolve("a#b.tif"), folder.resolve("03+04 11.tif"),
+                folder.resolve("a$b.tif"), folder.resolve("seite%2001.tif"));
         for (Path page : pages) {
             Files.writeString(page, "x");
         }
         SinglePdfRequest request = ViewManager.pagePdfRequest(resolvedPages(pages), Map.of());
-        assertEquals(folder + "/seite%252001.tif$" + folder + "/a%23b.tif$" + folder + "/seite 03.tif", request.getImages());
         assertEquals(pages.stream().map(Path::toUri).toList(), imageUris(request));
     }
 

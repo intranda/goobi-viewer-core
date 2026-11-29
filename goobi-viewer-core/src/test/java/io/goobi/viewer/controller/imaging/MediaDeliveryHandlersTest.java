@@ -310,7 +310,7 @@ class MediaDeliveryHandlersTest extends AbstractTest {
 
         Optional<URI> uri = parse("file://" + cms.resolve("foo bar+1.jpg"));
         assertTrue(uri.isPresent());
-        assertEquals(cms.resolve("foo bar+1.jpg").toUri().toString().replace("+", "%2B"), uri.get().toString());
+        assertEquals(cms.resolve("foo bar+1.jpg").toUri(), uri.get());
         for (String url : List.of("file://" + temp.resolve("foo.jpg"), "file://" + outside.resolve("foo.jpg"), "file://" + cms.resolve("link.jpg"),
                 "file://" + cms.resolve("fehlt.jpg"), "file://" + cms + "/../data/foo.jpg", "file://" + cms.resolve("sub").resolve("foo.jpg"),
                 "file://" + cms + "/./foo bar+1.jpg", "file://localhost" + cms.resolve("foo bar+1.jpg"),

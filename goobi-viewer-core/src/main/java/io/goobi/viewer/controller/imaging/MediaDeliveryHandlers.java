@@ -391,8 +391,7 @@ public class MediaDeliveryHandlers {
         }
         try {
             String name = MediaFileName.requireValid(fileName.toString(), MediaFileName.Profile.STRICT);
-            // The content server decodes the uri string once more, which would turn a '+' into a space
-            return MediaPaths.confine(folder, List.of(name)).map(path -> URI.create(path.toUri().toString().replace("+", "%2B")));
+            return MediaPaths.confine(folder, List.of(name)).map(Path::toUri);
         } catch (InvalidMediaFileNameException e) {
             return Optional.empty();
         } catch (IOException e) {

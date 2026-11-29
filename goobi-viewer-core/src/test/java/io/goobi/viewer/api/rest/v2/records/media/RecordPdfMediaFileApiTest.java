@@ -129,11 +129,11 @@ class RecordPdfMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getPdf()
-     * @verifies not deliver another file for a name with plus sign
+     * @verifies deliver exactly the file of a name with plus sign
      */
     @Test
-    void getPdf_shouldNotDeliverAnotherFileForANameWithPlusSign() throws Exception {
-        RecordImageApiChecks.assertPlusNameNotDeliveredAsLookalike(getBaseUri());
+    void getPdf_shouldDeliverExactlyTheFileOfANameWithPlusSign() throws Exception {
+        RecordImageApiChecks.assertPlusNamePagePdfDelivered(getBaseUri());
     }
 
     /**

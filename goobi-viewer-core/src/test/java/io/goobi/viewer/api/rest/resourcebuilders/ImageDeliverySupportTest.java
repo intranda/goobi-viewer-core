@@ -42,7 +42,6 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.net.URLDecoder;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -73,9 +72,6 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.exceptions.ImageInterpreterException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ImageManagerException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
-import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
-import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
-import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
@@ -94,9 +90,6 @@ import jakarta.ws.rs.core.UriInfo;
 class ImageDeliverySupportTest {
 
     private static final Path DEFAULT_CONTENT_SERVER_CONFIG = Path.of("src/test/resources/config_contentServer.xml");
-    /** Names the content server would decode once more if they were passed unencoded. */
-    private static final List<String> PDF_SOURCE_NAMES = List.of("a%20b.jpg", "x#1.jpg", "100%.jpg", "seite 01.jpg", "Übersicht.jpg",
-            "l'image (4).jpg", "a&b=c@d!.jpg", "x;y?.jpg");
 
     @TempDir
     Path tempDir;
@@ -280,57 +273,14 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
-     * @verifies join all resolved pages
-     */
-    @Test
-    void pdfSourceURI_shouldJoinAllResolvedPages() {
-        ResolvedMediaFile resolved = new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_PDF, List.of("x y.jpg", "z.tif"),
-                List.of(Paths.get("/data/media/PPN123/x y.jpg"), Paths.get("/data/media/PPN123/z.tif")), null, AccessPermission.granted(),
-                RequiredPrivileges.of(), true);
-        assertEquals("/data/media/PPN123/x y.jpg$/data/media/PPN123/z.tif",
-                PathConverter.getPath(ImageDeliverySupport.pdfSourceURI(resolved)).toString());
-    }
-
-    /**
-     * The content server must open exactly the resolved files, also for names it would otherwise decode once more.
-     *
-     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
-     * @verifies encode percent plus and hash of each path
-     */
-    @Test
-    void pdfSourceURI_shouldEncodePercentPlusAndHashOfEachPath() throws Exception {
-        List<Path> paths = PDF_SOURCE_NAMES.stream().map(name -> Path.of("/data/media/PPN123", name)).toList();
-        URI uri = ImageDeliverySupport.pdfSourceURI(pagePdf(paths));
-
-        // Same steps as IiifDelivery#pdf and PdfService#singleImagePdfWriter
-        SinglePdfRequest pdfRequest = new SinglePdfRequest(PathConverter.getPath(uri).toString(), new HashMap<>());
-        List<Path> opened = new ArrayList<>();
-        for (PageSource pageSource : pdfRequest.getPageSources()) {
-            opened.add(PathConverter.getPath(pageSource.getImageUri()));
-        }
-        assertEquals(paths, opened);
-    }
-
-    /**
-     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
-     * @verifies reject path containing separator
-     */
-    @Test
-    void pdfSourceURI_shouldRejectPathContainingSeparator() {
-        ResolvedMediaFile resolved = pagePdf(List.of(Path.of("/data/media/PPN123/a.jpg"), Path.of("/data/media/PPN123/b$c.jpg")));
-        assertThrows(IllegalArgumentException.class, () -> ImageDeliverySupport.pdfSourceURI(resolved));
-    }
-
-    /**
      * Each requested file has a lookalike with the name the content server would produce by decoding the name once more; all images have
      * different sizes.
      *
-     * @see ImageDeliverySupport#pdf(URI)
-     * @verifies render exactly the files of the page pdf source
+     * @see ImageDeliverySupport#pdf(ResolvedMediaFile)
+     * @verifies render exactly the resolved files
      */
     @Test
-    void pdf_shouldRenderExactlyTheFilesOfThePagePdfSource() throws Exception {
+    void pdf_shouldRenderExactlyTheResolvedFiles() throws Exception {
         Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
         writeImage(folder.resolve("a%20b.jpg"), 60, 20, "jpg");
         writeImage(folder.resolve("a b.jpg"), 20, 60, "jpg");
@@ -339,35 +289,63 @@ class ImageDeliverySupportTest {
         writeImage(folder.resolve("100%.jpg"), 80, 20, "jpg");
         writeImage(folder.resolve("seite 01.jpg"), 90, 20, "jpg");
         writeImage(folder.resolve("Übersicht.jpg"), 100, 20, "jpg");
-        List<Path> paths = Stream.of("a%20b.jpg", "x#1.jpg", "100%.jpg", "seite 01.jpg", "Übersicht.jpg").map(folder::resolve).toList();
-        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
-        Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.resolve("media").toUri().toString());
+        writeImage(folder.resolve("l'image (4);x?.jpg"), 110, 20, "jpg");
+        List<Path> paths =
+                Stream.of("a%20b.jpg", "x#1.jpg", "100%.jpg", "seite 01.jpg", "Übersicht.jpg", "l'image (4);x?.jpg").map(folder::resolve).toList();
+        useImageSource(tempDir.resolve("media"));
 
-        StreamingOutput output = new ImageDeliverySupport(request, context, noCache).pdf(ImageDeliverySupport.pdfSourceURI(pagePdf(paths)));
-        assertEquals(List.of("60x20", "70x20", "80x20", "90x20", "100x20"), imageSizes(render(output)));
+        StreamingOutput output = new ImageDeliverySupport(request, context, noCache).pdf(pagePdf(paths));
+        assertEquals(List.of("60x20", "70x20", "80x20", "90x20", "100x20", "110x20"), imageSizes(render(output)));
     }
 
     /**
-     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
-     * @verifies keep plus sign for the content server
+     * The files the content server would read for a name split at <code>$</code> or with <code>+</code> read as a space lie next to the
+     * requested files.
+     *
+     * @see ImageDeliverySupport#pdf(ResolvedMediaFile)
+     * @verifies render files with plus and dollar sign in their path
      */
     @Test
-    void pdfSourceURI_shouldKeepPlusSignForTheContentServer() throws Exception {
-        Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
+    void pdf_shouldRenderFilesWithPlusAndDollarSignInTheirPath() throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("media/PPN$123"));
         writeImage(folder.resolve("03+04_11.jpg"), 60, 20, "jpg");
         writeImage(folder.resolve("03 04_11.jpg"), 20, 60, "jpg");
-        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
-        Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.resolve("media").toUri().toString());
+        writeImage(folder.resolve("a$b.jpg"), 70, 20, "jpg");
+        writeImage(folder.resolve("b.jpg"), 20, 70, "jpg");
+        writeImage(Files.createDirectories(tempDir.resolve("media/PPN")).resolve("b.jpg"), 30, 30, "jpg");
+        useImageSource(tempDir.resolve("media"));
 
-        URI source = ImageDeliverySupport.pdfSourceURI(pagePdf(List.of(folder.resolve("03+04_11.jpg"))));
-        assertEquals(List.of("60x20"), imageSizes(render(new ImageDeliverySupport(request, context, noCache).pdf(source))));
+        StreamingOutput output = new ImageDeliverySupport(request, context, noCache)
+                .pdf(pagePdf(List.of(folder.resolve("03+04_11.jpg"), folder.resolve("a$b.jpg"))));
+        assertEquals(List.of("60x20", "70x20"), imageSizes(render(output)));
+    }
+
+    /**
+     * @see ImageDeliverySupport#pdf(ResolvedMediaFile)
+     * @verifies render a file listed twice on two pages
+     */
+    @Test
+    void pdf_shouldRenderAFileListedTwiceOnTwoPages() throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
+        writeImage(folder.resolve("00000001.jpg"), 60, 20, "jpg");
+        writeImage(folder.resolve("00000002.jpg"), 70, 20, "jpg");
+        useImageSource(tempDir.resolve("media"));
+
+        StreamingOutput output = new ImageDeliverySupport(request, context, noCache)
+                .pdf(pagePdf(List.of(folder.resolve("00000001.jpg"), folder.resolve("00000002.jpg"), folder.resolve("00000001.jpg"))));
+        assertEquals(List.of("60x20", "70x20", "60x20"), imageSizes(render(output)));
+    }
+
+    private void useImageSource(Path folder) {
+        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
+        Mockito.when(context.getProperty("param:imageSource")).thenReturn(folder.toUri().toString());
     }
 
     /**
      * The content server derives the ALTO file from the image path relative to the image source, so the logical path through the folder link
      * must be passed, not the real path of the linked folder.
      *
-     * @see ImageDeliverySupport#pdf(URI)
+     * @see ImageDeliverySupport#pdf(ResolvedMediaFile)
      * @verifies include the alto text of a page in a linked record folder
      */
     @Test
@@ -388,9 +366,9 @@ class ImageDeliverySupportTest {
             Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource", "param:altoSource"));
             Mockito.when(context.getProperty("param:imageSource")).thenReturn(media.toUri().toString());
             Mockito.when(context.getProperty("param:altoSource")).thenReturn(alto.toUri().toString());
-            URI source = ImageDeliverySupport.pdfSourceURI(pagePdf(List.of(media.resolve("PPN123_001/00000001.jpg"))));
+            ResolvedMediaFile page = pagePdf(List.of(media.resolve("PPN123_001/00000001.jpg")));
 
-            PdfReader reader = new PdfReader(render(new ImageDeliverySupport(request, context, noCache).pdf(source)));
+            PdfReader reader = new PdfReader(render(new ImageDeliverySupport(request, context, noCache).pdf(page)));
             try {
                 String text = new PdfTextExtractor(reader).getTextFromPage(1);
                 assertTrue(text.contains("Verknuepft"), text);
@@ -455,8 +433,40 @@ class ImageDeliverySupportTest {
         ResolvedMediaFile resolved = new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of("03+04 11.jpg"),
                 List.of(Paths.get("/data/media/PPN123/03+04 11.jpg")), null, AccessPermission.granted(), RequiredPrivileges.of(), true);
         URI uri = ImageDeliverySupport.imageSourceURI(resolved);
-        assertEquals("file:///data/media/PPN123/03%2B04%2011.jpg", uri.toString());
-        assertEquals("/data/media/PPN123/03+04 11.jpg", URLDecoder.decode(uri.getRawPath(), StandardCharsets.UTF_8));
+        assertEquals("file:///data/media/PPN123/03+04%2011.jpg", uri.toString());
+        assertEquals(Path.of("/data/media/PPN123/03+04 11.jpg"), Path.of(uri));
+    }
+
+    /**
+     * Each requested file has a lookalike with the name a second decoding of the uri would produce; all images have different sizes.
+     *
+     * @see ImageDeliverySupport#imageSourceURI(ResolvedMediaFile)
+     * @verifies let the content server open exactly the resolved file
+     */
+    @Test
+    void imageSourceURI_shouldLetTheContentServerOpenExactlyTheResolvedFile() throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
+        writeImage(folder.resolve("03+04_11.jpg"), 100, 20, "jpg");
+        writeImage(folder.resolve("03 04_11.jpg"), 20, 100, "jpg");
+        writeImage(folder.resolve("a%20b.jpg"), 110, 20, "jpg");
+        writeImage(folder.resolve("a b.jpg"), 20, 110, "jpg");
+        writeImage(folder.resolve("x#1.jpg"), 120, 20, "jpg");
+        writeImage(folder.resolve("x.jpg"), 20, 120, "jpg");
+        writeImage(folder.resolve("100%.jpg"), 130, 20, "jpg");
+        writeImage(folder.resolve("seite 01.jpg"), 140, 20, "jpg");
+        useImageSource(tempDir.resolve("media"));
+        Map<String, Integer> widths = Map.of("03+04_11.jpg", 100, "a%20b.jpg", 110, "x#1.jpg", 120, "100%.jpg", 130, "seite 01.jpg", 140);
+        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
+        for (Map.Entry<String, Integer> entry : widths.entrySet()) {
+            Path file = folder.resolve(entry.getKey());
+            URI source = ImageDeliverySupport.imageSourceURI(resolved(file));
+            IiifImageParameters full = new IiifImageParameters("full", "max", "0", "default", "png");
+            for (Response response : List.of(support.image(source, full), support.externalImage(source, full))) {
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(render((StreamingOutput) response.getEntity())));
+                assertEquals(entry.getValue(), image.getWidth(), entry.getKey());
+            }
+            assertArrayEquals(Files.readAllBytes(file), render(support.originalFile(source)), entry.getKey());
+        }
     }
 
     private static ResolvedMediaFile resolvedPage() {

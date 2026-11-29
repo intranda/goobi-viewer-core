@@ -264,7 +264,7 @@ public class UserAvatarResource {
                     + " filter denies every request")
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getPdf() throws ContentLibException {
-        return support.pdf(ImageDeliverySupport.pdfSourceURI(MediaFiles.require(context)));
+        return support.pdf(MediaFiles.require(context));
     }
 
     /**

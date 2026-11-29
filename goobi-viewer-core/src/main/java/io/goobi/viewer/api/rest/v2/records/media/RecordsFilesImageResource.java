@@ -139,7 +139,7 @@ public class RecordsFilesImageResource {
      * @should decide each part with the privileges of its file type
      * @should accept only true and false as pdf source choice
      * @should deliver every page of a page range
-     * @should not deliver another file for a name with plus sign
+     * @should deliver exactly the file of a name with plus sign
      * @should pass watermark text for plus and percent encoded space
      */
     @GET
@@ -179,7 +179,7 @@ public class RecordsFilesImageResource {
 
             }
 
-            return support.pdf(ImageDeliverySupport.pdfSourceURI(resolved));
+            return support.pdf(resolved);
         } catch (ContentLibException e) {
             // ServiceNotAllowedException means the access filter denied the request (403).
             // This is expected behavior, not an application error — downgrade to DEBUG.

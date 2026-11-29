@@ -244,15 +244,19 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaFileResolver#resolve(MediaRequest)
-     * @verifies throw not found for page pdf part whose path contains the separator or a plus sign
+     * @verifies resolve page pdf part whose name contains a plus sign
      */
     @Test
-    void resolve_shouldThrowNotFoundForPagePdfPartWhosePathContainsTheSeparatorOrAPlusSign() throws Exception {
-        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, encode(MediaTestRecords.NAME_PLUS)));
-        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF,
-                encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_PLUS)));
-        // The image routes deliver the file
-        assertTrue(resolveImage(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_PLUS).granted());
+    void resolve_shouldResolvePagePdfPartWhoseNameContainsAPlusSign() throws Exception {
+        ResolvedMediaFile single = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, encode(MediaTestRecords.NAME_PLUS)));
+        assertEquals(List.of(MediaTestRecords.NAME_PLUS), single.paths().stream().map(p -> p.getFileName().toString()).toList());
+        assertTrue(single.granted());
+
+        List<String> names = List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_PLUS);
+        String raw = names.stream().map(MediaFileResolverTest::encode).collect(Collectors.joining("$"));
+        ResolvedMediaFile range = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, raw));
+        assertEquals(names, range.indexedNames());
+        assertEquals(names, range.paths().stream().map(p -> p.getFileName().toString()).toList());
     }
 
     /**

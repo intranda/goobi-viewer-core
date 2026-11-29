@@ -25,7 +25,6 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_IMAGE;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -34,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.StringJoiner;
 
 import javax.imageio.IIOException;
 
@@ -86,9 +84,6 @@ public class ImageDeliverySupport {
 
     /** Request parameter or attribute that selects the IIIF Image API version. */
     public static final String IIIF_VERSION = "iiif_version";
-
-    /** Separator of the page files of a page range pdf, in the file name segment and towards the content server. */
-    public static final String MULTI_FILE_SEPARATOR = "$";
 
     private static final String PROPERTY_PREFIX_PARAMETER = "param:";
     private static final String PROPERTY_IGNORE_WATERMARK = PROPERTY_PREFIX_PARAMETER + "ignoreWatermark";
@@ -365,16 +360,22 @@ public class ImageDeliverySupport {
     }
 
     /**
-     * Renders an image as a one page pdf; see {@link IiifDelivery#pdf(URI, DeliveryOptions)}.
+     * Renders the resolved files as a pdf with one page per file, in the order of the resolution; see
+     * {@link IiifDelivery#pdf(List, DeliveryOptions)}.
      *
-     * @param imageUri image uri, absolute or relative to the "imageSource" parameter
+     * <p>The content server receives the absolute logical path of each file as a file uri and opens exactly these files, without decoding or
+     * splitting their names.
+     *
+     * @param resolved resolved page files
      * @return streaming output that renders the pdf when it is written
      * @throws ContentLibException if the request is invalid or the sources do not exist
-     * @should render exactly the files of the page pdf source
+     * @should render exactly the resolved files
+     * @should render files with plus and dollar sign in their path
+     * @should render a file listed twice on two pages
      * @should include the alto text of a page in a linked record folder
      */
-    public StreamingOutput pdf(URI imageUri) throws ContentLibException {
-        return delivery().pdf(imageUri, options());
+    public StreamingOutput pdf(ResolvedMediaFile resolved) throws ContentLibException {
+        return delivery().pdf(resolved.paths().stream().map(Path::toUri).toList(), options());
     }
 
     /**
@@ -414,48 +415,15 @@ public class ImageDeliverySupport {
     /**
      * Returns the uri under which the content server reads a resolved image file.
      *
-     * <p>The content server decodes a file uri once and keeps a literal <code>+</code>; it is percent-encoded nevertheless, so that no reader
-     * of the uri can take it for an encoded space.
+     * <p>The content server decodes a file uri once and keeps a literal <code>+</code>, so the uri of the logical path names exactly this file.
      *
      * @param resolved resolved image file
      * @return the file uri of the logical path
      * @should keep plus sign of file name
+     * @should let the content server open exactly the resolved file
      */
     public static URI imageSourceURI(ResolvedMediaFile resolved) {
-        return URI.create(resolved.path().toUri().toString().replace("+", "%2B"));
-    }
-
-    /**
-     * Returns the source of a page pdf for the content server: the absolute logical paths of the resolved page files in request order,
-     * separated by <code>$</code>.
-     *
-     * <p>The content server decodes the uri to a path string, splits it at <code>$</code> and percent-decodes every part once more, which would
-     * turn a <code>%xx</code> sequence into a character and cut a part at <code>#</code>; a literal <code>+</code> stays a plus sign.
-     * Therefore <code>%</code>, <code>+</code> and <code>#</code> of each path are percent-encoded before the uri is built, so that the
-     * content server opens exactly the resolved file.
-     *
-     * @param resolved resolved page files
-     * @return the file uri of the joined paths
-     * @throws IllegalArgumentException if a path contains the separator <code>$</code>
-     * @should join all resolved pages
-     * @should encode percent plus and hash of each path
-     * @should reject path containing separator
-     * @should keep plus sign for the content server
-     */
-    public static URI pdfSourceURI(ResolvedMediaFile resolved) {
-        StringJoiner joined = new StringJoiner(MULTI_FILE_SEPARATOR);
-        for (Path path : resolved.paths()) {
-            String absolute = path.toAbsolutePath().toString();
-            if (absolute.contains(MULTI_FILE_SEPARATOR)) {
-                throw new IllegalArgumentException("Page file path contains the page separator");
-            }
-            joined.add(absolute.replace("%", "%25").replace("+", "%2B").replace("#", "%23"));
-        }
-        try {
-            return new URI("file", null, joined.toString(), null);
-        } catch (URISyntaxException e) {
-            throw new IllegalArgumentException("Page file paths cannot be converted to a uri", e);
-        }
+        return resolved.path().toUri();
     }
 
     /**

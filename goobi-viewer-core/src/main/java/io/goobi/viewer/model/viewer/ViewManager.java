@@ -89,7 +89,6 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
-import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
@@ -97,7 +96,6 @@ import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
 import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaRequest;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
-import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
@@ -4028,7 +4026,8 @@ public class ViewManager implements Serializable {
 
     /**
      * Builds the content server request for the pdf of resolved page files, the way the page pdf route of the image API hands them over: the
-     * page files are named explicitly, so that the content server renders exactly these files in this order.
+     * page files are passed as a list of file uris, so that the content server renders exactly these files in this order, without decoding or
+     * splitting their names.
      *
      * @param resolved resolved and granted page files
      * @param folders folders of the record by content server parameter (<code>imageSource</code>, <code>pdfSource</code>,
@@ -4036,10 +4035,10 @@ public class ViewManager implements Serializable {
      * @return the pdf request
      * @throws URISyntaxException if a folder cannot be converted to a uri
      * @should render exactly the resolved pages in their order
-     * @should hand over paths with percent and hash encoded once
+     * @should hand over paths with percent hash plus and dollar sign unchanged
      */
     static SinglePdfRequest pagePdfRequest(ResolvedMediaFile resolved, Map<String, String> folders) throws URISyntaxException {
-        return new SinglePdfRequest(PathConverter.getPath(ImageDeliverySupport.pdfSourceURI(resolved)).toString(), folders);
+        return new SinglePdfRequest(0L, resolved.paths().stream().map(Path::toUri).toList(), folders);
     }
 
     /**

@@ -81,8 +81,6 @@ public class MediaFileResolver {
     private static final String PLAINTEXT_EXTENSION = ".txt";
     private static final String ALTO_EXTENSION = ".xml";
     private static final String NAME_SEPARATOR_MULTI_FILE = "$";
-    /** Characters the content server cannot take in the path of a page pdf file: the page separator and the plus sign. */
-    private static final char[] PAGE_PDF_UNSAFE_CHARS = { '$', '+' };
     private static final String NAME_SEPARATOR_PATH = "/";
     private static final String MIMETYPE_PREFIX_AUDIO = "audio/";
     private static final String MIMETYPE_PREFIX_VIDEO = "video/";
@@ -234,7 +232,7 @@ public class MediaFileResolver {
      * @should throw not found for file on disk not in index
      * @should resolve each part of page range
      * @should require download ticket if any part of page range requires one
-     * @should throw not found for page pdf part whose path contains the separator or a plus sign
+     * @should resolve page pdf part whose name contains a plus sign
      * @should throw not found if any part is unknown
      * @should deduplicate and limit parts of page range
      * @should return denied access for restricted record
@@ -678,12 +676,6 @@ public class MediaFileResolver {
                     .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
             if (kind == MediaFileKind.PLAINTEXT) {
                 match = withDocumentsOfReadFile(req.pi(), match, located.path());
-            }
-            if (kind.multiFile() && StringUtils.containsAny(located.path().toString(), PAGE_PDF_UNSAFE_CHARS)) {
-                // The content server receives the pages of a pdf joined by "$" and could not tell the parts apart; its image reader decodes
-                // a "+" of the path to a space and would open another file
-                logger.debug("Page pdf refused: the path of a page contains a character the content server cannot take");
-                throw new MediaFileNotFoundException(MSG_NOT_FOUND);
             }
             matches.add(match);
             indexedNames.add(match.indexedName());
