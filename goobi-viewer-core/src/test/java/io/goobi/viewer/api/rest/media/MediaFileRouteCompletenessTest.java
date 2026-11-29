@@ -61,6 +61,8 @@ import jakarta.ws.rs.core.StreamingOutput;
  * <li>it returns {@link StreamingOutput}, {@link File}, {@link Path}, {@link InputStream} or <code>byte[]</code>, or returns {@link Response} and
  * produces <code>*&#47;*</code> or declares no media type</li>
  * <li>its path starts with <code>/records/</code> and it produces a text or XML media type (other than HTML), whatever it returns</li>
+ * <li>its path starts with one of {@link #FILE_PATH_PREFIXES} and it produces a JSON media type (<code>application/json</code>,
+ * <code>application/ld+json</code> or another <code>+json</code> type), whatever it returns</li>
  * </ul>
  * Each such route must be bound with {@link MediaFileBinding}, or be listed in <code>media/media-file-routes-pending.txt</code> (routes still to
  * be converted) or in <code>media/media-file-route-exceptions.txt</code> (routes that do not deliver files of a record or the media folders,
@@ -83,6 +85,8 @@ class MediaFileRouteCompletenessTest {
     private static final String FILES_SEGMENT = "files";
     private static final String MEDIA_PACKAGE = "media";
     private static final String RECORDS_PREFIX = "/records/";
+    /** Path families that deliver files; JSON routes below them are checked as well. */
+    private static final List<String> FILE_PATH_PREFIXES = List.of(RECORDS_PREFIX, "/cms/media/files", "/temp/", "/images/external/");
 
     private static final String PENDING = "src/test/resources/media/media-file-routes-pending.txt";
     private static final String EXCEPTIONS = "src/test/resources/media/media-file-route-exceptions.txt";
@@ -209,11 +213,18 @@ class MediaFileRouteCompletenessTest {
         if (path.startsWith(RECORDS_PREFIX) && produced.stream().anyMatch(MediaFileRouteCompletenessTest::isTextOrXml)) {
             return true;
         }
+        if (FILE_PATH_PREFIXES.stream().anyMatch(path::startsWith) && produced.stream().anyMatch(MediaFileRouteCompletenessTest::isJson)) {
+            return true;
+        }
         Class<?> returnType = method.getReturnType();
         if (FILE_RETURN_TYPES.contains(returnType)) {
             return true;
         }
         return Response.class.equals(returnType) && (produced.isEmpty() || produced.stream().anyMatch(MediaType::isWildcardType));
+    }
+
+    private static boolean isJson(MediaType type) {
+        return "application".equals(type.getType()) && ("json".equals(type.getSubtype()) || type.getSubtype().endsWith("+json"));
     }
 
     private static boolean isTextOrXml(MediaType type) {

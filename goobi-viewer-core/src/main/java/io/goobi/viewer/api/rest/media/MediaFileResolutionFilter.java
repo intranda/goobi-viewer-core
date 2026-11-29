@@ -92,13 +92,13 @@ import jakarta.ws.rs.ext.Provider;
  * <p>Methods with {@link ImageInfoBinding} deliver image information, not image data:
  * <ul>
  * <li>JSON image information (info.json): a denied request is not rejected; the resolution carries the denial and the resource answers with
- * the IIIF authentication services (see {@link MediaFiles#requireForInfo(ContainerRequestContext)}). Its responses are not sanitized.</li>
+ * the IIIF authentication services (see {@link MediaFiles#requireForInfo(ContainerRequestContext)}), with status 200.</li>
  * <li>other image information (info.xml): a denied request is rejected with 403.</li>
  * <li>the redirect from the image root (method without own path) to its info.json delivers no data and is not access checked.</li>
  * </ul>
  * The concurrent view limit is only applied to data routes, never to image information routes.
  *
- * <p>As a response filter, it replaces the body of every error response of a bound route (except JSON image information) by the fixed message
+ * <p>As a response filter, it replaces the body of every error response of a bound route by the fixed message
  * of its status and removes the Content-Location header of the JAX-RS response, so that exception mappers cannot disclose paths either. It
  * cannot cover exceptions that no mapper handles (the container answers them), errors while a streaming body is written after the response is
  * committed, and headers that resources write directly to the servlet response.
@@ -336,13 +336,13 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @param response response context
      * @should replace error body and remove content location
      * @should keep successful responses
-     * @should not touch info json responses
+     * @should keep info json with auth services and sanitize its errors
      * @should not disclose server paths
      */
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
         int status = response.getStatus();
-        if (status < Status.BAD_REQUEST.getStatusCode() || role(resourceInfo.getResourceMethod()) == RouteRole.INFO_JSON) {
+        if (status < Status.BAD_REQUEST.getStatusCode()) {
             return;
         }
         response.getHeaders().remove(HttpHeaders.CONTENT_LOCATION);

@@ -611,16 +611,31 @@ class MediaFileResolutionFilterTest extends AbstractTest {
 
     /**
      * @see MediaFileResolutionFilter#filter(ContainerRequestContext, ContainerResponseContext)
-     * @verifies not touch info json responses
+     * @verifies keep info json with auth services and sanitize its errors
      */
     @Test
-    void filter_shouldNotTouchInfoJsonResponses() throws Exception {
+    void filter_shouldKeepInfoJsonWithAuthServicesAndSanitizeItsErrors() throws Exception {
         route("info");
-        ContainerResponseContext response = mock(ContainerResponseContext.class);
-        when(response.getStatus()).thenReturn(401);
-        filter.filter(ctx, response);
-        verify(response, never()).setEntity(any(), any(), any());
-        verify(response, never()).getHeaders();
+        ContainerResponseContext denied = mock(ContainerResponseContext.class);
+        when(denied.getStatus()).thenReturn(200);
+        filter.filter(ctx, denied);
+        verify(denied, never()).setEntity(any(), any(), any());
+        verify(denied, never()).getHeaders();
+
+        for (int status : new int[] { 404, 500 }) {
+            ContainerResponseContext error = mock(ContainerResponseContext.class);
+            MultivaluedMap<String, Object> headers = new MultivaluedHashMap<>();
+            headers.putSingle(HttpHeaders.CONTENT_LOCATION, "file://" + SERVER_PATH);
+            when(error.getStatus()).thenReturn(status);
+            when(error.getHeaders()).thenReturn(headers);
+            filter.filter(ctx, error);
+            assertFalse(headers.containsKey(HttpHeaders.CONTENT_LOCATION));
+            ArgumentCaptor<Object> entity = ArgumentCaptor.forClass(Object.class);
+            verify(error).setEntity(entity.capture(), any(), eq(MediaType.APPLICATION_JSON_TYPE));
+            ErrorMessage body = assertInstanceOf(ErrorMessage.class, entity.getValue());
+            assertEquals(status, body.getStatus());
+            assertFalse(body.getMessage().contains("/"));
+        }
     }
 
     /**
