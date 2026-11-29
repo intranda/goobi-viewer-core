@@ -209,15 +209,15 @@ class AuthProbeMediaFileTest extends AbstractRestApiTest {
 
     /**
      * @see AuthorizationFlowResource#probeResource(String, String, String)
-     * @verifies require pdf download privilege for pdf file
+     * @verifies require image information privileges for pdf file
      */
     @Test
-    void probeResource_shouldRequirePdfDownloadPrivilegeForPdfFile() throws IOException {
+    void probeResource_shouldRequireImageInformationPrivilegesForPdfFile() throws IOException {
         HttpSession session = DataManager.getInstance().getBearerTokenManager().getTokenSessionMap().get(anonymousToken.getAccessToken());
         assertProbeStatus(probe(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_DOWNLOAD_RESOURCE, anonymousToken), 200);
-        Mockito.verify(session).setAttribute(Mockito.argThat(key -> isResolutionOf(key, IPrivilegeHolder.PRIV_DOWNLOAD_PDF)), Mockito.any());
+        Mockito.verify(session).setAttribute(Mockito.argThat(key -> isResolutionOf(key, "PAGE_IMAGE|VIEW_IMAGES|")), Mockito.any());
         Mockito.verify(session, Mockito.never())
-                .setAttribute(Mockito.argThat(key -> isResolutionOf(key, IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)), Mockito.any());
+                .setAttribute(Mockito.argThat(key -> isResolutionOf(key, IPrivilegeHolder.PRIV_DOWNLOAD_PDF)), Mockito.any());
     }
 
     private static boolean isResolutionOf(String sessionKey, String privilege) {

@@ -38,7 +38,8 @@ import io.goobi.viewer.model.security.AccessContext;
  * @param decodedPathParams decoded path parameters of the matched route (e.g. IIIF region and size)
  * @param resourceMethod matched resource method; may be null
  * @param access on whose behalf the file is requested
- * @param imageInfo true if the image information is requested instead of image data, independent of the resource method
+ * @param imageInfo true if the image information is requested instead of image data, independent of the resource method; only for callers
+ *            that need the access decision without delivering the file (the auth probe)
  */
 public record MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<String, String> decodedPathParams, Method resourceMethod,
         AccessContext access, boolean imageInfo) {

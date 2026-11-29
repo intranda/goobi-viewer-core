@@ -176,7 +176,7 @@ public class MediaFileResolver {
      * @should derive media download privilege from requested name
      * @should resolve cms media in its folder
      * @should throw illegal argument exception for external image
-     * @should require pdf download privilege for pdf page image on image routes of both api versions
+     * @should require image privileges without pdf download for pdf page image on image routes of both api versions
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -194,7 +194,7 @@ public class MediaFileResolver {
 
         Configuration config = DataManager.getInstance().getConfiguration();
         RequiredPrivileges privileges = kind == MediaFileKind.MEDIA_DOWNLOAD ? decider.mediaDownloadPrivileges(names.get(0))
-                : decider.requiredPrivileges(req, names.get(0), config);
+                : decider.requiredPrivileges(req, config);
         String key = MediaAccessDecider.cacheKey(kind, privileges, req.pi(),
                 String.join(kind.multiFile() ? NAME_SEPARATOR_MULTI_FILE : NAME_SEPARATOR_PATH, names));
         Optional<CachedResolution> cached = decider.getCachedResolution(req.access().session(), req.pi(), key);

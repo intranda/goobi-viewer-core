@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.api.rest.media;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -138,25 +139,25 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaFileResolver#resolve(MediaRequest)
-     * @verifies require pdf download privilege for pdf page image on image routes of both api versions
+     * @verifies require image privileges without pdf download for pdf page image on image routes of both api versions
      */
     @Test
-    void resolve_shouldRequirePdfDownloadPrivilegeForPdfPageImageOnImageRoutesOfBothApiVersions() throws Exception {
+    void resolve_shouldRequireImagePrivilegesWithoutPdfDownloadForPdfPageImageOnImageRoutesOfBothApiVersions() throws Exception {
         Class<?> v2 = io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource.class;
-        List<Method> methods = List.of(infoMethod(), v2.getMethod("getInfoAsJson"),
-                RecordsFilesImageResource.class.getMethod("getImage", String.class, String.class, String.class, String.class, String.class),
-                v2.getMethod("getImage", String.class, String.class, String.class, String.class, String.class));
+        Class<?>[] imageParams = { String.class, String.class, String.class, String.class, String.class };
+        Map<Method, String[]> expected = Map.of(
+                infoMethod(), new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
+                v2.getMethod("getInfoAsJson"), new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
+                RecordsFilesImageResource.class.getMethod("getImage", imageParams), new String[] { IPrivilegeHolder.PRIV_VIEW_THUMBNAILS },
+                v2.getMethod("getImage", imageParams), new String[] { IPrivilegeHolder.PRIV_VIEW_THUMBNAILS });
         String raw = encode(MediaTestRecords.NAME_DOWNLOAD_RESOURCE);
-        for (Method method : methods) {
-            Map<String, String> params = Map.of("region", "full", "size", "100,");
+        Map<String, String> thumbnail =
+                Map.of("region", "full", "size", DataManager.getInstance().getConfiguration().getThumbnailImageAccessMaxWidth() + ",");
+        for (Map.Entry<Method, String[]> entry : expected.entrySet()) {
             ResolvedMediaFile resolved = resolver.resolve(
-                    new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, raw, params, method, anonymous()));
-            List<String> privileges = List.of(resolved.requiredPrivileges().getPrivileges(null));
-            assertTrue(privileges.contains(IPrivilegeHolder.PRIV_DOWNLOAD_PDF), method.toString());
-            assertFalse(privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS), method.toString());
+                    new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, raw, thumbnail, entry.getKey(), anonymous()));
+            assertArrayEquals(entry.getValue(), resolved.requiredPrivileges().getPrivileges(null), entry.getKey().toString());
         }
-        ResolvedMediaFile image = resolveImage(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TIF);
-        assertFalse(List.of(image.requiredPrivileges().getPrivileges(null)).contains(IPrivilegeHolder.PRIV_DOWNLOAD_PDF));
     }
 
     /**

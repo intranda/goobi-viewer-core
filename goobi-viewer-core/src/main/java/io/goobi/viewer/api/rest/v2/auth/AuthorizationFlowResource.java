@@ -449,7 +449,7 @@ public class AuthorizationFlowResource {
     @OPTIONS
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST)
     @Produces({ MediaType.APPLICATION_JSON })
-    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for image/text resources")
+    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for image or PDF resources")
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
     public Response handleProbePreflight(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
@@ -477,7 +477,7 @@ public class AuthorizationFlowResource {
      * @should cache decision under canonical name
      * @should not cache denial for names that cannot be resolved
      * @should deny without error for invalidated token session
-     * @should require pdf download privilege for pdf file
+     * @should require image information privileges for pdf file
      * @should report 200 for plus encoded space in file name of open image
      * @should report 401 for xml file
      */
@@ -625,7 +625,7 @@ public class AuthorizationFlowResource {
             return Optional.empty();
         } catch (IllegalStateException e) {
             // The token outlives its session; once the session is invalidated (e.g. by logout), every attribute access throws
-            logger.debug("Session of the probe token is no longer valid: {}", e.getMessage());
+            logger.warn("Session of the probe token is no longer valid: {}", e.getMessage());
             return Optional.empty();
         } catch (IndexUnreachableException | PresentationException | DAOException | IOException e) {
             // The message may contain a file system path; it is only logged

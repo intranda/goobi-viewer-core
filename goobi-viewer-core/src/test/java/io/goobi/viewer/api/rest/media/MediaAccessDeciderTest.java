@@ -307,54 +307,23 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         assertFalse(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, null, Map.of(), limitConfig(0)).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
     }
 
-    private static MediaRequest pageImageRequest(Method method, Map<String, String> params) {
-        return new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, "x", params, method, anonymous(null));
+    private static MediaRequest pageImageRequest(String rawName, Method method, Map<String, String> params) {
+        return new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, rawName, params, method, anonymous(null));
     }
 
     /**
-     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, String, Configuration)
-     * @verifies add pdf download privilege for page image with pdf extension
-     */
-    @Test
-    void requiredPrivileges_shouldAddPdfDownloadPrivilegeForPageImageWithPdfExtension() throws Exception {
-        Configuration config = limitConfig(UNZOOMED_MAX_WIDTH);
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PDF },
-                decider.requiredPrivileges(pageImageRequest(infoMethod(), Map.of()), "seite.pdf", config).getPrivileges(DocType.PAGE));
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PDF },
-                decider.requiredPrivileges(pageImageRequest(imageMethod(), iiif("full", "600,")), "SEITE.PDF", config).getPrivileges(null));
-        assertArrayEquals(
-                new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PDF },
-                decider.requiredPrivileges(pageImageRequest(imageMethod(), iiif("full", "max")), "seite.pdf", config).getPrivileges(null));
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
-                decider.requiredPrivileges(pageImageRequest(infoMethod(), Map.of()), "beilage.pdf", config)
-                        .getPrivileges(DocType.DOWNLOAD_RESOURCE));
-    }
-
-    /**
-     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, String, Configuration)
-     * @verifies require view images instead of thumbnail privilege for pdf thumbnail
-     */
-    @Test
-    void requiredPrivileges_shouldRequireViewImagesInsteadOfThumbnailPrivilegeForPdfThumbnail() throws Exception {
-        RequiredPrivileges privileges =
-                decider.requiredPrivileges(pageImageRequest(imageMethod(), iiif("full", "200,")), "seite.pdf", limitConfig(UNZOOMED_MAX_WIDTH));
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PDF }, privileges.getPrivileges(null));
-        assertFalse(privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
-    }
-
-    /**
-     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, String, Configuration)
+     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, Configuration)
      * @verifies require image information privileges for image info request
      */
     @Test
     void requiredPrivileges_shouldRequireImageInformationPrivilegesForImageInfoRequest() {
         MediaRequest req = MediaRequest.forImageInfo(MediaTestRecords.OPEN_PI, "x", anonymous(null));
         assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
-                decider.requiredPrivileges(req, "seite.jpg", limitConfig(UNZOOMED_MAX_WIDTH)).getPrivileges(DocType.PAGE));
+                decider.requiredPrivileges(req, limitConfig(UNZOOMED_MAX_WIDTH)).getPrivileges(DocType.PAGE));
     }
 
     /**
-     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, String, Configuration)
+     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, Configuration)
      * @verifies require same privileges for image info request as for info routes of both api versions
      */
     @Test
@@ -365,28 +334,36 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         Method v2Info = io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource.class.getMethod("getInfoAsJson");
         for (Method info : List.of(infoMethod(), v2Info)) {
             assertTrue(info.isAnnotationPresent(ImageInfoBinding.class), info.getDeclaringClass().getName());
-            for (String name : List.of("seite.jpg", "seite.pdf")) {
-                assertEquals(decider.requiredPrivileges(pageImageRequest(info, Map.of()), name, config).getCacheKey(),
-                        decider.requiredPrivileges(infoRequest, name, config).getCacheKey(), name);
-            }
+            assertEquals(decider.requiredPrivileges(pageImageRequest("x", info, Map.of()), config).getCacheKey(),
+                    decider.requiredPrivileges(infoRequest, config).getCacheKey(), info.getDeclaringClass().getName());
         }
     }
 
     /**
-     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, String, Configuration)
-     * @verifies keep privileges of other kinds and image names
+     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, Configuration)
+     * @verifies keep privileges independent of the file extension
      */
     @Test
-    void requiredPrivileges_shouldKeepPrivilegesOfOtherKindsAndImageNames() throws Exception {
+    void requiredPrivileges_shouldKeepPrivilegesIndependentOfTheFileExtension() throws Exception {
         Configuration config = limitConfig(UNZOOMED_MAX_WIDTH);
-        for (MediaFileKind kind : List.of(MediaFileKind.PAGE_PDF, MediaFileKind.MEDIA_DOWNLOAD, MediaFileKind.SOURCE, MediaFileKind.ALTO)) {
-            MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, kind, "x", Map.of(), null, anonymous(null));
-            assertEquals(decider.requiredPrivileges(kind, null, Map.of(), config).getCacheKey(),
-                    decider.requiredPrivileges(req, "seite.pdf", config).getCacheKey(), kind.name());
-        }
-        for (String name : List.of("seite.jpg", "seite.pdf.jpg", "pdf")) {
-            assertEquals(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", "200,"), config).getCacheKey(),
-                    decider.requiredPrivileges(pageImageRequest(imageMethod(), iiif("full", "200,")), name, config).getCacheKey(), name);
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_THUMBNAILS },
+                decider.requiredPrivileges(pageImageRequest("seite.pdf", imageMethod(), iiif("full", "200,")), config).getPrivileges(null));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
+                decider.requiredPrivileges(pageImageRequest("seite.pdf", infoMethod(), Map.of()), config).getPrivileges(null));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
+                decider.requiredPrivileges(MediaRequest.forImageInfo(MediaTestRecords.OPEN_PI, "seite.pdf", anonymous(null)), config)
+                        .getPrivileges(null));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES },
+                decider.requiredPrivileges(pageImageRequest("seite.pdf", imageMethod(), iiif("full", "max")), config).getPrivileges(null));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
+                decider.requiredPrivileges(pageImageRequest("beilage.pdf", infoMethod(), Map.of()), config)
+                        .getPrivileges(DocType.DOWNLOAD_RESOURCE));
+        for (MediaFileKind kind : List.of(MediaFileKind.PAGE_IMAGE, MediaFileKind.PAGE_PDF, MediaFileKind.SOURCE, MediaFileKind.ALTO)) {
+            for (String name : List.of("seite.jpg", "seite.pdf", "SEITE.PDF")) {
+                MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, kind, name, iiif("full", "600,"), imageMethod(), anonymous(null));
+                assertEquals(decider.requiredPrivileges(kind, imageMethod(), iiif("full", "600,"), config).getCacheKey(),
+                        decider.requiredPrivileges(req, config).getCacheKey(), kind + " " + name);
+            }
         }
     }
 

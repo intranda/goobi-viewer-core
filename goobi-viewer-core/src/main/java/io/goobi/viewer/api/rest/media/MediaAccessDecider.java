@@ -23,7 +23,6 @@ package io.goobi.viewer.api.rest.media;
 
 import java.io.Serializable;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
@@ -73,8 +72,6 @@ import jakarta.ws.rs.Path;
  * <td>every document listing the file</td></tr>
  * <tr><td>PAGE_IMAGE: thumbnail (region full, width at most the thumbnail width)</td><td>VIEW_THUMBNAILS</td>
  * <td>every document listing the file, including the work thumbnail</td></tr>
- * <tr><td>PAGE_IMAGE: file name with the extension <code>pdf</code></td><td>the privileges of the method as above, plus DOWNLOAD_PDF*;
- * a thumbnail requires VIEW_IMAGES and DOWNLOAD_PDF*</td><td>every document listing the file</td></tr>
  * <tr><td>PAGE_PDF</td><td>VIEW_IMAGES and DOWNLOAD_PAGE_PDF*</td><td>every document listing each page</td></tr>
  * <tr><td>ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT</td><td>VIEW_FULLTEXT</td><td>every document listing the file</td></tr>
  * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES* for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES (see
@@ -103,7 +100,6 @@ public class MediaAccessDecider {
     private static final String REGION_SQUARE = "square";
     private static final String SIZE_MAX = "max";
     private static final String GIF_RESOURCE_PATH = "/full.gif";
-    private static final String PDF_EXTENSION = "pdf";
     /** Extensions of files that the media download route delivers with the image download privilege. */
     private static final Set<String> DOWNLOAD_IMAGE_EXTENSIONS =
             Set.of("tif", "tiff", "jpg", "jpeg", "jpe", "png", "jp2", "jpx", "j2k", "gif", "webp", "bmp", "svg");
@@ -179,35 +175,22 @@ public class MediaAccessDecider {
     }
 
     /**
-     * Returns the privileges required for a request of a single file; see the class documentation.
+     * Returns the privileges required for a request; see the class documentation. A request marked as image information request requires the
+     * privileges of the image information routes, whatever its resource method.
      *
      * @param req media request
-     * @param canonicalName canonical name of the requested file
      * @param config viewer configuration
      * @return the required privileges
      * @throws IllegalArgumentException for {@link MediaFileKind#EXTERNAL_IMAGE}
-     * @should add pdf download privilege for page image with pdf extension
-     * @should require view images instead of thumbnail privilege for pdf thumbnail
      * @should require image information privileges for image info request
      * @should require same privileges for image info request as for info routes of both api versions
-     * @should keep privileges of other kinds and image names
+     * @should keep privileges independent of the file extension
      */
-    public RequiredPrivileges requiredPrivileges(MediaRequest req, String canonicalName, Configuration config) {
-        if (req.kind() != MediaFileKind.PAGE_IMAGE) {
-            return requiredPrivileges(req.kind(), req.resourceMethod(), req.decodedPathParams(), config);
+    public RequiredPrivileges requiredPrivileges(MediaRequest req, Configuration config) {
+        if (req.kind() == MediaFileKind.PAGE_IMAGE && req.imageInfo()) {
+            return imagePrivileges(true, req.resourceMethod(), req.decodedPathParams(), config);
         }
-        RequiredPrivileges ret =
-                imagePrivileges(req.imageInfo() || isInfoMethod(req.resourceMethod()), req.resourceMethod(), req.decodedPathParams(), config);
-        if (!PDF_EXTENSION.equals(FilenameUtils.getExtension(canonicalName).toLowerCase(Locale.ROOT))) {
-            return ret;
-        }
-        List<String> privileges = new ArrayList<>(List.of(ret.getPrivileges(null)));
-        if (privileges.remove(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)) {
-            // PDF pages have no separate thumbnail access
-            privileges.add(IPrivilegeHolder.PRIV_VIEW_IMAGES);
-        }
-        privileges.add(IPrivilegeHolder.PRIV_DOWNLOAD_PDF);
-        return withBornDigitalResources(RequiredPrivileges.of(privileges.toArray(String[]::new)));
+        return requiredPrivileges(req.kind(), req.resourceMethod(), req.decodedPathParams(), config);
     }
 
     private static RequiredPrivileges imagePrivileges(boolean info, Method resourceMethod, Map<String, String> params, Configuration config) {
