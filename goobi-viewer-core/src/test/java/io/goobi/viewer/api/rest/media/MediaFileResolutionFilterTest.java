@@ -204,6 +204,15 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         String cmdi() {
             return "";
         }
+
+        @GET
+        @jakarta.ws.rs.Path("/external/info.json")
+        @Produces({ "application/ld+json", MediaType.APPLICATION_JSON })
+        @ImageInfoBinding
+        @MediaFileBinding(kind = MediaFileKind.EXTERNAL_IMAGE)
+        String externalInfo() {
+            return "";
+        }
     }
 
     @BeforeEach
@@ -373,6 +382,44 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         assertNull(servletRequest.getAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR));
         assertSame(denied, properties.get(MediaFiles.PROPERTY));
         assertSame(denied, MediaFiles.requireForInfo(ctx));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies resolve external image with servlet path of request
+     */
+    @Test
+    void filter_shouldResolveExternalImageWithServletPathOfRequest() throws Exception {
+        route("externalInfo");
+        param("filename", "http:U002FU002Fexample.orgU002Fa%20b.jpg", "http:U002FU002Fexample.orgU002Fa b.jpg");
+        servletRequest.setScheme("https");
+        servletRequest.setServerName("viewer.example.org");
+        servletRequest.setServerPort(443);
+        servletRequest.setContextPath("/viewer");
+        URI url = URI.create("http://example.org/a%20b.jpg");
+        ResolvedMediaFile granted = new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(url.toString()), List.of(), url,
+                AccessPermission.granted(), RequiredPrivileges.of(), true);
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        when(resolver.resolveExternalImage(captor.capture(), eq("https://viewer.example.org/viewer"))).thenReturn(granted);
+        filter.filter(ctx);
+        verify(ctx, never()).abortWith(any());
+        verify(resolver, never()).resolve(any());
+        assertEquals("http:U002FU002Fexample.orgU002Fa%20b.jpg", captor.getValue().rawParam());
+        assertSame(granted, MediaFiles.require(ctx));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 403 for denied external image info json
+     */
+    @Test
+    void filter_shouldAbort403ForDeniedExternalImageInfoJson() throws Exception {
+        route("externalInfo");
+        param("filename", "http:U002FU002F127.0.0.1U002Fx.jpg", "http:U002FU002F127.0.0.1U002Fx.jpg");
+        when(resolver.resolveExternalImage(any(), any())).thenReturn(new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(),
+                List.of(), null, AccessPermission.denied(), RequiredPrivileges.of(), true));
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 403);
     }
 
     /**

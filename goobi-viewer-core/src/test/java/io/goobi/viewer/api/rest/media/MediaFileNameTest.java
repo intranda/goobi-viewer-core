@@ -241,4 +241,57 @@ class MediaFileNameTest {
         }
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.requireValid(null, MediaFileName.Profile.FILE));
     }
+
+    /**
+     * @see MediaFileName#canonicalizeUrl(String)
+     * @verifies decode once and resolve escapes once
+     */
+    @Test
+    void canonicalizeUrl_shouldDecodeOnceAndResolveEscapesOnce() {
+        assertEquals("file:///opt/cms media/a b.jpg", MediaFileName.canonicalizeUrl("file:U002FU002FU002FoptU002Fcms%20mediaU002Fa%20b.jpg"));
+        assertEquals("https://example.org/a.jpg?x=1|2\\3",
+                MediaFileName.canonicalizeUrl("https:U002FU002Fexample.orgU002Fa.jpgU003Fx=1U007C2U005C3"));
+        // The text that resolving an escape produces is not resolved again
+        assertEquals("http://h/U/002F.jpg", MediaFileName.canonicalizeUrl("http:U002FU002FhU002FUU002F002F.jpg"));
+    }
+
+    /**
+     * @see MediaFileName#canonicalizeUrl(String)
+     * @verifies keep literal plus
+     */
+    @Test
+    void canonicalizeUrl_shouldKeepLiteralPlus() {
+        assertEquals("http://h/a+b c+d.jpg", MediaFileName.canonicalizeUrl("http:U002FU002FhU002Fa+b%20cU002Bd.jpg"));
+    }
+
+    /**
+     * @see MediaFileName#canonicalizeUrl(String)
+     * @verifies reject double encoded or double escaped input
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "http:U0025U002FU002F10.0.0.1U002Fx.jpg", "http:U00252FU00252F10.0.0.1U00252Fx.jpg",
+            "http:%252F%252F10.0.0.1%252Fx.jpg", "http:U002FU002F10.0.0.1U002Fx%25.jpg", "http:U002FU002FhU002FaU0025.jpg" })
+    void canonicalizeUrl_shouldRejectDoubleEncodedOrDoubleEscapedInput(String raw) {
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizeUrl(raw));
+    }
+
+    /**
+     * @see MediaFileName#canonicalizeUrl(String)
+     * @verifies reject control characters and invalid encodings
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "http:U002FU002FhU002Fa%00.jpg", "http:U002FU002FhU002Fa%0A.jpg", "http:U002FU002FhU002Fa%7F.jpg",
+            "http:U002FU002FhU002Fa%zz.jpg", "http:U002FU002FhU002Fa%E4.jpg", "http:U002FU002FhU002Fa%" })
+    void canonicalizeUrl_shouldRejectControlCharactersAndInvalidEncodings(String raw) {
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizeUrl(raw));
+    }
+
+    /**
+     * @see MediaFileName#canonicalizeUrl(String)
+     * @verifies accept non ascii characters
+     */
+    @Test
+    void canonicalizeUrl_shouldAcceptNonAsciiCharacters() {
+        assertEquals("https://example.org/Bild ä.jpg", MediaFileName.canonicalizeUrl("https:U002FU002Fexample.orgU002FBild%20%C3%A4.jpg"));
+    }
 }

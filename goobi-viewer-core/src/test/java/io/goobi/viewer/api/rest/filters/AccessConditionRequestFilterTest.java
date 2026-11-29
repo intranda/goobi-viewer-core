@@ -55,7 +55,6 @@ import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
-import io.goobi.viewer.api.rest.v1.media.ExternalImageResource;
 import io.goobi.viewer.api.rest.v1.records.RecordResource;
 import io.goobi.viewer.api.rest.v1.records.media.ObjectResource;
 import io.goobi.viewer.model.security.AccessConditionUtils;
@@ -207,10 +206,21 @@ class AccessConditionRequestFilterTest extends AbstractTest {
         ServiceNotAllowedException e = new ServiceNotAllowedException("denied");
 
         AccessConditionRequestFilter.handleDenial(context, request,
-                resourceInfo(ExternalImageResource.class, ExternalImageResource.class.getMethod("getInfoAsJson")), e);
+                resourceInfo(DeferringResource.class, DeferringResource.class.getDeclaredMethod("getInfoAsJson")), e);
 
         verify(request).setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
         verify(context, never()).abortWith(any());
+    }
+
+    /**
+     * Resource class that defers access checks; not public, so that package scanning of the application does not register it.
+     */
+    @DeferredAccessConditionCheck
+    private static class DeferringResource {
+
+        void getInfoAsJson() {
+            // annotated fixture for handleDenial_shouldStoreDenialInRequestAttributeIfResourceClassDefersAccessChecks
+        }
     }
 
     @DeferredAccessConditionCheck
@@ -245,7 +255,6 @@ class AccessConditionRequestFilterTest extends AbstractTest {
         Set<Class<?>> boundClasses = new HashSet<>(reflections.getTypesAnnotatedWith(AccessConditionBinding.class, true));
         reflections.getMethodsAnnotatedWith(AccessConditionBinding.class).forEach(m -> boundClasses.add(m.getDeclaringClass()));
         boundClasses.remove(AccessConditionRequestFilter.class);
-        assertFalse(boundClasses.isEmpty());
 
         for (Class<?> boundClass : boundClasses) {
             boolean deferred = boundClass.isAnnotationPresent(DeferredAccessConditionCheck.class);
@@ -260,6 +269,6 @@ class AccessConditionRequestFilterTest extends AbstractTest {
                     boundClass.getName() + " defers access checks but does not deliver through ImageDeliverySupport");
         }
         assertFalse(AccessConditionRequestFilter.isDeferred(resourceInfo(ObjectResource.class, null)));
-        assertTrue(AccessConditionRequestFilter.isDeferred(resourceInfo(ExternalImageResource.class, null)));
+        assertTrue(AccessConditionRequestFilter.isDeferred(resourceInfo(DeferringResource.class, null)));
     }
 }

@@ -45,6 +45,8 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Rotation;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
@@ -224,12 +226,19 @@ public class IIIFUrlHandler {
      * Tests whether the given url would be delivered by the external images endpoint, so no urls are generated which are rejected there.
      *
      * @param url the image url to deliver
-     * @return true if {@link MediaDeliveryHandlers#isAllowedExternalImageUrl(String, String, Configuration)} allows the url
+     * @return true if {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} allows the url in the form in which
+     *         the endpoint receives it
      */
     private static boolean isDeliverableExternalImageUrl(String url) {
         Configuration config = DataManager.getInstance().getConfiguration();
-        if (MediaDeliveryHandlers.isAllowedExternalImageUrl(url, config.getViewerBaseUrl(), config)) {
-            return true;
+        try {
+            if (MediaDeliveryHandlers.parseAllowedExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config)
+                    .isPresent()) {
+                return true;
+            }
+        } catch (InvalidMediaFileNameException e) {
+            logger.debug("Not creating IIIF url for malformed image url {}", url);
+            return false;
         }
         logger.debug("Not creating IIIF url for image url {} which may not be delivered as external image", url);
         return false;

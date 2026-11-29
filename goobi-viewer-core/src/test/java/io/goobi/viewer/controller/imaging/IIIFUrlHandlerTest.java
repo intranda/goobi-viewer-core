@@ -21,6 +21,9 @@
  */
 package io.goobi.viewer.controller.imaging;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 
@@ -127,11 +130,16 @@ class IIIFUrlHandlerTest extends AbstractTest {
      * @verifies url from local file url
      */
     @Test
-    void getIIIFImageUrl_shouldUrlFromLocalFileUrl() {
+    void getIIIFImageUrl_shouldUrlFromLocalFileUrl() throws IOException {
         fileUrl = cmsMediaFileUrl("filename.tif");
-        String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
-        Assertions.assertEquals("/api/v1/images/external/" + StringTools.escapeCriticalUrlChracters(fileUrl, false) + "/full/max/0/default.jpg",
-                url);
+        Path file = createCmsMediaFile("filename.tif");
+        try {
+            String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
+            Assertions.assertEquals(
+                    "/api/v1/images/external/" + StringTools.escapeCriticalUrlChracters(fileUrl, false) + "/full/max/0/default.jpg", url);
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     /**
@@ -139,11 +147,16 @@ class IIIFUrlHandlerTest extends AbstractTest {
      * @verifies url from local file url with space
      */
     @Test
-    void getIIIFImageUrl_shouldUrlFromLocalFileUrlWithSpace() {
+    void getIIIFImageUrl_shouldUrlFromLocalFileUrlWithSpace() throws IOException {
         fileUrl = cmsMediaFileUrl("filename 01.tif");
-        String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
-        Assertions.assertTrue(url.startsWith("/api/v1/images/external/file:U002FU002FU002F"), url);
-        Assertions.assertTrue(url.endsWith("U002Ffilename%2001.tif/full/max/0/default.jpg"), url);
+        Path file = createCmsMediaFile("filename 01.tif");
+        try {
+            String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
+            Assertions.assertTrue(url.startsWith("/api/v1/images/external/file:U002FU002FU002F"), url);
+            Assertions.assertTrue(url.endsWith("U002Ffilename%2001.tif/full/max/0/default.jpg"), url);
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     /**
@@ -203,6 +216,14 @@ class IIIFUrlHandlerTest extends AbstractTest {
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, fileUrl, "-", region, size, rotation, quality, format));
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, "http://127.0.0.1/filename.jpg", pi, region, size, rotation, quality, format));
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, "file:///etc/filename.tif", pi, region, size, rotation, quality, format));
+    }
+
+    /**
+     * Creates a file in the CMS media folder; only files that exist there are delivered as external images.
+     */
+    private static Path createCmsMediaFile(String fileName) throws IOException {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        return Files.writeString(Paths.get(config.getViewerHome(), config.getCmsMediaFolder(), fileName), "x");
     }
 
     private static String cmsMediaFileUrl(String fileName) {

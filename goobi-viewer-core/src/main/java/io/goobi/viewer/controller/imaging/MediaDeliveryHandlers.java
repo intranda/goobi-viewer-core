@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.controller.imaging;
 
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -29,8 +30,12 @@ import java.net.SocketException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
@@ -38,7 +43,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.util.PathConverter;
+import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileName;
+import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
@@ -245,64 +254,84 @@ public class MediaDeliveryHandlers {
     }
 
     /**
-     * Tests whether the given url may be fetched and delivered by the external image endpoint without any record access check. Allowed are
+     * Parses the plain url of an external image and checks whether the external image endpoint may fetch and deliver it without any record
+     * access check. Allowed are
      * <ul>
      * <li>http(s) urls matching one of the configured restricted urls ({@code viewer.externalContent.restrictedUrls}), regardless of the host,</li>
-     * <li>other http(s) urls of hosts which resolve exclusively to public addresses,</li>
-     * <li>static theme images of this viewer instance and</li>
-     * <li>file urls within the cms or temp media folders.</li>
+     * <li>static theme images of this viewer instance,</li>
+     * <li>other http(s) urls of hosts which resolve exclusively to public addresses; the host is registered with the content server's
+     * {@link PublicHostPolicy}, so that the connection, which resolves the host again, and every redirect it follows only reach public
+     * addresses as well, and</li>
+     * <li>file urls of a file directly in the cms media folder.</li>
      * </ul>
      * Everything else (loopback, private or link-local addresses, other urls of this viewer instance, other file urls, other schemes) is rejected, so
      * the endpoint cannot be used to bypass access conditions or to reach internal services.
      *
-     * @param url the image url as passed to the external image endpoint (possibly containing the escape sequences used in image urls)
+     * <p>The url must be given exactly once decoded and with the escape sequences of the viewer resolved (see
+     * {@link MediaFileName#canonicalizeUrl(String)}); it is not decoded again. The returned uri is the one to fetch:
+     * characters that are not allowed in a uri are percent-encoded, a file url is the uri of the confined file.
+     *
+     * @param unescapedUrl the plain image url
      * @param servletPath servlet path including scheme, host and context path
      * @param config viewer configuration
-     * @return true if the url may be delivered via the external image endpoint
+     * @return the checked uri to fetch; empty if the url may not be delivered via the external image endpoint
      * @should allow http url of public host
+     * @should register public host with the content server
      * @should reject loopback and private addresses
      * @should reject url of own host
      * @should allow static theme image of own host
+     * @should reject theme image path that leaves the theme image folder
      * @should allow configured restricted url even on internal host
      * @should reject non http restricted url
-     * @should allow file url only in public media folders
+     * @should allow file url only for files in the cms media folder
      * @should reject other schemes and malformed urls
+     * @should reject percent sign and user info
+     * @should encode characters not allowed in a uri
+     * @should keep redirects of registered hosts off internal addresses
+     * @should refuse registered host that resolves to an internal address at connection time
      */
-    public static boolean isAllowedExternalImageUrl(String url, String servletPath, Configuration config) {
-        if (StringUtils.isBlank(url)) {
-            return false;
+    public static Optional<URI> parseAllowedExternalImageUrl(String unescapedUrl, String servletPath, Configuration config) {
+        if (StringUtils.isBlank(unescapedUrl) || unescapedUrl.indexOf('%') >= 0) {
+            return Optional.empty();
         }
-        // Interpret the url exactly like the content server does before fetching it
-        String unescapedUrl = unescapeLikeContentServer(url);
         URI uri;
         try {
-            uri = PathConverter.toURI(unescapedUrl);
-        } catch (URISyntaxException | IllegalArgumentException e) {
-            return false;
+            uri = new URI(encodeIllegalUriCharacters(unescapedUrl));
+        } catch (URISyntaxException e) {
+            return Optional.empty();
         }
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-        switch (scheme) {
+        if (!uri.isAbsolute() || uri.isOpaque()) {
+            return Optional.empty();
+        }
+        switch (uri.getScheme().toLowerCase(Locale.ROOT)) {
             case "file":
-                return isInPublicMediaFolder(uri, config);
+                return cmsMediaFileUri(uri, config);
             case "http":
             case "https":
                 break;
             default:
-                return false;
+                return Optional.empty();
         }
         String host = uri.getHost();
         if (StringUtils.isBlank(host)) {
-            return false;
+            return Optional.empty();
         }
         // Configured restricted urls are explicitly meant to be delivered through this endpoint, possibly from internal hosts.
         // Require both the given and the parsed form to match, so the url actually fetched is the one the pattern was meant for
         if (isRestrictedUrl(unescapedUrl, config) && isRestrictedUrl(uri.toString(), config)) {
-            return true;
+            return Optional.of(uri);
+        }
+        if (uri.getRawUserInfo() != null) {
+            return Optional.empty();
         }
         if (isOwnHost(host, servletPath)) {
-            return !containsDotSegments(uri.getPath()) && isStaticImageUrl(uri.toString(), servletPath, config);
+            // The own host is not registered as public only: behind a reverse proxy it may resolve to an internal address
+            return isStaticThemeImage(uri, unescapedUrl, servletPath, config) ? Optional.of(uri) : Optional.empty();
         }
-        return resolvesToPublicAddressesOnly(host);
+        if (!resolvesToPublicAddressesOnly(host) || !PublicHostPolicy.requirePublicAddresses(host)) {
+            return Optional.empty();
+        }
+        return Optional.of(uri);
     }
 
     /**
@@ -318,27 +347,55 @@ public class MediaDeliveryHandlers {
     }
 
     /**
-     * Replaces the escape sequences which the content server's ImageResource#unescape replaces before building the image uri.
+     * Percent-encodes the characters of a plain url that a uri must not contain; the url contains no percent sign.
      */
-    private static String unescapeLikeContentServer(String url) {
-        return url.replace("U002F", "/").replace("U005C", "\\").replace("U003F", "?").replace("U0025", "%");
+    private static String encodeIllegalUriCharacters(String url) {
+        StringBuilder sb = new StringBuilder(url.length());
+        for (byte b : url.getBytes(StandardCharsets.UTF_8)) {
+            int c = b & 0xff;
+            if (c <= 0x20 || c >= 0x7f || "\"<>\\^`{|}".indexOf(c) >= 0) {
+                sb.append('%').append(String.format("%02X", c));
+            } else {
+                sb.append((char) c);
+            }
+        }
+        return sb.toString();
     }
 
-    private static boolean isInPublicMediaFolder(URI uri, Configuration config) {
-        if (uri.isOpaque()) {
-            return false;
+    /**
+     * Returns the uri of the file a file url names, if the file lies directly in the cms media folder and has a valid cms media file name.
+     */
+    private static Optional<URI> cmsMediaFileUri(URI uri, Configuration config) {
+        if (StringUtils.isNotEmpty(uri.getRawAuthority()) || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            return Optional.empty();
+        }
+        Path folder = Paths.get(config.getViewerHome(), config.getCmsMediaFolder()).toAbsolutePath();
+        Path requested = Paths.get(uri.getPath());
+        Path fileName = requested.getFileName();
+        if (fileName == null || !requested.isAbsolute() || !folder.equals(requested.getParent())) {
+            return Optional.empty();
         }
         try {
-            Path path = PathConverter.getPath(uri);
-            if (path == null || !path.isAbsolute()) {
-                return false;
-            }
-            Path normalized = path.normalize();
-            return normalized.startsWith(Paths.get(config.getViewerHome() + config.getCmsMediaFolder()).toAbsolutePath().normalize())
-                    || normalized.startsWith(Paths.get(config.getViewerHome() + config.getTempMediaFolder()).toAbsolutePath().normalize());
-        } catch (IllegalArgumentException e) {
+            String name = MediaFileName.requireValid(fileName.toString(), MediaFileName.Profile.STRICT);
+            // The content server decodes the uri string once more, which would turn a '+' into a space
+            return MediaPaths.confine(folder, List.of(name)).map(path -> URI.create(path.toUri().toString().replace("+", "%2B")));
+        } catch (InvalidMediaFileNameException e) {
+            return Optional.empty();
+        } catch (IOException e) {
+            logger.warn("Cms media file of external image url cannot be checked: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Checks whether an url of the own host names a static image of the theme. Dot segments, path parameters and backslashes are rejected,
+     * since the servlet container would resolve them to another path than the prefix check sees.
+     */
+    private static boolean isStaticThemeImage(URI uri, String unescapedUrl, String servletPath, Configuration config) {
+        if (unescapedUrl.indexOf(';') >= 0 || unescapedUrl.indexOf('\\') >= 0 || containsDotSegments(uri.getPath())) {
             return false;
         }
+        return isStaticImageUrl(uri.normalize().toString(), servletPath, config);
     }
 
     private static boolean isOwnHost(String host, String servletPath) {

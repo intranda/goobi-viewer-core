@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import io.goobi.viewer.controller.StringTools;
+
 /**
  * Canonicalizes client-supplied media file names in a single decoding pass.
  *
@@ -170,6 +172,36 @@ public final class MediaFileName {
         List<String> ret = new ArrayList<>();
         for (String segment : rawEncodedPath.split("/", -1)) {
             ret.add(canonicalize(segment, profile));
+        }
+        return ret;
+    }
+
+    /**
+     * Decodes the raw percent-encoded url parameter of an external image exactly once and resolves the escape notations of the viewer
+     * (<code>U002F</code>, <code>U005C</code>, <code>U007C</code>, <code>U003F</code>, <code>U0025</code>, <code>U002B</code>) exactly once.
+     *
+     * <p>A <code>+</code> stays a plus sign, as in a url path. The result is the plain url without any percent encoding, so it must not contain
+     * a <code>%</code>: one would stem from an encoding that is meant to be decoded a second time, such as <code>U00252F</code> or
+     * <code>%252F</code>.
+     *
+     * @param rawEncodedSegment raw, still percent-encoded path parameter
+     * @return the plain url
+     * @throws InvalidMediaFileNameException if the parameter is empty, contains an invalid percent escape or invalid UTF-8, or the plain url
+     *             contains a percent sign or a control character
+     * @should decode once and resolve escapes once
+     * @should keep literal plus
+     * @should reject double encoded or double escaped input
+     * @should reject control characters and invalid encodings
+     * @should accept non ascii characters
+     */
+    public static String canonicalizeUrl(String rawEncodedSegment) {
+        String decoded = decode(rawEncodedSegment == null ? null : rawEncodedSegment.replace("+", "%2B"));
+        String ret = StringTools.unescapeCriticalUrlChracters(decoded);
+        for (int i = 0; i < ret.length(); ++i) {
+            char c = ret.charAt(i);
+            if (c == '%' || c <= 0x1F || c == 0x7F) {
+                throw new InvalidMediaFileNameException("Url contains a forbidden character");
+            }
         }
         return ret;
     }

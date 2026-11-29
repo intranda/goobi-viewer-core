@@ -24,8 +24,6 @@ package io.goobi.viewer.api.rest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -52,6 +50,7 @@ import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.api.rest.v2.cms.CMSMediaImageResource3;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
@@ -64,8 +63,8 @@ import jakarta.ws.rs.core.Response;
  * Pins the resource URI, the image URI and the info.json redirect location of all image resources, independent of any base class.
  * The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
  *
- * <p>The record, CMS, temp and avatar image resources deliver the file that the media file resolution resolved for the request, so they have
- * no image URI of their own; the resource URI of the record image resources is built from the indexed file name.
+ * <p>The record, external, CMS, temp and avatar image resources deliver the file or url that the media file resolution resolved for the
+ * request, so they have no image URI of their own; the resource URI of the record image resources is built from the indexed file name.
  */
 class ImageResourceUriPinTest extends AbstractTest {
 
@@ -142,51 +141,48 @@ class ImageResourceUriPinTest extends AbstractTest {
     }
 
     /**
-     * Pins the URIs of the v1 external image resource for an http URL. The resource URI lacks the filename.
+     * Pins the URIs of the v1 external image resource for an http URL: the resource URI is the request url up to the escaped image url.
      */
     @Test
     void externalImageResourceV1_shouldPinUrisForHttpUrl() throws ContentLibException {
-        ExternalImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(HTTP_URL)),
-                response, urls, HTTP_URL, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.example.org/viewer/api/v1/images/external/", "https://example.org/images/image.jpg",
-                "https://viewer.example.org/viewer/api/v1/images/external/info.json");
+        ExternalImageResource resource = new ExternalImageResource(externalContext(HTTP_URL),
+                request("/api/v1", "/images/external/" + escape(HTTP_URL) + "/info.json"), response, urls, escape(HTTP_URL), cacheManager);
+        assertRecordPins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v1/images/external/https:U002FU002Fexample.orgU002FimagesU002Fimage.jpg");
     }
 
     /**
-     * Pins the URIs of the v1 external image resource for a file URL containing spaces.
+     * Pins the URIs of the v1 external image resource for a file URL containing spaces, which stay encoded as in the request url.
      */
     @Test
     void externalImageResourceV1_shouldPinUrisForFileUrlWithSpaces() throws ContentLibException {
-        ExternalImageResource resource = new ExternalImageResource(context, request("/api/v1", "/images/external/" + encode(FILE_URL)),
-                response, urls, FILE_URL, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.example.org/viewer/api/v1/images/external/", "file:///data/images/IMG%202020%2003.jpg",
-                "https://viewer.example.org/viewer/api/v1/images/external/info.json");
+        ExternalImageResource resource = new ExternalImageResource(externalContext(FILE_URL),
+                request("/api/v1", "/images/external/" + escape(FILE_URL)), response, urls, escape(FILE_URL), cacheManager);
+        assertRecordPins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v1/images/external/file:U002FU002FU002FdataU002FimagesU002FIMG%202020%2003.jpg");
     }
 
     /**
-     * Pins the URIs of the v2 external image resource for an http URL. The resource URI lacks the filename.
+     * Pins the URIs of the v2 external image resource for an http URL: the resource URI is the request url up to the escaped image url.
      */
     @Test
     void externalImageResourceV2_shouldPinUrisForHttpUrl() throws ContentLibException {
-        var resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
-                request("/api/v2", "/images/external/" + encode(HTTP_URL)), response, urlsV2, HTTP_URL, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.example.org/viewer/api/v2/images/external/", "https://example.org/images/image.jpg",
-                "https://viewer.example.org/viewer/api/v2/images/external/info.json");
+        var resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(externalContext(HTTP_URL),
+                request("/api/v2", "/images/external/" + escape(HTTP_URL) + "/full/max/0/default.jpg"), response, urlsV2, escape(HTTP_URL),
+                cacheManager);
+        assertRecordPins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v2/images/external/https:U002FU002Fexample.orgU002FimagesU002Fimage.jpg");
     }
 
     /**
-     * Pins the URIs of the v2 external image resource for a file URL containing spaces.
+     * Pins the URIs of the v2 external image resource for a file URL containing spaces, which stay encoded as in the request url.
      */
     @Test
     void externalImageResourceV2_shouldPinUrisForFileUrlWithSpaces() throws ContentLibException {
-        var resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(context,
-                request("/api/v2", "/images/external/" + encode(FILE_URL)), response, urlsV2, FILE_URL, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.example.org/viewer/api/v2/images/external/", "file:///data/images/IMG%202020%2003.jpg",
-                "https://viewer.example.org/viewer/api/v2/images/external/info.json");
+        var resource = new io.goobi.viewer.api.rest.v2.media.ExternalImageResource(externalContext(FILE_URL),
+                request("/api/v2", "/images/external/" + escape(FILE_URL)), response, urlsV2, escape(FILE_URL), cacheManager);
+        assertRecordPins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.example.org/viewer/api/v2/images/external/file:U002FU002FU002FdataU002FimagesU002FIMG%202020%2003.jpg");
     }
 
     /**
@@ -321,18 +317,22 @@ class ImageResourceUriPinTest extends AbstractTest {
         return ret;
     }
 
-    private void assertPins(URI actualResourceUri, URI actualImageUri, Response redirect, String resourceUri, String imageUri, String location) {
-        assertEquals(resourceUri, actualResourceUri.toString());
-        assertEquals(imageUri, normalizeHome(actualImageUri.toString()));
-        assertEquals(location, redirect.getLocation().toString());
+    /**
+     * Returns a request context carrying the resolution of the given external image url.
+     */
+    private static ContainerRequestContext externalContext(String url) {
+        URI uri = URI.create(url.replace(" ", "%20"));
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE,
+                List.of(uri.toString()), List.of(), uri, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        return ret;
     }
 
-    private String normalizeHome(String uri) {
-        return uri.replace(viewerHome.toUri().toString(), "file:///{home}/");
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    /**
+     * Escapes an image url like the viewer does in external image urls, with its spaces percent-encoded.
+     */
+    private static String escape(String url) {
+        return StringTools.escapeCriticalUrlChracters(url, false).replace(" ", "%20");
     }
 
     private static HttpServletRequest request(String servletPath, String path) {

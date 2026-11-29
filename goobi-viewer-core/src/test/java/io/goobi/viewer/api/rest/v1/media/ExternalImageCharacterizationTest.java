@@ -45,9 +45,8 @@ import jakarta.ws.rs.core.Response;
 /**
  * Pins the current behaviour of the v1 external image routes.
  *
- * <p>Tests whose Javadoc says "pins current behaviour" describe behaviour that is arguably defective and is expected to change. File urls are
- * allowed only within the public media folders, which are compared with the absolute viewer home; the test viewer home is a relative folder of
- * the source tree, so it is replaced by its absolute path. Requests are made from localhost, so full access for localhost is switched off. The
+ * <p>File urls are allowed only for files in the CMS media folder; the test viewer home is a relative folder of the source tree, so it is
+ * replaced by its absolute path. Requests are made from localhost, so full access for localhost is switched off. The
  * test configuration limits delivered images to 6x7 pixels, sets the image cache lifetime to 77 seconds and configures a maximum width for
  * unzoomed images.
  */
@@ -86,31 +85,30 @@ class ExternalImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * With a configured maximum width for unzoomed images, image information without a resolved record file offers no zoom.
+     * With a configured maximum width for unzoomed images, image information of an external image offers zoom, since no record license
+     * applies to it.
      *
      * @see ExternalImageResource#getInfoAsJson()
-     * @verifies return info without tiles for file url in cms media folder when unzoomed image width is limited
+     * @verifies return info with tiles when unzoomed image width is limited
      */
     @Test
-    void getInfoAsJson_shouldReturnInfoWithoutTilesForFileUrlInCmsMediaFolderWhenUnzoomedImageWidthIsLimited() {
+    void getInfoAsJson_shouldReturnInfoWithTilesWhenUnzoomedImageWidthIsLimited() {
         try (Response response = get(externalUrl(cmsFileUrl()) + INFO)) {
             assertEquals(200, response.getStatus());
-            assertFalse(response.readEntity(String.class).contains("\"tiles\""));
+            assertTrue(response.readEntity(String.class).contains("\"tiles\""));
         }
     }
 
     /**
-     * Pins current behaviour: the redirect drops the image url and points to {@code /images/external/info.json} of the request host.
-     *
      * @see ExternalImageResource#redirectToCanonicalImageInfo()
-     * @verifies return 303 to info json without image url
+     * @verifies redirect to info json with status 303
      */
     @Test
-    void redirectToCanonicalImageInfo_shouldReturn303ToInfoJsonWithoutImageUrl() {
+    void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() {
         try (Response response = get(externalUrl(cmsFileUrl()))) {
             assertEquals(303, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals(getBaseUri().resolve("/images/external/info.json"), response.getLocation());
+            assertEquals(getBaseUri().resolve(externalUrl(cmsFileUrl()) + INFO), response.getLocation());
         }
     }
 
@@ -131,8 +129,8 @@ class ExternalImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: a static theme image of the own host passes the access stage and is fetched over http; the test server serves no
-     * theme files, so the image request ends as not found and the information request as server error.
+     * A static theme image of the own host passes the check and is fetched over http; the test server serves no theme files, so the image
+     * request ends as not found and the information request as server error, both without disclosing the url.
      *
      * @see ExternalImageResource#getImage(String, String, String, String, String)
      * @verifies fetch static theme image of own host
@@ -144,7 +142,7 @@ class ExternalImageCharacterizationTest extends AbstractRestApiTest {
         try (Response response = get(externalUrl(themeImage) + SMALL_IMAGE)) {
             assertEquals(404, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertTrue(response.readEntity(String.class).contains("Unable to find resource: " + themeImage));
+            assertFalse(response.readEntity(String.class).contains(themeImage));
         }
         try (Response response = get(externalUrl(themeImage) + INFO)) {
             assertEquals(500, response.getStatus());
@@ -153,18 +151,15 @@ class ExternalImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the list of allowed external image urls is not applied; a loopback url that is no static theme image is fetched as
-     * well.
-     *
      * @see ExternalImageResource#getImage(String, String, String, String, String)
-     * @verifies fetch loopback url that is no static image
+     * @verifies return 403 for loopback url that is no static image
      */
     @Test
-    void getImage_shouldFetchLoopbackUrlThatIsNoStaticImage() {
+    void getImage_shouldReturn403ForLoopbackUrlThatIsNoStaticImage() {
         String loopback = "http://127.0.0.1:" + getBaseUri().getPort() + "/fehlt.jpg";
         try (Response response = get(externalUrl(loopback) + SMALL_IMAGE)) {
-            assertEquals(404, response.getStatus());
-            assertTrue(response.readEntity(String.class).contains("Unable to find resource: " + loopback));
+            assertEquals(403, response.getStatus());
+            assertFalse(response.readEntity(String.class).contains(loopback));
         }
     }
 

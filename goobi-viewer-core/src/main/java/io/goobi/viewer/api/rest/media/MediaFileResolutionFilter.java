@@ -53,6 +53,7 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.servlets.utils.ServletUtils;
 import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Path;
@@ -86,7 +87,8 @@ import jakarta.ws.rs.ext.Provider;
  * <li>{@link MediaFileKind#EXTERNAL_RESOURCE}: <code>taskId</code>, file name parameter (the path below the task folder)</li>
  * <li>{@link MediaFileKind#TEMP_MEDIA}: <code>folder</code>, file name parameter</li>
  * </ul>
- * The file name parameter of {@link MediaFileKind#AVATAR} routes holds the user id. A binding whose parameter is
+ * The file name parameter of {@link MediaFileKind#AVATAR} routes holds the user id, that of {@link MediaFileKind#EXTERNAL_IMAGE} routes the
+ * escaped image url (see {@link MediaFileResolver#resolveExternalImage(MediaRequest, String)}). A binding whose parameter is
  * {@link MediaFileBinding#NO_FILE_NAME} passes no file name; such routes are resolved on record level (see
  * {@link MediaFileResolver#resolve(MediaRequest)}). For {@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI}, the language is taken from the
  * path parameter <code>lang</code>, else from the query parameter <code>lang</code>, else from the locale of the request (routes that name no
@@ -99,7 +101,8 @@ import jakarta.ws.rs.ext.Provider;
  * <p>Methods with {@link ImageInfoBinding} deliver image information, not image data:
  * <ul>
  * <li>JSON image information (info.json): a denied request is not rejected; the resolution carries the denial and the resource answers with
- * the IIIF authentication services (see {@link MediaFiles#requireForInfo(ContainerRequestContext)}), with status 200.</li>
+ * the IIIF authentication services (see {@link MediaFiles#requireForInfo(ContainerRequestContext)}), with status 200. A denied external image
+ * has no authentication services and is rejected with 403.</li>
  * <li>other image information (info.xml): a denied request is rejected with 403.</li>
  * <li>the redirect from the image root (method without own path) to its info.json delivers no data and is not access checked.</li>
  * </ul>
@@ -258,12 +261,14 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should pass no file name for routes that name no file
      * @should abort 400 if file name parameter is missing
      * @should take language from path then query then locale
+     * @should resolve external image with servlet path of request
+     * @should abort 403 for denied external image info json
      */
     @Override
     public void filter(ContainerRequestContext request) {
         Method method = resourceInfo.getResourceMethod();
         MediaFileBinding binding = MediaFileBindings.find(method, resourceInfo.getResourceClass()).orElse(null);
-        if (binding == null || binding.kind() == MediaFileKind.EXTERNAL_IMAGE) {
+        if (binding == null) {
             logger.error("Media file resolution is not applicable to resource method {}", method);
             abort(request, Status.INTERNAL_SERVER_ERROR);
             return;
@@ -296,7 +301,9 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         try {
             ResolvedMediaFile resolved;
             try {
-                resolved = resolver.get().resolve(mediaRequest);
+                resolved = kind == MediaFileKind.EXTERNAL_IMAGE
+                        ? resolver.get().resolveExternalImage(mediaRequest, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest))
+                        : resolver.get().resolve(mediaRequest);
             } catch (MediaFileNotFoundException e) {
                 Optional<URI> redirect = pageRedirect(uriInfo, kind, pi, binding.param(), rawParam);
                 if (redirect.isPresent()) {
@@ -330,7 +337,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
                 String.join(String.valueOf(FilterTools.FILE_NAME_SEPARATOR), resolved.indexedNames()));
 
         RouteRole role = role(method);
-        if (role == RouteRole.ROOT_REDIRECT || role == RouteRole.INFO_JSON) {
+        if (role == RouteRole.ROOT_REDIRECT || role == RouteRole.INFO_JSON && kind != MediaFileKind.EXTERNAL_IMAGE) {
             return;
         }
         if (!resolved.granted()) {

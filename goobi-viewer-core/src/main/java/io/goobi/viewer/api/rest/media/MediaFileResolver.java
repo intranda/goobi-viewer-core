@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.media;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -47,6 +48,7 @@ import io.goobi.viewer.api.rest.media.MediaAccessDecider.CachedResolution;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -221,7 +223,8 @@ public class MediaFileResolver {
      * @throws PresentationException if the index rejects a query
      * @throws DAOException if the license types cannot be loaded
      * @throws IOException if the file system fails other than by a missing file; the message may contain a path and must not be exposed
-     * @throws IllegalArgumentException for {@link MediaFileKind#EXTERNAL_IMAGE}
+     * @throws IllegalArgumentException for {@link MediaFileKind#EXTERNAL_IMAGE}, which {@link #resolveExternalImage(MediaRequest, String)}
+     *             resolves
      * @should resolve every real world name to its file
      * @should use indexed name for path
      * @should throw not found for name not in index
@@ -1162,6 +1165,34 @@ public class MediaFileResolver {
             }
         }
         throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+    }
+
+    /**
+     * Resolves the image url of an {@link MediaFileKind#EXTERNAL_IMAGE} request and decides whether it may be delivered.
+     *
+     * <p>The raw url parameter is decoded and its escape sequences are resolved exactly once (see {@link MediaFileName#canonicalizeUrl(String)}),
+     * then checked by {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)}. The checked uri is the
+     * {@link ResolvedMediaFile#externalUrl()} of the result, the one url the content server may fetch. Access is granted for allowed urls and
+     * denied for all others; zooming is allowed, since no record license applies to external images.
+     *
+     * @param req media request of kind {@link MediaFileKind#EXTERNAL_IMAGE}
+     * @param servletPath servlet path of the request including scheme, host and context path
+     * @return the resolved external image; access is denied if the url may not be delivered
+     * @throws InvalidMediaFileNameException if the url parameter is malformed
+     * @should grant checked uri of allowed url
+     * @should deny url that may not be delivered
+     * @should throw invalid name for double escaped url
+     */
+    public ResolvedMediaFile resolveExternalImage(MediaRequest req, String servletPath) {
+        String url = MediaFileName.canonicalizeUrl(req.rawParam());
+        Optional<URI> uri = MediaDeliveryHandlers.parseAllowedExternalImageUrl(url, servletPath, DataManager.getInstance().getConfiguration());
+        if (uri.isEmpty()) {
+            logger.debug("Rejected request for an external image url that may not be delivered");
+            return new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(), List.of(), null, AccessPermission.denied(),
+                    RequiredPrivileges.of(), true);
+        }
+        return new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(uri.get().toString()), List.of(), uri.get(),
+                AccessPermission.granted(), RequiredPrivileges.of(), true);
     }
 
     /**
