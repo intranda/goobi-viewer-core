@@ -231,6 +231,24 @@ class ObjectResourceMediaFileApiTest extends AbstractRestApiTest {
     }
 
     /**
+     * @see ObjectResource#getScene()
+     * @verifies fall back to built scene if stored scene is invalid
+     */
+    @Test
+    void getScene_shouldFallBackToBuiltSceneIfStoredSceneIsInvalid() throws Exception {
+        Path record = useMediaCopy();
+        Files.writeString(record.resolve("modell.svx.json"), "{\"stored\": true}");
+        Answer stored = RecordImageApiChecks.get(getBaseUri(), OBJECT_URL + "/scene.svx.json");
+        assertEquals(200, stored.status());
+        assertTrue(mapper.readTree(stored.body()).get("stored").asBoolean());
+
+        Files.writeString(record.resolve("modell.svx.json"), "kein json");
+        Answer built = RecordImageApiChecks.get(getBaseUri(), OBJECT_URL + "/scene.svx.json");
+        assertEquals(200, built.status());
+        assertTrue(new String(built.body(), StandardCharsets.UTF_8).contains(OBJECT_URL), new String(built.body(), StandardCharsets.UTF_8));
+    }
+
+    /**
      * @see ObjectResource#setScene(String)
      * @verifies write scene of indexed model into media folder of record
      */

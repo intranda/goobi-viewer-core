@@ -45,7 +45,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.eclipse.persistence.exceptions.JSONException;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
@@ -194,6 +194,7 @@ public class ObjectResource {
      *
      * @return Voyager scene JSON
      * @should return 403 if access to the file is denied
+     * @should fall back to built scene if stored scene is invalid
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_3D_SCENE)
