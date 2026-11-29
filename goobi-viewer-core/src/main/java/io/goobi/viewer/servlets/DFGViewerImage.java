@@ -46,14 +46,21 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType.Colortype;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.RegionRequest;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Rotation;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.api.rest.media.MediaRequest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.security.AccessContext;
 
 /**
  * Servlet that delivers images in the format expected by the DFG Viewer image protocol.
@@ -69,22 +76,26 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
 
     /** Index lookup for tests; null in production, where the search index of the application is used at the time of each request. */
     private final transient MediaIndexLookup lookup;
+    /** Resolver for tests; null in production, where a resolver on the search index of the application is used. */
+    private final transient MediaFileResolver resolver;
 
     /**
      * Creates a new DFGViewerImage instance.
      */
     public DFGViewerImage() {
-        this(null);
+        this(null, null);
     }
 
     /**
      * Creates a new DFGViewerImage instance for testing.
      *
      * @param lookup index lookup of the file names
+     * @param resolver resolver that decides access to the indexed file
      */
-    DFGViewerImage(MediaIndexLookup lookup) {
+    DFGViewerImage(MediaIndexLookup lookup, MediaFileResolver resolver) {
         super();
         this.lookup = lookup;
+        this.resolver = resolver;
     }
 
     /**
@@ -92,7 +103,8 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      *
      * <p>The path info must have exactly four segments: {@code /{pi}/{width}/{rotation}/{filename}}. The file is looked up in the index by the
      * base name of the requested file name, which the DFG viewer requests with its own extension, and else, if the base name is a number, by
-     * page order. The redirect names the indexed file directly; the image route decides access to it.
+     * page order. The request is redirected to the indexed file only if access to it is granted to the same request, and else rejected with 403,
+     * so that the indexed names of denied pages are not disclosed.
      *
      * @param request the HTTP request
      * @param response the HTTP response
@@ -105,8 +117,10 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      * @should redirect to indexed name of base name
      * @should redirect to encoded indexed name for space in file name
      * @should redirect to indexed name of page order
-     * @should redirect to denied image for restricted record
-     * @should redirect once to indexed name for comma in file name of restricted record
+     * @should return 403 without location for restricted record
+     * @should redirect once to indexed name for comma in file name
+     * @should return 403 when access to indexed file is denied
+     * @should return 500 without exception message
      * @should not match wildcard names
      * @should return 404 for unknown file
      * @should return 400 for invalid pi
@@ -154,6 +168,11 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
                 return;
             }
             String nameUrl = URLEncoder.encode(indexedName.get(), StandardCharsets.UTF_8);
+            MediaFileResolver fileResolver = resolver != null ? resolver : new MediaFileResolver();
+            if (!fileResolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_IMAGE, nameUrl, null, null, AccessContext.of(request))).granted()) {
+                sendError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
 
             String baseUri = DataManager.getInstance()
                     .getRestApiManager()
@@ -165,6 +184,8 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
                     .getIiif()
                     .getIIIFImageUrl(baseUri, RegionRequest.FULL, scale, new Rotation(rotation), Colortype.DEFAULT, format);
             response.sendRedirect(uri);
+        } catch (MediaFileNotFoundException | InvalidMediaFileNameException e) {
+            sendError(response, HttpServletResponse.SC_NOT_FOUND, "Image not found");
         } catch (IllegalRequestException e) {
             sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Size parameter must be a number, but is: " + widthString);
         } catch (IndexUnreachableException e) {
@@ -173,8 +194,9 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
         } catch (PresentationException e) {
             logger.error("DFG viewer image cannot be resolved: {}", e.getMessage());
             sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Image cannot be resolved");
-        } catch (ViewerConfigurationException | ServiceNotImplementedException | IOException e) {
-            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+        } catch (DAOException | ViewerConfigurationException | ServiceNotImplementedException | IOException e) {
+            logger.error("DFG viewer image cannot be delivered: {}", e.getMessage());
+            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Image cannot be delivered");
         }
     }
 

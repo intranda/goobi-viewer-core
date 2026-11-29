@@ -1,6 +1,6 @@
 # Servlets and JSF actions that write a response body of their own, outside of the REST APIs and thus of the media file resolution filter.
 # servlet <class name> # reason, faces <Class#method> # reason
-servlet io.goobi.viewer.servlets.DFGViewerImage # resolves the page image through the index and redirects to the record image route, which is bound to the media file resolution filter; delivers no file itself
+servlet io.goobi.viewer.servlets.DFGViewerImage # resolves the page image through the index, redirects to the record image route only if the media file resolver grants access; the route is bound to the media file resolution filter; delivers no file itself
 servlet io.goobi.viewer.servlets.HarvestServlet # delivers status lists from the database and a zip it generates from the CMS page texts of a record into a temp folder of its own, no requested file name and no record or media folder file
 servlet io.goobi.viewer.servlets.IdentifierResolver # redirects identifiers to record pages, delivers no file
 servlet io.goobi.viewer.servlets.MetsResolver # delivers the source metadata file of a record, chosen by the server from the indexed identifier and data repository, no requested file name; checks the metadata download privilege and filters restricted metadata itself

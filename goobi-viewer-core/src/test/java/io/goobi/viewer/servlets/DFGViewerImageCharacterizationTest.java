@@ -114,30 +114,33 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
 
     /**
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
-     * @verifies redirect to denied image for restricted record
+     * @verifies return 403 without location for restricted record
      */
     @Test
-    void doGet_shouldRedirectToDeniedImageForRestrictedRecord() throws ServletException, IOException {
-        String location = redirect("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_SPACE);
-        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/seite+01.jpg" + IMAGE_SUFFIX, location);
-        try (Response response = get(location)) {
-            assertEquals(403, response.getStatus());
-            assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
+    void doGet_shouldReturn403WithoutLocationForRestrictedRecord() throws ServletException, IOException {
+        for (String name : new String[] { MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA, "00000002.jpg" }) {
+            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+            Mockito.when(request.getPathInfo()).thenReturn("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + name);
+            new DFGViewerImage().doGet(request, response);
+            Mockito.verify(response).sendError(Mockito.eq(HttpServletResponse.SC_FORBIDDEN), Mockito.anyString());
+            Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
+            Mockito.verify(response, Mockito.never()).setHeader(Mockito.eq(HttpHeaders.LOCATION), Mockito.anyString());
         }
     }
 
     /**
-     * For a comma in the file name the servlet redirects once, directly to the indexed file name, which is denied for the restricted record.
+     * For a comma in the file name the servlet redirects once, directly to the indexed file name.
      *
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
-     * @verifies redirect once to indexed name for comma in file name of restricted record
+     * @verifies redirect once to indexed name for comma in file name
      */
     @Test
-    void doGet_shouldRedirectOnceToIndexedNameForCommaInFileNameOfRestrictedRecord() throws ServletException, IOException {
-        String location = redirect("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_COMMA);
-        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/a%2Cb_03.jpg" + IMAGE_SUFFIX, location);
+    void doGet_shouldRedirectOnceToIndexedNameForCommaInFileName() throws ServletException, IOException {
+        String location = redirect("/" + MediaTestRecords.OPEN_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_COMMA);
+        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/a%2Cb_03.jpg" + IMAGE_SUFFIX, location);
         try (Response response = get(location)) {
-            assertEquals(403, response.getStatus());
+            assertEquals(200, response.getStatus());
         }
     }
 

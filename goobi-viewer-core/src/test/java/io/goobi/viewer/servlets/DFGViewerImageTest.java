@@ -21,8 +21,11 @@
  */
 package io.goobi.viewer.servlets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,11 +35,18 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.api.rest.media.MediaRequest;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 
 /**
  * @author florian
@@ -48,6 +58,7 @@ class DFGViewerImageTest extends AbstractTest {
 
     private DFGViewerImage servlet;
     private MediaIndexLookup lookup;
+    private MediaFileResolver resolver;
 
     @BeforeEach
     public void setUp() throws Exception {
@@ -56,7 +67,9 @@ class DFGViewerImageTest extends AbstractTest {
         Mockito.when(lookup.findFileNameByBaseName(Mockito.anyString(), Mockito.anyString())).thenReturn(Optional.empty());
         Mockito.when(lookup.findFileNameByOrder(Mockito.anyString(), Mockito.anyInt())).thenReturn(Optional.empty());
         Mockito.when(lookup.findFileNameByBaseName(PI, "1575272395963")).thenReturn(Optional.of("1575272395963.tif"));
-        servlet = new DFGViewerImage(lookup);
+        resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(Mockito.any())).thenReturn(resolved(AccessPermission.granted()));
+        servlet = new DFGViewerImage(lookup, resolver);
     }
 
     /**
@@ -140,6 +153,49 @@ class DFGViewerImageTest extends AbstractTest {
 
         Mockito.verify(response).sendRedirect(DataManager.getInstance().getConfiguration().getIIIFApiUrl()
                 + "records/" + PI + "/files/images/+00000002.jpg/full/800,/0/default.jpg");
+    }
+
+    private static ResolvedMediaFile resolved(AccessPermission access) {
+        return new ResolvedMediaFile(PI, MediaFileKind.PAGE_IMAGE, List.of("1575272395963.tif"), List.of(Path.of("/opt/data/1575272395963.tif")),
+                null, access, RequiredPrivileges.of(), true);
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 403 when access to indexed file is denied
+     */
+    @Test
+    void doGet_shouldReturn403WhenAccessToIndexedFileIsDenied() throws Exception {
+        Mockito.when(resolver.resolve(Mockito.any())).thenReturn(resolved(AccessPermission.denied()));
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        Mockito.when(request.getPathInfo()).thenReturn("/" + PI + "/800/0/1575272395963.jpg");
+
+        servlet.doGet(request, response);
+
+        Mockito.verify(response).sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+        Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        Mockito.verify(resolver).resolve(captor.capture());
+        assertEquals(MediaFileKind.PAGE_IMAGE, captor.getValue().kind());
+        assertEquals("1575272395963.tif", captor.getValue().rawParam());
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 500 without exception message
+     */
+    @Test
+    void doGet_shouldReturn500WithoutExceptionMessage() throws Exception {
+        Mockito.when(resolver.resolve(Mockito.any())).thenThrow(new IOException("/opt/digiverso/viewer/data/secret"));
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        Mockito.when(request.getPathInfo()).thenReturn("/" + PI + "/800/0/1575272395963.jpg");
+
+        servlet.doGet(request, response);
+
+        Mockito.verify(response).sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Image cannot be delivered");
+        Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
     }
 
     /**
