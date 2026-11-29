@@ -45,6 +45,7 @@ import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -53,6 +54,14 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
+import io.goobi.viewer.api.rest.media.MediaRequest;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.toc.TOC;
 import io.goobi.viewer.model.toc.TOCElement;
@@ -73,6 +82,7 @@ import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus.Status;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.EagerPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
@@ -80,6 +90,8 @@ import io.goobi.viewer.model.viewer.pageloader.LeanPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.faces.context.FacesContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -1383,5 +1395,109 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     void getGroupToc_shouldReturnCachedToc() throws Exception {
         ViewManager viewManager = createViewManagerForGroupMember();
         Assertions.assertSame(viewManager.getGroupToc("GROUPID_CONVOLUTE"), viewManager.getGroupToc("GROUPID_CONVOLUTE"));
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies grant if every page is granted
+     */
+    @Test
+    void isPagePdfGranted_shouldGrantIfEveryPageIsGranted() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertTrue(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver, null));
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny if a page is denied
+     */
+    @Test
+    void isPagePdfGranted_shouldDenyIfAPageIsDenied() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.denied()));
+        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver, null));
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny unknown or invalid file names
+     */
+    @Test
+    void isPagePdfGranted_shouldDenyUnknownOrInvalidFileNames() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("fehlt.tif"), resolver, null));
+        Mockito.reset(resolver);
+        Mockito.when(resolver.resolve(any())).thenThrow(new InvalidMediaFileNameException("invalid"));
+        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("../x.tif"), resolver, null));
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny empty page range
+     */
+    @Test
+    void isPagePdfGranted_shouldDenyEmptyPageRange() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of(), resolver, null));
+        Mockito.verifyNoInteractions(resolver);
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny without required download ticket
+     */
+    @Test
+    void isPagePdfGranted_shouldDenyWithoutRequiredDownloadTicket() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted().setDownloadTicketRequired(true)));
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttributeNames()).thenReturn(Collections.emptyEnumeration());
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request));
+
+        Mockito.when(session.getAttribute(IPrivilegeHolder.PREFIX_TICKET + PI_KLEIUNIV)).thenReturn(true);
+        assertTrue(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request));
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies pass encoded file names joined with dollar
+     */
+    @Test
+    void isPagePdfGranted_shouldPassEncodedFileNamesJoinedWithDollar() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("seite 01.jpg", "a&b_10.jpg", "03+04.jpg"), resolver, null);
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        Mockito.verify(resolver).resolve(captor.capture());
+        assertEquals(PI_KLEIUNIV, captor.getValue().pi());
+        assertEquals(MediaFileKind.PAGE_PDF, captor.getValue().kind());
+        assertEquals("seite+01.jpg$a%26b_10.jpg$03%2B04.jpg", captor.getValue().rawParam());
+    }
+
+    /**
+     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies decide with the licenses of the record
+     */
+    @Test
+    void isPagePdfGranted_shouldDecideWithTheLicensesOfTheRecord() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
+        DataManager.getInstance().injectConfiguration(config);
+        assertTrue(ViewManager.isPagePdfGranted(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA),
+                new MediaFileResolver(), null));
+        assertFalse(ViewManager.isPagePdfGranted(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.RESTRICTED_PAGE_NAMES, new MediaFileResolver(),
+                null));
+        assertFalse(ViewManager.isPagePdfGranted(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, "fehlt_99.jpg"),
+                new MediaFileResolver(), null));
+    }
+
+    private static ResolvedMediaFile pagePdf(AccessPermission access) {
+        return new ResolvedMediaFile(PI_KLEIUNIV, MediaFileKind.PAGE_PDF, List.of("00000001.tif"), List.of(), null, access, RequiredPrivileges.of(),
+                true);
     }
 }

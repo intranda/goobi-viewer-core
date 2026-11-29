@@ -58,6 +58,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -87,6 +88,12 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
+import io.goobi.viewer.api.rest.media.MediaRequest;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
@@ -139,6 +146,7 @@ import io.goobi.viewer.model.metadata.MetadataValue;
 import io.goobi.viewer.model.resources.download.ExternalResourceUrlService;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
@@ -184,6 +192,8 @@ public class ViewManager implements Serializable {
     private static final long serialVersionUID = -7776362205876306849L;
 
     private static final Logger logger = LogManager.getLogger(ViewManager.class);
+
+    private static final String MSG_PAGE_RANGE_PDF_DENIED = "widget__downloads__page_range_access_denied";
 
     private static final String STYLE_CLASS_WORD_SEPARATOR = "_";
     private static final int MAX_STYLECLASS_LENGTH = 100;
@@ -3853,9 +3863,25 @@ public class ViewManager implements Serializable {
         }
     }
 
+    /**
+     * Sends the pdf of the selected page range to the client, if the request may download the pdf of every page in the range.
+     *
+     * <p>A denied request gets an error message instead of the file.
+     */
     public void generatePageRangePdf() {
         logger.debug("Generating pdf of {} from pages {} to {}", this.pi, this.firstPdfPage, this.lastPdfPage);
         String filename = String.format("%s_%s_%s.pdf", this.pi, this.firstPdfPage, this.lastPdfPage);
+        try {
+            if (!isPagePdfGranted(this.pi, getPdfPageRangeFileNames(), new MediaFileResolver(), BeanUtils.getRequest())) {
+                logger.debug("Pdf of {} from pages {} to {} denied", this.pi, this.firstPdfPage, this.lastPdfPage);
+                Messages.error(MSG_PAGE_RANGE_PDF_DENIED);
+                return;
+            }
+        } catch (PresentationException | IndexUnreachableException | DAOException | IOException e) {
+            logger.error("Access to page range pdf cannot be decided: {}", e.getMessage());
+            Messages.error(MSG_PAGE_RANGE_PDF_DENIED);
+            return;
+        }
         try (PipedInputStream in = new PipedInputStream(); OutputStream out = new PipedOutputStream(in);
                 ExecutorService executor = Executors.newFixedThreadPool(1)) {
 
@@ -3885,6 +3911,66 @@ public class ViewManager implements Serializable {
             logger.error("Error creating page range pdf", e);
         }
 
+    }
+
+    /**
+     * Returns the indexed file names of the pages of the selected pdf page range.
+     *
+     * @return the file names in page order; empty if a page of the range is unknown or the range is empty
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the pages cannot be loaded
+     */
+    List<String> getPdfPageRangeFileNames() throws IndexUnreachableException, PresentationException {
+        List<String> ret = new ArrayList<>();
+        for (int order = this.firstPdfPage; order <= this.lastPdfPage; order++) {
+            Optional<String> fileName = getPage(order).map(PhysicalElement::getFileName);
+            if (fileName.isEmpty() || StringUtils.isBlank(fileName.get())) {
+                return List.of();
+            }
+            ret.add(fileName.get());
+        }
+        return ret;
+    }
+
+    /**
+     * Checks whether the request may download the pdf of the given pages, with the decision of the page pdf route of the image API for the
+     * same pages: every page must grant the page pdf privileges, and a download ticket that the license requires must be held by the session.
+     *
+     * @param pi record identifier
+     * @param fileNames indexed file names of the pages
+     * @param resolver media file resolver that decides access
+     * @param request current request; may be null
+     * @return true if the pdf may be delivered
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index query fails
+     * @throws DAOException if the licenses cannot be loaded
+     * @throws IOException if a file cannot be checked
+     * @should grant if every page is granted
+     * @should deny if a page is denied
+     * @should deny unknown or invalid file names
+     * @should deny empty page range
+     * @should deny without required download ticket
+     * @should pass encoded file names joined with dollar
+     * @should decide with the licenses of the record
+     */
+    static boolean isPagePdfGranted(String pi, List<String> fileNames, MediaFileResolver resolver, HttpServletRequest request)
+            throws IndexUnreachableException, PresentationException, DAOException, IOException {
+        if (fileNames == null || fileNames.isEmpty()) {
+            return false;
+        }
+        StringJoiner rawNames = new StringJoiner("$");
+        fileNames.forEach(name -> rawNames.add(URLEncoder.encode(name, StandardCharsets.UTF_8)));
+        ResolvedMediaFile resolved;
+        try {
+            resolved = resolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_PDF, rawNames.toString(), null, null, AccessContext.of(request)));
+        } catch (InvalidMediaFileNameException | MediaFileNotFoundException e) {
+            return false;
+        }
+        if (!resolved.granted()) {
+            return false;
+        }
+        return !resolved.access().isDownloadTicketRequired()
+                || AccessConditionUtils.isHasDownloadTicket(pi, request != null ? request.getSession(false) : null);
     }
 
     /**
