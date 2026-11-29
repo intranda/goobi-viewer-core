@@ -102,6 +102,7 @@ import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
 import io.goobi.viewer.controller.imaging.ImageHandler;
 import io.goobi.viewer.controller.imaging.SourceImagePrewarmService;
+import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.controller.model.ViewAttributes;
 import io.goobi.viewer.controller.sorting.AlphanumCollatorComparator;
 import io.goobi.viewer.exceptions.AccessDeniedException;
@@ -761,46 +762,15 @@ public class ViewManager implements Serializable {
      *
      * @param scale scale transformation to apply to the master image
      * @param page physical page whose master image URL is returned
-     * @return the URL to the master image of the given page, optionally appending watermark parameters
+     * @return the URL to the master image of the given page, asking for the watermark footer if one is configured
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @should url-encode watermarkId containing special characters
+     * @should request the footer without watermark parameters
      */
     public String getMasterImageUrl(Scale scale, PhysicalElement page) throws IndexUnreachableException, DAOException {
-
-        PageType pageType = Optional.ofNullable(BeanUtils.getNavigationHelper()).map(NavigationHelper::getCurrentPageType).orElse(null);
-        if (pageType == null) {
-            pageType = PageType.viewObject;
-        }
-        StringBuilder sb = new StringBuilder(imageDeliveryBean.getThumbs().getFullImageUrl(page, scale, "MASTER"));
-        logger.trace("Master image URL: {}", sb);
-        try {
-            if (DataManager.getInstance()
-                    .getConfiguration()
-                    .getFooterHeight(new ViewAttributes(this, pageType)) > 0) {
-                sb.append("?ignoreWatermark=false");
-                sb.append(imageDeliveryBean.getFooter().getWatermarkTextIfExists(page).map(text -> {
-                    try {
-                        return "&watermarkText=" + URLEncoder.encode(text, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkText=" + text;
-                    }
-                }).orElse(""));
-                // Encode watermarkId to avoid invalid URLs for values containing umlauts, spaces, etc.
-                sb.append(imageDeliveryBean.getFooter().getFooterIdIfExists(getTopStructElement()).map(id -> {
-                    try {
-                        return "&watermarkId=" + URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkId=" + id;
-                    }
-                }).orElse(""));
-            }
-        } catch (ViewerConfigurationException e) {
-            logger.error("Unable to read watermark config, ignore watermark", e);
-        }
-        return sb.toString();
+        String url = imageDeliveryBean.getThumbs().getFullImageUrl(page, scale, "MASTER");
+        logger.trace("Master image URL: {}", url);
+        return withFooterRequest(url, currentPageType());
     }
 
     /**
@@ -808,7 +778,7 @@ public class ViewManager implements Serializable {
      *
      * @param scale scale transformation to apply to the thumbnail
      * @param page physical page whose thumbnail URL is returned
-     * @return the thumbnail URL of the given page for download, optionally appending watermark parameters
+     * @return the thumbnail URL of the given page for download, asking for the watermark footer if one is configured
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
@@ -816,43 +786,30 @@ public class ViewManager implements Serializable {
         if (page == null) {
             return "";
         }
+        return withFooterRequest(imageDeliveryBean.getThumbs().getThumbnailUrl(page, scale), currentPageType());
+    }
 
-        PageType pageType = Optional.ofNullable(BeanUtils.getNavigationHelper()).map(NavigationHelper::getCurrentPageType).orElse(null);
-        if (pageType == null) {
-            pageType = PageType.viewObject;
-        }
+    private static PageType currentPageType() {
+        return Optional.ofNullable(BeanUtils.getNavigationHelper()).map(NavigationHelper::getCurrentPageType).orElse(PageType.viewObject);
+    }
 
-        StringBuilder sb = new StringBuilder(imageDeliveryBean.getThumbs().getThumbnailUrl(page, scale));
+    /**
+     * Appends the request for the watermark footer to an image url if a footer is configured for the page type. Footer variant and text are
+     * added by the image delivery from the record, never by the url.
+     *
+     * @param url image url without query
+     * @param pageType page type the footer configuration is read for
+     * @return the url, with {@value WatermarkHandler#PARAM_FOOTER}<code>=true</code> if a footer is configured
+     */
+    private String withFooterRequest(String url, PageType pageType) {
         try {
-            if (DataManager.getInstance()
-                    .getConfiguration()
-                    .getFooterHeight(new ViewAttributes(this, pageType)) > 0) {
-                sb.append("?ignoreWatermark=false");
-                sb.append(imageDeliveryBean.getFooter()
-                        .getWatermarkTextIfExists(page)
-                        .map(text -> {
-                            try {
-                                return "&watermarkText=" + URLEncoder.encode(text, StringTools.DEFAULT_ENCODING);
-                            } catch (UnsupportedEncodingException e) {
-                                logger.error(e.getMessage());
-                                return "&watermarkText=" + text;
-                            }
-                        })
-                        .orElse(""));
-                // Encode watermarkId to avoid invalid URLs for values containing umlauts, spaces, etc.
-                sb.append(imageDeliveryBean.getFooter().getFooterIdIfExists(getTopStructElement()).map(id -> {
-                    try {
-                        return "&watermarkId=" + URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkId=" + id;
-                    }
-                }).orElse(""));
+            if (DataManager.getInstance().getConfiguration().getFooterHeight(new ViewAttributes(this, pageType)) > 0) {
+                return url + "?" + WatermarkHandler.PARAM_FOOTER + "=true";
             }
         } catch (ViewerConfigurationException e) {
             logger.error("Unable to read watermark config, ignore watermark", e);
         }
-        return sb.toString();
+        return url;
     }
 
     /**
@@ -867,32 +824,7 @@ public class ViewManager implements Serializable {
         if (page == null) {
             return null;
         }
-        StringBuilder sb = new StringBuilder(imageDeliveryBean.getThumbs().getThumbnailUrl(page, size, size));
-        try {
-            if (DataManager.getInstance().getConfiguration().getFooterHeight(new ViewAttributes(this, view)) > 0) {
-                sb.append("?ignoreWatermark=false");
-                sb.append(imageDeliveryBean.getFooter().getWatermarkTextIfExists(page).map(text -> {
-                    try {
-                        return "&watermarkText=" + URLEncoder.encode(text, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkText=" + text;
-                    }
-                }).orElse(""));
-                // Encode watermarkId to avoid invalid URLs for values containing umlauts, spaces, etc.
-                sb.append(imageDeliveryBean.getFooter().getFooterIdIfExists(getTopStructElement()).map(id -> {
-                    try {
-                        return "&watermarkId=" + URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkId=" + id;
-                    }
-                }).orElse(""));
-            }
-        } catch (ViewerConfigurationException e) {
-            logger.error("Unable to read watermark config, ignore watermark", e);
-        }
-        return sb.toString();
+        return withFooterRequest(imageDeliveryBean.getThumbs().getThumbnailUrl(page, size, size), view);
     }
 
     /**

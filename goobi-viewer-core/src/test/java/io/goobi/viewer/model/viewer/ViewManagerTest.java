@@ -943,26 +943,23 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @verifies url encode watermark id containing special characters
+     * @see ViewManager#getMasterImageUrl(Scale, PhysicalElement)
+     * @verifies request the footer without watermark parameters
      */
     @Test
-    void getMasterImageUrl_shouldUrlEncodeWatermarkIdContainingSpecialCharacters() throws Exception {
+    void getMasterImageUrl_shouldRequestTheFooterWithoutWatermarkParameters() throws Exception {
         StructElement se = new StructElement("test_watermark_encoding");
         se.getMetadataFields().put(SolrConstants.PI_TOPSTRUCT, Collections.singletonList("TEST_PI"));
 
-        // Mock WatermarkHandler to return a watermarkId with umlauts and spaces
         WatermarkHandler watermarkHandler = Mockito.mock(WatermarkHandler.class);
-        Mockito.when(watermarkHandler.getWatermarkTextIfExists(Mockito.any(PhysicalElement.class)))
-                .thenReturn(Optional.empty());
+        Mockito.when(watermarkHandler.getWatermarkTextIfExists(Mockito.any(PhysicalElement.class))).thenReturn(Optional.of("Text"));
         Mockito.when(watermarkHandler.getFooterIdIfExists(Mockito.any(StructElement.class)))
                 .thenReturn(Optional.of("Universitätsbibliothek Stuttgart"));
 
-        // Mock ThumbnailHandler to return a valid base URL
         ThumbnailHandler thumbsHandler = Mockito.mock(ThumbnailHandler.class);
         Mockito.when(thumbsHandler.getFullImageUrl(Mockito.any(), Mockito.any(), Mockito.anyString()))
                 .thenReturn("https://example.com/api/v1/records/TEST_PI/files/images/test.tif/full/max/0/default.tif");
 
-        // Mock ImageDeliveryBean
         ImageDeliveryBean imageDeliveryBean = Mockito.mock(ImageDeliveryBean.class);
         Mockito.when(imageDeliveryBean.getThumbs()).thenReturn(thumbsHandler);
         Mockito.when(imageDeliveryBean.getFooter()).thenReturn(watermarkHandler);
@@ -972,10 +969,9 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
 
         String url = viewManager.getMasterImageUrl(Scale.MAX, page);
 
-        Assertions.assertTrue(url.contains("watermarkId="), "URL should contain watermarkId parameter");
-        // The watermarkId value must be URL-encoded — raw umlauts/spaces make the URI invalid
-        Assertions.assertDoesNotThrow(() -> new URI(url),
-                "URL with watermarkId containing special characters must be a valid URI");
+        // The test configuration has a footer for the default page type
+        Assertions.assertEquals("https://example.com/api/v1/records/TEST_PI/files/images/test.tif/full/max/0/default.tif?footer=true", url);
+        Assertions.assertDoesNotThrow(() -> new URI(url));
     }
 
     /**
