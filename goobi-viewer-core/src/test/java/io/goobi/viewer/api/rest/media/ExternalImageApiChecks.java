@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -170,8 +171,9 @@ public final class ExternalImageApiChecks {
     }
 
     /**
-     * Checks that an allowed public host whose answer redirects to the loopback address is answered with 404 on the image and the information
-     * document, without disclosure, and that the internal server is never contacted.
+     * Checks that an allowed public host whose answer redirects to the loopback address, and one that refuses the connection, are answered with
+     * 404 and Cache-Control no-store on the image and both information documents, without disclosure, and that the internal server is never
+     * contacted.
      *
      * <p>The public address literal is connected to the loopback address by a resolver installed in the connection pool of the content server
      * for the duration of the check.
@@ -197,12 +199,25 @@ public final class ExternalImageApiChecks {
                 CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
             String name = escape("http://" + PUBLIC_LITERAL + ":" + allowed.port() + "/x.jpg");
             List<String> failures = new ArrayList<>();
-            for (String operation : List.of(RecordImageApiChecks.IMAGE, RecordImageApiChecks.INFO_JSON)) {
+            for (String operation : OPERATIONS) {
                 check(baseUri, EXTERNAL + name + operation, 404, failures);
+                String noStore = RecordImageApiChecks.get(baseUri, EXTERNAL + name + operation).header("Cache-Control");
+                if (noStore == null || !noStore.contains("no-store")) {
+                    failures.add("cacheable " + operation + ": " + noStore);
+                }
             }
             assertTrue(failures.isEmpty(), String.join("\n", failures));
             assertTrue(allowed.hits() > 0);
             assertEquals(0, internal.hits());
+            int closedPort;
+            try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+                closedPort = socket.getLocalPort();
+            }
+            String refused = escape("http://" + PUBLIC_LITERAL + ":" + closedPort + "/x.jpg");
+            for (String operation : OPERATIONS) {
+                check(baseUri, EXTERNAL + refused + operation, 404, failures);
+            }
+            assertTrue(failures.isEmpty(), String.join("\n", failures));
         } finally {
             poolField.set(null, original);
             pool.close();

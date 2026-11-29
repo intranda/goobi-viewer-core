@@ -27,14 +27,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.net.URLDecoder;
@@ -47,6 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import javax.imageio.IIOException;
 import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -62,7 +68,10 @@ import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.cache.NoCacheConfiguration;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ImageInterpreterException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ImageManagerException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
 import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
@@ -456,5 +465,103 @@ class ImageDeliverySupportTest {
     private static ResolvedMediaFile resolvedPage() {
         return new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of("00000001.tif"), List.of(Path.of("/data/00000001.tif")), null,
                 AccessPermission.granted(), RequiredPrivileges.of(), true);
+    }
+
+    private static URI closedPortUri() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            return URI.create("http://127.0.0.1:" + socket.getLocalPort() + "/x.jpg");
+        }
+    }
+
+    private ImageDeliverySupport externalSupport() {
+        return new ImageDeliverySupport(request, response, context, noCache);
+    }
+
+    /**
+     * @see ImageDeliverySupport#externalImage(URI, IiifImageParameters)
+     * @verifies answer remote source that cannot be reached with not found
+     */
+    @Test
+    void externalImage_shouldAnswerRemoteSourceThatCannotBeReachedWithNotFound() throws Exception {
+        URI closed = closedPortUri();
+        IiifImageParameters params = new IiifImageParameters("full", "max", "0", "default", "jpg");
+        WebApplicationException e = assertThrows(WebApplicationException.class, () -> {
+            Response rendered = externalSupport().externalImage(closed, params);
+            ((StreamingOutput) rendered.getEntity()).write(new ByteArrayOutputStream());
+        });
+        assertInstanceOf(ContentNotFoundException.class, e.getCause());
+        assertEquals("External image source not available", e.getCause().getMessage());
+    }
+
+    /**
+     * @see ImageDeliverySupport#externalImageInformation(URI, URI)
+     * @verifies answer remote source that cannot be reached with not found
+     */
+    @Test
+    void externalImageInformation_shouldAnswerRemoteSourceThatCannotBeReachedWithNotFound() throws Exception {
+        URI closed = closedPortUri();
+        ContentNotFoundException e = assertThrows(ContentNotFoundException.class,
+                () -> externalSupport().externalImageInformation(closed, URI.create("https://viewer.example.org/id")));
+        assertEquals("External image source not available", e.getMessage());
+        Mockito.verify(response).setHeader("Cache-Control", "no-store");
+    }
+
+    /**
+     * @see ImageDeliverySupport#externalImageInformationForXml(URI, URI)
+     * @verifies answer remote source that cannot be reached with not found
+     */
+    @Test
+    void externalImageInformationForXml_shouldAnswerRemoteSourceThatCannotBeReachedWithNotFound() throws Exception {
+        URI closed = closedPortUri();
+        ContentNotFoundException e = assertThrows(ContentNotFoundException.class,
+                () -> externalSupport().externalImageInformationForXml(closed, URI.create("https://viewer.example.org/id")));
+        assertEquals("External image source not available", e.getMessage());
+    }
+
+    /**
+     * @see ImageDeliverySupport#refusedSourceToNotFound(URI, ContentLibException)
+     * @verifies translate failure of remote source to not found without cause
+     */
+    @Test
+    void refusedSourceToNotFound_shouldTranslateFailureOfRemoteSourceToNotFoundWithoutCause() {
+        ContentLibException failure = new ImageManagerException(new UnknownHostException("secret.example"));
+        ContentLibException result = externalSupport().refusedSourceToNotFound(URI.create("https://example.org/x.jpg"), failure);
+        assertInstanceOf(ContentNotFoundException.class, result);
+        assertNull(result.getCause());
+        assertEquals("External image source not available", result.getMessage());
+        ContentLibException notFound = new ContentNotFoundException("Unable to find resource: https://example.org/x.jpg");
+        assertEquals("External image source not available",
+                externalSupport().refusedSourceToNotFound(URI.create("https://example.org/x.jpg"), notFound).getMessage());
+    }
+
+    /**
+     * @see ImageDeliverySupport#refusedSourceToNotFound(URI, ContentLibException)
+     * @verifies keep failure of local source
+     */
+    @Test
+    void refusedSourceToNotFound_shouldKeepFailureOfLocalSource() {
+        ContentLibException failure = new ImageManagerException(new EOFException("truncated"));
+        assertSame(failure, externalSupport().refusedSourceToNotFound(URI.create("file:///data/cms_media/x.jpg"), failure));
+        assertSame(failure, externalSupport().refusedSourceToNotFound(URI.create("ftp://example.org/x.jpg"), failure));
+    }
+
+    /**
+     * @see ImageDeliverySupport#refusedSourceToNotFound(URI, ContentLibException)
+     * @verifies keep failure of writing to the client
+     */
+    @Test
+    void refusedSourceToNotFound_shouldKeepFailureOfWritingToTheClient() {
+        ContentLibException failure = new ImageInterpreterException("Error writing image", new IOException("stream reset"));
+        assertSame(failure, externalSupport().refusedSourceToNotFound(URI.create("https://example.org/x.jpg"), failure));
+    }
+
+    /**
+     * @see ImageDeliverySupport#refusedSourceToNotFound(URI, ContentLibException)
+     * @verifies keep decoding failure of remote source
+     */
+    @Test
+    void refusedSourceToNotFound_shouldKeepDecodingFailureOfRemoteSource() {
+        ContentLibException failure = new ImageManagerException(new IIOException("bad image"));
+        assertSame(failure, externalSupport().refusedSourceToNotFound(URI.create("https://example.org/x.jpg"), failure));
     }
 }

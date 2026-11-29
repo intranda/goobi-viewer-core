@@ -49,6 +49,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.jaxrs.DeliveryOptions;
 import de.unigoettingen.sub.commons.contentlib.jaxrs.IiifDelivery;
+import de.unigoettingen.sub.commons.contentlib.service.ContentErrors;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
@@ -221,13 +222,14 @@ public class ImageDeliverySupport {
      * @param iiif IIIF path parameters
      * @return a 200 response streaming the image, or a 304 response
      * @throws ContentLibException if a parameter is invalid or the source does not exist or cannot be reached
+     * @should answer remote source that cannot be reached with not found
      */
     public Response externalImage(URI imageUri, IiifImageParameters iiif) throws ContentLibException {
         Response rendered;
         try {
             rendered = image(imageUri, iiif);
         } catch (ContentLibException e) {
-            throw refusedSourceToNotFound(e);
+            throw refusedSourceToNotFound(imageUri, e);
         }
         if (!(rendered.getEntity() instanceof StreamingOutput streaming)) {
             return rendered;
@@ -237,7 +239,7 @@ public class ImageDeliverySupport {
                 streaming.write(out);
             } catch (WebApplicationException e) {
                 if (e.getCause() instanceof ContentLibException cause) {
-                    throw new WebApplicationException(refusedSourceToNotFound(cause));
+                    throw new WebApplicationException(refusedSourceToNotFound(imageUri, cause));
                 }
                 throw e;
             }
@@ -253,12 +255,13 @@ public class ImageDeliverySupport {
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if the source does not exist or cannot be read
+     * @should answer remote source that cannot be reached with not found
      */
     public ImageInformation externalImageInformation(URI imageUri, URI resourceUri) throws ContentLibException {
         try {
             return imageInformation(imageUri, resourceUri);
         } catch (ContentLibException e) {
-            throw refusedSourceToNotFound(e);
+            throw refusedSourceToNotFound(imageUri, e);
         }
     }
 
@@ -270,25 +273,43 @@ public class ImageDeliverySupport {
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if the source does not exist or cannot be read
+     * @should answer remote source that cannot be reached with not found
      */
     public ImageInformation externalImageInformationForXml(URI imageUri, URI resourceUri) throws ContentLibException {
         try {
             return imageInformationForXml(imageUri, resourceUri);
         } catch (ContentLibException e) {
-            throw refusedSourceToNotFound(e);
+            throw refusedSourceToNotFound(imageUri, e);
         }
     }
 
     /**
-     * Returns a not found exception without cause if the content server failed to fetch the source because it refused or could not reach it, and
-     * the given exception otherwise.
+     * Returns a not found exception without cause if the content server failed to fetch a remote source because it refused or could not reach
+     * it, and the given exception otherwise.
      *
-     * <p>Fetching fails with an {@link IOException} (unknown host, refused connection, refused redirect, status other than 2xx) or a
-     * {@link ProtocolException} below the content server exception; an {@link IIOException} means the source was fetched but cannot be decoded
-     * and stays a server error. The cause is only logged, so that neither urls nor paths reach the client.
+     * <p>Only http and https sources are translated, and only failures that would otherwise be answered with a server error: fetching fails with
+     * an {@link IOException} (refused connection, refused redirect, timeout, status other than 2xx) or a {@link ProtocolException} below the
+     * content server exception. An {@link IIOException} means the source was fetched but cannot be decoded, and a failure to write to the client
+     * is no source failure; both stay server errors, as does every failure of a local source. A not found error of the content server names
+     * the url and is replaced as well. The cause is only logged at debug level, so that neither urls nor paths reach the client or the log.
+     *
+     * @param source uri of the source
+     * @param e exception of the content server
+     * @return the exception to throw
+     * @should translate failure of remote source to not found without cause
+     * @should keep failure of local source
+     * @should keep failure of writing to the client
+     * @should keep decoding failure of remote source
      */
-    private static ContentLibException refusedSourceToNotFound(ContentLibException e) {
+    ContentLibException refusedSourceToNotFound(URI source, ContentLibException e) {
+        if (source == null || !("http".equalsIgnoreCase(source.getScheme()) || "https".equalsIgnoreCase(source.getScheme()))) {
+            return e;
+        }
         if (e instanceof ContentNotFoundException) {
+            return sourceNotAvailable();
+        }
+        if (ContentErrors.httpStatus(e) != HttpServletResponse.SC_INTERNAL_SERVER_ERROR
+                || StringUtils.containsIgnoreCase(e.getMessage(), "writing")) {
             return e;
         }
         for (Throwable cause = e.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
@@ -296,11 +317,19 @@ public class ImageDeliverySupport {
                 return e;
             }
             if (cause instanceof IOException || cause instanceof ProtocolException) {
-                logger.warn("External image source refused or unreachable: {}: {}", cause.getClass().getSimpleName(), cause.getMessage());
-                return new ContentNotFoundException("External image source not available");
+                logger.debug("External image source refused or unreachable: {}", cause.getClass().getSimpleName());
+                return sourceNotAvailable();
             }
         }
         return e;
+    }
+
+    /** Failures of remote sources are transient, so the answer must not be cached. */
+    private ContentLibException sourceNotAvailable() {
+        if (response != null && !response.isCommitted()) {
+            response.setHeader("Cache-Control", "no-store");
+        }
+        return new ContentNotFoundException("External image source not available");
     }
 
     /**
