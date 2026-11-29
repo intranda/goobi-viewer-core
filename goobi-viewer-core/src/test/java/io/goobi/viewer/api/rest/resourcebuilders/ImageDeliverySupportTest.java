@@ -529,6 +529,9 @@ class ImageDeliverySupportTest {
         assertInstanceOf(ContentNotFoundException.class, result);
         assertNull(result.getCause());
         assertEquals("External image source not available", result.getMessage());
+        ContentLibException hostWithWriting = new ImageManagerException(new UnknownHostException("handwriting.example.org"));
+        assertInstanceOf(ContentNotFoundException.class,
+                externalSupport().refusedSourceToNotFound(URI.create("https://handwriting.example.org/x.jpg"), hostWithWriting));
         ContentLibException notFound = new ContentNotFoundException("Unable to find resource: https://example.org/x.jpg");
         assertEquals("External image source not available",
                 externalSupport().refusedSourceToNotFound(URI.create("https://example.org/x.jpg"), notFound).getMessage());

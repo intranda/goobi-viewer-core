@@ -290,8 +290,9 @@ public class ImageDeliverySupport {
      * <p>Only http and https sources are translated, and only failures that would otherwise be answered with a server error: fetching fails with
      * an {@link IOException} (refused connection, refused redirect, timeout, status other than 2xx) or a {@link ProtocolException} below the
      * content server exception. An {@link IIOException} means the source was fetched but cannot be decoded, and a failure to write to the client
-     * is no source failure; both stay server errors, as does every failure of a local source. A not found error of the content server names
-     * the url and is replaced as well. The cause is only logged at debug level, so that neither urls nor paths reach the client or the log.
+     * (the exact message "Error writing image" of the content server) is no source failure; both stay server errors, as does every
+     * failure of a local source. A not found error of the content server names the url and is replaced as well. The cause is only logged at
+     * debug level, so that neither urls nor paths reach the client or the log.
      *
      * @param source uri of the source
      * @param e exception of the content server
@@ -309,7 +310,7 @@ public class ImageDeliverySupport {
             return sourceNotAvailable();
         }
         if (ContentErrors.httpStatus(e) != HttpServletResponse.SC_INTERNAL_SERVER_ERROR
-                || StringUtils.containsIgnoreCase(e.getMessage(), "writing")) {
+                || "Error writing image".equals(e.getMessage())) {
             return e;
         }
         for (Throwable cause = e.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
