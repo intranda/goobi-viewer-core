@@ -88,12 +88,14 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
+import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
 import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaRequest;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
@@ -194,6 +196,7 @@ public class ViewManager implements Serializable {
     private static final Logger logger = LogManager.getLogger(ViewManager.class);
 
     private static final String MSG_PAGE_RANGE_PDF_DENIED = "widget__downloads__page_range_access_denied";
+    private static final String MSG_PAGE_RANGE_PDF_TOO_MANY_PAGES = "widget__downloads__page_range_too_many_pages";
 
     private static final String STYLE_CLASS_WORD_SEPARATOR = "_";
     private static final int MAX_STYLECLASS_LENGTH = 100;
@@ -3864,41 +3867,41 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Sends the pdf of the selected page range to the client, if the request may download the pdf of every page in the range.
+     * Sends the pdf of the selected page range to the client, built from exactly the page files the media file resolution checked.
      *
-     * <p>A denied request gets an error message instead of the file.
+     * <p>A denied request, or a range of more than {@link MediaFileResolver#MAX_PDF_PARTS} pages, gets an error message instead of the file.
      */
     public void generatePageRangePdf() {
-        logger.debug("Generating pdf of {} from pages {} to {}", this.pi, this.firstPdfPage, this.lastPdfPage);
-        String filename = String.format("%s_%s_%s.pdf", this.pi, this.firstPdfPage, this.lastPdfPage);
+        int first = this.firstPdfPage;
+        int last = this.lastPdfPage;
+        logger.debug("Generating pdf of {} from pages {} to {}", this.pi, first, last);
+        String filename = String.format("%s_%s_%s.pdf", this.pi, first, last);
+        Optional<ResolvedMediaFile> resolved;
         try {
-            if (!isPagePdfGranted(this.pi, getPdfPageRangeFileNames(), new MediaFileResolver(), BeanUtils.getRequest())) {
-                logger.debug("Pdf of {} from pages {} to {} denied", this.pi, this.firstPdfPage, this.lastPdfPage);
-                Messages.error(MSG_PAGE_RANGE_PDF_DENIED);
+            List<String> fileNames = getPdfPageRangeFileNames(first, last);
+            if (fileNames.size() > MediaFileResolver.MAX_PDF_PARTS) {
+                Messages.error(MSG_PAGE_RANGE_PDF_TOO_MANY_PAGES);
                 return;
             }
+            resolved = resolveGrantedPagePdf(this.pi, fileNames, new MediaFileResolver(), BeanUtils.getRequest());
         } catch (PresentationException | IndexUnreachableException | DAOException | IOException e) {
-            logger.error("Access to page range pdf cannot be decided: {}", e.getMessage());
+            // Exception messages may name paths, so only the type is logged
+            logger.error("Access to the page range pdf of {} cannot be decided: {}", this.pi, e.getClass().getSimpleName());
+            resolved = Optional.empty();
+        }
+        if (resolved.isEmpty()) {
+            logger.debug("Pdf of {} from pages {} to {} denied", this.pi, first, last);
             Messages.error(MSG_PAGE_RANGE_PDF_DENIED);
             return;
         }
         try (PipedInputStream in = new PipedInputStream(); OutputStream out = new PipedOutputStream(in);
                 ExecutorService executor = Executors.newFixedThreadPool(1)) {
 
-            Map<String, String> params = new HashMap<>();
-            params.put("imageSource", DataFileTools.getMediaFolder(this.pi).toAbsolutePath().toString());
-            params.put("pdfSource", DataFileTools.getPdfFolder(this.pi).toAbsolutePath().toString());
-            params.put("altoSource", DataFileTools.getAltoFolder(this.pi).toAbsolutePath().toString());
-            Optional.ofNullable(this.firstPdfPage)
-                    .flatMap(this::getPage)
-                    .map(PhysicalElement::getFileName)
-                    .ifPresent(first -> params.put("first", first));
-            Optional.ofNullable(this.lastPdfPage)
-                    .flatMap(this::getPage)
-                    .map(PhysicalElement::getFileName)
-                    .ifPresent(last -> params.put("last", last));
-
-            SinglePdfRequest request = new SinglePdfRequest(params);
+            Map<String, String> folders = new HashMap<>();
+            folders.put("imageSource", DataFileTools.getMediaFolder(this.pi).toAbsolutePath().toString());
+            folders.put("pdfSource", DataFileTools.getPdfFolder(this.pi).toAbsolutePath().toString());
+            folders.put("altoSource", DataFileTools.getAltoFolder(this.pi).toAbsolutePath().toString());
+            SinglePdfRequest request = pagePdfRequest(resolved.get(), folders);
             executor.submit(() -> {
                 try {
                     new GetPdfAction().writePdf(request, ContentServerConfiguration.getInstance(), out);
@@ -3914,15 +3917,17 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Returns the indexed file names of the pages of the selected pdf page range.
+     * Returns the indexed file names of the pages of a page range.
      *
+     * @param first first page order
+     * @param last last page order
      * @return the file names in page order; empty if a page of the range is unknown or the range is empty
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the pages cannot be loaded
      */
-    List<String> getPdfPageRangeFileNames() throws IndexUnreachableException, PresentationException {
+    List<String> getPdfPageRangeFileNames(int first, int last) throws IndexUnreachableException, PresentationException {
         List<String> ret = new ArrayList<>();
-        for (int order = this.firstPdfPage; order <= this.lastPdfPage; order++) {
+        for (int order = first; order <= last; order++) {
             Optional<String> fileName = getPage(order).map(PhysicalElement::getFileName);
             if (fileName.isEmpty() || StringUtils.isBlank(fileName.get())) {
                 return List.of();
@@ -3933,14 +3938,14 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Checks whether the request may download the pdf of the given pages, with the decision of the page pdf route of the image API for the
-     * same pages: every page must grant the page pdf privileges, and a download ticket that the license requires must be held by the session.
+     * Resolves the pdf of the given pages with the decision of the page pdf route of the image API for the same pages: every page must grant
+     * the page pdf privileges, and a download ticket that the license requires must be held by the session.
      *
      * @param pi record identifier
      * @param fileNames indexed file names of the pages
      * @param resolver media file resolver that decides access
-     * @param request current request; may be null
-     * @return true if the pdf may be delivered
+     * @param request current request; without request access is denied
+     * @return the resolved page files if the pdf may be delivered; empty otherwise
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index query fails
      * @throws DAOException if the licenses cannot be loaded
@@ -3949,14 +3954,15 @@ public class ViewManager implements Serializable {
      * @should deny if a page is denied
      * @should deny unknown or invalid file names
      * @should deny empty page range
+     * @should deny without request
      * @should deny without required download ticket
      * @should pass encoded file names joined with dollar
      * @should decide with the licenses of the record
      */
-    static boolean isPagePdfGranted(String pi, List<String> fileNames, MediaFileResolver resolver, HttpServletRequest request)
-            throws IndexUnreachableException, PresentationException, DAOException, IOException {
-        if (fileNames == null || fileNames.isEmpty()) {
-            return false;
+    static Optional<ResolvedMediaFile> resolveGrantedPagePdf(String pi, List<String> fileNames, MediaFileResolver resolver,
+            HttpServletRequest request) throws IndexUnreachableException, PresentationException, DAOException, IOException {
+        if (fileNames == null || fileNames.isEmpty() || request == null) {
+            return Optional.empty();
         }
         StringJoiner rawNames = new StringJoiner("$");
         fileNames.forEach(name -> rawNames.add(URLEncoder.encode(name, StandardCharsets.UTF_8)));
@@ -3964,13 +3970,29 @@ public class ViewManager implements Serializable {
         try {
             resolved = resolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_PDF, rawNames.toString(), null, null, AccessContext.of(request)));
         } catch (InvalidMediaFileNameException | MediaFileNotFoundException e) {
-            return false;
+            return Optional.empty();
         }
-        if (!resolved.granted()) {
-            return false;
+        if (!resolved.granted()
+                || resolved.access().isDownloadTicketRequired() && !AccessConditionUtils.isHasDownloadTicket(pi, request.getSession(false))) {
+            return Optional.empty();
         }
-        return !resolved.access().isDownloadTicketRequired()
-                || AccessConditionUtils.isHasDownloadTicket(pi, request != null ? request.getSession(false) : null);
+        return Optional.of(resolved);
+    }
+
+    /**
+     * Builds the content server request for the pdf of resolved page files, the way the page pdf route of the image API hands them over: the
+     * page files are named explicitly, so that the content server renders exactly these files in this order.
+     *
+     * @param resolved resolved and granted page files
+     * @param folders folders of the record by content server parameter (<code>imageSource</code>, <code>pdfSource</code>,
+     *            <code>altoSource</code>)
+     * @return the pdf request
+     * @throws URISyntaxException if a folder cannot be converted to a uri
+     * @should render exactly the resolved pages in their order
+     * @should hand over paths with percent and hash encoded once
+     */
+    static SinglePdfRequest pagePdfRequest(ResolvedMediaFile resolved, Map<String, String> folders) throws URISyntaxException {
+        return new SinglePdfRequest(PathConverter.getPath(ImageDeliverySupport.pdfSourceURI(resolved)).toString(), folders);
     }
 
     /**

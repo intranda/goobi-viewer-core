@@ -33,7 +33,9 @@ import java.awt.Dimension;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +47,7 @@ import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -52,6 +55,9 @@ import org.mockito.Mockito;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
+import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
+import de.unigoettingen.sub.commons.util.datasource.media.PageSource.IllegalPathSyntaxException;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
@@ -1398,80 +1404,95 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies grant if every page is granted
      */
     @Test
-    void isPagePdfGranted_shouldGrantIfEveryPageIsGranted() throws Exception {
+    void resolveGrantedPagePdf_shouldGrantIfEveryPageIsGranted() throws Exception {
         MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
-        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
-        assertTrue(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver, null));
+        ResolvedMediaFile resolved = pagePdf(AccessPermission.granted());
+        Mockito.when(resolver.resolve(any())).thenReturn(resolved);
+        assertEquals(Optional.of(resolved), ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver,
+                anonymousRequest()));
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies deny if a page is denied
      */
     @Test
-    void isPagePdfGranted_shouldDenyIfAPageIsDenied() throws Exception {
+    void resolveGrantedPagePdf_shouldDenyIfAPageIsDenied() throws Exception {
         MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
         Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.denied()));
-        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver, null));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver, anonymousRequest())
+                .isEmpty());
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies deny unknown or invalid file names
      */
     @Test
-    void isPagePdfGranted_shouldDenyUnknownOrInvalidFileNames() throws Exception {
+    void resolveGrantedPagePdf_shouldDenyUnknownOrInvalidFileNames() throws Exception {
         MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
         Mockito.when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
-        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("fehlt.tif"), resolver, null));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("fehlt.tif"), resolver, anonymousRequest()).isEmpty());
         Mockito.reset(resolver);
         Mockito.when(resolver.resolve(any())).thenThrow(new InvalidMediaFileNameException("invalid"));
-        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("../x.tif"), resolver, null));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("../x.tif"), resolver, anonymousRequest()).isEmpty());
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies deny empty page range
      */
     @Test
-    void isPagePdfGranted_shouldDenyEmptyPageRange() throws Exception {
+    void resolveGrantedPagePdf_shouldDenyEmptyPageRange() throws Exception {
         MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
         Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
-        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of(), resolver, null));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of(), resolver, anonymousRequest()).isEmpty());
         Mockito.verifyNoInteractions(resolver);
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny without request
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyWithoutRequest() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, null).isEmpty());
+        Mockito.verifyNoInteractions(resolver);
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies deny without required download ticket
      */
     @Test
-    void isPagePdfGranted_shouldDenyWithoutRequiredDownloadTicket() throws Exception {
+    void resolveGrantedPagePdf_shouldDenyWithoutRequiredDownloadTicket() throws Exception {
         MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
         Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted().setDownloadTicketRequired(true)));
         HttpSession session = Mockito.mock(HttpSession.class);
         Mockito.when(session.getAttributeNames()).thenReturn(Collections.emptyEnumeration());
-        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        HttpServletRequest request = anonymousRequest();
         Mockito.when(request.getSession(false)).thenReturn(session);
-        assertFalse(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isEmpty());
 
         Mockito.when(session.getAttribute(IPrivilegeHolder.PREFIX_TICKET + PI_KLEIUNIV)).thenReturn(true);
-        assertTrue(ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isPresent());
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies pass encoded file names joined with dollar
      */
     @Test
-    void isPagePdfGranted_shouldPassEncodedFileNamesJoinedWithDollar() throws Exception {
+    void resolveGrantedPagePdf_shouldPassEncodedFileNamesJoinedWithDollar() throws Exception {
         MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
         Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
-        ViewManager.isPagePdfGranted(PI_KLEIUNIV, List.of("seite 01.jpg", "a&b_10.jpg", "03+04.jpg"), resolver, null);
+        ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("seite 01.jpg", "a&b_10.jpg", "03+04.jpg"), resolver, anonymousRequest());
         ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
         Mockito.verify(resolver).resolve(captor.capture());
         assertEquals(PI_KLEIUNIV, captor.getValue().pi());
@@ -1480,20 +1501,71 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see ViewManager#isPagePdfGranted(String, List, MediaFileResolver, HttpServletRequest)
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
      * @verifies decide with the licenses of the record
      */
     @Test
-    void isPagePdfGranted_shouldDecideWithTheLicensesOfTheRecord() throws Exception {
+    void resolveGrantedPagePdf_shouldDecideWithTheLicensesOfTheRecord() throws Exception {
         Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
         Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
         DataManager.getInstance().injectConfiguration(config);
-        assertTrue(ViewManager.isPagePdfGranted(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA),
-                new MediaFileResolver(), null));
-        assertFalse(ViewManager.isPagePdfGranted(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.RESTRICTED_PAGE_NAMES, new MediaFileResolver(),
-                null));
-        assertFalse(ViewManager.isPagePdfGranted(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, "fehlt_99.jpg"),
-                new MediaFileResolver(), null));
+        Optional<ResolvedMediaFile> open = ViewManager.resolveGrantedPagePdf(MediaTestRecords.OPEN_PI,
+                List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA), new MediaFileResolver(), anonymousRequest());
+        assertTrue(open.isPresent());
+        assertEquals(List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA), open.get().indexedNames());
+        assertTrue(ViewManager.resolveGrantedPagePdf(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.RESTRICTED_PAGE_NAMES,
+                new MediaFileResolver(), anonymousRequest()).isEmpty());
+        assertTrue(ViewManager.resolveGrantedPagePdf(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, "fehlt_99.jpg"),
+                new MediaFileResolver(), anonymousRequest()).isEmpty());
+    }
+
+    /**
+     * @see ViewManager#pagePdfRequest(ResolvedMediaFile, Map)
+     * @verifies render exactly the resolved pages in their order
+     */
+    @Test
+    void pagePdfRequest_shouldRenderExactlyTheResolvedPagesInTheirOrder(@TempDir Path folder) throws Exception {
+        // Sorted by name, the folder reads 1.tif, 10.tif, 1a.tif, 2.tif: 10.tif sorts between the selected pages, 1a.tif is not indexed
+        for (String name : List.of("1.tif", "10.tif", "1a.tif", "2.tif")) {
+            Files.writeString(folder.resolve(name), "x");
+        }
+        List<Path> pages = List.of(folder.resolve("2.tif"), folder.resolve("1.tif"));
+        SinglePdfRequest request = ViewManager.pagePdfRequest(resolvedPages(pages), Map.of("imageSource", folder.toString()));
+        assertEquals(List.of(pages.get(0).toUri(), pages.get(1).toUri()), imageUris(request));
+    }
+
+    /**
+     * @see ViewManager#pagePdfRequest(ResolvedMediaFile, Map)
+     * @verifies hand over paths with percent and hash encoded once
+     */
+    @Test
+    void pagePdfRequest_shouldHandOverPathsWithPercentAndHashEncodedOnce(@TempDir Path folder) throws Exception {
+        List<Path> pages = List.of(folder.resolve("seite%2001.tif"), folder.resolve("a#b.tif"), folder.resolve("seite 03.tif"));
+        for (Path page : pages) {
+            Files.writeString(page, "x");
+        }
+        SinglePdfRequest request = ViewManager.pagePdfRequest(resolvedPages(pages), Map.of());
+        assertEquals(folder + "/seite%252001.tif$" + folder + "/a%23b.tif$" + folder + "/seite 03.tif", request.getImages());
+        assertEquals(pages.stream().map(Path::toUri).toList(), imageUris(request));
+    }
+
+    private static List<URI> imageUris(SinglePdfRequest request) throws IllegalPathSyntaxException {
+        List<URI> ret = new ArrayList<>();
+        for (PageSource source : request.getPageSources()) {
+            ret.add(source.getImageUri());
+        }
+        return ret;
+    }
+
+    private static ResolvedMediaFile resolvedPages(List<Path> paths) {
+        return new ResolvedMediaFile(PI_KLEIUNIV, MediaFileKind.PAGE_PDF, paths.stream().map(p -> p.getFileName().toString()).toList(), paths,
+                null, AccessPermission.granted(), RequiredPrivileges.of(), true);
+    }
+
+    private static HttpServletRequest anonymousRequest() {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("192.0.2.1");
+        return request;
     }
 
     private static ResolvedMediaFile pagePdf(AccessPermission access) {
