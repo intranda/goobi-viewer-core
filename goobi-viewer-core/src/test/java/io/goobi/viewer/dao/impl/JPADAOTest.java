@@ -3583,6 +3583,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void deleteViewerMessagesBefore_shouldDeleteViewerMessagesBeforeDate() throws DAOException {
         IDAO dao = DataManager.getInstance().getDao();
+        long before = dao.getViewerMessageCount(Collections.emptyMap());
 
         ViewerMessage task1 = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
         task1.setMessageId("ID:florian-test:0.0.0");
@@ -3615,11 +3616,11 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         dao.addViewerMessage(task3);
         dao.addViewerMessage(task4);
 
-        assertEquals(4, dao.getViewerMessageCount(Collections.emptyMap()));
+        assertEquals(before + 4, dao.getViewerMessageCount(Collections.emptyMap()));
         int deleted = dao.deleteViewerMessagesBefore(LocalDateTime.of(2023, 1, 3, 11, 00));
         assertEquals(2, deleted);
         assertEquals(null, dao.getViewerMessageByMessageID("ID:florian-test:0.0.0"));
-        assertEquals(2, dao.getViewerMessageCount(Collections.emptyMap()));
+        assertEquals(before + 2, dao.getViewerMessageCount(Collections.emptyMap()));
     }
 
     /**
