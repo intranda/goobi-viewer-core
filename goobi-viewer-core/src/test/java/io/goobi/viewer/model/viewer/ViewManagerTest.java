@@ -24,6 +24,8 @@ package io.goobi.viewer.model.viewer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,10 +33,14 @@ import static org.mockito.Mockito.times;
 
 import java.awt.Dimension;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -53,6 +59,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
@@ -1547,6 +1554,44 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
         SinglePdfRequest request = ViewManager.pagePdfRequest(resolvedPages(pages), Map.of());
         assertEquals(folder + "/seite%252001.tif$" + folder + "/a%23b.tif$" + folder + "/seite 03.tif", request.getImages());
         assertEquals(pages.stream().map(Path::toUri).toList(), imageUris(request));
+    }
+
+    /**
+     * @see ViewManager#writePdf(ViewManager.PdfWriter, java.io.OutputStream)
+     * @verifies close output when writing fails
+     */
+    @Test
+    void writePdf_shouldCloseOutputWhenWritingFails() throws Exception {
+        PipedInputStream in = new PipedInputStream();
+        PipedOutputStream out = new PipedOutputStream(in);
+        Thread writer = new Thread(() -> ViewManager.writePdf(target -> {
+            target.write(1);
+            throw new ContentLibException("pdf cannot be created");
+        }, out));
+        writer.start();
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            assertEquals(1, in.read());
+            assertEquals(-1, in.read());
+        });
+        writer.join();
+
+        OutputStream failing = Mockito.mock(OutputStream.class);
+        assertThrows(IllegalStateException.class, () -> ViewManager.writePdf(target -> {
+            throw new IllegalStateException("unexpected");
+        }, failing));
+        Mockito.verify(failing).close();
+    }
+
+    /**
+     * @see ViewManager#writePdf(ViewManager.PdfWriter, java.io.OutputStream)
+     * @verifies close output after writing
+     */
+    @Test
+    void writePdf_shouldCloseOutputAfterWriting() throws Exception {
+        OutputStream out = Mockito.mock(OutputStream.class);
+        ViewManager.writePdf(target -> target.write(1), out);
+        Mockito.verify(out).write(1);
+        Mockito.verify(out).close();
     }
 
     private static List<URI> imageUris(SinglePdfRequest request) throws IllegalPathSyntaxException {

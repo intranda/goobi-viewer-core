@@ -3902,18 +3902,52 @@ public class ViewManager implements Serializable {
             folders.put("pdfSource", DataFileTools.getPdfFolder(this.pi).toAbsolutePath().toString());
             folders.put("altoSource", DataFileTools.getAltoFolder(this.pi).toAbsolutePath().toString());
             SinglePdfRequest request = pagePdfRequest(resolved.get(), folders);
-            executor.submit(() -> {
-                try {
-                    new GetPdfAction().writePdf(request, ContentServerConfiguration.getInstance(), out);
-                } catch (URISyntaxException | ContentLibException | IOException e) {
-                    logger.error("Error creating page range pdf", e);
-                }
-            });
+            executor.submit(() -> writePdf(target -> new GetPdfAction().writePdf(request, ContentServerConfiguration.getInstance(), target), out));
             Faces.sendFile(in, filename, true);
         } catch (PresentationException | IOException | URISyntaxException | IndexUnreachableException e) {
             logger.error("Error creating page range pdf", e);
         }
 
+    }
+
+    /**
+     * Writes a pdf into the output.
+     */
+    @FunctionalInterface
+    interface PdfWriter {
+
+        /**
+         * Writes the pdf.
+         *
+         * @param out target stream
+         * @throws URISyntaxException if a source cannot be converted to a uri
+         * @throws ContentLibException if the pdf cannot be created
+         * @throws IOException if the pdf cannot be written
+         */
+        void write(OutputStream out) throws URISyntaxException, ContentLibException, IOException;
+    }
+
+    /**
+     * Writes a pdf into the output and closes the output in any case, so that a reader on the other side of a pipe does not wait forever when
+     * the pdf cannot be written.
+     *
+     * @param writer writes the pdf
+     * @param out target stream
+     * @should close output when writing fails
+     * @should close output after writing
+     */
+    static void writePdf(PdfWriter writer, OutputStream out) {
+        try {
+            writer.write(out);
+        } catch (URISyntaxException | ContentLibException | IOException e) {
+            logger.error("Error creating page range pdf", e);
+        } finally {
+            try {
+                out.close();
+            } catch (IOException e) {
+                logger.debug("Page range pdf stream cannot be closed: {}", e.getMessage());
+            }
+        }
     }
 
     /**
