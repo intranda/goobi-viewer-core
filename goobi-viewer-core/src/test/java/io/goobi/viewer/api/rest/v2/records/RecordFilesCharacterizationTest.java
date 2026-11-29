@@ -64,6 +64,8 @@ class RecordFilesCharacterizationTest extends AbstractRestApiTest {
     private static final String BASE_TIF = "00000015";
     /** Page of {@link MediaTestRecords#RESTRICTED_PI} with ALTO and plain text. */
     private static final String BASE_RESTRICTED = "a,b_03";
+    /** German CMDI file of {@link MediaTestRecords#OPEN_PI}. */
+    private static final String CMDI_DE = "mediatest_open_de.xml";
 
     @BeforeEach
     @Override
@@ -93,15 +95,17 @@ class RecordFilesCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the space encoded as '+', as the viewer encodes it in image urls, is taken literally by the access check, which finds
-     * no page and denies the open text.
+     * The space encoded as '+', as the viewer encodes it in image urls, is decoded like '%20'.
      *
      * @see RecordFilesResource#getAlto(String)
-     * @verifies return 403 for plus encoded space in file name of open record
+     * @verifies return alto xml for plus encoded space in file name of open record
      */
     @Test
-    void getAlto_shouldReturn403ForPlusEncodedSpaceInFileNameOfOpenRecord() {
-        assertDenied(files(MediaTestRecords.OPEN_PI, "alto", "seite+01.xml"));
+    void getAlto_shouldReturnAltoXmlForPlusEncodedSpaceInFileNameOfOpenRecord() {
+        try (Response response = get(files(MediaTestRecords.OPEN_PI, "alto", "seite+01.xml"))) {
+            assertEquals(200, response.getStatus());
+            assertTrue(response.readEntity(String.class).contains("<alto"));
+        }
     }
 
     /**
@@ -114,32 +118,33 @@ class RecordFilesCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the plain text file of the page is never delivered; the ALTO file name passes the access check and its text is
-     * converted from ALTO, although a plain text file with the same base name exists.
+     * The page named by its ALTO file name delivers the stored plain text file with the same base name instead of text converted from ALTO.
      *
      * @see RecordFilesResource#getPlaintext(String)
-     * @verifies return text converted from alto for alto file name
+     * @verifies return stored text for alto file name
      */
     @Test
-    void getPlaintext_shouldReturnTextConvertedFromAltoForAltoFileName() {
+    void getPlaintext_shouldReturnStoredTextForAltoFileName() {
         try (Response response = get(files(MediaTestRecords.OPEN_PI, "plaintext", BASE_TIF + ".xml"))) {
             assertEquals(200, response.getStatus());
             assertEquals("text/plain;charset=UTF-8", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals("mediatestalto15", response.readEntity(String.class));
+            assertEquals("mediatestfulltext15", response.readEntity(String.class));
         }
     }
 
     /**
-     * Pins current behaviour: the indexer stores no plain text file name when ALTO exists, so the access check finds no page for the plain text
-     * file name and denies it.
+     * The indexer stores no plain text file name when ALTO exists; the plain text file name is found through the ALTO file name of its page.
      *
      * @see RecordFilesResource#getPlaintext(String)
-     * @verifies return 403 for plain text file name of open record
+     * @verifies return stored text for plain text file name of open record
      */
     @Test
-    void getPlaintext_shouldReturn403ForPlainTextFileNameOfOpenRecord() {
-        assertDenied(files(MediaTestRecords.OPEN_PI, "plaintext", BASE_TIF + ".txt"));
+    void getPlaintext_shouldReturnStoredTextForPlainTextFileNameOfOpenRecord() {
+        try (Response response = get(files(MediaTestRecords.OPEN_PI, "plaintext", BASE_TIF + ".txt"))) {
+            assertEquals(200, response.getStatus());
+            assertEquals("mediatestfulltext15", response.readEntity(String.class));
+        }
     }
 
     /**
@@ -199,18 +204,30 @@ class RecordFilesCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the CMDI document is delivered as plain text although it is XML (v1 delivers it as octet stream).
+     * Pins current behaviour: the CMDI document is delivered as plain text although it is XML (v1 delivers it as octet stream). The file name
+     * is the name of the CMDI file the language selects.
      *
      * @see RecordFilesResource#getCMDI(String, String)
      * @verifies return german cmdi as plain text for lang de
      */
     @Test
     void getCMDI_shouldReturnGermanCmdiAsPlainTextForLangDe() {
-        try (Response response = get(files(MediaTestRecords.OPEN_PI, "cmdi", MediaTestRecords.NAME_TIF) + "?lang=de")) {
+        try (Response response = get(files(MediaTestRecords.OPEN_PI, "cmdi", CMDI_DE) + "?lang=de")) {
             assertEquals(200, response.getStatus());
             assertEquals("text/plain", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
             assertTrue(response.readEntity(String.class).contains("<CMD"));
+        }
+    }
+
+    /**
+     * @see RecordFilesResource#getCMDI(String, String)
+     * @verifies return 404 for page file name
+     */
+    @Test
+    void getCMDI_shouldReturn404ForPageFileName() {
+        try (Response response = get(files(MediaTestRecords.OPEN_PI, "cmdi", MediaTestRecords.NAME_TIF) + "?lang=de")) {
+            assertEquals(404, response.getStatus());
         }
     }
 

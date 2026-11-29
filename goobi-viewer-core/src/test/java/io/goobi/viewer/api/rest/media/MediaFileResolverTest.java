@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,6 +115,10 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     private static MediaRequest request(String pi, MediaFileKind kind, String rawParam) throws NoSuchMethodException {
         return new MediaRequest(pi, kind, rawParam, Map.of(), kind == MediaFileKind.PAGE_IMAGE ? infoMethod() : null, anonymous());
+    }
+
+    private static MediaRequest languageRequest(String pi, MediaFileKind kind, String rawParam, String language) {
+        return new MediaRequest(pi, kind, rawParam, Map.of(), null, anonymous(), false, language);
     }
 
     private ResolvedMediaFile resolveImage(String pi, String name) throws Exception {
@@ -404,8 +409,8 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
         String range = encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_COMMA);
         assertFalse(resolver.resolve(request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PAGE_PDF, range)).granted());
-        assertFalse(resolver.resolve(request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.TEI, encode(MediaTestRecords.RESTRICTED_PI + "_de.xml")))
-                .granted());
+        assertFalse(resolver.resolve(languageRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.TEI,
+                encode(MediaTestRecords.RESTRICTED_PI + "_de.xml"), "de")).granted());
     }
 
     /**
@@ -414,19 +419,19 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void resolve_shouldConfineNonIndexedKindsToFolder() throws Exception {
-        ResolvedMediaFile tei = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, encode(TEI_FILE)));
+        ResolvedMediaFile tei = resolver.resolve(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, encode(TEI_FILE), "de"));
         assertEquals(DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getTeiFolder())
                 .resolve(TEI_FILE), tei.path());
         assertTrue(tei.granted());
         assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, MediaTestRecords.NAME_SOURCE_FILE)).granted());
 
         for (String raw : List.of("..", "..%2F" + TEI_FILE, "..%5C" + TEI_FILE)) {
-            MediaRequest req = request(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, raw);
+            MediaRequest req = languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, raw, "de");
             assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), raw);
         }
         MediaRequest sourceEscape = request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, "..%2F..%2Fmedia%2Fmediatest_open%2Fseite+01.jpg");
         assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(sourceEscape));
-        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "fehlt.xml"));
+        assertNotFound(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "fehlt.xml", "de"));
 
         Path taskFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI).resolve(TASK_ID));
         Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
@@ -590,5 +595,212 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     void resolve_shouldThrowIllegalArgumentExceptionForExternalImage() throws Exception {
         MediaRequest req = request(null, MediaFileKind.EXTERNAL_IMAGE, "https%3A%2F%2Fexample.org%2Fa.jpg");
         assertThrows(IllegalArgumentException.class, () -> resolver.resolve(req));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve plain text requested by alto name to stored text file
+     */
+    @Test
+    void resolve_shouldResolvePlainTextRequestedByAltoNameToStoredTextFile() throws Exception {
+        Path fulltextFolder =
+                DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getFulltextFolder());
+        for (String raw : List.of(encode("seite 01.xml"), encode("seite 01.txt"), encode("x@7.xml"))) {
+            ResolvedMediaFile text = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, raw));
+            String expected = FilenameUtils.getBaseName(MediaFileName.canonicalize(raw)) + ".txt";
+            assertEquals(fulltextFolder.resolve(expected), text.path(), raw);
+            assertTrue(text.granted(), raw);
+        }
+        assertFalse(resolver.resolve(request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PLAINTEXT, encode("a,b_03.xml"))).granted());
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, encode("a,b_03")));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve plain text to alto file if no stored text file exists
+     */
+    @Test
+    void resolve_shouldResolvePlainTextToAltoFileIfNoStoredTextFileExists() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        Mockito.doReturn("fulltext_fehlt").when(config).getFulltextFolder();
+        Mockito.doReturn("fulltext_crowd_fehlt").when(config).getFulltextCrowdsourcingFolder();
+        Path altoFolder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, config.getAltoFolder());
+        for (String name : List.of("seite 01.xml", "seite 01.txt")) {
+            ResolvedMediaFile text = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, encode(name)));
+            assertEquals(altoFolder.resolve("seite 01.xml"), text.path(), name);
+        }
+        // The restricted page is denied by the documents that list its ALTO file
+        ResolvedMediaFile restricted = resolver.resolve(request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PLAINTEXT, encode("a,b_03.txt")));
+        assertEquals("a,b_03.xml", restricted.path().getFileName().toString());
+        assertFalse(restricted.granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies reject transcript names with other extension
+     */
+    @Test
+    void resolve_shouldRejectTranscriptNamesWithOtherExtension() throws Exception {
+        MediaRequest json = request(MediaTestRecords.OPEN_PI, MediaFileKind.TRANSCRIPT_JSON, "00000001.vtt");
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(json));
+        MediaRequest vtt = request(MediaTestRecords.OPEN_PI, MediaFileKind.TRANSCRIPT_VTT, "00000001.json");
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(vtt));
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.TRANSCRIPT_JSON, MediaTestRecords.NAME_TRANSCRIPT_JSON))
+                .granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies decide record level texts on record
+     */
+    @Test
+    void resolve_shouldDecideRecordLevelTextsOnRecord() throws Exception {
+        for (MediaFileKind kind : List.of(MediaFileKind.ALTO, MediaFileKind.PLAINTEXT)) {
+            ResolvedMediaFile open = resolver.resolve(request(MediaTestRecords.OPEN_PI, kind, null));
+            assertTrue(open.granted(), kind.name());
+            assertTrue(open.paths().isEmpty(), kind.name());
+            assertTrue(open.requiredPrivileges().contains(IPrivilegeHolder.PRIV_VIEW_FULLTEXT), kind.name());
+            assertFalse(resolver.resolve(request(MediaTestRecords.RESTRICTED_PI, kind, null)).granted(), kind.name());
+            assertNotFound(request("mediatest_unbekannt", kind, null));
+            assertNotFound(request("..", kind, null));
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies select language file by language and not by requested name
+     */
+    @Test
+    void resolve_shouldSelectLanguageFileByLanguageAndNotByRequestedName() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        Path teiFolder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, config.getTeiFolder());
+        assertEquals(teiFolder.resolve("mediatest_open_de.xml"), resolver.resolve(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI,
+                null, "de")).path());
+        assertEquals(teiFolder.resolve("mediatest_open_en.xml"), resolver.resolve(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI,
+                null, "EN")).path());
+        assertEquals(teiFolder.resolve("mediatest_open_de.xml"), resolver.resolve(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI,
+                null, "ger")).path());
+        ResolvedMediaFile cmdi = resolver.resolve(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.CMDI, "mediatest_open_de.xml", "de"));
+        assertEquals(DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, config.getCmdiFolder()).resolve("mediatest_open_de.xml"), cmdi.path());
+        assertEquals(List.of("mediatest_open_de.xml"), cmdi.indexedNames());
+        assertTrue(cmdi.granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw invalid name for unknown language
+     */
+    @Test
+    void resolve_shouldThrowInvalidNameForUnknownLanguage() throws Exception {
+        for (String language : new String[] { null, "", "xx", "d", "deu1", "de\"", "de]", "../de", "d e" }) {
+            MediaRequest req = languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, null, language);
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), language);
+        }
+        MediaRequest cmdi = languageRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.CMDI, null, "xx");
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(cmdi));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found if requested name is not the language file
+     */
+    @Test
+    void resolve_shouldThrowNotFoundIfRequestedNameIsNotTheLanguageFile() throws Exception {
+        assertNotFound(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.CMDI, encode(MediaTestRecords.NAME_TIF), "de"));
+        assertNotFound(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.CMDI, "mediatest_open_de.xml", "en"));
+        assertNotFound(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.CMDI, "mediatest_restricted_de.xml", "de"));
+        assertNotFound(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "mediatest_open_en.xml", "de"));
+        MediaRequest traversal = languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.CMDI, "..%2Fmediatest_open_de.xml", "de");
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(traversal));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve tei without file if record has none in language
+     */
+    @Test
+    void resolve_shouldResolveTeiWithoutFileIfRecordHasNoneInLanguage() throws Exception {
+        ResolvedMediaFile tei = resolver.resolve(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, null, "fr"));
+        assertTrue(tei.granted());
+        assertTrue(tei.paths().isEmpty());
+        assertTrue(tei.indexedNames().isEmpty());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found if record has no cmdi in language
+     */
+    @Test
+    void resolve_shouldThrowNotFoundIfRecordHasNoCmdiInLanguage() throws Exception {
+        assertNotFound(languageRequest(MediaTestRecords.OPEN_PI, MediaFileKind.CMDI, null, "en"));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies deny language file of restricted record before looking for it
+     */
+    @Test
+    void resolve_shouldDenyLanguageFileOfRestrictedRecordBeforeLookingForIt() throws Exception {
+        ResolvedMediaFile cmdi = resolver.resolve(languageRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.CMDI, "fehlt.xml", "fr"));
+        assertFalse(cmdi.granted());
+        assertTrue(cmdi.paths().isEmpty());
+        assertFalse(resolver.resolve(languageRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.TEI, null, "de")).granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve mei named in index
+     */
+    @Test
+    void resolve_shouldResolveMeiNamedInIndex() throws Exception {
+        ResolvedMediaFile none = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.MEI, null));
+        assertTrue(none.granted());
+        assertTrue(none.paths().isEmpty());
+        assertTrue(none.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_METADATA));
+
+        Path meiFolder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, "mei");
+        boolean created = !Files.exists(meiFolder);
+        Path meiFile = meiFolder.resolve("noten.xml");
+        try {
+            Files.createDirectories(meiFolder);
+            Files.writeString(meiFile, "<mei/>");
+            Mockito.doReturn(Optional.of("mei/" + MediaTestRecords.OPEN_PI + "/noten.xml")).when(lookup)
+                    .findRecordFieldValue(MediaTestRecords.OPEN_PI, SolrConstants.FILENAME_MEI);
+            assertEquals(meiFile, resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.MEI, null)).path());
+
+            Mockito.doReturn(Optional.of("../../alto/" + MediaTestRecords.OPEN_PI + "/00000015.xml")).when(lookup)
+                    .findRecordFieldValue(MediaTestRecords.OPEN_PI, SolrConstants.FILENAME_MEI);
+            assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.MEI, null));
+        } finally {
+            Files.deleteIfExists(meiFile);
+            if (created) {
+                Files.deleteIfExists(meiFolder);
+            }
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#locateRecordFile(String, List, String)
+     * @verifies find file in first folder that contains it
+     */
+    @Test
+    void locateRecordFile_shouldFindFileInFirstFolderThatContainsIt() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        Path altoFolder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, config.getAltoFolder());
+        assertEquals(Optional.of(altoFolder.resolve("x@7.xml")), MediaFileResolver.locateRecordFile(MediaTestRecords.OPEN_PI,
+                List.of(config.getAltoCrowdsourcingFolder(), config.getAltoFolder()), "x@7.xml"));
+        assertEquals(Optional.empty(), MediaFileResolver.locateRecordFile(MediaTestRecords.OPEN_PI, List.of(config.getAltoFolder()), "fehlt.xml"));
+    }
+
+    /**
+     * @see MediaFileResolver#locateRecordFile(String, List, String)
+     * @verifies not leave the folder
+     */
+    @Test
+    void locateRecordFile_shouldNotLeaveTheFolder() throws Exception {
+        String altoFolder = DataManager.getInstance().getConfiguration().getAltoFolder();
+        for (String name : new String[] { "..", ".", "", "../mediatest_restricted/a,b_03.xml", "..\\mediatest_restricted\\a,b_03.xml" }) {
+            assertEquals(Optional.empty(), MediaFileResolver.locateRecordFile(MediaTestRecords.OPEN_PI, List.of(altoFolder), name), name);
+        }
     }
 }

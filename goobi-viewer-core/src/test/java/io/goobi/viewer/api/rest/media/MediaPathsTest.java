@@ -221,6 +221,29 @@ class MediaPathsTest {
     }
 
     /**
+     * @see MediaPaths#firstNameWithSuffix(Path, List)
+     * @verifies prefer earlier suffix and sort names
+     */
+    @Test
+    void firstNameWithSuffix_shouldPreferEarlierSuffixAndSortNames() throws IOException {
+        Files.writeString(tmp.resolve("b_de.xml"), "x");
+        Files.writeString(tmp.resolve("a_de.xml"), "x");
+        Files.writeString(tmp.resolve("z_ger.xml"), "x");
+        assertEquals(Optional.of("z_ger.xml"), MediaPaths.firstNameWithSuffix(tmp, List.of("_ger.xml", "_de.xml")));
+        assertEquals(Optional.of("a_de.xml"), MediaPaths.firstNameWithSuffix(tmp, List.of("_de.xml")));
+        assertEquals(Optional.empty(), MediaPaths.firstNameWithSuffix(tmp, List.of("_fre.xml", "_fr.xml")));
+    }
+
+    /**
+     * @see MediaPaths#firstNameWithSuffix(Path, List)
+     * @verifies return empty for missing folder
+     */
+    @Test
+    void firstNameWithSuffix_shouldReturnEmptyForMissingFolder() throws IOException {
+        assertEquals(Optional.empty(), MediaPaths.firstNameWithSuffix(tmp.resolve("fehlt"), List.of("_de.xml")));
+    }
+
+    /**
      * @see MediaPaths#isGif(Path)
      * @verifies require extension and signature
      */

@@ -17,8 +17,6 @@ v1 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalIm
 v1 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v1 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v1 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
-v1 GET /records/{pi}/alto # RecordResource#getAlto
-v1 GET /records/{pi}/cmdi/{lang} # RecordResource#getCmdiLanguage
 v1 GET /records/{pi}/files/3d/{filename} # ObjectResource#getObject
 v1 GET /records/{pi}/files/3d/{filename}//{subfolder}/{subsubfolder}/{auxfilename} # ObjectResource#getObjectResource2
 v1 GET /records/{pi}/files/3d/{filename}/info.json # ObjectResource#getInfo
@@ -26,21 +24,11 @@ v1 GET /records/{pi}/files/3d/{filename}/scene.svx.json # ObjectResource#getScen
 v1 GET /records/{pi}/files/3d/{filename}/{subfolder}//{auxfilename} # ObjectResource#getObjectResource2
 v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{auxfilename} # ObjectResource#getObjectResource
 v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{subsubfolder}/{auxfilename} # ObjectResource#getObjectResource
-v1 GET /records/{pi}/files/alto/{filename} # RecordFileResource#getAlto
 v1 GET /records/{pi}/files/audio/{mimetype}/{filename} # MediaResource#serveAudioContent
-v1 GET /records/{pi}/files/cmdi/{filename} # RecordFileResource#getCMDI
 v1 GET /records/{pi}/files/media/{filename} # RecordFileResource#getMediaFile
-v1 GET /records/{pi}/files/mei # RecordFileResource#getMEI
-v1 GET /records/{pi}/files/plaintext/{filename} # RecordFileResource#getPlaintext
 v1 GET /records/{pi}/files/resources/{taskId}/{path: .+} # RecordFileResource#getDownloadedResource
 v1 GET /records/{pi}/files/source/{filename} # RecordFileResource#getSourceFile
-v1 GET /records/{pi}/files/tei/{filename} # RecordFileResource#getTEI
-v1 GET /records/{pi}/files/transcript/vtt/{filename} # RecordFileResource#getVttTranscript
-v1 GET /records/{pi}/files/transcript/{filename} # RecordFileResource#getTranscript
 v1 GET /records/{pi}/files/video/{mimetype}/{filename} # MediaResource#serveVideoContent
-v1 GET /records/{pi}/plaintext # RecordResource#getPlaintext
-v1 GET /records/{pi}/tei # RecordResource#getTei
-v1 GET /records/{pi}/tei/{lang} # RecordResource#getTeiLanguage
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # TempMediaImageResource#redirectToCanonicalImageInfo
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # TempMediaImageResource#getGif
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # TempMediaImageResource#getPdf
@@ -67,8 +55,4 @@ v2 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalIm
 v2 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v2 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v2 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
-v2 GET /records/{pi}/files/alto/{filename} # RecordFilesResource#getAlto
-v2 GET /records/{pi}/files/cmdi/{filename} # RecordFilesResource#getCMDI
-v2 GET /records/{pi}/files/plaintext/{filename} # RecordFilesResource#getPlaintext
 v2 GET /records/{pi}/files/source/{filename} # RecordFilesResource#getSourceFile
-v2 GET /records/{pi}/files/tei/{filename} # RecordFilesResource#getTEI

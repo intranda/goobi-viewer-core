@@ -33,6 +33,7 @@ import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.exceptions.AccessDeniedException;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.HTTPException;
@@ -260,7 +261,8 @@ class DataFileToolsTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void loadTei_shouldReturnTEIXMLStringContainingTEINamespaceForGivenDocumentAndLanguage() throws IOException {
-        String tei = DataFileTools.loadTei("DE_2013_Riedel_PolitikUndCo_241__248", "eng");
+        // The record must be in the index, since the full-text access of the record is checked before its TEI is read
+        String tei = DataFileTools.loadTei(MediaTestRecords.OPEN_PI, "eng");
         Assertions.assertNotNull(tei);
         Assertions.assertTrue(tei.contains("<TEI xmlns="));
     }

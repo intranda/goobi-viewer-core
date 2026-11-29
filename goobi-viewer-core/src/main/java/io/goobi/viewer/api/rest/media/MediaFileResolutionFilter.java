@@ -50,6 +50,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.faces.validators.PIValidator;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
 import jakarta.annotation.Priority;
@@ -85,6 +86,10 @@ import jakarta.ws.rs.ext.Provider;
  * <li>{@link MediaFileKind#EXTERNAL_RESOURCE}: <code>taskId</code>, file name parameter (the path below the task folder)</li>
  * <li>{@link MediaFileKind#TEMP_MEDIA}: <code>folder</code>, file name parameter</li>
  * </ul>
+ * A binding whose parameter is {@link MediaFileBinding#NO_FILE_NAME} passes no file name; such routes are resolved on record level (see
+ * {@link MediaFileResolver#resolve(MediaRequest)}). For {@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI}, the language is taken from the
+ * path parameter <code>lang</code>, else from the query parameter <code>lang</code>, else from the locale of the request (routes that name no
+ * file) or the viewer locale of the session (file routes).
  *
  * <p>The resolution is stored in the request property {@link MediaFiles#PROPERTY}. Errors are answered with a fixed message per status,
  * never with a path, a file name, a query or an exception text: invalid name or record identifier 400, file not found 404, access denied or
@@ -122,6 +127,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
     static final String PARAM_AUX_FILENAME = "auxfilename";
     static final String PARAM_TASK_ID = "taskId";
     static final String PARAM_FOLDER = "folder";
+    static final String PARAM_LANGUAGE = "lang";
 
     /** Path parameters of IIIF image routes, copied to request attributes with the prefix {@value #ATTRIBUTE_PREFIX_IIIF}. */
     private static final List<String> IIIF_PARAMETERS = List.of("region", "size", "rotation", "format");
@@ -238,6 +244,9 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should hit session cache
      * @should deliver resolved file to bound resource
      * @should account for every file delivering route
+     * @should pass no file name for routes that name no file
+     * @should abort 400 if file name parameter is missing
+     * @should take language from path then query then locale
      */
     @Override
     public void filter(ContainerRequestContext request) {
@@ -262,8 +271,17 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
             }
         }
         setIiifAttributes(decodedParams);
-        String rawParam = rawParam(kind, binding.param(), rawParams);
-        MediaRequest mediaRequest = new MediaRequest(pi, kind, rawParam, decodedParams, method, AccessContext.of(servletRequest));
+        String rawParam = null;
+        if (!MediaFileBinding.NO_FILE_NAME.equals(binding.param())) {
+            rawParam = rawParam(kind, binding.param(), rawParams);
+            if (rawParam == null) {
+                abort(request, Status.BAD_REQUEST);
+                return;
+            }
+        }
+        String language = kind == MediaFileKind.TEI || kind == MediaFileKind.CMDI ? language(decodedParams, uriInfo, rawParam == null) : null;
+        MediaRequest mediaRequest =
+                new MediaRequest(pi, kind, rawParam, decodedParams, method, AccessContext.of(servletRequest), false, language);
         try {
             ResolvedMediaFile resolved;
             try {
@@ -383,6 +401,23 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
                 servletRequest.setAttribute(ATTRIBUTE_PREFIX_IIIF + name, value);
             }
         }
+    }
+
+    /**
+     * Returns the requested language: the path parameter <code>lang</code>, else the query parameter <code>lang</code>, else the language of the
+     * request locale for routes that name no file, or of the viewer locale of the session for file routes.
+     */
+    private String language(Map<String, String> decodedParams, UriInfo uriInfo, boolean recordLevel) {
+        String ret = decodedParams.get(PARAM_LANGUAGE);
+        MultivaluedMap<String, String> queryParams = uriInfo.getQueryParameters(true);
+        if (ret == null && queryParams != null) {
+            ret = queryParams.getFirst(PARAM_LANGUAGE);
+        }
+        if (ret == null) {
+            Locale locale = recordLevel && servletRequest != null ? servletRequest.getLocale() : BeanUtils.getLocale();
+            ret = locale != null ? locale.getLanguage() : null;
+        }
+        return ret;
     }
 
     /**

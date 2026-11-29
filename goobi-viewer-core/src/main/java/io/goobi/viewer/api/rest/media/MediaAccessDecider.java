@@ -74,6 +74,8 @@ import jakarta.ws.rs.Path;
  * <td>every document listing the file, including the work thumbnail</td></tr>
  * <tr><td>PAGE_PDF</td><td>VIEW_IMAGES and DOWNLOAD_PAGE_PDF*</td><td>every document listing each page</td></tr>
  * <tr><td>ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT</td><td>VIEW_FULLTEXT</td><td>every document listing the file</td></tr>
+ * <tr><td>ALTO, PLAINTEXT: routes that name no file (whole record)</td><td>VIEW_FULLTEXT</td><td>record; the route checks each page in
+ * addition</td></tr>
  * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES* for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES (see
  * {@link #mediaDownloadPrivileges(String)}; {@link #requiredPrivileges(MediaFileKind, Method, Map, Configuration)} returns the latter)</td>
  * <td>every document listing the file</td></tr>
@@ -325,6 +327,22 @@ public class MediaAccessDecider {
         if (req.kind().indexed()) {
             throw new IllegalArgumentException("Files of kind " + req.kind() + " must be decided by their index documents");
         }
+        return decideForRecord(req.pi(), req.access(), privileges);
+    }
+
+    /**
+     * Decides whether the privileges are granted for the record of the request, whatever the kind; for routes that name no file and for the
+     * language dependent kinds.
+     *
+     * @param req media request carrying the record identifier and the access context
+     * @param privileges required privileges
+     * @return the first denied permission; otherwise the first granted one
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if the license types cannot be loaded
+     * @throws MediaFileNotFoundException if the record does not exist
+     * @should check record for routes that name no file
+     */
+    public AccessPermission decideRecord(MediaRequest req, RequiredPrivileges privileges) throws IndexUnreachableException, DAOException {
         return decideForRecord(req.pi(), req.access(), privileges);
     }
 

@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -50,12 +51,16 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
+import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.solr.SolrConstants;
 
 /**
  * Resolves a requested media file to a confined path and decides access to it, in this order: canonicalization of the raw name, lookup in the
  * index (or the folder for kinds without index entries), check that the indexed file fits the requested kind, confinement of the path built
  * from the indexed name, access decision.
+ *
+ * <p>Routes that name no file, and the language dependent kinds {@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI}, are resolved on
+ * record level instead (see {@link #resolve(MediaRequest)}).
  *
  * <p>Resolutions of record files are cached in the session of the access context, keyed by kind, required privileges, record and canonical
  * requested name. A cached resolution is only used while its paths are still confined to their folders. Not found results are not cached.
@@ -79,6 +84,13 @@ public class MediaFileResolver {
     private static final String MIMETYPE_PREFIX_VIDEO = "video/";
     private static final Set<String> AUDIO_EXTENSIONS = Set.of("mp3", "mpga", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac");
     private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "m4v", "webm", "ogv", "mov", "mkv");
+    /** Kinds whose routes may name no file; see {@link #resolve(MediaRequest)}. */
+    private static final Set<MediaFileKind> RECORD_LEVEL_KINDS =
+            Set.of(MediaFileKind.ALTO, MediaFileKind.PLAINTEXT, MediaFileKind.TEI, MediaFileKind.CMDI, MediaFileKind.MEI);
+    /** Kinds whose file is chosen by the language of the request. */
+    private static final Set<MediaFileKind> LANGUAGE_KINDS = Set.of(MediaFileKind.TEI, MediaFileKind.CMDI);
+    private static final Pattern LANGUAGE_CODE = Pattern.compile("[a-z]{2,3}");
+    private static final String LANGUAGE_FILE_SUFFIX = ".xml";
 
     private final MediaIndexLookup lookup;
     private final MediaAccessDecider decider;
@@ -149,6 +161,20 @@ public class MediaFileResolver {
     /**
      * Resolves the requested file and decides access to it.
      *
+     * <p>Some kinds are resolved on record level: access is decided for the record (see {@link MediaAccessDecider}), and only if it is granted
+     * the file is looked up:
+     * <ul>
+     * <li>{@link MediaFileKind#ALTO} and {@link MediaFileKind#PLAINTEXT} without file name: no file; the route delivers the files of all pages
+     * whose access is granted (see {@link #locateRecordFile(String, List, String)}).</li>
+     * <li>{@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI}: the file of the record for {@link MediaRequest#language()}, the first file in
+     * the folder of the kind, sorted by name, that ends with <code>_&lt;ISO 639-2 code&gt;.xml</code>, else with
+     * <code>_&lt;ISO 639-1 code&gt;.xml</code>. The language must be a language code of the language configuration (else
+     * {@link InvalidMediaFileNameException}). A requested file name never selects the file; it must equal the name of the selected file. A
+     * missing TEI file is no error (the route converts the full texts instead); a missing CMDI file is.</li>
+     * <li>{@link MediaFileKind#MEI} without file name: the file named in {@link SolrConstants#FILENAME_MEI} of the record; none if the record
+     * names none.</li>
+     * </ul>
+     *
      * @param req media request
      * @return the resolved file; access may be denied, which is no error
      * @throws InvalidMediaFileNameException if the raw name violates the canonicalization rules or a page range has more than
@@ -186,6 +212,17 @@ public class MediaFileResolver {
      * @should resolve cms media in its folder
      * @should throw illegal argument exception for external image
      * @should require image privileges without pdf download for pdf page image on image routes of both api versions
+     * @should resolve plain text requested by alto name to stored text file
+     * @should resolve plain text to alto file if no stored text file exists
+     * @should reject transcript names with other extension
+     * @should decide record level texts on record
+     * @should select language file by language and not by requested name
+     * @should throw invalid name for unknown language
+     * @should throw not found if requested name is not the language file
+     * @should resolve tei without file if record has none in language
+     * @should throw not found if record has no cmdi in language
+     * @should deny language file of restricted record before looking for it
+     * @should resolve mei named in index
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -193,7 +230,13 @@ public class MediaFileResolver {
         if (kind == MediaFileKind.EXTERNAL_IMAGE) {
             throw new IllegalArgumentException("External images are not resolved by the media file resolver");
         }
+        if (LANGUAGE_KINDS.contains(kind) || req.rawParam() == null && RECORD_LEVEL_KINDS.contains(kind)) {
+            return resolveRecordLevel(req);
+        }
         List<String> names = canonicalNames(kind, req.rawParam());
+        if (!fitsTranscriptExtension(kind, names.get(0))) {
+            throw new InvalidMediaFileNameException("File name does not fit the requested kind");
+        }
         if (!kind.recordScoped()) {
             return resolveUnscoped(req, names);
         }
@@ -249,6 +292,123 @@ public class MediaFileResolver {
 
     private static boolean isValidPi(String pi) {
         return PIValidator.validatePi(pi) && !StringUtils.containsAny(pi, '/', '\\');
+    }
+
+    private static boolean fitsTranscriptExtension(MediaFileKind kind, String name) {
+        return switch (kind) {
+            case TRANSCRIPT_JSON -> "json".equals(extension(name));
+            case TRANSCRIPT_VTT -> "vtt".equals(extension(name));
+            default -> true;
+        };
+    }
+
+    /**
+     * Resolves a request on record level; see {@link #resolve(MediaRequest)}. The result is not cached.
+     */
+    private ResolvedMediaFile resolveRecordLevel(MediaRequest req)
+            throws IndexUnreachableException, PresentationException, DAOException, IOException {
+        MediaFileKind kind = req.kind();
+        if (!isValidPi(req.pi())) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
+        Language language = LANGUAGE_KINDS.contains(kind) ? language(req.language()) : null;
+        String requestedName = req.rawParam() != null ? MediaFileName.canonicalize(req.rawParam()) : null;
+        Configuration config = DataManager.getInstance().getConfiguration();
+        RequiredPrivileges privileges = decider.requiredPrivileges(req, config);
+        AccessPermission access = decider.decideRecord(req, privileges);
+        if (!access.isGranted()) {
+            return new ResolvedMediaFile(req.pi(), kind, List.of(), List.of(), null, access, privileges, true);
+        }
+
+        Optional<Path> file = Optional.empty();
+        if (language != null) {
+            file = locateLanguageFile(req.pi(), kind, language, config);
+            if (file.isEmpty() && (kind == MediaFileKind.CMDI || requestedName != null)) {
+                throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+            }
+        } else if (kind == MediaFileKind.MEI) {
+            Optional<String> meiName = lookup.findRecordFieldValue(req.pi(), SolrConstants.FILENAME_MEI);
+            if (meiName.isPresent()) {
+                file = locateRecordFile(req.pi(), kind.folderNames(config), FilenameUtils.getName(meiName.get()));
+                if (file.isEmpty()) {
+                    throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+                }
+            }
+        }
+        if (requestedName != null && (file.isEmpty() || !requestedName.equals(file.get().getFileName().toString()))) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
+        List<String> indexedNames = file.map(path -> List.of(path.getFileName().toString())).orElse(List.of());
+        return new ResolvedMediaFile(req.pi(), kind, indexedNames, file.map(List::of).orElse(List.of()), null, access, privileges, true);
+    }
+
+    /**
+     * Returns the language for a requested language code.
+     *
+     * @param code language code; compared ignoring case
+     * @return the language of the language configuration
+     * @throws InvalidMediaFileNameException if the code is no ISO 639 code of the language configuration
+     */
+    private static Language language(String code) {
+        String lowerCode = code != null ? code.toLowerCase(Locale.ROOT) : null;
+        if (lowerCode == null || !LANGUAGE_CODE.matcher(lowerCode).matches()) {
+            throw new InvalidMediaFileNameException("Invalid language");
+        }
+        Language ret = DataManager.getInstance().getLanguageHelper().getLanguage(lowerCode);
+        if (ret == null) {
+            throw new InvalidMediaFileNameException("Unknown language");
+        }
+        return ret;
+    }
+
+    private static Optional<Path> locateLanguageFile(String pi, MediaFileKind kind, Language language, Configuration config)
+            throws IOException, PresentationException, IndexUnreachableException {
+        List<String> suffixes = new ArrayList<>(2);
+        for (String code : new String[] { language.getIsoCode(), language.getIsoCodeOld() }) {
+            if (StringUtils.isNotBlank(code)) {
+                suffixes.add("_" + code + LANGUAGE_FILE_SUFFIX);
+            }
+        }
+        for (String folderName : kind.folderNames(config)) {
+            Path folder = DataFileTools.getDataFolder(pi, folderName);
+            Optional<String> name = MediaPaths.firstNameWithSuffix(folder, suffixes);
+            if (name.isPresent()) {
+                Optional<Path> path = MediaPaths.confine(folder, List.of(name.get()));
+                if (path.isPresent()) {
+                    return path;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Finds an indexed file of a record in the given data folders, confined to its folder.
+     *
+     * <p>For callers that deliver the files of all pages of a record; the names must come from the index, never from a client.
+     *
+     * @param pi record identifier
+     * @param folderNames names of the data folders, the preferred folder first
+     * @param indexedName file name as listed in the index
+     * @return the logical path in the first folder that contains the file as a readable regular file; empty if there is none
+     * @throws IOException on file system errors other than a missing file; the message may contain a path and must not be exposed
+     * @throws PresentationException if the data folder of the record cannot be determined
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should find file in first folder that contains it
+     * @should not leave the folder
+     */
+    public static Optional<Path> locateRecordFile(String pi, List<String> folderNames, String indexedName)
+            throws IOException, PresentationException, IndexUnreachableException {
+        if (StringUtils.isEmpty(indexedName) || StringUtils.containsAny(indexedName, '/', '\\')) {
+            return Optional.empty();
+        }
+        for (String folderName : folderNames) {
+            Optional<Path> path = MediaPaths.confine(DataFileTools.getDataFolder(pi, folderName), List.of(indexedName));
+            if (path.isPresent()) {
+                return path;
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -379,6 +539,9 @@ public class MediaFileResolver {
      */
     private Optional<Located> locateIndexedFile(String pi, MediaFileKind kind, IndexMatch match, Configuration config, RecordFiles recordFiles)
             throws IOException, PresentationException, IndexUnreachableException {
+        if (kind == MediaFileKind.PLAINTEXT) {
+            return locatePlainText(pi, match, config);
+        }
         boolean imageKind = kind == MediaFileKind.PAGE_IMAGE || kind == MediaFileKind.PAGE_PDF;
         for (String folderName : kind.folderNames(config)) {
             Path folder = DataFileTools.getDataFolder(pi, folderName);
@@ -390,17 +553,35 @@ public class MediaFileResolver {
                 return Optional.of(new Located(folder, path.get()));
             }
         }
-        if (kind == MediaFileKind.PLAINTEXT && match.indexedName().endsWith(PLAINTEXT_EXTENSION)) {
-            // Plain text of pages with ALTO is generated from the ALTO file
-            String altoName = match.indexedName().substring(0, match.indexedName().length() - PLAINTEXT_EXTENSION.length()) + ALTO_EXTENSION;
-            if (match.documents().stream().anyMatch(doc -> hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName))) {
-                for (String folderName : MediaFileKind.ALTO.folderNames(config)) {
-                    Path folder = DataFileTools.getDataFolder(pi, folderName);
-                    Optional<Path> path = MediaPaths.confine(folder, List.of(altoName));
-                    if (path.isPresent()) {
-                        return Optional.of(new Located(folder, path.get()));
-                    }
-                }
+        return Optional.empty();
+    }
+
+    /**
+     * Finds the plain text of a page: the stored text file in the plain text folders (<code>&lt;base name&gt;.txt</code> for a name requested as
+     * ALTO name), else the ALTO file of the page if the documents of the match list it, from which the text is generated.
+     */
+    private static Optional<Located> locatePlainText(String pi, IndexMatch match, Configuration config)
+            throws IOException, PresentationException, IndexUnreachableException {
+        String name = match.indexedName();
+        String textName = name.endsWith(ALTO_EXTENSION) ? name.substring(0, name.length() - ALTO_EXTENSION.length()) + PLAINTEXT_EXTENSION : name;
+        Optional<Located> text = locateInFolders(pi, MediaFileKind.PLAINTEXT.folderNames(config), textName);
+        if (text.isPresent()) {
+            return text;
+        }
+        String altoName = MediaIndexLookup.altoNameForPlainText(name);
+        if (altoName != null && match.documents().stream().anyMatch(doc -> hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName))) {
+            return locateInFolders(pi, MediaFileKind.ALTO.folderNames(config), altoName);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Located> locateInFolders(String pi, List<String> folderNames, String name)
+            throws IOException, PresentationException, IndexUnreachableException {
+        for (String folderName : folderNames) {
+            Path folder = DataFileTools.getDataFolder(pi, folderName);
+            Optional<Path> path = MediaPaths.confine(folder, List.of(name));
+            if (path.isPresent()) {
+                return Optional.of(new Located(folder, path.get()));
             }
         }
         return Optional.empty();

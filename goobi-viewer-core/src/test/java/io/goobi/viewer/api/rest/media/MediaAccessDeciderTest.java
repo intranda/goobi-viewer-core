@@ -500,6 +500,21 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see MediaAccessDecider#decideRecord(MediaRequest, RequiredPrivileges)
+     * @verifies check record for routes that name no file
+     */
+    @Test
+    void decideRecord_shouldCheckRecordForRoutesThatNameNoFile() throws Exception {
+        RequiredPrivileges privileges = RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT);
+        assertTrue(decider.decideRecord(new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, null, null, null, anonymous(null)),
+                privileges).isGranted());
+        assertFalse(decider.decideRecord(new MediaRequest(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PLAINTEXT, null, null, null,
+                anonymous(null)), privileges).isGranted());
+        MediaRequest unknownRecord = new MediaRequest("mediatest_unknown", MediaFileKind.ALTO, null, null, null, anonymous(null));
+        assertThrows(MediaFileNotFoundException.class, () -> decider.decideRecord(unknownRecord, privileges));
+    }
+
+    /**
      * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
      * @verifies use user of access context
      */

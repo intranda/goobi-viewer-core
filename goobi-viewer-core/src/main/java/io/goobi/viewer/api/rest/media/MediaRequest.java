@@ -34,15 +34,18 @@ import io.goobi.viewer.model.security.AccessContext;
  * @param rawParam raw, still percent-encoded file name parameter. For {@link MediaFileKind#PAGE_PDF} several names separated by
  *            <code>$</code>; for {@link MediaFileKind#EXTERNAL_RESOURCE} the path <code>taskId/segment/...</code>; for
  *            {@link MediaFileKind#OBJECT_3D_AUX} the model file name followed by the companion path (<code>model/subfolder/file</code>); for
- *            {@link MediaFileKind#TEMP_MEDIA} <code>folder/file</code>
+ *            {@link MediaFileKind#TEMP_MEDIA} <code>folder/file</code>. Null for routes that name no file (see
+ *            {@link MediaFileResolver#resolve(MediaRequest)})
  * @param decodedPathParams decoded path parameters of the matched route (e.g. IIIF region and size)
  * @param resourceMethod matched resource method; may be null
  * @param access on whose behalf the file is requested
  * @param imageInfo true if the image information is requested instead of image data, independent of the resource method; only for callers
  *            that need the access decision without delivering the file (the auth probe)
+ * @param language decoded, still unchecked language code that selects the file of {@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI};
+ *            null for other kinds
  */
 public record MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<String, String> decodedPathParams, Method resourceMethod,
-        AccessContext access, boolean imageInfo) {
+        AccessContext access, boolean imageInfo, String language) {
 
     /**
      * Creates a new MediaRequest instance; missing path parameters are replaced by an empty map.
@@ -54,9 +57,26 @@ public record MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<S
      * @param resourceMethod matched resource method; may be null
      * @param access on whose behalf the file is requested
      * @param imageInfo true if the image information is requested instead of image data
+     * @param language language code that selects the file of language dependent kinds; may be null
      */
     public MediaRequest {
         decodedPathParams = decodedPathParams != null ? Map.copyOf(decodedPathParams) : Map.of();
+    }
+
+    /**
+     * Creates a new MediaRequest instance without language.
+     *
+     * @param pi record identifier
+     * @param kind kind of the requested file
+     * @param rawParam raw file name parameter
+     * @param decodedPathParams decoded path parameters; may be null
+     * @param resourceMethod matched resource method; may be null
+     * @param access on whose behalf the file is requested
+     * @param imageInfo true if the image information is requested instead of image data
+     */
+    public MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<String, String> decodedPathParams, Method resourceMethod,
+            AccessContext access, boolean imageInfo) {
+        this(pi, kind, rawParam, decodedPathParams, resourceMethod, access, imageInfo, null);
     }
 
     /**

@@ -34,32 +34,31 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_TRANSCRIPT;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_TRANSCRIPT_VTT;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.JDOMException;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.MediaResourceBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.PodloveTranscriptConverter;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
 import io.goobi.viewer.api.rest.model.MediaDeliveryService;
 import io.goobi.viewer.api.rest.model.MediaResourceHelper;
 import io.goobi.viewer.api.rest.resourcebuilders.TextResourceBuilder;
@@ -68,19 +67,14 @@ import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.NetTools;
-import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
-import io.goobi.viewer.controller.XmlTools;
-import io.goobi.viewer.exceptions.AccessDeniedException;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.faces.validators.PIValidator;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.record.views.FileType;
@@ -96,6 +90,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -114,6 +109,8 @@ public class RecordFileResource {
     private HttpServletResponse servletResponse;
     @Context
     private Configuration config;
+    @Context
+    private ContainerRequestContext requestContext;
 
     private final String pi;
     private final TextResourceBuilder builder = new TextResourceBuilder();
@@ -147,15 +144,21 @@ public class RecordFileResource {
      *
      * <p>
      * The file is looked up first in the crowdsourced ALTO folder and, if not found there, in the record's regular ALTO folder, so corrections made
-     * through crowdsourcing take precedence over the originally indexed file. Access requires the fulltext view permission for the requested page.
+     * through crowdsourcing take precedence over the originally indexed file. The file is resolved and its access decided by the media file
+     * resolution: the name must be listed in the index for a page of the record, and every page listing it must grant the fulltext view
+     * permission.
      *
      * @param filename filename of the alto document
      * @return the ALTO document as an XML string
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the fulltext view permission is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no ALTO file exists for the given filename
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the resolved file cannot be read
+     * @should return 404 for name of other record
+     * @should deliver names with plus or percent encoded space
+     * @should reject traversal and injection names with 400 or 404
+     * @should return 400 for invalid record identifier
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_ALTO)
+    @MediaFileBinding(kind = MediaFileKind.ALTO)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get Alto fulltext for a single page",
             description = "The file is looked up first in the crowdsourced ALTO folder and, if not found there, in the record's regular ALTO"
@@ -168,32 +171,32 @@ public class RecordFileResource {
     @ApiResponse(responseCode = "500", description = "Solr index unreachable")
     public String getAlto(@Parameter(description = "Filename of the alto document",
             schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename)
-            throws PresentationException, IndexUnreachableException, ContentNotFoundException, ServiceNotAllowedException {
-        checkFulltextAccessConditions(pi, filename);
+            throws ContentNotFoundException {
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
-        StringPair ret = builder.getAltoDocument(pi, Path.of(filename).getFileName().toString());
+        StringPair ret = builder.getAltoDocument(file);
         return ret.getOne();
     }
 
     /**
      * Returns the JSON transcript of a single page (e.g. of a podcast episode).
      *
-     * <p>The file is read from the record's transcript folder. Access requires the fulltext view permission for the page that lists the
-     * requested file name in its FILENAME_JSON field.
+     * <p>The file is read from the record's transcript folder. Access requires the fulltext view permission for every page that lists the
+     * requested file name in its FILENAME_JSON field; a name no page lists is not found.
      *
      * @param filename file name of the JSON transcript
      * @return the transcript as a JSON string
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the file name is not a valid JSON file name
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the fulltext view permission is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no transcript file exists for the file name
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the resolved file cannot be read
      * @should return 400 if file name is not a json file
-     * @should return 403 if no page grants access to the file
+     * @should return 404 if no page lists the file
      * @should return 404 for path traversal attempt
+     * @should reject traversal and injection names with 400 or 404
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_TRANSCRIPT)
+    @MediaFileBinding(kind = MediaFileKind.TRANSCRIPT_JSON)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "records" }, summary = "Get the JSON transcript for a single page",
             description = "Returns the JSON transcript file (e.g. of a podcast episode) from the record's transcript folder. Access requires"
@@ -205,47 +208,32 @@ public class RecordFileResource {
     @ApiResponse(responseCode = "500", description = "Solr index unreachable")
     public String getTranscript(@Parameter(description = "File name of the JSON transcript",
             schema = @Schema(pattern = "^[A-Za-z0-9_.-]+\\.json$")) @PathParam("filename") String filename)
-            throws PresentationException, IndexUnreachableException, ContentNotFoundException, ServiceNotAllowedException,
-            IllegalRequestException {
-        String cleanFileName;
-        try {
-            cleanFileName = Path.of(filename).getFileName().toString();
-        } catch (IllegalArgumentException e) {
-            // InvalidPathException for file names that are not valid paths on this system
-            throw new IllegalRequestException("Invalid transcript file name: " + filename);
-        }
-        if (!"json".equalsIgnoreCase(FilenameUtils.getExtension(cleanFileName))) {
-            throw new IllegalRequestException("Invalid transcript file name: " + filename);
-        }
-        checkFulltextAccessConditions(pi, cleanFileName);
+            throws ContentNotFoundException {
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
-        try {
-            return builder.getContentAsText(DataManager.getInstance().getConfiguration().getTranscriptFolder(), pi, cleanFileName);
-        } catch (IllegalArgumentException e) {
-            // FileTools.sanitizeFileName rejects illegal characters; report as HTTP 400 like the other file endpoints
-            throw new IllegalRequestException("Invalid transcript file name: " + filename);
-        }
+        return builder.getContentAsText(file);
     }
 
     /**
      * Returns the WebVTT file of a single page (e.g. of a podcast episode) converted into the transcript format of the Podlove Web Player.
      *
-     * <p>The file is read from the record's vtt folder. Access requires the fulltext view permission for the page that lists the requested file
-     * name in its FILENAME_VTT field.
+     * <p>The file is read from the record's vtt folder. Access requires the fulltext view permission for every page that lists the requested
+     * file name in its FILENAME_VTT field; a name no page lists is not found.
      *
      * @param filename file name of the WebVTT file
      * @return the transcript entries as a JSON array string
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the file name is not a valid vtt file name
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the fulltext view permission is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no vtt file exists for the file name
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the resolved file cannot be read
+     * @throws io.goobi.viewer.exceptions.PresentationException if the file is not a valid WebVTT file
      * @should return 400 if file name is not a vtt file
-     * @should return 403 if no page grants access to the file
+     * @should return 404 if no page lists the file
      * @should return 404 for path traversal attempt
+     * @should reject traversal and injection names with 400 or 404
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_TRANSCRIPT_VTT)
+    @MediaFileBinding(kind = MediaFileKind.TRANSCRIPT_VTT)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "records" }, summary = "Get a WebVTT file converted into a Podlove transcript",
             description = "Returns the WebVTT file (e.g. of a podcast episode) from the record's vtt folder, converted into the transcript format"
@@ -257,33 +245,16 @@ public class RecordFileResource {
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or file is not a valid WebVTT file")
     public String getVttTranscript(@Parameter(description = "File name of the WebVTT file",
             schema = @Schema(pattern = "^[A-Za-z0-9_.-]+\\.vtt$")) @PathParam("filename") String filename)
-            throws PresentationException, IndexUnreachableException, ContentNotFoundException, ServiceNotAllowedException,
-            IllegalRequestException {
-        String cleanFileName;
-        try {
-            cleanFileName = Path.of(filename).getFileName().toString();
-        } catch (IllegalArgumentException e) {
-            // InvalidPathException for file names that are not valid paths on this system
-            throw new IllegalRequestException("Invalid vtt file name: " + filename);
-        }
-        if (!"vtt".equalsIgnoreCase(FilenameUtils.getExtension(cleanFileName))) {
-            throw new IllegalRequestException("Invalid vtt file name: " + filename);
-        }
-        checkFulltextAccessConditions(pi, cleanFileName);
+            throws PresentationException, ContentNotFoundException {
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
-        String vtt;
-        try {
-            vtt = builder.getContentAsText(DataManager.getInstance().getConfiguration().getVttFolder(), pi, cleanFileName);
-        } catch (IllegalArgumentException e) {
-            // FileTools.sanitizeFileName rejects illegal characters; report as HTTP 400 like the other file endpoints
-            throw new IllegalRequestException("Invalid vtt file name: " + filename);
-        }
+        String vtt = builder.getContentAsText(file);
         try {
             return PodloveTranscriptConverter.convertVtt(vtt).toString();
         } catch (IllegalArgumentException e) {
-            throw new PresentationException("Not a valid WebVTT file: " + cleanFileName);
+            throw new PresentationException("Not a valid WebVTT file: " + file.getFileName());
         }
     }
 
@@ -291,16 +262,21 @@ public class RecordFileResource {
      * Returns the plain text content of a single page.
      *
      * <p>
-     * The text is looked up first in the crowdsourced plaintext folder and then in the regular plaintext folder; if neither contains a matching file,
-     * the page's ALTO file is converted to plain text on the fly instead. Access requires the fulltext view permission for the requested page.
+     * The page is named by its plain text file name or, as the viewer links pages without plain text file, by its ALTO file name. The text is
+     * looked up first in the crowdsourced plaintext folder and then in the regular plaintext folder; if neither contains the plain text file of the
+     * page, the page's ALTO file is converted to plain text on the fly instead. Access requires the fulltext view permission for every page that
+     * lists the file that is read.
      *
      * @param filename filename containing the text
      * @return the plain text content of the page
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the fulltext view permission is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no plaintext or ALTO file exists for the filename
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the resolved file cannot be read
+     * @should prefer stored text file over alto
+     * @should return 403 if alto page of text is restricted
+     * @should reject traversal and injection names with 400 or 404
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_PLAINTEXT)
+    @MediaFileBinding(kind = MediaFileKind.PLAINTEXT)
     @Produces({ MediaType.TEXT_PLAIN })
     @Operation(tags = { "records" }, summary = "Get plaintext for a single page",
             description = "The text is looked up first in the crowdsourced plaintext folder and then in the regular plaintext folder; if"
@@ -314,13 +290,12 @@ public class RecordFileResource {
     public String getPlaintext(
             @Parameter(description = "Filename containing the text",
                     schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename)
-            throws ContentNotFoundException, PresentationException, IndexUnreachableException, ServiceNotAllowedException {
-        logger.trace("getPlaintext: {}", filename);
-        checkFulltextAccessConditions(pi, filename);
+            throws ContentNotFoundException {
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
-        return builder.getFulltext(pi, Path.of(filename).getFileName().toString());
+        return builder.getFulltext(file);
     }
 
     /**
@@ -328,16 +303,19 @@ public class RecordFileResource {
      *
      * <p>
      * The plain text of the page (falling back to a converted ALTO file, as for the plaintext endpoint) is wrapped in a generated TEI header built
-     * from the record's indexed metadata. Access requires the fulltext view permission for the requested page.
+     * from the record's indexed metadata. The page is named and its text resolved as for the plaintext endpoint; access requires the fulltext view
+     * permission for every page that lists the file that is read.
      *
      * @param filename filename containing the text
      * @return the page fulltext as a TEI XML document
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the fulltext view permission is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no record is found for the given identifier, or if no
-     *             plaintext or ALTO file exists for the filename
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no record is found for the given identifier, or if the
+     *             resolved file cannot be read
+     * @should reject traversal and injection names with 400 or 404
+     * @should return 403 if alto page of text is restricted
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_TEI)
+    @MediaFileBinding(kind = MediaFileKind.PLAINTEXT)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get fulltext for a single page in TEI format",
             description = "The plain text of the page (falling back to a converted ALTO file, as for the plaintext endpoint) is wrapped in a"
@@ -352,26 +330,26 @@ public class RecordFileResource {
             @Parameter(description = "Filename containing the text",
                     schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename)
             throws PresentationException, IndexUnreachableException, ContentLibException {
-        checkFulltextAccessConditions(pi, filename);
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
-        return builder.getFulltextAsTEI(pi, Path.of(filename).getFileName().toString());
+        return builder.getFulltextAsTEI(pi, file);
     }
 
     /**
      * Returns the MEI (Music Encoding Initiative) document for the record.
      *
      * <p>
-     * The file name is read from the record's indexed metadata; if the record has no MEI file associated, the response body is empty. Access requires
-     * the download-metadata privilege for the record.
+     * The file name is read from the record's indexed metadata and the file resolved in the record's MEI folder; if the record has no MEI file
+     * associated, the response body is empty. Access requires the download-metadata privilege for the record.
      *
      * @return the MEI document as a string, or null if the record has no associated MEI file
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the download-metadata privilege is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no record is found for the given identifier
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the resolved file cannot be read
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_MEI)
+    @MediaFileBinding(kind = MediaFileKind.MEI, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get MEI document for the record",
             description = "The file name is read from the record's indexed metadata; if the record has no MEI file associated, the response"
@@ -380,16 +358,14 @@ public class RecordFileResource {
     @ApiResponse(responseCode = "204", description = "The record has no MEI file associated with it")
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
-    @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
-    @ApiResponse(responseCode = "500", description = "The associated MEI file is missing on disk, or Solr or the database is unavailable")
-    public String getMEI() throws ContentLibException, DAOException, IOException, IndexUnreachableException, PresentationException {
-        try {
-            return DataFileTools.loadMei(pi, servletRequest);
-        } catch (AccessDeniedException e) {
-            throw new ServiceNotAllowedException("Access to MEI file for '" + pi + "' not allowed");
-        } catch (RecordNotFoundException e) {
-            throw new ContentNotFoundException("Record not found: " + pi);
+    @ApiResponse(responseCode = "404", description = "No record found for the given identifier, or the associated MEI file is missing on disk")
+    @ApiResponse(responseCode = "500", description = "Solr or the database is unavailable")
+    public String getMEI() throws ContentNotFoundException {
+        Path file = MediaFiles.require(requestContext).path();
+        if (file == null) {
+            return null;
         }
+        return builder.getContentAsText(file);
     }
 
     /**
@@ -605,52 +581,38 @@ public class RecordFileResource {
      * Returns the CMDI metadata document for a record file.
      *
      * <p>
-     * The requested language defaults to the current user's locale if not given. The record's CMDI folder is searched for a file whose name matches
-     * "{@code _<isoCode>.xml}" for that language's ISO-3 code, falling back to the ISO-2 code if no ISO-3 match exists. Access requires the fulltext
-     * view permission for the given filename.
+     * The requested language defaults to the language of the request locale if not given and must be a configured language code. The record's
+     * CMDI folder is searched for a file whose name ends with "{@code _<isoCode>.xml}" for that language's ISO-3 code, falling back to the ISO-2
+     * code if no ISO-3 match exists. The requested file name must be the name of that file. Access requires the fulltext view permission for the
+     * record.
      *
-     * @param filename image file name for cmdi
+     * @param filename name of the CMDI file of the record in the requested language
      * @param lang language for CMDI
      * @return the CMDI document as an XML string
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the fulltext view permission is not granted
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no matching CMDI file exists
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the resolved file cannot be read
+     * @should return 404 for name other than the cmdi file of the language
+     * @should return 400 for unknown language
+     * @should reject traversal and injection names with 400 or 404
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_CMDI)
+    @MediaFileBinding(kind = MediaFileKind.CMDI)
     @Operation(tags = { "records" }, summary = "Get cmdi for record file",
-            description = "The requested language defaults to the current user's locale if not given. The record's CMDI folder is searched"
-                    + " for a file whose name matches `_<isoCode>.xml` for that language's ISO-3 code, falling back to the ISO-2 code if no"
-                    + " ISO-3 match exists. Access requires the fulltext view permission for the given filename.")
+            description = "The requested language defaults to the language of the request locale if not given and must be a configured"
+                    + " language code. The record's CMDI folder is searched for a file whose name ends with `_<isoCode>.xml` for that"
+                    + " language's ISO-3 code, falling back to the ISO-2 code if no ISO-3 match exists. The requested file name must be the"
+                    + " name of that file. Access requires the fulltext view permission for the record.")
     @ApiResponse(responseCode = "200", description = "CMDI metadata for the requested file", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier or filename")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier, filename or language")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "CMDI file not found")
     @Produces(MediaType.APPLICATION_OCTET_STREAM)
     public String getCMDI(
-            @Parameter(description = "Image file name for cmdi",
+            @Parameter(description = "Name of the CMDI file of the record in the requested language",
                     schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename,
             @Parameter(description = "Language for CMDI") @QueryParam("lang") final String lang)
-            throws ContentLibException, PresentationException, IndexUnreachableException, IOException {
-        checkFulltextAccessConditions(pi, filename);
-
-        final Language language =
-                DataManager.getInstance()
-                        .getLanguageHelper()
-                        .getLanguage(lang == null ? BeanUtils.getLocale().getLanguage() : lang);
-        Path cmdiPath = DataFileTools.getDataFolder(pi, DataManager.getInstance().getConfiguration().getCmdiFolder());
-        Path filePath = getDocumentLanguageVersion(cmdiPath, language);
-        if (filePath != null && Files.isRegularFile(filePath)) {
-            try {
-                Document doc = XmlTools.readXmlFile(filePath);
-                return XmlTools.getXMLOutputter().outputString(doc);
-            } catch (FileNotFoundException e) {
-                logger.debug(e.getMessage());
-            } catch (IOException | JDOMException e) {
-                logger.error(e.getMessage(), e);
-            }
-        }
-
-        throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
+            throws ContentNotFoundException {
+        return builder.getCmdiDocument(MediaFiles.require(requestContext).path());
     }
 
     /**
@@ -717,27 +679,6 @@ public class RecordFileResource {
     }
 
     /**
-     * Throw an AccessDenied error if the request doesn't satisfy the access conditions.
-     * 
-     * @param pi persistent identifier of the record
-     * @param filename name of the fulltext file to check access for
-     * @throws ServiceNotAllowedException
-     */
-    private void checkFulltextAccessConditions(String pi, String filename) throws ServiceNotAllowedException {
-        boolean access = false;
-        try {
-            access = AccessConditionUtils
-                    .checkAccess(servletRequest.getSession(false), "text", pi, filename, NetTools.getIpAddress(servletRequest), false)
-                    .isGranted();
-        } catch (IndexUnreachableException | DAOException e) {
-            logger.error(String.format("Cannot check fulltext access for pi %s and file %s: %s", pi, filename, e.toString()));
-        }
-        if (!access) {
-            throw new ServiceNotAllowedException("Access to fulltext file '" + pi + "/" + filename + "' not allowed");
-        }
-    }
-
-    /**
      * Throw an AccessDenied error if the request doesn't satisfy the access conditions for downloading externally sourced resource files. Mirrors
      * {@link io.goobi.viewer.model.viewer.ViewManager#isAccessPermissionExternalResources()}.
      *
@@ -754,49 +695,6 @@ public class RecordFileResource {
         if (!access) {
             throw new ServiceNotAllowedException("Access to external resource downloads for record '" + pi + "' not allowed");
         }
-    }
-
-    /**
-     * Returns the first file on the given folder path that contains the requested language code in its name. ISO-3 files are preferred, with a
-     * fallback to ISO-2.
-     *
-     * @param folder directory containing the language-versioned document files
-     * @param language requested language for the document version
-     * @return Path of the requested file; null if not found
-     * @throws IOException
-     */
-    static Path getDocumentLanguageVersion(Path folder, Language language) throws IOException {
-        if (language == null) {
-            throw new IllegalArgumentException("language may not be null");
-        }
-        if (folder == null || !Files.isDirectory(folder)) {
-            return null;
-        }
-
-        java.nio.file.Path ret;
-        // Strict-reject: if a deployment mounts TEI folders via symlinks (e.g. NFS), this will
-        // fail and is to be addressed via config whitelist follow-up.
-        if (Files.isSymbolicLink(folder)) {
-            throw new IOException("Refusing to list symlinked directory: " + folder);
-        }
-        // This will return the file with the requested language or alternatively the first file in the TEI folder
-        try (Stream<java.nio.file.Path> teiFiles = Files.list(folder)) {
-            ret = teiFiles.filter(path -> path.getFileName().toString().endsWith("_" + language.getIsoCode() + ".xml")).findFirst().orElse(null);
-        }
-        // Fallback to ISO-2
-        if (ret == null) {
-            // Strict-reject: see above.
-            if (Files.isSymbolicLink(folder)) {
-                throw new IOException("Refusing to list symlinked directory: " + folder);
-            }
-            try (Stream<java.nio.file.Path> teiFiles = Files.list(folder)) {
-                ret = teiFiles.filter(path -> path.getFileName().toString().endsWith("_" + language.getIsoCodeOld() + ".xml"))
-                        .findFirst()
-                        .orElse(null);
-            }
-        }
-
-        return ret;
     }
 
 }

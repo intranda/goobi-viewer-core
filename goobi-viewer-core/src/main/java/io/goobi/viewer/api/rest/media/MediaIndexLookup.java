@@ -102,7 +102,8 @@ public class MediaIndexLookup {
      * <code>canonicalName</code>;</li>
      * <li>for {@link MediaFileKind#PLAINTEXT}, the indexer does not list plain text files of pages that have ALTO. If no plain text field
      * matches, the pages whose {@link SolrConstants#FILENAME_ALTO_SHORT} is the base name of the requested <code>.txt</code> file plus
-     * <code>.xml</code> are returned; the {@link IndexMatch#indexedName()} is the requested <code>.txt</code> name then.</li>
+     * <code>.xml</code>, or the requested <code>.xml</code> file itself (the viewer links the plain text of pages without plain text file by
+     * their ALTO name), are returned; the {@link IndexMatch#indexedName()} is the requested name then.</li>
      * </ul>
      * All documents of the result are relevant for the access check. Everything is fetched with a single Solr request.
      *
@@ -125,6 +126,7 @@ public class MediaIndexLookup {
      * @should require exact name for audio
      * @should match alto by exact name
      * @should fall back to alto name for plain text
+     * @should match plain text requested by alto name
      * @should match download resource
      * @should throw illegal argument exception for non indexed kind
      * @should return empty if blank pi or name
@@ -311,6 +313,36 @@ public class MediaIndexLookup {
     }
 
     /**
+     * Returns the first value of a field of the top document of a record, e.g. the name of a file the record has only once.
+     *
+     * @param pi record identifier
+     * @param field name of a stored field of the top document
+     * @return the first value as string; empty if the record has no value in the field
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @throws MediaFileNotFoundException if the record does not exist
+     * @should return value of top document
+     * @should pass client values only as value parameters
+     */
+    public Optional<String> findRecordFieldValue(String pi, String field) throws IndexUnreachableException, PresentationException {
+        if (StringUtils.isBlank(pi)) {
+            throw new MediaFileNotFoundException("Record not found");
+        }
+        SolrQuery query = new SolrQuery(MAIN_QUERY);
+        query.addFilterQuery(uncached(termQuery(SolrConstants.PI, PARAM_PI)));
+        query.set(PARAM_PI, pi);
+        query.setFields(SolrConstants.IDDOC, SolrConstants.PI, field);
+        query.setRows(1);
+        for (SolrDocument doc : index.searchWithLocalParams(query)) {
+            if (pi.equals(doc.getFirstValue(SolrConstants.PI))) {
+                Object value = doc.getFirstValue(field);
+                return value != null ? Optional.of(value.toString()) : Optional.empty();
+            }
+        }
+        throw new MediaFileNotFoundException("Record not found");
+    }
+
+    /**
      * Returns the documents from which {@link #find(String, MediaFileKind, String, boolean)} can deliver files of the record: its pages and
      * download resources, its top document (work thumbnail) and the group documents whose thumbnail is a file of the record.
      *
@@ -380,9 +412,12 @@ public class MediaIndexLookup {
      * Returns the name of the ALTO file a plain text file is generated from.
      *
      * @param plainTextName requested plain text file name
-     * @return <code>&lt;base name&gt;.xml</code>; null if the name does not end with <code>.txt</code>
+     * @return <code>&lt;base name&gt;.xml</code> for a <code>.txt</code> name, the name itself for a <code>.xml</code> name; null otherwise
      */
-    private static String altoNameForPlainText(String plainTextName) {
+    static String altoNameForPlainText(String plainTextName) {
+        if (plainTextName.endsWith(ALTO_EXTENSION) && plainTextName.length() > ALTO_EXTENSION.length()) {
+            return plainTextName;
+        }
         if (!plainTextName.endsWith(PLAINTEXT_EXTENSION) || plainTextName.length() == PLAINTEXT_EXTENSION.length()) {
             return null;
         }

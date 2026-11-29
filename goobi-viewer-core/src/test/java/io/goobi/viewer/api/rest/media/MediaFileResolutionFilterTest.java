@@ -35,6 +35,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +45,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -59,6 +61,7 @@ import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
@@ -150,6 +153,27 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         @jakarta.ws.rs.Path("/alto")
         @MediaFileBinding(kind = MediaFileKind.ALTO)
         String alto() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/alto.zip")
+        @MediaFileBinding(kind = MediaFileKind.ALTO, param = MediaFileBinding.NO_FILE_NAME)
+        String recordAlto() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/tei/{lang}")
+        @MediaFileBinding(kind = MediaFileKind.TEI, param = MediaFileBinding.NO_FILE_NAME)
+        String recordTei() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/cmdi")
+        @MediaFileBinding(kind = MediaFileKind.CMDI)
+        String cmdi() {
             return "";
         }
     }
@@ -698,5 +722,72 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         filter.filter(ctx, response);
         verify(response, never()).setEntity(any(), any(), any());
         verify(response, never()).getHeaders();
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies pass no file name for routes that name no file
+     */
+    @Test
+    void filter_shouldPassNoFileNameForRoutesThatNameNoFile() throws Exception {
+        route("recordAlto");
+        param("pi", PI, PI);
+        param("filename", "x.xml", "x.xml");
+        when(resolver.resolve(any())).thenReturn(
+                new ResolvedMediaFile(PI, MediaFileKind.ALTO, List.of(), List.of(), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        filter.filter(ctx);
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        verify(resolver).resolve(captor.capture());
+        assertNull(captor.getValue().rawParam());
+        assertNull(captor.getValue().language());
+        verify(ctx, never()).abortWith(any());
+        assertNotNull(properties.get(MediaFiles.PROPERTY));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 400 if file name parameter is missing
+     */
+    @Test
+    void filter_shouldAbort400IfFileNameParameterIsMissing() throws Exception {
+        route("alto");
+        param("pi", PI, PI);
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 400);
+        verify(resolver, never()).resolve(any());
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies take language from path then query then locale
+     */
+    @Test
+    void filter_shouldTakeLanguageFromPathThenQueryThenLocale() throws Exception {
+        MultivaluedMap<String, String> queryParams = new MultivaluedHashMap<>();
+        when(ctx.getUriInfo().getQueryParameters(true)).thenReturn(queryParams);
+        servletRequest.addPreferredLocale(Locale.FRENCH);
+        when(resolver.resolve(any())).thenReturn(
+                new ResolvedMediaFile(PI, MediaFileKind.TEI, List.of(), List.of(), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+
+        route("recordTei");
+        param("pi", PI, PI);
+        param("lang", "de", "de");
+        queryParams.putSingle("lang", "en");
+        filter.filter(ctx);
+        decodedParams.remove("lang");
+        rawParams.remove("lang");
+        filter.filter(ctx);
+        queryParams.clear();
+        filter.filter(ctx);
+
+        route("cmdi");
+        param("filename", "x_de.xml", "x_de.xml");
+        filter.filter(ctx);
+        verify(resolver, times(4)).resolve(captor.capture());
+        // File routes fall back to the viewer locale of the session instead of the request locale
+        assertEquals(List.of("de", "en", "fr", BeanUtils.getLocale().getLanguage()),
+                captor.getAllValues().stream().map(MediaRequest::language).toList());
+        assertEquals("x_de.xml", captor.getAllValues().get(3).rawParam());
     }
 }

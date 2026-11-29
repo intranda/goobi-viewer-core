@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -189,5 +190,17 @@ class MediaIndexLookupQueryStructureTest {
         assertStructure(query, expected, PI, "evil");
         assertEquals(String.valueOf(MediaIndexLookup.RECORD_FILES_MAX_HITS + 1), query.get("rows"));
         assertTrue(query.get("fl").contains("FILENAME*"));
+    }
+
+    /**
+     * @see MediaIndexLookup#findRecordFieldValue(String, String)
+     * @verifies pass client values only as value parameters
+     */
+    @Test
+    void findRecordFieldValue_shouldPassClientValuesOnlyAsValueParameters() throws Exception {
+        assertThrows(MediaFileNotFoundException.class, () -> lookup.findRecordFieldValue(PI, "FILENAME_MEI"));
+        SolrQuery query = capturedQuery();
+        assertStructure(query, Map.of("pi", PI), PI, "evil");
+        assertEquals("1", query.get("rows"));
     }
 }

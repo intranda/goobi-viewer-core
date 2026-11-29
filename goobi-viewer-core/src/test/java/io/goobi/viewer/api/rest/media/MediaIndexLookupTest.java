@@ -205,6 +205,32 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
 
     /**
      * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies match plain text requested by alto name
+     */
+    @Test
+    void find_shouldMatchPlainTextRequestedByAltoName() throws Exception {
+        Optional<IndexMatch> match = lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01.xml", false);
+        assertTrue(match.isPresent());
+        assertEquals("seite 01.xml", match.get().indexedName());
+        assertEquals(1, match.get().documents().size());
+        assertEquals(1, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, ".xml", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "unbekannt_98.xml", false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#findRecordFieldValue(String, String)
+     * @verifies return value of top document
+     */
+    @Test
+    void findRecordFieldValue_shouldReturnValueOfTopDocument() throws Exception {
+        assertEquals(Optional.of(MediaTestRecords.OPEN_PI), lookup.findRecordFieldValue(MediaTestRecords.OPEN_PI, SolrConstants.PI));
+        assertTrue(lookup.findRecordFieldValue(MediaTestRecords.OPEN_PI, SolrConstants.FILENAME_MEI).isEmpty());
+        assertThrows(MediaFileNotFoundException.class, () -> lookup.findRecordFieldValue("mediatest_unbekannt", SolrConstants.PI));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
      * @verifies fall back to alto name for plain text
      */
     @Test
@@ -214,7 +240,6 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
         assertEquals("seite 01.txt", match.get().indexedName());
         assertEquals(1, match.get().documents().size());
         assertEquals(1, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
-        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01.xml", false).isEmpty());
         assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01", false).isEmpty());
         assertTrue(lookup.find(MediaTestRecords.RESTRICTED_PI, MediaFileKind.PLAINTEXT, "anim_13.txt", false).isEmpty());
     }

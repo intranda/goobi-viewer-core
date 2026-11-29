@@ -156,6 +156,39 @@ public final class MediaPaths {
     }
 
     /**
+     * Returns the name of the first entry of the folder, sorted by name, that ends with one of the suffixes; an earlier suffix takes precedence
+     * over a later one.
+     *
+     * @param folder folder to list
+     * @param suffixes file name suffixes in order of precedence
+     * @return the entry name; empty if no entry matches or the folder does not exist. The entry is not confined yet.
+     * @throws IOException on I/O errors other than a missing folder; the message may contain a path, so callers must not expose it
+     * @should prefer earlier suffix and sort names
+     * @should return empty for missing folder
+     */
+    public static Optional<String> firstNameWithSuffix(Path folder, List<String> suffixes) throws IOException {
+        List<String> names = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folder)) {
+            for (Path entry : stream) {
+                names.add(entry.getFileName().toString());
+            }
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            return Optional.empty();
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
+        }
+        names.sort(null);
+        for (String suffix : suffixes) {
+            for (String name : names) {
+                if (name.endsWith(suffix)) {
+                    return Optional.of(name);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Checks whether the file has a .gif extension and starts with a GIF signature.
      *
      * @param file file to check

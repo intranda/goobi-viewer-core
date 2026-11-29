@@ -40,6 +40,12 @@ import jakarta.ws.rs.NameBinding;
 public @interface MediaFileBinding {
 
     /**
+     * Value of {@link #param()} for routes that name no file: they deliver the files of their kind for the whole record, or for
+     * {@link MediaFileKind#TEI}, {@link MediaFileKind#CMDI} and {@link MediaFileKind#MEI} the one file the record has of that kind.
+     */
+    String NO_FILE_NAME = "";
+
+    /**
      * Returns the kind of file the bound resource delivers.
      *
      * @return the media file kind
@@ -49,7 +55,7 @@ public @interface MediaFileBinding {
     /**
      * Returns the name of the path parameter that holds the file name.
      *
-     * @return the path parameter name
+     * @return the path parameter name; {@link #NO_FILE_NAME} for routes that name no file
      */
     String param() default "filename";
 }
