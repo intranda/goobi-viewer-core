@@ -100,7 +100,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     /** True if {@link #preloadedAnchorDoc} holds the result of the anchor lookup, even if no anchor was found. */
     private transient boolean anchorDocPreloaded = false;
     /** Field values of the first page already loaded by {@link #getFirstPageFieldValue(String)}, including missing values. */
-    private transient volatile Map<String, Optional<String>> firstPageFieldValues = null;
+    private transient volatile Map<String, Optional<String>> firstPageFieldValues = null; //NOSONAR S3077: holds a ConcurrentHashMap
     /** True if this record has a right-to-left reading direction. */
     private boolean rtl = false;
     private MimeType mimeType = new MimeType();
