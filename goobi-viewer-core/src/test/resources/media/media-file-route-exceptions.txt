@@ -68,7 +68,7 @@ v1 POST /temp/files/{folder} # write route: stores or deletes files, delivers no
 v1 PUT /records/{pi}/files/3d/{filename}/scene.svx.json # write route: stores or deletes files, delivers none; its file names are to be checked with the media file name canonicalizer (ObjectResource#setScene)
 v2 DELETE /cms/media/files # write route: stores or deletes files, delivers none; its file names are to be checked with the media file name canonicalizer (CMSMediaResource#deleteAllFiles)
 v2 DELETE /cms/media/files/{filename} # write route: stores or deletes files, delivers none; its file names are to be checked with the media file name canonicalizer (CMSMediaResource#deleteFile)
-v2 GET /auth/probe/{pi}/{filename} # IIIF authorization probe: answers with the access status only (AuthorizationFlowResource#probeResource)
+v2 GET /auth/probe/{pi}/{filename} # IIIF authorization probe: answers with the access status only and decides via MediaFileResolver directly (AuthorizationFlowResource#probeResource)
 v2 GET /cms/media/files # lists the names of the cms media files, delivers no file (CMSMediaResource#getAllFiles)
 v2 GET /cms/media/files/{filename} # answers invalid cms media file names with an error, delivers no file (CMSMediaResource#getInvalidFilename)
 v2 GET /cms/media/{filename: [^\/]*\.\w{1,4}} # validates an upload file name, delivers no file (CMSMediaResource#validateUploadMediaFiles)

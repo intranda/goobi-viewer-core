@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v2.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -94,15 +93,14 @@ class AuthProbeCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the space encoded as '+', as the viewer encodes it in image urls, is taken literally by the access check, which finds
-     * no page and reports the open image as denied.
+     * The space encoded as '+', as the viewer encodes it in image urls, is decoded like '%20'.
      *
      * @see AuthorizationFlowResource#probeResource(String, String, String)
-     * @verifies report 401 for plus encoded space in file name of open image
+     * @verifies report 200 for plus encoded space in file name of open image
      */
     @Test
-    void probeResource_shouldReport401ForPlusEncodedSpaceInFileNameOfOpenImage() throws IOException {
-        assertProbeStatus(probe(MediaTestRecords.OPEN_PI, "seite+01.jpg", true), 401, "seite+01.jpg");
+    void probeResource_shouldReport200ForPlusEncodedSpaceInFileNameOfOpenImage() throws IOException {
+        assertProbeStatus(probe(MediaTestRecords.OPEN_PI, "seite+01.jpg", true), 200, "seite+01.jpg");
     }
 
     /**
@@ -124,18 +122,14 @@ class AuthProbeCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: for a file whose mime type does not allow image view (XML), no access is determined and the probe fails with an
-     * unmapped server error.
+     * A file whose mime type does not allow image view (XML) is reported as denied.
      *
      * @see AuthorizationFlowResource#probeResource(String, String, String)
-     * @verifies return 500 for xml file
+     * @verifies report 401 for xml file
      */
     @Test
-    void probeResource_shouldReturn500ForXmlFile() {
-        try (Response response = probe(MediaTestRecords.OPEN_PI, "00000015.xml", true).get()) {
-            assertEquals(500, response.getStatus());
-            assertTrue(response.readEntity(String.class).contains("NullPointerException"));
-        }
+    void probeResource_shouldReport401ForXmlFile() throws IOException {
+        assertProbeStatus(probe(MediaTestRecords.OPEN_PI, "00000015.xml", true), 401, "00000015.xml");
     }
 
     /**
