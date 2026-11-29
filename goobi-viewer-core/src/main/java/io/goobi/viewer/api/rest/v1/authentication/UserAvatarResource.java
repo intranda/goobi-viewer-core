@@ -33,7 +33,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -52,6 +51,7 @@ import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaFiles;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
@@ -176,19 +176,20 @@ public class UserAvatarResource {
     }
 
     /**
+     * Returns the avatar file of a user, chosen by the same rule as the media file resolution of the avatar routes (see
+     * {@link MediaFileResolver#locateAvatarFile(Path, String)}).
+     *
      * @param userId database ID of the user
      * @return Optional<Path>
      * @throws IOException
+     * @should choose the file the avatar routes deliver
      */
     public static Optional<Path> getUserAvatarFile(Long userId) throws IOException {
         Path folder = getUserAvatarFolder();
         if (!Files.isDirectory(folder)) {
             Files.createDirectories(folder);
         }
-        String baseFilename = FILENAME_TEMPLATE.replace("{id}", userId.toString());
-        try (Stream<Path> files = Files.list(folder)) {
-            return files.filter(file -> FilenameUtils.getBaseName(file.getFileName().toString()).equals(baseFilename)).findAny();
-        }
+        return MediaFileResolver.locateAvatarFile(folder, userId.toString());
     }
 
     public static String getAvatarFileSuffix(Long userId) throws IOException {
@@ -222,7 +223,8 @@ public class UserAvatarResource {
      * Streams the avatar image file unchanged, as an original gif.
      *
      * @return streaming output that copies the source file
-     * @throws ContentLibException if the source file cannot be found or read
+     * @throws ContentLibException if the source file cannot be read
+     * @should return 404 for avatar that is no gif
      */
     @GET
     @jakarta.ws.rs.Path("/full.gif")
@@ -230,13 +232,15 @@ public class UserAvatarResource {
     @ImageBinding
     @Operation(tags = { "users" }, summary = "Returns the avatar image file of the given user unchanged as gif",
             description = "Delivers the source file of the user's avatar byte for byte, without any IIIF transformation. Intended for"
-                    + " animated gif files, whose animation a IIIF image request would lose.")
+                    + " animated gif files, whose animation a IIIF image request would lose; avatars that are no gif files are not found.")
     @ApiResponse(responseCode = "200", description = "The unchanged image file",
             content = @Content(mediaType = "image/gif", schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
-    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "404", description = "No avatar found for the given user, or the avatar is not a gif file")
     public StreamingOutput getGif() throws ContentLibException {
-        return support.originalFile(ImageDeliverySupport.imageSourceURI(MediaFiles.require(context)));
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        ImageDeliverySupport.requireGif(resolved);
+        return support.originalFile(ImageDeliverySupport.imageSourceURI(resolved));
     }
 
     /**

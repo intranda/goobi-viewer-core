@@ -38,7 +38,7 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.CMS_MEDIA_ITEM_BY_ID;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,7 +52,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -416,8 +415,11 @@ public class CMSMediaResource {
             response.setHeader(HEADER_CONTENT_SECURITY_POLICY, CSP_SANDBOX);
             response.setHeader(HEADER_X_CONTENT_TYPE_OPTIONS, NOSNIFF);
             String encoding = "windows-1252";
-            String ret = FileTools.getStringFromFile(path.toFile(), encoding, StringTools.DEFAULT_ENCODING);
-            return StringTools.renameIncompatibleCSSClasses(ret);
+            String ret;
+            try (InputStream in = MediaPaths.openNoFollow(path)) {
+                ret = new String(in.readAllBytes(), Charset.forName(encoding));
+            }
+            return StringTools.renameIncompatibleCSSClasses(StringTools.convertStringEncoding(ret, encoding, StringTools.DEFAULT_ENCODING).trim());
         } catch (FileNotFoundException e) {
             logger.debug(e.getMessage());
         } catch (IOException e) {

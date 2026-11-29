@@ -63,6 +63,7 @@ public final class CmsMediaApiChecks {
 
     private static final String HEADER_CSP = "Content-Security-Policy";
     private static final String HEADER_CONTENT_TYPE = "Content-Type";
+    private static final String HEADER_NOSNIFF = "X-Content-Type-Options";
 
     private CmsMediaApiChecks() {
     }
@@ -150,12 +151,13 @@ public final class CmsMediaApiChecks {
             assertEquals(200, svgAnswer.status());
             assertEquals("image/svg+xml", svgAnswer.header(HEADER_CONTENT_TYPE));
             assertEquals("sandbox", svgAnswer.header(HEADER_CSP));
-            assertEquals("nosniff", svgAnswer.header("X-Content-Type-Options"));
+            assertEquals("nosniff", svgAnswer.header(HEADER_NOSNIFF));
 
             Answer htmlAnswer = RecordImageApiChecks.get(baseUri, FILES + "fragment.html");
             assertEquals(200, htmlAnswer.status());
             assertTrue(htmlAnswer.header(HEADER_CONTENT_TYPE).startsWith("text/html"), htmlAnswer.header(HEADER_CONTENT_TYPE));
             assertEquals("sandbox", htmlAnswer.header(HEADER_CSP));
+            assertEquals("nosniff", htmlAnswer.header(HEADER_NOSNIFF));
             assertTrue(htmlAnswer.text().contains("fragment"));
         } finally {
             Files.deleteIfExists(svg);

@@ -36,6 +36,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,6 +65,8 @@ class TempMediaMediaFileApiTest extends AbstractRestApiTest {
     @TempDir
     private Path viewerHome;
 
+    private UserToken token;
+
     @BeforeEach
     @Override
     public void setUp() throws Exception {
@@ -77,12 +80,19 @@ class TempMediaMediaFileApiTest extends AbstractRestApiTest {
         Mockito.doReturn(viewerHome + "/").when(config).getViewerHome();
         DataManager.getInstance().injectConfiguration(config);
 
-        UserToken token = new UserToken();
+        token = new UserToken();
         token.setUser(DataManager.getInstance().getDao().getUser(ADMIN_USER_ID));
         token.setTokenHash(SecurityManager.hashToken(ADMIN_TOKEN));
         token.setDateCreated(LocalDateTime.now());
         token.setExpirationDate(LocalDateTime.now().plusHours(1));
-        DataManager.getInstance().getDao().addUserToken(token);
+        token = DataManager.getInstance().getDao().addUserToken(token);
+    }
+
+    @AfterEach
+    @Override
+    public void tearDown() throws Exception {
+        DataManager.getInstance().getDao().deleteUserToken(token);
+        super.tearDown();
     }
 
     /**

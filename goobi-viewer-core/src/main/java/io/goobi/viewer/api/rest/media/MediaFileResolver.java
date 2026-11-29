@@ -1153,33 +1153,42 @@ public class MediaFileResolver {
         Configuration config = DataManager.getInstance().getConfiguration();
         for (String folderName : req.kind().folderNames(config)) {
             Path folder = Paths.get(config.getViewerHome(), folderName);
-            List<List<String>> candidates = req.kind() == MediaFileKind.AVATAR ? avatarFileNames(folder, segments.get(0)) : List.of(segments);
-            for (List<String> names : candidates) {
-                Optional<Path> path = MediaPaths.confine(folder, names);
-                if (path.isPresent()) {
-                    return requireNoSymlink(new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, names)),
-                            List.of(path.get()), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
-                }
+            boolean avatar = req.kind() == MediaFileKind.AVATAR;
+            Optional<Path> path = avatar ? locateAvatarFile(folder, segments.get(0)) : MediaPaths.confine(folder, segments);
+            if (path.isPresent()) {
+                String name = avatar ? path.get().getFileName().toString() : String.join(NAME_SEPARATOR_PATH, segments);
+                return requireNoSymlink(new ResolvedMediaFile(req.pi(), req.kind(), List.of(name), List.of(path.get()), null,
+                        AccessPermission.granted(), RequiredPrivileges.of(), true));
             }
         }
         throw new MediaFileNotFoundException(MSG_NOT_FOUND);
     }
 
     /**
-     * Returns the names in the avatar folder whose base name is that of the avatar file of a user, sorted by name.
+     * Returns the avatar file of a user: the first file of the avatar folder, sorted by name, whose base name is <code>user_&lt;id&gt;</code> and
+     * that lies within the folder.
      *
      * @param folder avatar folder
-     * @param userId requested user id
-     * @return the names, each as single segment; empty if the user has no avatar file
+     * @param userId user id
+     * @return the logical, confined path of the avatar file; empty if the user has no avatar file
      * @throws InvalidMediaFileNameException if the user id is not numeric
      * @throws IOException if the folder cannot be read
+     * @should choose first confined file sorted by name
      */
-    private static List<List<String>> avatarFileNames(Path folder, String userId) throws IOException {
-        if (!USER_ID.matcher(userId).matches()) {
+    public static Optional<Path> locateAvatarFile(Path folder, String userId) throws IOException {
+        if (userId == null || !USER_ID.matcher(userId).matches()) {
             throw new InvalidMediaFileNameException("User id is not numeric");
         }
         String baseName = AVATAR_BASE_NAME_PREFIX + userId;
-        return MediaPaths.listNames(folder).stream().filter(name -> FilenameUtils.getBaseName(name).equals(baseName)).map(List::of).toList();
+        for (String name : MediaPaths.listNames(folder)) {
+            if (FilenameUtils.getBaseName(name).equals(baseName)) {
+                Optional<Path> path = MediaPaths.confine(folder, List.of(name));
+                if (path.isPresent()) {
+                    return path;
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private static String extension(String fileName) {

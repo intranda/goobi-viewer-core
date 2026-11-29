@@ -24,8 +24,10 @@ package io.goobi.viewer.api.rest.v1.authentication;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +35,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.RecordImageApiChecks;
+import io.goobi.viewer.api.rest.media.RecordImageApiChecks.Answer;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
@@ -42,7 +46,7 @@ import io.goobi.viewer.controller.DataManager;
  * Checks the v1 user avatar image routes against the media file resolution.
  *
  * <p>The viewer home is replaced by a temporary folder holding a copy of the synthetic CMS image as avatar of user 2, and a symbolic link as
- * avatar of user 4 that points to the CMS image outside the avatar folder.
+ * avatar of user 4 that points to the CMS image outside the avatar folder, and a copy of the synthetic CMS gif as avatar of user 5.
  */
 class UserAvatarMediaFileApiTest extends AbstractRestApiTest {
 
@@ -58,6 +62,7 @@ class UserAvatarMediaFileApiTest extends AbstractRestApiTest {
         Path avatarFolder = Files.createDirectories(viewerHome.resolve(config.getUserAvatarFolder()));
         Files.copy(image, avatarFolder.resolve("user_2.jpg"));
         Files.createSymbolicLink(avatarFolder.resolve("user_4.jpg"), image);
+        Files.copy(image.resolveSibling("mediatest.gif"), avatarFolder.resolve("user_5.gif"));
         Mockito.doReturn(viewerHome + "/").when(config).getViewerHome();
         DataManager.getInstance().injectConfiguration(config);
     }
@@ -68,16 +73,53 @@ class UserAvatarMediaFileApiTest extends AbstractRestApiTest {
      */
     @Test
     void getImage_shouldDeliverAvatarOfUserAndAnswerOtherUsersAndLinksOutsideTheAvatarFolderWith404() throws Exception {
-        for (String operation : List.of(RecordImageApiChecks.IMAGE, RecordImageApiChecks.INFO_JSON)) {
-            assertEquals(200, RecordImageApiChecks.get(getBaseUri(), "/users/2/avatar" + operation).status(), operation);
+        assertEquals(200, RecordImageApiChecks.get(getBaseUri(), "/users/2/avatar" + RecordImageApiChecks.IMAGE).status());
+        assertEquals(200, RecordImageApiChecks.get(getBaseUri(), "/users/2/avatar" + RecordImageApiChecks.INFO_JSON).status());
+        assertEquals(303, RecordImageApiChecks.get(getBaseUri(), "/users/2/avatar" + RecordImageApiChecks.ROOT).status());
+        List<String> failures = new ArrayList<>();
+        for (String operation : RecordImageApiChecks.OPERATIONS) {
             for (String user : List.of("3", "4")) {
-                assertEquals(404, RecordImageApiChecks.get(getBaseUri(), "/users/" + user + "/avatar" + operation).status(), user + operation);
+                Answer answer = RecordImageApiChecks.get(getBaseUri(), "/users/" + user + "/avatar" + operation);
+                if (answer.status() != 404) {
+                    failures.add(answer.status() + " user " + user + operation);
+                }
             }
             // User ids that are no positive numbers are rejected before any file is looked up
             for (String user : List.of("..%2F2", "2%2F..%2F..%2Fetc", "-2", "2.jpg")) {
-                int status = RecordImageApiChecks.get(getBaseUri(), "/users/" + user + "/avatar" + operation).status();
-                assertTrue(status == 400 || status == 404, status + " " + user + operation);
+                RecordImageApiChecks.checkRejected(getBaseUri(), "/users/" + user + "/avatar" + operation, failures);
             }
         }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
+     * @see UserAvatarResource#getGif()
+     * @verifies return 404 for avatar that is no gif
+     */
+    @Test
+    void getGif_shouldReturn404ForAvatarThatIsNoGif() throws Exception {
+        assertEquals(404, RecordImageApiChecks.get(getBaseUri(), "/users/2/avatar" + RecordImageApiChecks.GIF).status());
+        Answer gif = RecordImageApiChecks.get(getBaseUri(), "/users/5/avatar" + RecordImageApiChecks.GIF);
+        assertEquals(200, gif.status());
+        assertEquals("GIF8", new String(gif.body(), 0, 4, StandardCharsets.ISO_8859_1));
+    }
+
+    /**
+     * @see UserAvatarResource#getUserAvatarFile(Long)
+     * @verifies choose the file the avatar routes deliver
+     */
+    @Test
+    void getUserAvatarFile_shouldChooseTheFileTheAvatarRoutesDeliver() throws Exception {
+        Path avatarFolder = UserAvatarResource.getUserAvatarFolder();
+        Path image = avatarFolder.resolve("user_2.jpg");
+        Files.createDirectories(avatarFolder.resolve("user_9"));
+        Files.copy(image, avatarFolder.resolve("user_9.png"));
+        Files.copy(image, avatarFolder.resolve("user_9.jpg"));
+        Path expected = MediaFileResolver.locateAvatarFile(avatarFolder, "9").orElseThrow();
+        assertEquals("user_9.jpg", expected.getFileName().toString());
+        for (int i = 0; i < 3; i++) {
+            assertEquals(expected, UserAvatarResource.getUserAvatarFile(9L).orElseThrow());
+        }
+        assertEquals(200, RecordImageApiChecks.get(getBaseUri(), "/users/9/avatar" + RecordImageApiChecks.INFO_JSON).status());
     }
 }

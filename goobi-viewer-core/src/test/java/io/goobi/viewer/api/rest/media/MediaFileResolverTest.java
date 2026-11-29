@@ -1147,6 +1147,24 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see MediaFileResolver#locateAvatarFile(Path, String)
+     * @verifies choose first confined file sorted by name
+     */
+    @Test
+    void locateAvatarFile_shouldChooseFirstConfinedFileSortedByName() throws Exception {
+        Path avatars = Files.createDirectories(outsideFolder.resolve("avatar-order"));
+        Path outside = Files.writeString(outsideFolder.resolve("user_7.bmp"), "x");
+        Files.createSymbolicLink(avatars.resolve("user_7.bmp"), outside);
+        Files.createDirectories(avatars.resolve("user_7"));
+        Files.writeString(avatars.resolve("user_7.png"), "x");
+        Files.writeString(avatars.resolve("user_7.jpg"), "x");
+        Files.writeString(avatars.resolve("user_70.gif"), "x");
+        assertEquals(avatars.resolve("user_7.jpg"), MediaFileResolver.locateAvatarFile(avatars, "7").orElseThrow());
+        assertTrue(MediaFileResolver.locateAvatarFile(avatars, "8").isEmpty());
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileResolver.locateAvatarFile(avatars, "x"));
+    }
+
+    /**
      * Points the avatar folder of the configuration to an empty folder.
      */
     private Path avatarFolder() throws IOException {
