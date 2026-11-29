@@ -120,16 +120,16 @@ class ImageDeliverySupportTest {
     @Test
     void parameters_shouldPassOnlyAllowedRequestParameters() {
         Mockito.when(request.getParameterMap())
-                .thenReturn(Map.of("usePdfSource", new String[] { "true" }, "imageSource", new String[] { "file:///etc/" }, "watermarkText",
+                .thenReturn(Map.of("pageType", new String[] { "viewImage" }, "imageSource", new String[] { "file:///etc/" }, "watermarkText",
                         new String[] { "text" }));
         Mockito.when(context.getPropertyNames()).thenReturn(List.of());
 
         Map<String, String> parameters = new ImageDeliverySupport(request, context, noCache).parameters();
-        assertEquals(Map.of("usePdfSource", "true"), parameters);
+        assertEquals(Map.of("pageType", "viewImage"), parameters);
 
         Map<String, String> footer =
                 new ImageDeliverySupport(request, null, context, noCache, IcsParameterAllowlistRequest.FOOTER_PARAMETERS).parameters();
-        assertEquals(Map.of("usePdfSource", "true", "watermarkText", "text"), footer);
+        assertEquals(Map.of("pageType", "viewImage", "watermarkText", "text"), footer);
     }
 
     /**

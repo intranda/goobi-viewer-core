@@ -37,14 +37,13 @@ class IcsParameterAllowlistRequestTest {
     /** Parameters the content server reads that a client must not set for images and pdfs. */
     private static final List<String> FORBIDDEN = List.of("imageSource", "pdfSource", "altoSource", "metsSource", "metsFile", "folder",
             "repository", "titlePageConfig", "images", "pdfs", "altos", "watermarkText", "watermarkId", "maxWidth", "maxHeight",
-            "disclose-content-location", "compression", "ignoreWatermark", "ignoreCache", "config");
+            "disclose-content-location", "compression", "ignoreWatermark", "ignoreCache", "config", "usePdfSource", "divID");
 
     private static MockHttpServletRequest request() {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        StringBuilder query = new StringBuilder("iiif_version=3.0&pageType=viewImage&usePdfSource=true");
+        StringBuilder query = new StringBuilder("iiif_version=3.0&pageType=viewImage");
         request.addParameter("iiif_version", "3.0");
         request.addParameter("pageType", "viewImage");
-        request.addParameter("usePdfSource", "true");
         for (String name : FORBIDDEN) {
             request.addParameter(name, "file:///etc/");
             query.append('&').append(name).append("=file%3A%2F%2F%2Fetc%2F");
@@ -61,11 +60,11 @@ class IcsParameterAllowlistRequestTest {
     void getParameterMap_shouldDropNonAllowlistedParameters() {
         IcsParameterAllowlistRequest wrapped = new IcsParameterAllowlistRequest(request(), IcsParameterAllowlistRequest.IMAGE_AND_PDF_PARAMETERS);
 
-        assertEquals(Set.of("iiif_version", "pageType", "usePdfSource"), wrapped.getParameterMap().keySet());
-        assertEquals(Set.of("iiif_version", "pageType", "usePdfSource"), Set.copyOf(Collections.list(wrapped.getParameterNames())));
-        assertEquals("iiif_version=3.0&pageType=viewImage&usePdfSource=true", wrapped.getQueryString());
+        assertEquals(Set.of("iiif_version", "pageType"), wrapped.getParameterMap().keySet());
+        assertEquals(Set.of("iiif_version", "pageType"), Set.copyOf(Collections.list(wrapped.getParameterNames())));
+        assertEquals("iiif_version=3.0&pageType=viewImage", wrapped.getQueryString());
         assertEquals("3.0", wrapped.getParameter("iiif_version"));
-        assertArrayEquals(new String[] { "true" }, wrapped.getParameterValues("usePdfSource"));
+        assertArrayEquals(new String[] { "viewImage" }, wrapped.getParameterValues("pageType"));
         for (String name : FORBIDDEN) {
             assertNull(wrapped.getParameter(name), name);
             assertNull(wrapped.getParameterValues(name), name);

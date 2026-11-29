@@ -35,18 +35,39 @@ public final class MediaFiles {
     }
 
     /**
-     * Returns the media file resolved for the request.
+     * Returns the media file resolved for the request, which must be granted.
      *
      * <p>A missing property means that the resource is not bound to the resolution filter or the filter did not run; the request must then
-     * fail instead of delivering an unchecked file.
+     * fail instead of delivering an unchecked file. A denied file is never returned, even if a filter let the request pass.
      *
      * @param ctx request context
-     * @return the resolved media file
-     * @throws IllegalStateException if no file was resolved for the request
+     * @return the resolved and granted media file
+     * @throws IllegalStateException if no file was resolved for the request or access to it is not granted
      * @should return resolved file
      * @should throw when not resolved
+     * @should throw when not granted
      */
     public static ResolvedMediaFile require(ContainerRequestContext ctx) {
+        ResolvedMediaFile resolved = requireForInfo(ctx);
+        if (!resolved.granted()) {
+            throw new IllegalStateException("Access to the media file of this request is not granted");
+        }
+        return resolved;
+    }
+
+    /**
+     * Returns the media file resolved for an image information request, including a denied access decision.
+     *
+     * <p>Only for JSON image information routes, which answer a denied request with the IIIF authentication services instead of the
+     * information; every other route uses {@link #require(ContainerRequestContext)}.
+     *
+     * @param ctx request context
+     * @return the resolved media file; its access may be denied
+     * @throws IllegalStateException if no file was resolved for the request
+     * @should return denied file
+     * @should throw when not resolved
+     */
+    public static ResolvedMediaFile requireForInfo(ContainerRequestContext ctx) {
         if (ctx != null && ctx.getProperty(PROPERTY) instanceof ResolvedMediaFile resolved) {
             return resolved;
         }

@@ -60,13 +60,15 @@ import jakarta.ws.rs.core.StreamingOutput;
  * <li>it produces a media type in {@link #FILE_MEDIA_TYPES} (also as wildcard subtype of image, audio, video or model)</li>
  * <li>it returns {@link StreamingOutput}, {@link File}, {@link Path}, {@link InputStream} or <code>byte[]</code>, or returns {@link Response} and
  * produces <code>*&#47;*</code> or declares no media type</li>
+ * <li>its path starts with <code>/records/</code> and it produces a text or XML media type (other than HTML), whatever it returns</li>
  * </ul>
  * Each such route must be bound with {@link MediaFileBinding}, or be listed in <code>media/media-file-routes-pending.txt</code> (routes still to
  * be converted) or in <code>media/media-file-route-exceptions.txt</code> (routes that do not deliver files of a record or the media folders,
  * each with a reason after <code>#</code>). A pending route that is bound fails the test, so that converted routes leave the pending list.
  *
  * <p>Routes are written as <code>&lt;api&gt; &lt;HTTP method&gt; &lt;path template&gt;</code>, e.g.
- * <code>v1 GET /records/{pi}/files/images/{filename}/info.json</code>.
+ * <code>v1 GET /records/{pi}/files/images/{filename}/info.json</code>. Routes that share method and path and differ only in the produced media
+ * types get the media types appended, e.g. <code>v1 GET /records/{pi}/plaintext [text/plain]</code>.
  */
 class MediaFileRouteCompletenessTest {
 
@@ -80,6 +82,7 @@ class MediaFileRouteCompletenessTest {
 
     private static final String FILES_SEGMENT = "files";
     private static final String MEDIA_PACKAGE = "media";
+    private static final String RECORDS_PREFIX = "/records/";
 
     private static final String PENDING = "src/test/resources/media/media-file-routes-pending.txt";
     private static final String EXCEPTIONS = "src/test/resources/media/media-file-route-exceptions.txt";
@@ -95,14 +98,25 @@ class MediaFileRouteCompletenessTest {
     }
 
     /**
-     * @see MediaFileBinding
+     * Holds a route before collisions of its key are resolved.
+     *
+     * @param key route key without media types
+     * @param produces produced media types
+     * @param route the route
+     */
+    private record Entry(String key, String produces, Route route) {
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
      * @verifies account for every file delivering route
      */
     @Test
     void routes_shouldAccountForEveryFileDeliveringRoute() throws IOException {
-        Map<String, Route> routes = new TreeMap<>();
-        collect("v1", "io.goobi.viewer.api.rest.v1", routes);
-        collect("v2", "io.goobi.viewer.api.rest.v2", routes);
+        List<Entry> entries = new ArrayList<>();
+        collect("v1", "io.goobi.viewer.api.rest.v1", entries);
+        collect("v2", "io.goobi.viewer.api.rest.v2", entries);
+        Map<String, Route> routes = toRoutes(entries);
         Set<String> pending = readRoutes(PENDING, false);
         Set<String> exceptions = readRoutes(EXCEPTIONS, true);
 
@@ -131,7 +145,21 @@ class MediaFileRouteCompletenessTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
-    private static void collect(String api, String packageName, Map<String, Route> out) {
+    /**
+     * Keys the routes; routes with the same key get their produced media types appended, so that none overwrites another.
+     */
+    private static Map<String, Route> toRoutes(List<Entry> entries) {
+        Map<String, Long> counts = new TreeMap<>();
+        entries.forEach(entry -> counts.merge(entry.key(), 1L, Long::sum));
+        Map<String, Route> ret = new TreeMap<>();
+        for (Entry entry : entries) {
+            String key = counts.get(entry.key()) > 1 ? entry.key() + " " + entry.produces() : entry.key();
+            assertTrue(ret.put(key, entry.route()) == null, "Ambiguous route key: " + key);
+        }
+        return ret;
+    }
+
+    private static void collect(String api, String packageName, List<Entry> out) {
         ResourceConfig config = new ResourceConfig().packages(true, packageName);
         for (Class<?> cls : config.getClasses()) {
             if (cls.getName().startsWith(packageName + ".") && Resource.isAcceptable(cls) && cls.isAnnotationPresent(jakarta.ws.rs.Path.class)) {
@@ -140,14 +168,14 @@ class MediaFileRouteCompletenessTest {
         }
     }
 
-    private static void collect(String api, Resource resource, String prefix, Map<String, Route> out) {
+    private static void collect(String api, Resource resource, String prefix, List<Entry> out) {
         String path = join(prefix, resource.getPath());
         for (ResourceMethod m : resource.getResourceMethods()) {
             Method method = m.getInvocable().getDefinitionMethod();
             boolean bound = m.getNameBindings().contains(MediaFileBinding.class) || method.isAnnotationPresent(MediaFileBinding.class)
                     || method.getDeclaringClass().isAnnotationPresent(MediaFileBinding.class);
-            out.put(api + " " + m.getHttpMethod() + " " + path,
-                    new Route(bound, isFileDelivering(path, m, method), method.getDeclaringClass().getSimpleName() + "#" + method.getName()));
+            out.add(new Entry(api + " " + m.getHttpMethod() + " " + path, m.getProducedTypes().toString(),
+                    new Route(bound, isFileDelivering(path, m, method), method.getDeclaringClass().getSimpleName() + "#" + method.getName())));
         }
         resource.getChildResources().forEach(child -> collect(api, child, path, out));
     }
@@ -178,11 +206,19 @@ class MediaFileRouteCompletenessTest {
                 return true;
             }
         }
+        if (path.startsWith(RECORDS_PREFIX) && produced.stream().anyMatch(MediaFileRouteCompletenessTest::isTextOrXml)) {
+            return true;
+        }
         Class<?> returnType = method.getReturnType();
         if (FILE_RETURN_TYPES.contains(returnType)) {
             return true;
         }
         return Response.class.equals(returnType) && (produced.isEmpty() || produced.stream().anyMatch(MediaType::isWildcardType));
+    }
+
+    private static boolean isTextOrXml(MediaType type) {
+        boolean text = "text".equals(type.getType()) && !"html".equals(type.getSubtype());
+        return text || "xml".equals(type.getSubtype()) || type.getSubtype().endsWith("+xml");
     }
 
     /**

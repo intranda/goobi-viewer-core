@@ -89,6 +89,7 @@ public class Application extends ResourceConfig {
      * Constructor with custom injection binder for tests.
      *
      * @param binder custom injection binder used in tests
+     * @should contain media file resolution filter in v1 and v2
      */
     public Application(AbstractBinder binder) {
         super();

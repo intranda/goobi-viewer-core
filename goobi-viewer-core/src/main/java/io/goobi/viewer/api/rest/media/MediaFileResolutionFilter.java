@@ -27,8 +27,10 @@ import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -38,13 +40,11 @@ import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.filters.ImageRequestFilter;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
-import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -55,6 +55,7 @@ import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Priorities;
+import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.ContainerResponseContext;
@@ -84,12 +85,23 @@ import jakarta.ws.rs.ext.Provider;
  * <li>{@link MediaFileKind#TEMP_MEDIA}: <code>folder</code>, file name parameter</li>
  * </ul>
  *
- * <p>A granted resolution is stored in the request property {@link MediaFiles#PROPERTY}. Errors are answered with a fixed message per status,
+ * <p>The resolution is stored in the request property {@link MediaFiles#PROPERTY}. Errors are answered with a fixed message per status,
  * never with a path, a file name, a query or an exception text: invalid name or record identifier 400, file not found 404, access denied or
- * concurrent view limit reached 403, index unreachable 503, other failures 500. Image information routes ({@link ImageInfoBinding}) are not
- * rejected when access is denied; the denial is stored in the request attribute {@link ImageDeliverySupport#REQUEST_ATTRIBUTE_ERROR}, so that
- * the resource can answer with the authentication services. As a response filter, it replaces the body of every error response of a bound
- * route by the fixed message of its status and removes the Content-Location header, so that exception mappers cannot disclose paths either.
+ * concurrent view limit reached 403, index unreachable 503, other failures 500.
+ *
+ * <p>Methods with {@link ImageInfoBinding} deliver image information, not image data:
+ * <ul>
+ * <li>JSON image information (info.json): a denied request is not rejected; the resolution carries the denial and the resource answers with
+ * the IIIF authentication services (see {@link MediaFiles#requireForInfo(ContainerRequestContext)}). Its responses are not sanitized.</li>
+ * <li>other image information (info.xml): a denied request is rejected with 403.</li>
+ * <li>the redirect from the image root (method without own path) to its info.json delivers no data and is not access checked.</li>
+ * </ul>
+ * The concurrent view limit is only applied to data routes, never to image information routes.
+ *
+ * <p>As a response filter, it replaces the body of every error response of a bound route (except JSON image information) by the fixed message
+ * of its status and removes the Content-Location header of the JAX-RS response, so that exception mappers cannot disclose paths either. It
+ * cannot cover exceptions that no mapper handles (the container answers them), errors while a streaming body is written after the response is
+ * committed, and headers that resources write directly to the servlet response.
  *
  * <p>For page images and page pdfs, a name without extension that is not an indexed file name is taken as page order (if numeric) or base name
  * and redirected (302) to the same url with the indexed name of that page.
@@ -117,6 +129,21 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
             Set.of(MediaFileKind.PAGE_IMAGE, MediaFileKind.PAGE_PDF, MediaFileKind.OBJECT_3D, MediaFileKind.OBJECT_3D_AUX);
 
     private static final String MSG_FORBIDDEN = "Access denied";
+    private static final String MEDIA_TYPE_JSON_SUFFIX = "json";
+
+    /**
+     * Role of a bound resource method for the access decision.
+     */
+    enum RouteRole {
+        /** Delivers file data; denied and view limited requests are rejected. */
+        DATA,
+        /** Delivers JSON image information; the resource answers denied requests with the authentication services. */
+        INFO_JSON,
+        /** Delivers image information in another format; denied requests are rejected. */
+        INFO_OTHER,
+        /** Redirects from the image root to its image information; not access checked. */
+        ROOT_REDIRECT
+    }
 
     /**
      * Checks whether the concurrent view limit of a record allows the request.
@@ -180,7 +207,11 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should abort 503 when index unreachable
      * @should abort 500 without message for io exception
      * @should abort 400 for invalid pi
-     * @should defer denial for info json
+     * @should pass denied info json to resource
+     * @should abort 403 for denied info xml
+     * @should not deny root redirect
+     * @should abort 400 for invalid name of root redirect
+     * @should not apply view limit to info routes
      * @should abort 403 when concurrent view limit reached
      * @should redirect page order to encoded indexed name
      * @should redirect base name to indexed name
@@ -193,6 +224,11 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should assemble raw path of multi segment kinds
      * @should set iiif attributes and thumbnail compression
      * @should not set thumbnail compression for larger images
+     * @should abort 404 if redirect target equals requested name
+     * @should abort 404 if redirect uri cannot be built
+     * @should hit session cache
+     * @should deliver resolved file to bound resource
+     * @should account for every file delivering route
      */
     @Override
     public void filter(ContainerRequestContext request) {
@@ -231,7 +267,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
                 }
                 throw e;
             }
-            accept(request, kind, resolved);
+            accept(request, kind, method, resolved);
         } catch (InvalidMediaFileNameException e) {
             logger.debug("Invalid media file name requested: {}", e.getMessage());
             abort(request, Status.BAD_REQUEST);
@@ -246,7 +282,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         }
     }
 
-    private void accept(ContainerRequestContext request, MediaFileKind kind, ResolvedMediaFile resolved) {
+    private void accept(ContainerRequestContext request, MediaFileKind kind, Method method, ResolvedMediaFile resolved) {
         request.setProperty(MediaFiles.PROPERTY, resolved);
         if (resolved.pi() != null) {
             servletRequest.setAttribute(FilterTools.ATTRIBUTE_PI, resolved.pi());
@@ -254,22 +290,43 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         servletRequest.setAttribute(FilterTools.ATTRIBUTE_FILENAME,
                 String.join(String.valueOf(FilterTools.FILE_NAME_SEPARATOR), resolved.indexedNames()));
 
-        if (!resolved.granted() || VIEW_LIMITED_KINDS.contains(kind) && !viewLimitCheck.allows(resolved.pi(), servletRequest)) {
-            deny(request);
+        RouteRole role = role(method);
+        if (role == RouteRole.ROOT_REDIRECT || role == RouteRole.INFO_JSON) {
             return;
         }
-        if (kind == MediaFileKind.PAGE_IMAGE && FilterTools.isThumbnail(servletRequest)) {
-            ImageRequestFilter.addThumbnailCompression(request);
+        if (!resolved.granted()) {
+            abort(request, Status.FORBIDDEN);
+            return;
+        }
+        if (role == RouteRole.DATA) {
+            if (VIEW_LIMITED_KINDS.contains(kind) && !viewLimitCheck.allows(resolved.pi(), servletRequest)) {
+                abort(request, Status.FORBIDDEN);
+                return;
+            }
+            if (kind == MediaFileKind.PAGE_IMAGE && FilterTools.isThumbnail(servletRequest)) {
+                ImageRequestFilter.addThumbnailCompression(request);
+            }
         }
     }
 
-    private void deny(ContainerRequestContext request) {
-        Method method = resourceInfo.getResourceMethod();
-        if (method != null && method.isAnnotationPresent(ImageInfoBinding.class)) {
-            servletRequest.setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, new ServiceNotAllowedException(MSG_FORBIDDEN));
-        } else {
-            abort(request, Status.FORBIDDEN);
+    /**
+     * Returns the role of a bound resource method.
+     *
+     * @param method resource method; may be null
+     * @return the role; {@link RouteRole#DATA} for methods without {@link ImageInfoBinding}
+     */
+    static RouteRole role(Method method) {
+        if (method == null || !method.isAnnotationPresent(ImageInfoBinding.class)) {
+            return RouteRole.DATA;
         }
+        if (!method.isAnnotationPresent(Path.class)) {
+            return RouteRole.ROOT_REDIRECT;
+        }
+        Produces produces = method.getAnnotation(Produces.class);
+        if (produces != null && Arrays.stream(produces.value()).anyMatch(type -> type.toLowerCase(Locale.ROOT).contains(MEDIA_TYPE_JSON_SUFFIX))) {
+            return RouteRole.INFO_JSON;
+        }
+        return RouteRole.INFO_OTHER;
     }
 
     /**
@@ -279,11 +336,13 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @param response response context
      * @should replace error body and remove content location
      * @should keep successful responses
+     * @should not touch info json responses
+     * @should not disclose server paths
      */
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
         int status = response.getStatus();
-        if (status < Status.BAD_REQUEST.getStatusCode()) {
+        if (status < Status.BAD_REQUEST.getStatusCode() || role(resourceInfo.getResourceMethod()) == RouteRole.INFO_JSON) {
             return;
         }
         response.getHeaders().remove(HttpHeaders.CONTENT_LOCATION);
@@ -377,7 +436,16 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         } else {
             indexedName = lookup.get().findFileNameByBaseName(pi, name);
         }
-        return indexedName.map(indexed -> redirectUri(uriInfo, param, indexed));
+        if (indexedName.isEmpty() || indexedName.get().equals(name)) {
+            // the exact lookup did not deliver this name, so redirecting to it would loop
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(redirectUri(uriInfo, param, indexedName.get()));
+        } catch (IllegalArgumentException e) {
+            logger.warn("Redirect to the indexed file name cannot be built: {}", e.getMessage());
+            return Optional.empty();
+        }
     }
 
     /**

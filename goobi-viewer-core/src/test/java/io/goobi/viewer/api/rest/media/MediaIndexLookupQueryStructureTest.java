@@ -55,7 +55,7 @@ class MediaIndexLookupQueryStructureTest {
     private static final String NAME = "bad\"}{!bool should=$f1}${x}$fn.txt";
     private static final String BASE_NAME = "bad\"}{!prefix f=FILENAME}${x}$bn";
     /** Parameters that may carry client values; everything else must be built from constants only. */
-    private static final Set<String> VALUE_PARAMS = Set.of("pi", "fn", "altofn", "gthumb", "gthumbp", "bn", "order");
+    private static final Set<String> VALUE_PARAMS = Set.of("pi", "fn", "altofn", "gthumb", "gthumbp", "bn", "order", "logid");
 
     private SolrSearchIndex index;
     private MediaIndexLookup lookup;
@@ -149,6 +149,18 @@ class MediaIndexLookupQueryStructureTest {
         lookup.findFileNameByOrder(PI, 4711);
         SolrQuery query = capturedQuery();
         assertStructure(query, Map.of("pi", PI, "order", "4711"), PI, "evil", "4711");
+    }
+
+    /**
+     * @see MediaIndexLookup#hasStructureElement(String, String)
+     * @verifies pass client values only as value parameters
+     */
+    @Test
+    void hasStructureElement_shouldPassClientValuesOnlyAsValueParameters() throws Exception {
+        String logId = "LOG\"}{!term f=PI}${x}$logid";
+        lookup.hasStructureElement(PI, logId);
+        SolrQuery query = capturedQuery();
+        assertStructure(query, Map.of("pi", PI, "logid", logId), PI, logId, "evil");
     }
 
     /**

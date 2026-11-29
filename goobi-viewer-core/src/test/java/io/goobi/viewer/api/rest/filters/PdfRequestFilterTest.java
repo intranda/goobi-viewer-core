@@ -36,6 +36,8 @@ import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.security.AccessConditionUtils;
@@ -325,5 +327,59 @@ class PdfRequestFilterTest extends AbstractDatabaseAndSolrEnabledTest {
         new PdfRequestFilter(request).filter(context);
 
         Mockito.verify(context, Mockito.never()).abortWith(Mockito.any());
+    }
+
+    private static ContainerRequestContext propertyContext(Map<String, Object> properties) {
+        ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
+        Mockito.doAnswer(invocation -> properties.put(invocation.getArgument(0), invocation.getArgument(1)))
+                .when(context)
+                .setProperty(Mockito.anyString(), Mockito.any());
+        return context;
+    }
+
+    /**
+     * @see PdfRequestFilter#addPagePdfParameters(String, HttpServletRequest, ContainerRequestContext, MediaIndexLookup)
+     * @verifies pass division of record
+     */
+    @Test
+    void addPagePdfParameters_shouldPassDivisionOfRecord() throws Exception {
+        MediaIndexLookup lookup = Mockito.mock(MediaIndexLookup.class);
+        Mockito.when(lookup.hasStructureElement("PPN1", "LOG_0003")).thenReturn(true);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getParameter(PdfRequestFilter.PARAM_DIVISION)).thenReturn("LOG_0003");
+        Map<String, Object> properties = new HashMap<>();
+
+        PdfRequestFilter.addPagePdfParameters("PPN1", request, propertyContext(properties), lookup);
+        Assertions.assertEquals("LOG_0003", properties.get(PdfRequestFilter.PROPERTY_DIVISION));
+    }
+
+    /**
+     * @see PdfRequestFilter#addPagePdfParameters(String, HttpServletRequest, ContainerRequestContext, MediaIndexLookup)
+     * @verifies drop unknown or injected division
+     */
+    @Test
+    void addPagePdfParameters_shouldDropUnknownOrInjectedDivision() throws Exception {
+        MediaIndexLookup lookup = Mockito.mock(MediaIndexLookup.class);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        for (String division : new String[] { "LOG_9999", "LOG_0003\" OR PI:*", "../../x", "" }) {
+            Mockito.when(request.getParameter(PdfRequestFilter.PARAM_DIVISION)).thenReturn(division);
+            Map<String, Object> properties = new HashMap<>();
+            PdfRequestFilter.addPagePdfParameters("PPN1", request, propertyContext(properties), lookup);
+            Assertions.assertFalse(properties.containsKey(PdfRequestFilter.PROPERTY_DIVISION), division);
+        }
+    }
+
+    /**
+     * @see PdfRequestFilter#addPagePdfParameters(String, HttpServletRequest, ContainerRequestContext, MediaIndexLookup)
+     * @verifies set pdf source use from configuration
+     */
+    @Test
+    void addPagePdfParameters_shouldSetPdfSourceUseFromConfiguration() throws Exception {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getParameter("usePdfSource")).thenReturn("true");
+        Map<String, Object> properties = new HashMap<>();
+        PdfRequestFilter.addPagePdfParameters("PPN1", request, propertyContext(properties), Mockito.mock(MediaIndexLookup.class));
+        Assertions.assertEquals(Boolean.toString(DataManager.getInstance().getConfiguration().isUsePdfSourceForPagePdfs()),
+                properties.get(PdfRequestFilter.PROPERTY_USE_PDF_SOURCE));
     }
 }

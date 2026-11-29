@@ -17,6 +17,8 @@ v1 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalIm
 v1 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v1 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v1 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
+v1 GET /records/{pi}/alto # RecordResource#getAlto
+v1 GET /records/{pi}/cmdi/{lang} # RecordResource#getCmdiLanguage
 v1 GET /records/{pi}/files/3d/{filename} # ObjectResource#getObject
 v1 GET /records/{pi}/files/3d/{filename}//{subfolder}/{subsubfolder}/{auxfilename} # ObjectResource#getObjectResource2
 v1 GET /records/{pi}/files/3d/{filename}/info.json # ObjectResource#getInfo
@@ -42,6 +44,9 @@ v1 GET /records/{pi}/files/tei/{filename} # RecordFileResource#getTEI
 v1 GET /records/{pi}/files/transcript/vtt/{filename} # RecordFileResource#getVttTranscript
 v1 GET /records/{pi}/files/transcript/{filename} # RecordFileResource#getTranscript
 v1 GET /records/{pi}/files/video/{mimetype}/{filename} # MediaResource#serveVideoContent
+v1 GET /records/{pi}/plaintext # RecordResource#getPlaintext
+v1 GET /records/{pi}/tei # RecordResource#getTei
+v1 GET /records/{pi}/tei/{lang} # RecordResource#getTeiLanguage
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # TempMediaImageResource#redirectToCanonicalImageInfo
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # TempMediaImageResource#getGif
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # TempMediaImageResource#getPdf

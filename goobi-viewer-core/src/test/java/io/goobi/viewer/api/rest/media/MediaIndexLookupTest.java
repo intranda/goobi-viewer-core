@@ -292,6 +292,29 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see MediaIndexLookup#hasStructureElement(String, String)
+     * @verifies find structure element of record
+     */
+    @Test
+    void hasStructureElement_shouldFindStructureElementOfRecord() throws Exception {
+        assertTrue(lookup.hasStructureElement(MediaTestRecords.OPEN_PI, "LOG_0000"));
+    }
+
+    /**
+     * @see MediaIndexLookup#hasStructureElement(String, String)
+     * @verifies not find structure element of other record or unknown id
+     */
+    @Test
+    void hasStructureElement_shouldNotFindStructureElementOfOtherRecordOrUnknownId() throws Exception {
+        assertFalse(lookup.hasStructureElement(MediaTestRecords.OPEN_PI, "LOG_9999"));
+        assertFalse(lookup.hasStructureElement(MediaTestRecords.OPEN_PI, "LOG_*"));
+        assertFalse(lookup.hasStructureElement(MediaTestRecords.OPEN_PI, "*"));
+        assertFalse(lookup.hasStructureElement("*", "LOG_0000"));
+        assertFalse(lookup.hasStructureElement("unbekannt_pi", "LOG_0000"));
+        assertFalse(lookup.hasStructureElement(MediaTestRecords.OPEN_PI, " "));
+    }
+
+    /**
      * @see MediaIndexLookup#findFileNameByOrder(String, int)
      * @verifies return name of page
      */

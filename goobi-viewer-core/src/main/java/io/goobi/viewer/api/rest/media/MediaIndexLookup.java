@@ -75,6 +75,7 @@ public class MediaIndexLookup {
     private static final String PARAM_BASE_NAME = "bn";
     private static final String PARAM_GROUP_THUMBNAIL_PREFIX = "gthumbp";
     private static final String PARAM_ORDER = "order";
+    private static final String PARAM_LOGID = "logid";
     private static final String PLAINTEXT_EXTENSION = ".txt";
     private static final String ALTO_EXTENSION = ".xml";
     private static final String PATH_SEPARATORS = "/\\";
@@ -275,6 +276,38 @@ public class MediaIndexLookup {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Checks whether the record has a structure element with the given logical identifier.
+     *
+     * @param pi record identifier
+     * @param logId logical identifier of the structure element
+     * @return true if a structure element of the record has exactly this identifier
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should find structure element of record
+     * @should not find structure element of other record or unknown id
+     * @should pass client values only as value parameters
+     */
+    public boolean hasStructureElement(String pi, String logId) throws IndexUnreachableException, PresentationException {
+        if (StringUtils.isAnyBlank(pi, logId)) {
+            return false;
+        }
+        SolrQuery query = new SolrQuery(MAIN_QUERY);
+        query.addFilterQuery(uncached(termQuery(SolrConstants.PI_TOPSTRUCT, PARAM_PI)));
+        query.addFilterQuery(uncached(termQuery(SolrConstants.LOGID, PARAM_LOGID)));
+        query.addFilterQuery("{!term f=" + SolrConstants.DOCTYPE + " v=" + DocType.DOCSTRCT.name() + "}");
+        query.set(PARAM_PI, pi);
+        query.set(PARAM_LOGID, logId);
+        query.setFields(SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.LOGID);
+        query.setRows(1);
+        for (SolrDocument doc : index.searchWithLocalParams(query)) {
+            if (pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT)) && logId.equals(doc.getFirstValue(SolrConstants.LOGID))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

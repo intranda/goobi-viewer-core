@@ -42,24 +42,24 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
  * <code>imageSource</code>, <code>pdfSource</code>, <code>altoSource</code>, <code>metsSource</code>, <code>metsFile</code>, <code>folder</code>,
  * <code>repository</code>, <code>titlePageConfig</code>, <code>images</code>, <code>pdfs</code>, <code>altos</code>, <code>watermarkText</code>,
  * <code>watermarkId</code>, <code>ignoreWatermark</code>, <code>maxWidth</code>, <code>maxHeight</code>, <code>compression</code>,
- * <code>disclose-content-location</code>, <code>ignoreCache</code>, <code>config</code>). The viewer sets the values it needs as filter properties
+ * <code>disclose-content-location</code>, <code>ignoreCache</code>, <code>config</code>, <code>usePdfSource</code>, <code>divID</code>).
+ * The viewer sets the values it needs as filter properties
  * (<code>param:*</code>), which the content server merges over the request parameters; a client must not be able to supply any of them.
  *
  * <p>The allowlists contain the parameters that viewer clients send legitimately:
  * <ul>
  * <li><code>iiif_version</code>: selects the IIIF Image API version; read by {@link ImageDeliverySupport#isIiif3(HttpServletRequest)}</li>
  * <li><code>pageType</code>: added to image information urls by <code>ImageHandler</code>; read by the image information filter</li>
- * <li><code>usePdfSource</code>: added to page pdf urls by <code>PdfHandler</code>; selects the single page pdf files of the same pages as
- * sources instead of their images</li>
  * <li><code>watermarkText</code>, <code>watermarkId</code>: only for the footer route, which renders the watermark footer itself and delivers
  * no record file; added by <code>WatermarkHandler</code></li>
  * </ul>
- * Source, folder, repository and METS file parameters are never allowed.
+ * Parameters that select a source are never allowed, even if the viewer itself sends them: <code>usePdfSource</code> and <code>divID</code>
+ * of page pdf urls are set by the pdf request filter from the configuration and from a validated structure element instead.
  */
 public class IcsParameterAllowlistRequest extends HttpServletRequestWrapper {
 
     /** Parameters allowed for image, image information and pdf requests. */
-    public static final Set<String> IMAGE_AND_PDF_PARAMETERS = Set.of(ImageDeliverySupport.IIIF_VERSION, "pageType", "usePdfSource");
+    public static final Set<String> IMAGE_AND_PDF_PARAMETERS = Set.of(ImageDeliverySupport.IIIF_VERSION, "pageType");
 
     /** Parameters allowed for the watermark footer. */
     public static final Set<String> FOOTER_PARAMETERS =

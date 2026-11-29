@@ -60,4 +60,42 @@ class MediaFilesTest {
         when(ctx.getProperty(MediaFiles.PROPERTY)).thenReturn("not a resolved file");
         assertThrows(IllegalStateException.class, () -> MediaFiles.require(ctx));
     }
+
+    private static ResolvedMediaFile denied() {
+        return new ResolvedMediaFile("PPN1", MediaFileKind.PAGE_IMAGE, List.of("1.jpg"), List.of(), null, AccessPermission.denied(),
+                RequiredPrivileges.of(), true);
+    }
+
+    /**
+     * @see MediaFiles#require(ContainerRequestContext)
+     * @verifies throw when not granted
+     */
+    @Test
+    void require_shouldThrowWhenNotGranted() {
+        ContainerRequestContext ctx = mock(ContainerRequestContext.class);
+        when(ctx.getProperty(MediaFiles.PROPERTY)).thenReturn(denied());
+        assertThrows(IllegalStateException.class, () -> MediaFiles.require(ctx));
+    }
+
+    /**
+     * @see MediaFiles#requireForInfo(ContainerRequestContext)
+     * @verifies return denied file
+     */
+    @Test
+    void requireForInfo_shouldReturnDeniedFile() {
+        ResolvedMediaFile resolved = denied();
+        ContainerRequestContext ctx = mock(ContainerRequestContext.class);
+        when(ctx.getProperty(MediaFiles.PROPERTY)).thenReturn(resolved);
+        assertSame(resolved, MediaFiles.requireForInfo(ctx));
+    }
+
+    /**
+     * @see MediaFiles#requireForInfo(ContainerRequestContext)
+     * @verifies throw when not resolved
+     */
+    @Test
+    void requireForInfo_shouldThrowWhenNotResolved() {
+        assertThrows(IllegalStateException.class, () -> MediaFiles.requireForInfo(mock(ContainerRequestContext.class)));
+        assertThrows(IllegalStateException.class, () -> MediaFiles.requireForInfo(null));
+    }
 }

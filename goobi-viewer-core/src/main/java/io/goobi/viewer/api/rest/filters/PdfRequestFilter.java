@@ -43,6 +43,7 @@ import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.media.MediaIndexLookup;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -84,6 +85,10 @@ public class PdfRequestFilter implements ContainerRequestFilter {
 
     private static final String ATTRIBUTE_PDF_QUOTA = "pdf_quota";
     private static final String INSUFFICIENT_QUOTA_PREFIX = "Insufficient download quota for record '";
+    /** Request parameter with the structure element of a page pdf, used by the content server for the title page. */
+    static final String PARAM_DIVISION = "divID";
+    static final String PROPERTY_DIVISION = "param:" + PARAM_DIVISION;
+    static final String PROPERTY_USE_PDF_SOURCE = "param:usePdfSource";
 
     @Context
     private HttpServletRequest servletRequest;
@@ -139,6 +144,9 @@ public class PdfRequestFilter implements ContainerRequestFilter {
             }
             filterForDownloadQuota(pi, divId, imageName, servletRequest);
             addRequestParameters(pi, divId, imageName, request);
+            if (IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF.equals(privName)) {
+                addPagePdfParameters(pi, servletRequest, request, new MediaIndexLookup(DataManager.getInstance().getSearchIndex()));
+            }
         } catch (ServiceNotAllowedException | IndexUnreachableException | PresentationException | DAOException e) {
             String mediaType = MediaType.APPLICATION_JSON;
             Response response =
@@ -194,6 +202,31 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                             .ifPresent(text -> request.setProperty("param:watermarkText", text));
                 }
             }
+        }
+    }
+
+    /**
+     * Sets the content server parameters of a page pdf that a client must not choose freely.
+     *
+     * <p>The structure element requested with {@value #PARAM_DIVISION} is only passed on if the record has a structure element with exactly
+     * this identifier. Whether single page pdf files are used instead of images is taken from the configuration.
+     *
+     * @param pi record identifier
+     * @param servletRequest request carrying the client parameters
+     * @param request JAX-RS container request context to set properties on
+     * @param lookup index lookup for the structure element
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     * @should pass division of record
+     * @should drop unknown or injected division
+     * @should set pdf source use from configuration
+     */
+    static void addPagePdfParameters(String pi, HttpServletRequest servletRequest, ContainerRequestContext request, MediaIndexLookup lookup)
+            throws IndexUnreachableException, PresentationException {
+        request.setProperty(PROPERTY_USE_PDF_SOURCE, Boolean.toString(DataManager.getInstance().getConfiguration().isUsePdfSourceForPagePdfs()));
+        String division = servletRequest.getParameter(PARAM_DIVISION);
+        if (StringUtils.isNotBlank(division) && lookup.hasStructureElement(pi, division)) {
+            request.setProperty(PROPERTY_DIVISION, division);
         }
     }
 

@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -234,6 +235,67 @@ class MediaFileResolutionFilterJerseyTest extends AbstractRestApiTest {
         try (Response response = target(imagePath(MediaTestRecords.NAME_TIF, "/full/!6,6/0/default.jpg")).request().get()) {
             assertEquals(200, response.getStatus());
             assertEquals(MediaTestRecords.NAME_TIF, response.readEntity(String.class));
+        }
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies read raw not decoded path parameter
+     */
+    @Test
+    void filter_shouldReadRawNotDecodedPathParameter() {
+        try (Response response = target(imagePath("a%252F", "/full/!6,6/0/default.jpg")).request().get()) {
+            assertEquals(400, response.getStatus());
+        }
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies redirect page order to encoded indexed name
+     */
+    @Test
+    void filter_shouldRedirectPageOrderToEncodedIndexedName() {
+        try (Response response = target(imagePath("1", "/full/!6,6/0/default.jpg")).property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .get()) {
+            assertEquals(302, response.getStatus());
+            String location = response.getHeaderString(HttpHeaders.LOCATION);
+            assertTrue(location.endsWith(imagePath("seite+01.jpg", "/full/!6,6/0/default.jpg")), location);
+        }
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 404 if page order is unknown
+     */
+    @Test
+    void filter_shouldAbort404IfPageOrderIsUnknown() {
+        try (Response response = target(imagePath("99", "/full/!6,6/0/default.jpg")).property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .get()) {
+            assertEquals(404, response.getStatus());
+        }
+    }
+
+    /**
+     * Requests a base name whose indexed file is missing on disk: the redirect target must answer 404 instead of redirecting again.
+     *
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies redirect base name to indexed name
+     */
+    @Test
+    void filter_shouldRedirectBaseNameToIndexedName() {
+        String location;
+        try (Response response = target(imagePath("fehlt_99", "/full/!6,6/0/default.jpg")).property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .get()) {
+            assertEquals(302, response.getStatus());
+            location = response.getHeaderString(HttpHeaders.LOCATION);
+            assertTrue(location.endsWith(imagePath(MediaTestRecords.NAME_MISSING_ON_DISK, "/full/!6,6/0/default.jpg")), location);
+        }
+        String path = URI.create(location).getRawPath();
+        try (Response response = target(path).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
+            assertEquals(404, response.getStatus());
         }
     }
 

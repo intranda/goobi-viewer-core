@@ -52,7 +52,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
@@ -63,6 +62,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ResourceInfo;
@@ -107,9 +107,27 @@ class MediaFileResolutionFilterTest extends AbstractTest {
 
         @GET
         @jakarta.ws.rs.Path("/info.json")
+        @Produces({ "application/ld+json", MediaType.APPLICATION_JSON })
         @ImageInfoBinding
         @MediaFileBinding(kind = MediaFileKind.PAGE_IMAGE)
         String info() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/info.xml")
+        @Produces(MediaType.APPLICATION_XML)
+        @ImageInfoBinding
+        @MediaFileBinding(kind = MediaFileKind.PAGE_IMAGE)
+        String infoXml() {
+            return "";
+        }
+
+        @GET
+        @Produces(MediaType.APPLICATION_JSON)
+        @ImageInfoBinding
+        @MediaFileBinding(kind = MediaFileKind.PAGE_IMAGE)
+        String root() {
             return "";
         }
 
@@ -282,23 +300,79 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         verify(resolver, never()).resolve(any());
     }
 
+    private void infoRequest(String methodName, String rawName) throws NoSuchMethodException {
+        route(methodName);
+        param("pi", PI, PI);
+        param("filename", rawName, rawName);
+    }
+
     /**
      * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
-     * @verifies defer denial for info json
+     * @verifies pass denied info json to resource
      */
     @Test
-    void filter_shouldDeferDenialForInfoJson() throws Exception {
-        route("info");
-        param("pi", PI, PI);
-        param("filename", "x.jpg", "x.jpg");
+    void filter_shouldPassDeniedInfoJsonToResource() throws Exception {
+        infoRequest("info", "x.jpg");
         ResolvedMediaFile denied = resolved(MediaFileKind.PAGE_IMAGE, "x.jpg", AccessPermission.denied());
         when(resolver.resolve(any())).thenReturn(denied);
         filter.filter(ctx);
         verify(ctx, never()).abortWith(any());
-        ServiceNotAllowedException error =
-                assertInstanceOf(ServiceNotAllowedException.class, servletRequest.getAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR));
-        assertFalse(error.getMessage().contains("/"));
+        assertNull(servletRequest.getAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR));
         assertSame(denied, properties.get(MediaFiles.PROPERTY));
+        assertSame(denied, MediaFiles.requireForInfo(ctx));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 403 for denied info xml
+     */
+    @Test
+    void filter_shouldAbort403ForDeniedInfoXml() throws Exception {
+        infoRequest("infoXml", "x.jpg");
+        when(resolver.resolve(any())).thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "x.jpg", AccessPermission.denied()));
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 403);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies not deny root redirect
+     */
+    @Test
+    void filter_shouldNotDenyRootRedirect() throws Exception {
+        infoRequest("root", "x.jpg");
+        viewLimitAllows = false;
+        when(resolver.resolve(any())).thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "x.jpg", AccessPermission.denied()));
+        filter.filter(ctx);
+        verify(ctx, never()).abortWith(any());
+        assertNull(servletRequest.getAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 400 for invalid name of root redirect
+     */
+    @Test
+    void filter_shouldAbort400ForInvalidNameOfRootRedirect() throws Exception {
+        infoRequest("root", "a%252F");
+        when(resolver.resolve(any())).thenThrow(new InvalidMediaFileNameException("File name contains a forbidden character"));
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 400);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies not apply view limit to info routes
+     */
+    @Test
+    void filter_shouldNotApplyViewLimitToInfoRoutes() throws Exception {
+        viewLimitAllows = false;
+        when(resolver.resolve(any())).thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "x.jpg", AccessPermission.granted()));
+        for (String methodName : List.of("info", "infoXml", "root")) {
+            infoRequest(methodName, "x.jpg");
+            filter.filter(ctx);
+        }
+        verify(ctx, never()).abortWith(any());
     }
 
     /**
@@ -355,6 +429,33 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         imageRequest("99", "99", "full", "max");
         when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
         when(lookup.findFileNameByOrder(PI, 99)).thenReturn(Optional.empty());
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 404);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 404 if redirect target equals requested name
+     */
+    @Test
+    void filter_shouldAbort404IfRedirectTargetEqualsRequestedName() throws Exception {
+        imageRequest("1", "1", "full", "max");
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("1"));
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 404);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 404 if redirect uri cannot be built
+     */
+    @Test
+    void filter_shouldAbort404IfRedirectUriCannotBeBuilt() throws Exception {
+        imageRequest("1", "1", "full", "max");
+        rawParams.remove("quality");
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("seite 01.jpg"));
         filter.filter(ctx);
         assertGenericError(abortResponse(), 404);
     }
@@ -506,6 +607,20 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         ErrorMessage body = assertInstanceOf(ErrorMessage.class, entity.getValue());
         assertEquals(404, body.getStatus());
         assertFalse(body.getMessage().contains("/"));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext, ContainerResponseContext)
+     * @verifies not touch info json responses
+     */
+    @Test
+    void filter_shouldNotTouchInfoJsonResponses() throws Exception {
+        route("info");
+        ContainerResponseContext response = mock(ContainerResponseContext.class);
+        when(response.getStatus()).thenReturn(401);
+        filter.filter(ctx, response);
+        verify(response, never()).setEntity(any(), any(), any());
+        verify(response, never()).getHeaders();
     }
 
     /**
