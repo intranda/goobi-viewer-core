@@ -484,7 +484,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "200", description = "IIIF 2.1.1 manifest for the record",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(oneOf = { Manifest2.class, Collection2.class })))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
-    // 403 is returned by AccessConditionRequestFilter when the record is not found in the Solr index
+    // 403 is returned by IIIFPresentationRequestFilter when the record is not found in the Solr index
     @ApiResponse(responseCode = "403", description = "Access denied or record not accessible (e.g. record not found in index)")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
     @Operation(tags = { "records", "iiif" }, summary = "Get IIIF 2.1.1 manifest for record",
@@ -541,7 +541,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "200", description = "IIIF layer for the given record and layer name",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Layer.class)))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
-    // 403 is returned by AccessConditionRequestFilter when the record is not found in the Solr index
+    // 403 is returned by IIIFPresentationRequestFilter when the record is not found in the Solr index
     @ApiResponse(responseCode = "403", description = "Access denied or record not accessible (e.g. record not found in index)")
     @ApiResponse(responseCode = "404", description = "No record or layer found for the given identifiers")
     @IIIFPresentationBinding
@@ -1225,7 +1225,7 @@ public class RecordResource {
      * Returns the RSS feed (with iTunes elements) of a podcast show. The feed serves the legal deposit mandate and is blocked from podcast
      * directories.
      *
-     * <p>No {@code @AccessConditionBinding}: the show is a GROUP document without pages; access is checked by the builder.
+     * <p>No access binding: the show is a GROUP document without pages; access is checked by the builder.
      *
      * @return RSS 2.0 feed
      * @throws ContentNotFoundException if no podcast show with this PI exists

@@ -295,11 +295,9 @@ public class MediaAccessDecider {
      * Returns the privileges one page of a page or page range pdf requires.
      *
      * <p>Every page requires {@link IPrivilegeHolder#PRIV_VIEW_IMAGES}. An image page also requires {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF};
-     * a page whose file is a pdf file (born-digital) requires {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} instead. This is the
-     * combination of the earlier checks of the route: the access condition filter required {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} for the
-     * documents of every requested file, and the pdf request filter required {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} instead
-     * of {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF} for names ending in <code>.pdf</code>. Documents of download resources require
-     * {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} in either case.     *
+     * a page whose file is a pdf file (born-digital) requires {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} instead. Documents of
+     * download resources require {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} in either case.
+     *
      * @param indexedName indexed file name of the page
      * @return the required privileges
      * @should require page pdf privileges for image page

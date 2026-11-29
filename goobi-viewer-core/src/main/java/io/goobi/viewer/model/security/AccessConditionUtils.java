@@ -230,6 +230,7 @@ public final class AccessConditionUtils {
      * @should work correctly with urls
      * @should use correct field names for json files
      * @should use correct field names for vtt files
+     * @should escape file name
      */
     static String generateAccessCheckQuery(String identifier, String fileName) {
         if (StringUtils.isEmpty(fileName)) {
@@ -238,14 +239,14 @@ public final class AccessConditionUtils {
 
         StringBuilder sbQuery = new StringBuilder();
         String useFileField = SolrConstants.FILENAME;
-        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
-        String baseFileName = FilenameUtils.getBaseName(simpleFileName);
-        sbQuery.append('+').append(SolrConstants.PI_TOPSTRUCT).append(':').append(identifier);
+        sbQuery.append('+').append(SolrConstants.PI_TOPSTRUCT).append(':').append(escapeTerm(identifier));
         //if fileName is an absolute http(s) url, assume that the filename is exactly the entire url
         if (fileName.matches("https?:\\/\\/.*")) {
-            sbQuery.append(" +").append(useFileField).append(":\"").append(fileName).append('"');
+            sbQuery.append(" +").append(useFileField).append(':').append(phrase(fileName));
             return sbQuery.toString();
         }
+        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
+        String baseFileName = FilenameUtils.getBaseName(simpleFileName);
         // Different media types have the file name in different fields
         String extension = FilenameUtils.getExtension(fileName).toLowerCase();
         switch (extension) {
@@ -258,61 +259,61 @@ public final class AccessConditionUtils {
             case "wav":
                 sbQuery.append(" +").append(useFileField).append(':');
                 // Escape whitespaces etc. for wildcard searches
-                sbQuery.append(ClientUtils.escapeQueryChars(baseFileName)).append(".*");
+                sbQuery.append(escapeTerm(baseFileName)).append(".*");
                 break;
             case "txt":
                 sbQuery.append(" +(")
                         .append(SolrConstants.FILENAME_FULLTEXT)
-                        .append(":\"")
-                        .append(fileName)
-                        .append("\" ")
+                        .append(':')
+                        .append(phrase(fileName))
+                        .append(' ')
                         .append(SolrConstants.FILENAME_FULLTEXT_SHORT)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "xml":
-                String altoFileName = "\"" + fileName + "\"";
-                if (!altoFileName.contains("/")) {
+                String altoFileName = phrase(fileName);
+                if (!fileName.contains("/")) {
                     // Basic file name with no alto folder path received
-                    altoFileName = "*/" + identifier + "/" + fileName;
+                    altoFileName = "*\\/" + escapeTerm(identifier) + "\\/" + escapeTerm(fileName);
                 }
                 sbQuery.append(" +(")
                         .append(SolrConstants.FILENAME_ALTO)
                         .append(':')
                         .append(altoFileName)
-                        .append(" ")
+                        .append(' ')
                         .append(SolrConstants.FILENAME_ALTO_SHORT)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "tif", "tiff", "jpg", "jpeg", "png", "gif", "jp2":
                 // Image files are usually listed in FILENAME, but records whose main file is not an image (e.g. podcast episodes with a cover
                 // image) list them in the format specific field only
                 sbQuery.append(" +(")
                         .append(useFileField)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\" ")
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(' ')
                         .append(getImageFileNameField(extension))
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "json", "vtt":
                 // Transcripts (e.g. of podcast episodes) are listed in FILENAME_JSON or FILENAME_VTT; FILENAME keeps the default behaviour
                 sbQuery.append(" +(")
                         .append(useFileField)
                         .append(':')
-                        .append(ClientUtils.escapeQueryChars(simpleFileName))
+                        .append(escapeTerm(simpleFileName))
                         .append(".* ")
                         .append(SolrConstants.FILENAME)
                         .append('_')
                         .append(extension.toUpperCase())
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "obj":
             case "gltf":
@@ -321,16 +322,38 @@ public final class AccessConditionUtils {
             case "epub":
             case "warc":
             case "wacz":
-                sbQuery.append(" +").append(useFileField).append(":\"").append(simpleFileName).append('"');
+                sbQuery.append(" +").append(useFileField).append(':').append(phrase(simpleFileName));
                 break;
 
             default:
                 // Escape whitespaces etc. for wildcard searches
-                sbQuery.append(" +").append(useFileField).append(':').append(ClientUtils.escapeQueryChars(simpleFileName)).append(".*");
+                sbQuery.append(" +").append(useFileField).append(':').append(escapeTerm(simpleFileName)).append(".*");
                 break;
         }
 
         return sbQuery.toString();
+    }
+
+    /**
+     * Escapes a value for use as (part of) a Solr query term: query syntax characters and whitespace as by
+     * {@link ClientUtils#escapeQueryChars(String)}, and <code>$</code>, since Solr expands <code>${...}</code> macros in query parameters before
+     * parsing them.
+     *
+     * @param value raw value
+     * @return escaped value
+     */
+    private static String escapeTerm(String value) {
+        return ClientUtils.escapeQueryChars(value).replace("$", "\\$");
+    }
+
+    /**
+     * Returns a value as quoted Solr phrase, with backslashes, quotes and <code>$</code> (macro expansion) escaped.
+     *
+     * @param value raw value
+     * @return quoted and escaped value
+     */
+    private static String phrase(String value) {
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + '"';
     }
 
     /**
@@ -356,9 +379,10 @@ public final class AccessConditionUtils {
      * @param fileName Thumbnail file name or URL.
      * @return Generated Solr query
      * @should build valid query for url file name
+     * @should escape file name
      */
     static String generateThumbnailAccessCheckQuery(String identifier, String fileName) {
-        return "+%s:%s +%s:\"%s\"".formatted(SolrConstants.PI, ClientUtils.escapeQueryChars(identifier), SolrConstants.THUMBNAIL, fileName);
+        return "+%s:%s +%s:%s".formatted(SolrConstants.PI, escapeTerm(identifier), SolrConstants.THUMBNAIL, phrase(fileName));
     }
 
     /**
@@ -393,6 +417,7 @@ public final class AccessConditionUtils {
      * @should build clause for image file
      * @should return null for non image file
      * @should return null for url
+     * @should escape file name
      */
     static String generateGroupThumbnailAccessCheckClause(String identifier, String fileName) {
         if (StringUtils.isEmpty(identifier) || StringUtils.isEmpty(fileName) || fileName.matches("https?:\\/\\/.*")) {
@@ -403,8 +428,8 @@ public final class AccessConditionUtils {
         }
 
         String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
-        String value = (identifier + "/" + simpleFileName).replace("\\", "\\\\").replace("\"", "\\\"");
-        return "+%s:%s +%s:\"%s\"".formatted(SolrConstants.DOCTYPE, DocType.GROUP.name(), SolrConstants.THUMBNAIL, value);
+        return "+%s:%s +%s:%s".formatted(SolrConstants.DOCTYPE, DocType.GROUP.name(), SolrConstants.THUMBNAIL,
+                phrase(identifier + "/" + simpleFileName));
     }
 
     /**

@@ -52,6 +52,8 @@ import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpSession;
@@ -556,7 +558,7 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.xml");
         Assertions.assertEquals(
                 "+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME_ALTO
-                        + ":*/PPN123456789/00000001.xml " + SolrConstants.FILENAME_ALTO_SHORT + ":\"00000001.xml\")",
+                        + ":*\\/PPN123456789\\/00000001.xml " + SolrConstants.FILENAME_ALTO_SHORT + ":\"00000001.xml\")",
                 result);
     }
 
@@ -652,6 +654,49 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "file:///opt/digiverso/viewer/cms_media/bild4.png");
         Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":\"bild4.png\" "
                 + SolrConstants.FILENAME + "_PNG:\"bild4.png\")", result);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
+     * @verifies escape file name
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "a\" ORDER:1 FILENAME:\"\\x.tif", "a\" * \"\\x.tif", "a * \\x.xml", "a {!terms f=PI_TOPSTRUCT}mediatest_open \\x.xml",
+            "*", "?", "seite*", "x)) OR ((PI_TOPSTRUCT:*", "seite 01.*", "$fn", "${fn}", "${x:seite 01.jpg}", "${x:seite 01.xml}" })
+    void generateAccessCheckQuery_shouldEscapeFileName(String name) throws Exception {
+        for (String fileName : List.of(name, name + ".jpg", name + ".mp3", name + ".txt", name + ".xml", name + ".json", name + ".pdf",
+                "https://example.com/" + name)) {
+            String query = AccessConditionUtils.generateAccessCheckQuery(MediaTestRecords.OPEN_PI, fileName);
+            assertFalse(query.replace("\\$", "").contains("${"), query);
+            assertTrue(DataManager.getInstance().getSearchIndex().search(query, 10, null, List.of(SolrConstants.IDDOC)).isEmpty(), query);
+        }
+        // Indexed names are still found
+        for (String fileName : List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_TIF)) {
+            String query = AccessConditionUtils.generateAccessCheckQuery(MediaTestRecords.OPEN_PI, fileName);
+            assertFalse(DataManager.getInstance().getSearchIndex().search(query, 10, null, List.of(SolrConstants.IDDOC)).isEmpty(), query);
+        }
+    }
+
+    /**
+     * @see AccessConditionUtils#generateThumbnailAccessCheckQuery(String,String)
+     * @verifies escape file name
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "a\" OR THUMBNAIL:*", "\\\" OR \"", "*", "${x:seite 01.jpg}", "${fn}" })
+    void generateThumbnailAccessCheckQuery_shouldEscapeFileName(String name) throws Exception {
+        String query = AccessConditionUtils.generateThumbnailAccessCheckQuery(MediaTestRecords.OPEN_PI, name);
+        assertFalse(query.replace("\\$", "").contains("${"), query);
+        assertTrue(DataManager.getInstance().getSearchIndex().search(query, 10, null, List.of(SolrConstants.IDDOC)).isEmpty(), query);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateGroupThumbnailAccessCheckClause(String,String)
+     * @verifies escape file name
+     */
+    @Test
+    void generateGroupThumbnailAccessCheckClause_shouldEscapeFileName() throws Exception {
+        assertEquals("+" + SolrConstants.DOCTYPE + ":GROUP +" + SolrConstants.THUMBNAIL + ":\"EPISODE1/a\\\" OR \\${x}.jpg\"",
+                AccessConditionUtils.generateGroupThumbnailAccessCheckClause("EPISODE1", "a\" OR ${x}.jpg"));
     }
 
     /**

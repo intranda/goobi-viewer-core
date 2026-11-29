@@ -80,7 +80,6 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         // Use the session independent checks: going through the session scoped ImageDeliveryBean would create a session per request
         if (!MediaDeliveryHandlers.isUnrestrictedUrl(imageName, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
                 DataManager.getInstance().getConfiguration())) {
-            //filtering for accessConditions is done in AccessConditionRequestFilter
             setRequestParameter(request, FilterTools.isThumbnail(servletRequest));
         }
         if (!isRemoteSource(imageName)) {
