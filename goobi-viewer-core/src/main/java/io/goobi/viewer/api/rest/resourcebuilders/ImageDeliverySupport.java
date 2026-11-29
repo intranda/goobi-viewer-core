@@ -76,9 +76,6 @@ public class ImageDeliverySupport {
 
     private static final Logger logger = LogManager.getLogger(ImageDeliverySupport.class);
 
-    /** Request attribute in which request filters store an access error. */
-    public static final String REQUEST_ATTRIBUTE_ERROR = "error";
-
     /** Request parameter or attribute that selects the IIIF Image API version. */
     public static final String IIIF_VERSION = "iiif_version";
 
@@ -162,23 +159,6 @@ public class ImageDeliverySupport {
     }
 
     /**
-     * Throws the access error a request filter stored in the request attribute {@value #REQUEST_ATTRIBUTE_ERROR}, if any.
-     *
-     * @throws ContentLibException the stored exception itself, or a ContentLibException wrapping or describing any other stored value
-     * @should wrap an access error that is not a content library exception
-     */
-    public void throwAccessError() throws ContentLibException {
-        Object error = request == null ? null : request.getAttribute(REQUEST_ATTRIBUTE_ERROR);
-        if (error instanceof ContentLibException e) {
-            throw e;
-        } else if (error instanceof Throwable t) {
-            throw new ContentLibException(t);
-        } else if (error != null) {
-            throw new ContentLibException(error.toString());
-        }
-    }
-
-    /**
      * Checks whether the request asks for the IIIF Image API 3, first by request parameter, then by request attribute {@value #IIIF_VERSION}.
      *
      * @return true if the requested version starts with "3"
@@ -222,7 +202,6 @@ public class ImageDeliverySupport {
      * @param iiif IIIF path parameters
      * @return a 200 response streaming the image, or a 304 response
      * @throws ContentLibException if access is denied, a parameter is invalid or the source does not exist
-     * @should throw an access error set by a filter after construction before checking that the image exists
      * @should use filter properties and attributes set after construction
      */
     public Response image(URI imageUri, IiifImageParameters iiif) throws ContentLibException {
@@ -237,7 +216,6 @@ public class ImageDeliverySupport {
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if access is denied, the source does not exist or cannot be read
-     * @should throw a stored access error
      */
     public ImageInformation imageInformation(URI imageUri, URI resourceUri) throws ContentLibException {
         return delivery().imageInformation(imageUri, resourceUri, options());
@@ -420,7 +398,7 @@ public class ImageDeliverySupport {
     private IiifDelivery delivery() {
         if (delivery == null) {
             HttpServletRequest allowlisted = request == null ? null : new IcsParameterAllowlistRequest(request, allowedParameters);
-            delivery = new IiifDelivery(allowlisted, response, context == null ? null : context.getUriInfo(), cacheManager, this::throwAccessError);
+            delivery = new IiifDelivery(allowlisted, response, context == null ? null : context.getUriInfo(), cacheManager);
         }
         return delivery;
     }

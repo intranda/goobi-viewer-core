@@ -59,7 +59,6 @@ import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
-import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
@@ -379,7 +378,6 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         when(resolver.resolve(any())).thenReturn(denied);
         filter.filter(ctx);
         verify(ctx, never()).abortWith(any());
-        assertNull(servletRequest.getAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR));
         assertSame(denied, properties.get(MediaFiles.PROPERTY));
         assertSame(denied, MediaFiles.requireForInfo(ctx));
     }
@@ -445,7 +443,6 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         when(resolver.resolve(any())).thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "x.jpg", AccessPermission.denied()));
         filter.filter(ctx);
         verify(ctx, never()).abortWith(any());
-        assertNull(servletRequest.getAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR));
     }
 
     /**

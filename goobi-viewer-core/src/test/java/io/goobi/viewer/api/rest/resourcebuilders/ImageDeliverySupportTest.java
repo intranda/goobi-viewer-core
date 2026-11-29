@@ -62,9 +62,7 @@ import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.cache.NoCacheConfiguration;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
 import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
@@ -116,18 +114,6 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * @see ImageDeliverySupport#image(URI, IiifImageParameters)
-     * @verifies throw an access error set by a filter after construction before checking that the image exists
-     */
-    @Test
-    void image_shouldThrowAnAccessErrorSetByAFilterAfterConstructionBeforeCheckingThatTheImageExists() {
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        assertThrows(ServiceNotAllowedException.class,
-                () -> support.image(tempDir.resolve("missing.tif").toUri(), new IiifImageParameters("full", "max", "0", "default", "jpg")));
-    }
-
-    /**
      * @see ImageDeliverySupport#parameters()
      * @verifies read filter properties set after construction
      */
@@ -157,29 +143,6 @@ class ImageDeliverySupportTest {
         Map<String, String> footer =
                 new ImageDeliverySupport(request, null, context, noCache, IcsParameterAllowlistRequest.FOOTER_PARAMETERS).parameters();
         assertEquals(Map.of("pageType", "viewImage", "watermarkText", "text"), footer);
-    }
-
-    /**
-     * @see ImageDeliverySupport#imageInformation(URI, URI)
-     * @verifies throw a stored access error
-     */
-    @Test
-    void imageInformation_shouldThrowAStoredAccessError() {
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        assertThrows(ServiceNotAllowedException.class,
-                () -> new ImageDeliverySupport(request, context, noCache).imageInformation(sample, URI.create("https://x/y")));
-    }
-
-    /**
-     * @see ImageDeliverySupport#throwAccessError()
-     * @verifies wrap an access error that is not a content library exception
-     */
-    @Test
-    void throwAccessError_shouldWrapAnAccessErrorThatIsNotAContentLibraryException() {
-        Mockito.when(request.getAttribute("error")).thenReturn("denied");
-        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
-        ContentLibException e = assertThrows(ContentLibException.class, support::throwAccessError);
-        assertEquals("denied", e.getMessage());
     }
 
     /**
