@@ -231,8 +231,35 @@ public class AdminConfigEditorBean implements Serializable {
         }
     }
 
+    /**
+     * Sends a configuration file of the editor's file list to the client, if the current user may download it.
+     *
+     * @param file file of the file list
+     * @throws IOException if the file cannot be sent
+     * @should not send file if download not allowed
+     */
     public void download(Path file) throws IOException {
+        if (!isDownloadAllowed()) {
+            logger.warn("Config editor download refused: config editor disabled or user is not an administrator");
+            return;
+        }
         Faces.sendFile(file, file.getFileName().toString(), true);
+    }
+
+    /**
+     * Checks whether the current user may download files of the config editor: the editor must be enabled and the user an administrator.
+     *
+     * @return true if downloads are allowed
+     * @should return false if config editor disabled
+     * @should return false if user is not admin
+     * @should return true if config editor enabled and user is admin
+     */
+    static boolean isDownloadAllowed() {
+        if (!DataManager.getInstance().getConfiguration().isConfigEditorEnabled()) {
+            return false;
+        }
+        UserBean userBean = BeanUtils.getUserBean();
+        return userBean != null && userBean.isAdmin();
     }
 
     /**
@@ -883,9 +910,14 @@ public class AdminConfigEditorBean implements Serializable {
      * @param rec {@link io.goobi.viewer.model.administration.configeditor.BackupRecord} for which to download the file
      * @return Navigation outcome
      * @throws java.io.IOException
+     * @should not send file if download not allowed
      */
     public String downloadFile(BackupRecord rec) throws IOException {
         logger.trace("downloadFile: {}", rec != null ? rec.getName() : "null");
+        if (!isDownloadAllowed()) {
+            logger.warn("Config editor backup download refused: config editor disabled or user is not an administrator");
+            return "";
+        }
         if (rec == null) {
             throw new IllegalArgumentException("rec may not be null");
         }
