@@ -56,6 +56,15 @@ class NavigationHelperTest extends AbstractDatabaseEnabledTest {
      * @see NavigationHelper#getCurrentView()
      * @verifies return current view value from status map
      */
+    /**
+     * @see NavigationHelper#getPageUrl(PageType)
+     * @verifies return empty string if page is null
+     */
+    @Test
+    void getPageUrl_shouldReturnEmptyStringIfPageIsNull() {
+        assertEquals("", new NavigationHelper().getPageUrl((PageType) null));
+    }
+
     @Test
     void getCurrentView_shouldReturnCurrentViewValueFromStatusMap() {
         NavigationHelper nh = new NavigationHelper();

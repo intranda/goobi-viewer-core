@@ -1840,6 +1840,24 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getPageType(PageType)
+     * @verifies return null if type is null
+     */
+    @Test
+    void getPageType_shouldReturnNullIfTypeIsNull() {
+        assertNull(DataManager.getInstance().getConfiguration().getPageType(null));
+    }
+
+    /**
+     * @see Configuration#getPageTypeExitView(PageType)
+     * @verifies return null if type is null
+     */
+    @Test
+    void getPageTypeExitView_shouldReturnNullIfTypeIsNull() {
+        assertNull(DataManager.getInstance().getConfiguration().getPageTypeExitView(null));
+    }
+
+    /**
      * @see Configuration#getSidebarMetadataForTemplate(String)
      * @verifies return correct template configuration
      */

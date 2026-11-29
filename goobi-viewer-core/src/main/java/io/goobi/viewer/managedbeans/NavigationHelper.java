@@ -95,6 +95,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * JSF session-scoped backing bean providing navigation state, URL building, and breadcrumb tracking for the viewer frontend. Initialised via
@@ -1202,7 +1203,8 @@ public class NavigationHelper implements Serializable {
     }
 
     public String getCurrentPageTypeUrl() {
-        return BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + "/" + getCurrentPageType().getName();
+        PageType pageType = getCurrentPageType();
+        return BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + "/" + (pageType != null ? pageType.getName() : "");
 
     }
 
@@ -1380,9 +1382,13 @@ public class NavigationHelper implements Serializable {
      * getPageUrl.
      *
      * @param page page type whose absolute URL is returned
-     * @return the absolute URL for the given page type
+     * @return the absolute URL for the given page type, or empty string if page is null
+     * @should return empty string if page is null
      */
     public String getPageUrl(PageType page) {
+        if (page == null) {
+            return "";
+        }
         return BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + "/" + page.getName();
     }
 
@@ -1561,10 +1567,12 @@ public class NavigationHelper implements Serializable {
     /**
      * getLastRequestTimestamp.
      *
-     * @return the timestamp string of the last request stored in the current HTTP session
+     * @return the timestamp string of the last request stored in the current HTTP session, or null if there is no request or session
      */
     public String getLastRequestTimestamp() {
-        return (String) BeanUtils.getRequest().getSession(false).getAttribute("lastRequest");
+        HttpServletRequest request = BeanUtils.getRequest();
+        HttpSession session = request != null ? request.getSession(false) : null;
+        return session != null ? (String) session.getAttribute("lastRequest") : null;
     }
 
     public String getSessionIPAddress() {

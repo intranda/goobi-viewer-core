@@ -5129,9 +5129,13 @@ public class Configuration extends AbstractConfiguration {
      * @param type page type whose configured URL name is returned
      * @should return the correct value for the given type
      * @should return null for non configured type
+     * @should return null if type is null
      * @return the locally configured URL name for the given page type, or null if not configured
      */
     public String getPageType(PageType type) {
+        if (type == null) {
+            return null;
+        }
         return getLocalString("viewer.pageTypes." + type.name());
     }
 
@@ -5147,7 +5151,17 @@ public class Configuration extends AbstractConfiguration {
         return getLocalString("viewer.recordTargetPageTypes." + publicationType);
     }
 
+    /**
+     * Returns the configured exit view for the given page type.
+     *
+     * @param type page type whose exit view is returned
+     * @return the configured exit view, or null if not configured
+     * @should return null if type is null
+     */
     public String getPageTypeExitView(PageType type) {
+        if (type == null) {
+            return null;
+        }
         return getLocalString("viewer.pageTypes." + type.name() + "[@exit]");
     }
 

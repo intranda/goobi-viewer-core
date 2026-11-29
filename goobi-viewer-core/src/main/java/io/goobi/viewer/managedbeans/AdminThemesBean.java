@@ -41,6 +41,7 @@ import io.goobi.viewer.model.viewer.themes.ThemeLink;
 import io.goobi.viewer.solr.SolrTools;
 import jakarta.faces.view.ViewScoped;
 import jakarta.inject.Named;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * @author Florian Alpers
@@ -224,7 +225,8 @@ public class AdminThemesBean implements Serializable {
     }
 
     private static String getFullUrl(String defaultUrl) {
-        String basePath = BeanUtils.getRequest().getContextPath();
+        HttpServletRequest request = BeanUtils.getRequest();
+        String basePath = request != null ? request.getContextPath() : "";
         // getNavigationHelper() returns null outside a FacesContext; fall back to the raw default URL (java:S2259)
         NavigationHelper navigationHelper = BeanUtils.getNavigationHelper();
         if (navigationHelper == null) {
