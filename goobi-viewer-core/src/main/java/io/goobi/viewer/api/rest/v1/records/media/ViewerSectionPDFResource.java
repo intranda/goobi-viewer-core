@@ -38,6 +38,7 @@ import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
@@ -63,6 +64,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
@@ -95,6 +97,7 @@ public class ViewerSectionPDFResource {
      * @param urls API URL manager for building resource URIs
      * @param pi persistent identifier of the record
      * @param divId logical div ID of the METS section
+     * @param usePdfSource allow using single page files from pdf folder to render pdf
      * @throws ContentLibException
      */
     public ViewerSectionPDFResource(
@@ -103,7 +106,9 @@ public class ViewerSectionPDFResource {
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
             @Parameter(description = "Logical div ID of METS section",
-                    schema = @Schema(pattern = LogIdValidator.LOGID_REGEX)) @PathParam("divId") String divId)
+                    schema = @Schema(pattern = LogIdValidator.LOGID_REGEX)) @PathParam("divId") String divId,
+            @Parameter(description = "allow using single page files from pdf folder to render pdf; values other than true and false are ignored",
+                    schema = @Schema(type = "boolean")) @QueryParam(PdfRequestFilter.PARAM_USE_PDF_SOURCE) String usePdfSource)
             throws ContentLibException {
         // Validate PI and section ID before they reach the access check (Solr query), the download quota query and the
         // ContentServer (METS file path, section selection); see GVC-2026-31. BadRequestException maps to HTTP 400 before any
@@ -112,8 +117,7 @@ public class ViewerSectionPDFResource {
         this.divId = requireValidLogId(divId);
         this.request = request;
         this.response = response;
-        // Configuration only: the parameter selects the source of the pdf pages, so a client must not choose it
-        this.usePdfSource = ContentServerConfiguration.getInstance().getUsePdf();
+        this.usePdfSource = PdfRequestFilter.parseUsePdfSource(usePdfSource, ContentServerConfiguration.getInstance().getUsePdf());
         String custom = StringTools.formatPdfDownloadFilename(
                 DataManager.getInstance().getConfiguration().getDownloadFilenamePattern(), pi, divId);
         this.filename = custom != null ? custom : pi + "_" + divId + ".pdf";
@@ -134,9 +138,8 @@ public class ViewerSectionPDFResource {
     @Operation(tags = { "records" }, summary = "Get PDF for section of record",
             description = "Pages of only the given structural division are merged into a single PDF on every call; there is no whole-document"
                     + " cache or download queue, though individual page renderings may still come from the content server's page cache."
-                    + " Existing PDF files already present in the record's media folder are used automatically; PDF files in the record's"
-                    + " dedicated pdf folder are used only if the content server is configured to use PDF files. A usePdfSource query"
-                    + " parameter is ignored. Unlike the"
+                    + " Existing PDF files already present in the record's media folder are used automatically regardless of usePdfSource;"
+                    + " PDF files in the record's dedicated pdf folder are used only when usePdfSource is already true. Unlike the"
                     + " whole-record PDF endpoint, this call is not recorded in file-download usage statistics.")
     @ApiResponse(responseCode = "200", description = "PDF file for the requested section",
             content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
@@ -212,8 +215,8 @@ public class ViewerSectionPDFResource {
     /**
      * Returns whether the pdf is rendered from the single page pdf files of the record where they exist.
      *
-     * @return the value configured for the content server
-     * @should take pdf source from configuration
+     * @return the strictly parsed request parameter, or the value configured for the content server
+     * @should take pdf source from parameter or configuration
      */
     boolean isUsePdfSource() {
         return usePdfSource;

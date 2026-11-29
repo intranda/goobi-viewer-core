@@ -24,6 +24,7 @@ package io.goobi.viewer.api.rest.v1.records.media;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PDF;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RECORD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,7 +132,7 @@ class ViewerRecordPDFResourceTest extends AbstractRestApiTest {
         HttpServletResponse response = Mockito.spy(HttpServletResponse.class);
         ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
 
-        ViewerRecordPDFResource resource = new ViewerRecordPDFResource(context, request, response, urls, PI);
+        ViewerRecordPDFResource resource = new ViewerRecordPDFResource(context, request, response, urls, PI, "false");
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             resource.getPdf().write(baos);
@@ -144,18 +145,19 @@ class ViewerRecordPDFResourceTest extends AbstractRestApiTest {
 
     /**
      * @see ViewerRecordPDFResource#isUsePdfSource()
-     * @verifies take pdf source from configuration
+     * @verifies take pdf source from parameter or configuration
      */
     @Test
-    void isUsePdfSource_shouldTakePdfSourceFromConfiguration() throws ContentLibException {
+    void isUsePdfSource_shouldTakePdfSourceFromParameterOrConfiguration() throws ContentLibException {
         boolean configured = ContentServerConfiguration.getInstance().getUsePdf();
-        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-        Mockito.when(request.getParameter("usePdfSource")).thenReturn(Boolean.toString(!configured));
-        Mockito.when(request.getParameterValues("usePdfSource")).thenReturn(new String[] { Boolean.toString(!configured) });
+        assertTrue(resource("true").isUsePdfSource());
+        assertFalse(resource("FALSE").isUsePdfSource());
+        assertEquals(configured, resource("junk").isUsePdfSource());
+        assertEquals(configured, resource(null).isUsePdfSource());
+    }
 
-        ViewerRecordPDFResource resource =
-                new ViewerRecordPDFResource(Mockito.mock(ContainerRequestContext.class), request, Mockito.mock(HttpServletResponse.class), urls, PI);
-
-        assertEquals(configured, resource.isUsePdfSource());
+    private ViewerRecordPDFResource resource(String usePdfSource) throws ContentLibException {
+        return new ViewerRecordPDFResource(Mockito.mock(ContainerRequestContext.class), Mockito.mock(HttpServletRequest.class),
+                Mockito.mock(HttpServletResponse.class), urls, PI, usePdfSource);
     }
 }

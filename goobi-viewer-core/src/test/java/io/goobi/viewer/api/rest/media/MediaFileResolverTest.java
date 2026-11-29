@@ -72,9 +72,6 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     private static final String IP_ADDRESS = "192.0.2.1";
     private static final String NAME_NOT_INDEXED = "unbekannt_98.jpg";
-    /** Open access record whose pages are born-digital pdf files. */
-    private static final String BORN_DIGITAL_PI = "15920242";
-    private static final String BORN_DIGITAL_PAGE = "01_portrait_wseeost.pdf";
     private static final String TEI_FILE = "mediatest_open_de.xml";
     private static final String TASK_ID = "task1";
     private static final String RESOURCE_NAME = "anlage.txt";
@@ -252,24 +249,25 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaFileResolver#resolve(MediaRequest)
-     * @verifies additionally require born digital privilege for pdf page of page pdf
+     * @verifies decide each part of page pdf with the privileges of its file type
      */
     @Test
-    void resolve_shouldAdditionallyRequireBornDigitalPrivilegeForPdfPageOfPagePdf() throws Exception {
+    void resolve_shouldDecideEachPartOfPagePdfWithThePrivilegesOfItsFileType() throws Exception {
         MediaAccessDecider decider = Mockito.spy(new MediaAccessDecider());
+        ArgumentCaptor<IndexMatch> matches = ArgumentCaptor.forClass(IndexMatch.class);
         ArgumentCaptor<RequiredPrivileges> decided = ArgumentCaptor.forClass(RequiredPrivileges.class);
-        MediaFileResolver spiedResolver = new MediaFileResolver(lookup, decider);
+        String raw = encode(MediaTestRecords.NAME_COMMA) + "$" + encode(MediaTestRecords.NAME_DOWNLOAD_RESOURCE);
 
-        ResolvedMediaFile bornDigital =
-                spiedResolver.resolve(request(BORN_DIGITAL_PI, MediaFileKind.PAGE_PDF, encode(BORN_DIGITAL_PAGE)));
-        ResolvedMediaFile image = spiedResolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, encode(MediaTestRecords.NAME_TIF)));
+        ResolvedMediaFile resolved = new MediaFileResolver(lookup, decider).resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, raw));
 
-        Mockito.verify(decider, Mockito.times(2)).decide(Mockito.any(), Mockito.any(), decided.capture());
-        assertTrue(decided.getAllValues().get(0).contains(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
-        assertTrue(decided.getAllValues().get(0).contains(IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
-        assertTrue(bornDigital.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
+        assertEquals(List.of(MediaTestRecords.NAME_COMMA, MediaTestRecords.NAME_DOWNLOAD_RESOURCE), resolved.indexedNames());
+        Mockito.verify(decider, Mockito.times(2)).decide(Mockito.any(), matches.capture(), decided.capture());
+        assertEquals(MediaTestRecords.NAME_COMMA, matches.getAllValues().get(0).indexedName());
         assertEquals(List.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF),
-                List.of(image.requiredPrivileges().getPrivileges(DocType.PAGE)));
+                List.of(decided.getAllValues().get(0).getPrivileges(DocType.PAGE)));
+        assertEquals(List.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), List.of(decided.getAllValues().get(1).getPrivileges(DocType.PAGE)));
+        assertEquals(List.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES),
+                List.of(decided.getAllValues().get(1).getPrivileges(DocType.DOWNLOAD_RESOURCE)));
     }
 
     /**

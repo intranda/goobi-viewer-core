@@ -160,7 +160,7 @@ public class MediaAccessDecider {
         Map<String, String> params = decodedPathParams != null ? decodedPathParams : Map.of();
         return switch (kind) {
             case PAGE_IMAGE -> imagePrivileges(isInfoMethod(resourceMethod), resourceMethod, params, config);
-            case PAGE_PDF -> pagePdfPrivileges(List.of());
+            case PAGE_PDF -> pagePdfPrivileges(null);
             case ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT, TEI, CMDI -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT);
             case MEDIA_DOWNLOAD -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
             case AUDIO -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_AUDIO));
@@ -266,24 +266,23 @@ public class MediaAccessDecider {
     }
 
     /**
-     * Returns the privileges required for a page or page range pdf of the given pages.
+     * Returns the privileges one page of a page or page range pdf requires.
      *
-     * <p>Every page requires {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} and {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF}. If any page is a
-     * pdf file, {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} is required as well, since the page pdf then delivers the born-digital
-     * file itself.
+     * <p>An image page requires {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} and {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF}. A page whose
+     * file is a pdf file (born-digital) requires {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} instead of both, as before the
+     * media file resolution, when the pdf request filter required only this privilege (on record level, without page check) for such names.
+     * Documents of download resources require {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} in either case.
      *
-     * @param indexedNames indexed file names of the pages
+     * @param indexedName indexed file name of the page
      * @return the required privileges
-     * @should require page pdf privileges for images
-     * @should additionally require born digital privilege for pdf page
+     * @should require page pdf privileges for image page
+     * @should require born digital privilege instead for pdf page
      */
-    public static RequiredPrivileges pagePdfPrivileges(List<String> indexedNames) {
-        boolean bornDigital = indexedNames.stream().anyMatch(name -> name.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX));
-        RequiredPrivileges ret = bornDigital
-                ? RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF,
-                        IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES)
-                : RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF);
-        return withBornDigitalResources(ret);
+    public static RequiredPrivileges pagePdfPrivileges(String indexedName) {
+        if (indexedName != null && indexedName.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX)) {
+            return withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
+        }
+        return withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
     }
 
     private static RequiredPrivileges withBornDigitalResources(RequiredPrivileges privileges) {

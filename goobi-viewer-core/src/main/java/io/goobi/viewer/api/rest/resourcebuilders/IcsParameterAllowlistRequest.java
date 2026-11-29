@@ -54,7 +54,8 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
  * no record file; added by <code>WatermarkHandler</code></li>
  * </ul>
  * Parameters that select a source are never allowed, even if the viewer itself sends them: <code>usePdfSource</code> and <code>divID</code>
- * of page pdf urls are set by the pdf request filter from the configuration and from a validated structure element instead.
+ * of page pdf urls are set by the pdf request filter from a strictly parsed boolean (or the configuration) and from a validated structure
+ * element instead.
  */
 public class IcsParameterAllowlistRequest extends HttpServletRequestWrapper {
 

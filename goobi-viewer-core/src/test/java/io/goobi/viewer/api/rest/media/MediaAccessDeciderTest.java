@@ -403,26 +403,26 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see MediaAccessDecider#pagePdfPrivileges(List)
-     * @verifies require page pdf privileges for images
+     * @see MediaAccessDecider#pagePdfPrivileges(String)
+     * @verifies require page pdf privileges for image page
      */
     @Test
-    void pagePdfPrivileges_shouldRequirePagePdfPrivilegesForImages() {
-        RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges(List.of("00000001.tif", "00000002.jpg"));
+    void pagePdfPrivileges_shouldRequirePagePdfPrivilegesForImagePage() {
+        RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges("00000001.tif");
         assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF },
                 privileges.getPrivileges(DocType.PAGE));
         assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.DOWNLOAD_RESOURCE));
     }
 
     /**
-     * @see MediaAccessDecider#pagePdfPrivileges(List)
-     * @verifies additionally require born digital privilege for pdf page
+     * @see MediaAccessDecider#pagePdfPrivileges(String)
+     * @verifies require born digital privilege instead for pdf page
      */
     @Test
-    void pagePdfPrivileges_shouldAdditionallyRequireBornDigitalPrivilegeForPdfPage() {
-        RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges(List.of("00000001.tif", "Anlage.PDF"));
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF,
-                IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.PAGE));
+    void pagePdfPrivileges_shouldRequireBornDigitalPrivilegeInsteadForPdfPage() {
+        RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges("Anlage.PDF");
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.PAGE));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.DOWNLOAD_RESOURCE));
     }
 
     /**

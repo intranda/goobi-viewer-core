@@ -100,11 +100,25 @@ class RecordPdfMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getPdf()
-     * @verifies require born digital privilege for pdf page
+     * @verifies decide each part with the privileges of its file type
      */
     @Test
-    void getPdf_shouldRequireBornDigitalPrivilegeForPdfPage() throws Exception {
-        RecordImageApiChecks.assertBornDigitalPagePdfRequiresBornDigitalPrivilege(getBaseUri());
+    void getPdf_shouldDecideEachPartWithThePrivilegesOfItsFileType() throws Exception {
+        RecordImageApiChecks.assertPagePdfPartsDecidedByFileType(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getPdf()
+     * @verifies accept only true and false as pdf source choice
+     */
+    @Test
+    void getPdf_shouldAcceptOnlyTrueAndFalseAsPdfSourceChoice() throws Exception {
+        String pdf = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_TIF), PDF);
+        for (String value : List.of("true", "false", "junk")) {
+            Answer answer = get(getBaseUri(), pdf + "?usePdfSource=" + value);
+            assertEquals(200, answer.status(), value);
+            assertEquals(2, RecordImageApiChecks.pageCount(answer), value);
+        }
     }
 
     /**
@@ -148,8 +162,8 @@ class RecordPdfMediaFileApiTest extends AbstractRestApiTest {
         Answer open = get(getBaseUri(), "/records/" + OPEN_RECORD_PI + "/pdf");
         assertEquals(200, open.status());
         assertTrue(open.text().startsWith("%PDF"));
-        // The pdf source is taken from the configuration
-        for (String usePdfSource : List.of("true", "false")) {
+        // The client chooses the pdf source; other values are ignored
+        for (String usePdfSource : List.of("true", "false", "junk")) {
             Answer withParameter = get(getBaseUri(), "/records/" + OPEN_RECORD_PI + "/pdf?usePdfSource=" + usePdfSource);
             assertEquals(200, withParameter.status(), usePdfSource);
             assertEquals(RecordImageApiChecks.pageCount(open), RecordImageApiChecks.pageCount(withParameter), usePdfSource);

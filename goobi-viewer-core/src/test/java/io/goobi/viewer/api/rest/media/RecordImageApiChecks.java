@@ -40,6 +40,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -99,6 +100,7 @@ public final class RecordImageApiChecks {
     /** Open access record whose pages are born-digital pdf files. */
     private static final String BORN_DIGITAL_PI = "15920242";
     private static final String BORN_DIGITAL_PAGE = "01_portrait_wseeost.pdf";
+    private static final Set<String> PAGE_PDF_PRIVILEGES = Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF);
 
     /** All operations of the record image routes. */
     public static final List<String> OPERATIONS = List.of(IMAGE, INFO_JSON, INFO_XML, GIF, PDF, ROOT);
@@ -569,31 +571,82 @@ public final class RecordImageApiChecks {
     }
 
     /**
-     * Checks that the page pdf of a born-digital pdf page additionally requires {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES}.
+     * Checks that each part of a page pdf is decided with the privileges of its file type: a pdf file requires
+     * {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} instead of the page pdf privileges, an image requires
+     * {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} and {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF}.
      *
-     * <p>For the duration of the check, a licence type for the open access condition grants viewing images and page pdf downloads, but not
-     * the download of born-digital files; the open access condition is then no longer free.
+     * <p>For the duration of the check, a licence type for the open access condition grants only one of these privilege sets to everyone,
+     * and the licence type of the restricted record grants one or both sets; the open access condition is then no longer free.
      *
      * @param baseUri base uri of the test container
      * @throws IOException if a request fails
      * @throws InterruptedException if interrupted
-     * @throws DAOException if the licence type cannot be stored
+     * @throws DAOException if a licence type cannot be stored
      */
-    public static void assertBornDigitalPagePdfRequiresBornDigitalPrivilege(URI baseUri) throws IOException, InterruptedException, DAOException {
-        String imagePath = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), PDF);
-        String bornDigitalPath = path(BORN_DIGITAL_PI, encode(BORN_DIGITAL_PAGE), PDF);
-        assertEquals(200, get(baseUri, bornDigitalPath).status());
+    public static void assertPagePdfPartsDecidedByFileType(URI baseUri) throws IOException, InterruptedException, DAOException {
+        String image = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), PDF);
+        String bornDigital = path(BORN_DIGITAL_PI, encode(BORN_DIGITAL_PAGE), PDF);
+        assertEquals(200, get(baseUri, bornDigital).status());
 
+        withOpenAccessPrivileges(Set.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), () -> {
+            assertEquals(200, get(baseUri, bornDigital).status());
+            assertEquals(403, get(baseUri, image).status());
+        });
+        withOpenAccessPrivileges(PAGE_PDF_PRIVILEGES, () -> {
+            assertEquals(403, get(baseUri, bornDigital).status());
+            assertEquals(200, get(baseUri, image).status());
+        });
+
+        // Range of an image page and the born-digital file of the restricted record
+        String imagePart = encode(MediaTestRecords.RESTRICTED_PAGE_NAMES.get(2));
+        String pdfPart = encode(MediaTestRecords.NAME_DOWNLOAD_RESOURCE);
+        String range = path(MediaTestRecords.RESTRICTED_PI, imagePart + "$" + pdfPart, PDF);
+        withRestrictedPrivileges(PAGE_PDF_PRIVILEGES, () -> {
+            assertEquals(200, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, imagePart, PDF)).status());
+            assertEquals(403, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, pdfPart, PDF)).status());
+            assertEquals(403, get(baseUri, range).status());
+        });
+        withRestrictedPrivileges(Set.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), () -> {
+            assertEquals(403, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, imagePart, PDF)).status());
+            assertEquals(200, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, pdfPart, PDF)).status());
+            assertEquals(403, get(baseUri, range).status());
+        });
+        Set<String> both = new HashSet<>(PAGE_PDF_PRIVILEGES);
+        both.add(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
+        withRestrictedPrivileges(both, () -> assertEquals(200, get(baseUri, range).status()));
+    }
+
+    /**
+     * Request check that runs while licence privileges are changed.
+     */
+    @FunctionalInterface
+    private interface Check {
+
+        void run() throws IOException, InterruptedException;
+    }
+
+    private static void withOpenAccessPrivileges(Set<String> privileges, Check check) throws IOException, InterruptedException, DAOException {
         LicenseType openAccess = new LicenseType(SolrConstants.OPEN_ACCESS_VALUE);
-        openAccess.getPrivileges().addAll(Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
+        openAccess.getPrivileges().addAll(privileges);
         DataManager.getInstance().getDao().addLicenseType(openAccess);
         try {
-            assertEquals(200, get(baseUri, imagePath).status());
-            Answer bornDigital = get(baseUri, bornDigitalPath);
-            assertEquals(403, bornDigital.status());
-            assertEquals("403 Access denied", errorOf(bornDigital));
+            check.run();
         } finally {
             DataManager.getInstance().getDao().deleteLicenseType(openAccess);
+        }
+    }
+
+    private static void withRestrictedPrivileges(Set<String> privileges, Check check) throws IOException, InterruptedException, DAOException {
+        LicenseType licenseType = DataManager.getInstance().getDao().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+        Set<String> added = new HashSet<>(privileges);
+        added.removeAll(licenseType.getPrivileges());
+        licenseType.getPrivileges().addAll(added);
+        DataManager.getInstance().getDao().updateLicenseType(licenseType);
+        try {
+            check.run();
+        } finally {
+            licenseType.getPrivileges().removeAll(added);
+            DataManager.getInstance().getDao().updateLicenseType(licenseType);
         }
     }
 

@@ -98,7 +98,9 @@ public class PdfRequestFilter implements ContainerRequestFilter {
     /** Request parameter with the structure element of a page pdf, used by the content server for the title page. */
     static final String PARAM_DIVISION = "divID";
     static final String PROPERTY_DIVISION = "param:" + PARAM_DIVISION;
-    static final String PROPERTY_USE_PDF_SOURCE = "param:usePdfSource";
+    /** Request parameter that chooses whether single page pdf files are used instead of images. */
+    public static final String PARAM_USE_PDF_SOURCE = "usePdfSource";
+    static final String PROPERTY_USE_PDF_SOURCE = "param:" + PARAM_USE_PDF_SOURCE;
 
     @Context
     private HttpServletRequest servletRequest;
@@ -254,7 +256,8 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      * Sets the content server parameters of a page pdf that a client must not choose freely.
      *
      * <p>The structure element requested with {@value #PARAM_DIVISION} is only passed on if the record has a structure element with exactly
-     * this identifier. Whether single page pdf files are used instead of images is taken from the configuration.
+     * this identifier. Whether single page pdf files are used instead of images is read from {@value #PARAM_USE_PDF_SOURCE} (see
+     * {@link #parseUsePdfSource(String, boolean)}), with the configuration as default.
      *
      * @param pi record identifier
      * @param servletRequest request carrying the client parameters
@@ -265,14 +268,39 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      * @should pass division of record
      * @should drop unknown or injected division
      * @should set pdf source use from configuration
+     * @should set pdf source use from strictly parsed request parameter
      */
     static void addPagePdfParameters(String pi, HttpServletRequest servletRequest, ContainerRequestContext request, MediaIndexLookup lookup)
             throws IndexUnreachableException, PresentationException {
-        request.setProperty(PROPERTY_USE_PDF_SOURCE, Boolean.toString(DataManager.getInstance().getConfiguration().isUsePdfSourceForPagePdfs()));
+        boolean usePdfSource = parseUsePdfSource(servletRequest.getParameter(PARAM_USE_PDF_SOURCE),
+                DataManager.getInstance().getConfiguration().isUsePdfSourceForPagePdfs());
+        request.setProperty(PROPERTY_USE_PDF_SOURCE, Boolean.toString(usePdfSource));
         String division = servletRequest.getParameter(PARAM_DIVISION);
         if (StringUtils.isNotBlank(division) && lookup.hasStructureElement(pi, division)) {
             request.setProperty(PROPERTY_DIVISION, division);
         }
+    }
+
+    /**
+     * Returns whether a pdf is rendered from the single page pdf files of the record, as chosen by the client.
+     *
+     * <p>Both choices deliver files of the same record after the same access decision. Only the exact values <code>true</code> and
+     * <code>false</code> (ignoring case) are accepted; the raw value never reaches the content server.
+     *
+     * @param value value of the request parameter {@value #PARAM_USE_PDF_SOURCE}; may be null
+     * @param defaultValue value from the configuration
+     * @return the parsed value; the default for a missing or other value
+     * @should parse true and false
+     * @should return default for missing or other value
+     */
+    public static boolean parseUsePdfSource(String value, boolean defaultValue) {
+        if (Boolean.TRUE.toString().equalsIgnoreCase(value)) {
+            return true;
+        }
+        if (Boolean.FALSE.toString().equalsIgnoreCase(value)) {
+            return false;
+        }
+        return defaultValue;
     }
 
     /**

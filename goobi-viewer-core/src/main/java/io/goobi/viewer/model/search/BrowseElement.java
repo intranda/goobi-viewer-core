@@ -1630,31 +1630,27 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
     }
 
     public String getPdfDownloadLink() {
+        return buildPdfDownloadLink(null);
+    }
+
+    public String getPdfDownloadLinkSmall() {
+        return buildPdfDownloadLink("usePdfSource=true");
+    }
+
+    public String getPdfDownloadLinkFull() {
+        return buildPdfDownloadLink("usePdfSource=false");
+    }
+
+    private String buildPdfDownloadLink(String queryParam) {
         ImageDeliveryBean imageDelivery = BeanUtils.getImageDeliveryBean();
         if (imageDelivery == null) {
             return "";
         }
-        return imageDelivery.getPdf().getPdfUrl(pi, Optional.empty(), Optional.empty());
-    }
-
-    /**
-     * Returns the pdf download link of the small variant; the pdf source is taken from the configuration, so it equals
-     * {@link #getPdfDownloadLink()}.
-     *
-     * @return the pdf download link
-     */
-    public String getPdfDownloadLinkSmall() {
-        return getPdfDownloadLink();
-    }
-
-    /**
-     * Returns the pdf download link of the full variant; the pdf source is taken from the configuration, so it equals
-     * {@link #getPdfDownloadLink()}.
-     *
-     * @return the pdf download link
-     */
-    public String getPdfDownloadLinkFull() {
-        return getPdfDownloadLink();
+        String url = imageDelivery.getPdf().getPdfUrl(pi, Optional.empty(), Optional.empty());
+        if (queryParam == null || url.isEmpty()) {
+            return url;
+        }
+        return url + (url.contains("?") ? "&" : "?") + queryParam;
     }
 
     private void initCitationString(StructElement topStructElement, CitationProcessorWrapper wrapper) {

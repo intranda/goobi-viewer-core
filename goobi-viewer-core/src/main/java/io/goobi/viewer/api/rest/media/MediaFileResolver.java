@@ -182,7 +182,7 @@ public class MediaFileResolver {
      * @should reuse cached resolution for same request
      * @should resolve again if cached path is no longer confined
      * @should derive media download privilege from requested name
-     * @should additionally require born digital privilege for pdf page of page pdf
+     * @should decide each part of page pdf with the privileges of its file type
      * @should resolve cms media in its folder
      * @should throw illegal argument exception for external image
      * @should require image privileges without pdf download for pdf page image on image routes of both api versions
@@ -303,11 +303,13 @@ public class MediaFileResolver {
             folders.add(located.folder());
         }
 
-        RequiredPrivileges requiredPrivileges = kind == MediaFileKind.PAGE_PDF ? MediaAccessDecider.pagePdfPrivileges(indexedNames) : privileges;
         AccessPermission access = null;
         boolean downloadTicketRequired = false;
         for (IndexMatch match : matches) {
-            AccessPermission matchAccess = decider.decide(req, match, requiredPrivileges);
+            // Each page of a page pdf is decided with the privileges of its own file type
+            RequiredPrivileges matchPrivileges =
+                    kind == MediaFileKind.PAGE_PDF ? MediaAccessDecider.pagePdfPrivileges(match.indexedName()) : privileges;
+            AccessPermission matchAccess = decider.decide(req, match, matchPrivileges);
             if (access == null || access.isGranted() && !matchAccess.isGranted()) {
                 access = matchAccess;
             }
@@ -322,8 +324,7 @@ public class MediaFileResolver {
             zoomAllowed = access.isGranted()
                     && (privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES) || decider.isZoomAllowed(req, matches.get(0)));
         }
-        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, requiredPrivileges, zoomAllowed),
-                folders);
+        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, privileges, zoomAllowed), folders);
     }
 
     /**

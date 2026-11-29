@@ -24,6 +24,7 @@ package io.goobi.viewer.api.rest.v1.records.media;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_SECTIONS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_SECTIONS_PDF;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -169,18 +170,19 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
 
     /**
      * @see ViewerSectionPDFResource#isUsePdfSource()
-     * @verifies take pdf source from configuration
+     * @verifies take pdf source from parameter or configuration
      */
     @Test
-    void isUsePdfSource_shouldTakePdfSourceFromConfiguration() throws ContentLibException {
+    void isUsePdfSource_shouldTakePdfSourceFromParameterOrConfiguration() throws ContentLibException {
         boolean configured = ContentServerConfiguration.getInstance().getUsePdf();
-        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-        Mockito.when(request.getParameter("usePdfSource")).thenReturn(Boolean.toString(!configured));
-        Mockito.when(request.getParameterValues("usePdfSource")).thenReturn(new String[] { Boolean.toString(!configured) });
+        assertTrue(resource("true").isUsePdfSource());
+        assertFalse(resource("FALSE").isUsePdfSource());
+        assertEquals(configured, resource("junk").isUsePdfSource());
+        assertEquals(configured, resource(null).isUsePdfSource());
+    }
 
-        ViewerSectionPDFResource resource = new ViewerSectionPDFResource(Mockito.mock(ContainerRequestContext.class), request,
-                Mockito.mock(HttpServletResponse.class), urls, "PPN123", "LOG_0001");
-
-        assertEquals(configured, resource.isUsePdfSource());
+    private ViewerSectionPDFResource resource(String usePdfSource) throws ContentLibException {
+        return new ViewerSectionPDFResource(Mockito.mock(ContainerRequestContext.class), Mockito.mock(HttpServletRequest.class),
+                Mockito.mock(HttpServletResponse.class), urls, "PPN123", "LOG_0001", usePdfSource);
     }
 }

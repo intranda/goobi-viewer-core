@@ -342,10 +342,50 @@ class PdfRequestFilterTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void addPagePdfParameters_shouldSetPdfSourceUseFromConfiguration() throws Exception {
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-        Mockito.when(request.getParameter("usePdfSource")).thenReturn("true");
-        Map<String, Object> properties = new HashMap<>();
-        PdfRequestFilter.addPagePdfParameters("PPN1", request, propertyContext(properties), Mockito.mock(MediaIndexLookup.class));
-        Assertions.assertEquals(Boolean.toString(DataManager.getInstance().getConfiguration().isUsePdfSourceForPagePdfs()),
-                properties.get(PdfRequestFilter.PROPERTY_USE_PDF_SOURCE));
+        for (String value : new String[] { null, "junk", "1", "" }) {
+            Mockito.when(request.getParameter("usePdfSource")).thenReturn(value);
+            Map<String, Object> properties = new HashMap<>();
+            PdfRequestFilter.addPagePdfParameters("PPN1", request, propertyContext(properties), Mockito.mock(MediaIndexLookup.class));
+            Assertions.assertEquals(Boolean.toString(DataManager.getInstance().getConfiguration().isUsePdfSourceForPagePdfs()),
+                    properties.get(PdfRequestFilter.PROPERTY_USE_PDF_SOURCE), value);
+        }
+    }
+
+    /**
+     * @see PdfRequestFilter#addPagePdfParameters(String, HttpServletRequest, ContainerRequestContext, MediaIndexLookup)
+     * @verifies set pdf source use from strictly parsed request parameter
+     */
+    @Test
+    void addPagePdfParameters_shouldSetPdfSourceUseFromStrictlyParsedRequestParameter() throws Exception {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        for (String value : new String[] { "true", "FALSE" }) {
+            Mockito.when(request.getParameter("usePdfSource")).thenReturn(value);
+            Map<String, Object> properties = new HashMap<>();
+            PdfRequestFilter.addPagePdfParameters("PPN1", request, propertyContext(properties), Mockito.mock(MediaIndexLookup.class));
+            Assertions.assertEquals(value.toLowerCase(), properties.get(PdfRequestFilter.PROPERTY_USE_PDF_SOURCE));
+        }
+    }
+
+    /**
+     * @see PdfRequestFilter#parseUsePdfSource(String, boolean)
+     * @verifies parse true and false
+     */
+    @Test
+    void parseUsePdfSource_shouldParseTrueAndFalse() {
+        Assertions.assertTrue(PdfRequestFilter.parseUsePdfSource("true", false));
+        Assertions.assertTrue(PdfRequestFilter.parseUsePdfSource("TRUE", false));
+        Assertions.assertFalse(PdfRequestFilter.parseUsePdfSource("false", true));
+    }
+
+    /**
+     * @see PdfRequestFilter#parseUsePdfSource(String, boolean)
+     * @verifies return default for missing or other value
+     */
+    @Test
+    void parseUsePdfSource_shouldReturnDefaultForMissingOrOtherValue() {
+        for (String value : new String[] { null, "", "junk", "yes", "1", "true ", "file:///etc" }) {
+            Assertions.assertTrue(PdfRequestFilter.parseUsePdfSource(value, true), value);
+            Assertions.assertFalse(PdfRequestFilter.parseUsePdfSource(value, false), value);
+        }
     }
 }

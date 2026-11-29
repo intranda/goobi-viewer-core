@@ -43,6 +43,7 @@ import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
+import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -68,6 +69,7 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
@@ -96,13 +98,14 @@ public class ViewerRecordPDFResource {
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Context AbstractApiUrlManager urls,
             @Parameter(description = "Persistent identifier of the record",
-                    schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi)
+                    schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
+            @Parameter(description = "allow using single page files from pdf folder to render pdf; values other than true and false are ignored",
+                    schema = @Schema(type = "boolean")) @QueryParam(PdfRequestFilter.PARAM_USE_PDF_SOURCE) String usePdfSource)
             throws ContentLibException {
         this.pi = requireValidPi(pi);
         this.request = request;
         this.response = response;
-        // Configuration only: the parameter selects the source of the pdf pages, so a client must not choose it
-        this.usePdfSource = ContentServerConfiguration.getInstance().getUsePdf();
+        this.usePdfSource = PdfRequestFilter.parseUsePdfSource(usePdfSource, ContentServerConfiguration.getInstance().getUsePdf());
         request.setAttribute("pi", pi);
     }
 
@@ -120,8 +123,8 @@ public class ViewerRecordPDFResource {
     @Operation(tags = { "records" }, summary = "Get PDF for entire record",
             description = "Pages are merged into a single PDF on every call; there is no whole-document cache or download queue, though"
                     + " individual page renderings may still come from the content server's page cache. Existing PDF files already present"
-                    + " in the record's media folder are used automatically; PDF files in the record's dedicated pdf folder are used only if"
-                    + " the content server is configured to use PDF files. A usePdfSource query parameter is ignored.")
+                    + " in the record's media folder are used automatically regardless of usePdfSource; PDF files in the record's dedicated"
+                    + " pdf folder are used only when usePdfSource is already true.")
     @ApiResponse(responseCode = "200", description = "PDF file",
             content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
@@ -227,8 +230,8 @@ public class ViewerRecordPDFResource {
     /**
      * Returns whether the pdf is rendered from the single page pdf files of the record where they exist.
      *
-     * @return the value configured for the content server
-     * @should take pdf source from configuration
+     * @return the strictly parsed request parameter, or the value configured for the content server
+     * @should take pdf source from parameter or configuration
      */
     boolean isUsePdfSource() {
         return usePdfSource;
