@@ -35,6 +35,8 @@ import java.util.Set;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 
 import io.goobi.viewer.api.rest.media.MediaAccessDecider.CachedResolution;
@@ -59,6 +61,8 @@ import io.goobi.viewer.solr.SolrConstants;
  * requested name. A cached resolution is only used while its paths are still confined to their folders. Not found results are not cached.
  */
 public class MediaFileResolver {
+
+    private static final Logger logger = LogManager.getLogger(MediaFileResolver.class);
 
     /** Maximum number of files in one page range request. */
     public static final int MAX_PDF_PARTS = 500;
@@ -178,6 +182,7 @@ public class MediaFileResolver {
      * @should reuse cached resolution for same request
      * @should resolve again if cached path is no longer confined
      * @should derive media download privilege from requested name
+     * @should additionally require born digital privilege for pdf page of page pdf
      * @should resolve cms media in its folder
      * @should throw illegal argument exception for external image
      * @should require image privileges without pdf download for pdf page image on image routes of both api versions
@@ -289,6 +294,7 @@ public class MediaFileResolver {
             if (kind.multiFile() && StringUtils.containsAny(located.path().toString(), PAGE_PDF_UNSAFE_CHARS)) {
                 // The content server receives the pages of a pdf joined by "$" and could not tell the parts apart; its image reader decodes
                 // a "+" of the path to a space and would open another file
+                logger.debug("Page pdf refused: the path of a page contains a character the content server cannot take");
                 throw new MediaFileNotFoundException(MSG_NOT_FOUND);
             }
             matches.add(match);
@@ -297,10 +303,11 @@ public class MediaFileResolver {
             folders.add(located.folder());
         }
 
+        RequiredPrivileges requiredPrivileges = kind == MediaFileKind.PAGE_PDF ? MediaAccessDecider.pagePdfPrivileges(indexedNames) : privileges;
         AccessPermission access = null;
         boolean downloadTicketRequired = false;
         for (IndexMatch match : matches) {
-            AccessPermission matchAccess = decider.decide(req, match, privileges);
+            AccessPermission matchAccess = decider.decide(req, match, requiredPrivileges);
             if (access == null || access.isGranted() && !matchAccess.isGranted()) {
                 access = matchAccess;
             }
@@ -315,7 +322,8 @@ public class MediaFileResolver {
             zoomAllowed = access.isGranted()
                     && (privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES) || decider.isZoomAllowed(req, matches.get(0)));
         }
-        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, privileges, zoomAllowed), folders);
+        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, requiredPrivileges, zoomAllowed),
+                folders);
     }
 
     /**

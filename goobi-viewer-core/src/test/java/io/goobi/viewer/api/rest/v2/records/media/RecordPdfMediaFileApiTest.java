@@ -97,6 +97,15 @@ class RecordPdfMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getPdf()
+     * @verifies require born digital privilege for pdf page
+     */
+    @Test
+    void getPdf_shouldRequireBornDigitalPrivilegeForPdfPage() throws Exception {
+        RecordImageApiChecks.assertBornDigitalPagePdfRequiresBornDigitalPrivilege(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getPdf()
      * @verifies deliver every page of a page range
      */
     @Test

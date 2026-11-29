@@ -28,16 +28,21 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Response;
 
 /**
  * @author florian
@@ -160,5 +165,22 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
                 .get()) {
             assertEquals(403, response.getStatus(), "Should return status 403");
         }
+    }
+
+    /**
+     * @see ViewerSectionPDFResource#isUsePdfSource()
+     * @verifies take pdf source from configuration
+     */
+    @Test
+    void isUsePdfSource_shouldTakePdfSourceFromConfiguration() throws ContentLibException {
+        boolean configured = ContentServerConfiguration.getInstance().getUsePdf();
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getParameter("usePdfSource")).thenReturn(Boolean.toString(!configured));
+        Mockito.when(request.getParameterValues("usePdfSource")).thenReturn(new String[] { Boolean.toString(!configured) });
+
+        ViewerSectionPDFResource resource = new ViewerSectionPDFResource(Mockito.mock(ContainerRequestContext.class), request,
+                Mockito.mock(HttpServletResponse.class), urls, "PPN123", "LOG_0001");
+
+        assertEquals(configured, resource.isUsePdfSource());
     }
 }

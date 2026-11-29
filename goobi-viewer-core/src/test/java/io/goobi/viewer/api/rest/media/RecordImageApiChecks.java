@@ -96,6 +96,10 @@ public final class RecordImageApiChecks {
 
     private static final Set<String> VIEW_PRIVILEGES = Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
 
+    /** Open access record whose pages are born-digital pdf files. */
+    private static final String BORN_DIGITAL_PI = "15920242";
+    private static final String BORN_DIGITAL_PAGE = "01_portrait_wseeost.pdf";
+
     /** All operations of the record image routes. */
     public static final List<String> OPERATIONS = List.of(IMAGE, INFO_JSON, INFO_XML, GIF, PDF, ROOT);
 
@@ -518,7 +522,8 @@ public final class RecordImageApiChecks {
     public static void assertPageRangeContainsAllPages(URI baseUri) throws IOException, InterruptedException {
         List<String> names = List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_LEADING_SPACE, MediaTestRecords.NAME_COMMA,
                 MediaTestRecords.NAME_PARENS, MediaTestRecords.NAME_UMLAUT, MediaTestRecords.NAME_APOS, MediaTestRecords.NAME_AT,
-                MediaTestRecords.NAME_EQ, MediaTestRecords.NAME_BANG, MediaTestRecords.NAME_AMP, MediaTestRecords.NAME_DOTDOT, MediaTestRecords.NAME_TIF);
+                MediaTestRecords.NAME_EQ, MediaTestRecords.NAME_BANG, MediaTestRecords.NAME_AMP, MediaTestRecords.NAME_DOTDOT,
+                MediaTestRecords.NAME_TIF);
         for (boolean percentForm : new boolean[] { false, true }) {
             String raw = String.join("$", names.stream().map(name -> percentForm ? encodePercent(name) : encode(name)).toList());
             Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, raw, PDF));
@@ -550,7 +555,8 @@ public final class RecordImageApiChecks {
         try {
             ImageIO.write(new BufferedImage(20, 60, BufferedImage.TYPE_INT_RGB), "jpg", lookalikes.get(0).toFile());
             ImageIO.write(new BufferedImage(30, 30, BufferedImage.TYPE_INT_RGB), "png", lookalikes.get(1).toFile());
-            for (String raw : List.of(encode(MediaTestRecords.NAME_PLUS), encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_PLUS))) {
+            String plus = encode(MediaTestRecords.NAME_PLUS);
+            for (String raw : List.of(plus, encode(MediaTestRecords.NAME_SPACE) + "$" + plus)) {
                 Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, raw, PDF));
                 assertEquals(404, answer.status(), raw);
                 assertEquals("404 File not found", errorOf(answer), raw);
@@ -559,6 +565,35 @@ public final class RecordImageApiChecks {
             for (Path lookalike : lookalikes) {
                 Files.deleteIfExists(lookalike);
             }
+        }
+    }
+
+    /**
+     * Checks that the page pdf of a born-digital pdf page additionally requires {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES}.
+     *
+     * <p>For the duration of the check, a licence type for the open access condition grants viewing images and page pdf downloads, but not
+     * the download of born-digital files; the open access condition is then no longer free.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     * @throws DAOException if the licence type cannot be stored
+     */
+    public static void assertBornDigitalPagePdfRequiresBornDigitalPrivilege(URI baseUri) throws IOException, InterruptedException, DAOException {
+        String imagePath = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), PDF);
+        String bornDigitalPath = path(BORN_DIGITAL_PI, encode(BORN_DIGITAL_PAGE), PDF);
+        assertEquals(200, get(baseUri, bornDigitalPath).status());
+
+        LicenseType openAccess = new LicenseType(SolrConstants.OPEN_ACCESS_VALUE);
+        openAccess.getPrivileges().addAll(Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
+        DataManager.getInstance().getDao().addLicenseType(openAccess);
+        try {
+            assertEquals(200, get(baseUri, imagePath).status());
+            Answer bornDigital = get(baseUri, bornDigitalPath);
+            assertEquals(403, bornDigital.status());
+            assertEquals("403 Access denied", errorOf(bornDigital));
+        } finally {
+            DataManager.getInstance().getDao().deleteLicenseType(openAccess);
         }
     }
 

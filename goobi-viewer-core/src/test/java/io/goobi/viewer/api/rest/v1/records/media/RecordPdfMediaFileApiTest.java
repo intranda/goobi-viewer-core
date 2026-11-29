@@ -100,6 +100,15 @@ class RecordPdfMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getPdf()
+     * @verifies require born digital privilege for pdf page
+     */
+    @Test
+    void getPdf_shouldRequireBornDigitalPrivilegeForPdfPage() throws Exception {
+        RecordImageApiChecks.assertBornDigitalPagePdfRequiresBornDigitalPrivilege(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getPdf()
      * @verifies deliver every page of a page range
      */
     @Test
@@ -139,6 +148,12 @@ class RecordPdfMediaFileApiTest extends AbstractRestApiTest {
         Answer open = get(getBaseUri(), "/records/" + OPEN_RECORD_PI + "/pdf");
         assertEquals(200, open.status());
         assertTrue(open.text().startsWith("%PDF"));
+        // The pdf source is taken from the configuration
+        for (String usePdfSource : List.of("true", "false")) {
+            Answer withParameter = get(getBaseUri(), "/records/" + OPEN_RECORD_PI + "/pdf?usePdfSource=" + usePdfSource);
+            assertEquals(200, withParameter.status(), usePdfSource);
+            assertEquals(RecordImageApiChecks.pageCount(open), RecordImageApiChecks.pageCount(withParameter), usePdfSource);
+        }
 
         Answer restricted = get(getBaseUri(), "/records/" + MediaTestRecords.RESTRICTED_PI + "/pdf");
         assertEquals(403, restricted.status());

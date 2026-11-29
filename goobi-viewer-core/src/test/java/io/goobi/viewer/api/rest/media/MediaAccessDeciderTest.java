@@ -403,6 +403,29 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see MediaAccessDecider#pagePdfPrivileges(List)
+     * @verifies require page pdf privileges for images
+     */
+    @Test
+    void pagePdfPrivileges_shouldRequirePagePdfPrivilegesForImages() {
+        RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges(List.of("00000001.tif", "00000002.jpg"));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF },
+                privileges.getPrivileges(DocType.PAGE));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.DOWNLOAD_RESOURCE));
+    }
+
+    /**
+     * @see MediaAccessDecider#pagePdfPrivileges(List)
+     * @verifies additionally require born digital privilege for pdf page
+     */
+    @Test
+    void pagePdfPrivileges_shouldAdditionallyRequireBornDigitalPrivilegeForPdfPage() {
+        RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges(List.of("00000001.tif", "Anlage.PDF"));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF,
+                IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.PAGE));
+    }
+
+    /**
      * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
      * @verifies require download ticket if any document requires one
      */

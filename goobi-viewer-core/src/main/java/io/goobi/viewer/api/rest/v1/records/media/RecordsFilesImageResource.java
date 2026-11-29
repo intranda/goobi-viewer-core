@@ -126,7 +126,7 @@ public class RecordsFilesImageResource {
         this.context = context;
         this.request = request;
         this.response = response;
-        // Read by the request filters that run before the media file resolution
+        // The media file resolution replaces both with the resolved record and indexed names before the other request filters read them
         request.setAttribute(FilterTools.ATTRIBUTE_PI, pi);
         request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, filename);
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
@@ -138,6 +138,7 @@ public class RecordsFilesImageResource {
      * @return streaming output that writes the rendered pdf
      * @throws ContentLibException if rendering fails
      * @should deny page range with restricted page and reject unknown and invalid pages
+     * @should require born digital privilege for pdf page
      * @should deliver every page of a page range
      * @should not deliver another file for a name with plus sign
      * @should pass watermark text for plus and percent encoded space

@@ -100,6 +100,7 @@ public class MediaAccessDecider {
     private static final String REGION_SQUARE = "square";
     private static final String SIZE_MAX = "max";
     private static final String GIF_RESOURCE_PATH = "/full.gif";
+    private static final String PDF_SUFFIX = ".pdf";
     /** Extensions of files that the media download route delivers with the image download privilege. */
     private static final Set<String> DOWNLOAD_IMAGE_EXTENSIONS =
             Set.of("tif", "tiff", "jpg", "jpeg", "jpe", "png", "jp2", "jpx", "j2k", "gif", "webp", "bmp", "svg");
@@ -159,8 +160,7 @@ public class MediaAccessDecider {
         Map<String, String> params = decodedPathParams != null ? decodedPathParams : Map.of();
         return switch (kind) {
             case PAGE_IMAGE -> imagePrivileges(isInfoMethod(resourceMethod), resourceMethod, params, config);
-            case PAGE_PDF -> withBornDigitalResources(
-                    RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF));
+            case PAGE_PDF -> pagePdfPrivileges(List.of());
             case ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT, TEI, CMDI -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_FULLTEXT);
             case MEDIA_DOWNLOAD -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
             case AUDIO -> withBornDigitalResources(RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_AUDIO));
@@ -263,6 +263,27 @@ public class MediaAccessDecider {
         return withBornDigitalResources(
                 RequiredPrivileges.of(DOWNLOAD_IMAGE_EXTENSIONS.contains(FilenameUtils.getExtension(canonicalName).toLowerCase(Locale.ROOT))
                         ? IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES : IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES));
+    }
+
+    /**
+     * Returns the privileges required for a page or page range pdf of the given pages.
+     *
+     * <p>Every page requires {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} and {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF}. If any page is a
+     * pdf file, {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} is required as well, since the page pdf then delivers the born-digital
+     * file itself.
+     *
+     * @param indexedNames indexed file names of the pages
+     * @return the required privileges
+     * @should require page pdf privileges for images
+     * @should additionally require born digital privilege for pdf page
+     */
+    public static RequiredPrivileges pagePdfPrivileges(List<String> indexedNames) {
+        boolean bornDigital = indexedNames.stream().anyMatch(name -> name.toLowerCase(Locale.ROOT).endsWith(PDF_SUFFIX));
+        RequiredPrivileges ret = bornDigital
+                ? RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF,
+                        IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES)
+                : RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF);
+        return withBornDigitalResources(ret);
     }
 
     private static RequiredPrivileges withBornDigitalResources(RequiredPrivileges privileges) {

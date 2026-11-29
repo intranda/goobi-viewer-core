@@ -248,7 +248,7 @@
                             visibility-class="widget-element"
                             rendered="#{!configurationBean.generatePdfInMessageQueue and hasPrerenderedPagePdfs}">
                             <a
-                                href="#{activeDocumentBean.viewManager.getPdfDownloadLink([['usePdfSource', 'true']])}"
+                                href="#{activeDocumentBean.viewManager.getPdfDownloadLink()}"
                                 id="pdfWork-small"
                                 class="badge badge-dark widget-downloads__work-download-pdf"
                                 title="#{msg.label__pdf_download_record} (#{msg.label__pdf_download_small})"
@@ -263,7 +263,7 @@
                                     text="(#{msg.label__pdf_download} (#{msg.label__pdf_download_small}))" />
                             </a>
                             <a
-                                href="#{activeDocumentBean.viewManager.getPdfDownloadLink([['usePdfSource', 'false']])}"
+                                href="#{activeDocumentBean.viewManager.getPdfDownloadLink()}"
                                 id="pdfWork-full"
                                 class="badge badge-dark widget-downloads__work-download-pdf"
                                 title="#{msg.label__pdf_download_record} (#{msg.label__pdf_download_full})"
