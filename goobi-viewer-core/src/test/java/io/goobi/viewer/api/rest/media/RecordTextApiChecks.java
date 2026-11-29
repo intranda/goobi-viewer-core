@@ -323,4 +323,25 @@ public final class RecordTextApiChecks {
             assertEquals(name[1], answer.text(), name[1]);
         }
     }
+
+    /**
+     * Checks that the source file route delivers files of a record folder that is a relative symbolic link to another folder, but no file that is
+     * itself a symbolic link. The configuration must name <code>sourceFolder</code> as source folder.
+     *
+     * @param baseUri base uri of the test container
+     * @param sourceFolder source folder of the configuration
+     * @throws IOException if a request or a file operation fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertLinkedRecordFolderDelivered(URI baseUri, Path sourceFolder) throws IOException, InterruptedException {
+        Path realFolder = Files.createDirectories(sourceFolder.resolve(MediaTestRecords.OPEN_PI + "_001"));
+        Files.writeString(realFolder.resolve("mets.xml"), "<mets/>");
+        Files.createSymbolicLink(realFolder.resolve("link.xml"), realFolder.resolve("mets.xml"));
+        Files.createSymbolicLink(sourceFolder.resolve(MediaTestRecords.OPEN_PI), Path.of(MediaTestRecords.OPEN_PI + "_001"));
+
+        Answer delivered = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", "mets.xml"));
+        assertEquals(200, delivered.status());
+        assertEquals("<mets/>", delivered.text());
+        assertEquals(404, RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", "link.xml")).status());
+    }
 }

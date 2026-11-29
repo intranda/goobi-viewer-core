@@ -21,9 +21,11 @@ package io.goobi.viewer.api.rest.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -241,6 +243,31 @@ class MediaPathsTest {
     @Test
     void firstNameWithSuffix_shouldReturnEmptyForMissingFolder() throws IOException {
         assertEquals(Optional.empty(), MediaPaths.firstNameWithSuffix(tmp.resolve("fehlt"), List.of("_de.xml")));
+    }
+
+    /**
+     * @see MediaPaths#openNoFollow(Path)
+     * @verifies open file in linked folder
+     */
+    @Test
+    void openNoFollow_shouldOpenFileInLinkedFolder() throws IOException {
+        Path real = Files.createDirectories(tmp.resolve("pi_real"));
+        Files.writeString(real.resolve("a.txt"), "content");
+        Path linked = Files.createSymbolicLink(tmp.resolve("pi"), Path.of("pi_real"));
+        try (InputStream in = MediaPaths.openNoFollow(linked.resolve("a.txt"))) {
+            assertEquals("content", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * @see MediaPaths#openNoFollow(Path)
+     * @verifies refuse file that is a symbolic link
+     */
+    @Test
+    void openNoFollow_shouldRefuseFileThatIsASymbolicLink() throws IOException {
+        Path target = Files.writeString(tmp.resolve("a.txt"), "content");
+        Path link = Files.createSymbolicLink(tmp.resolve("link.txt"), target);
+        assertThrows(IOException.class, () -> MediaPaths.openNoFollow(link).close());
     }
 
     /**

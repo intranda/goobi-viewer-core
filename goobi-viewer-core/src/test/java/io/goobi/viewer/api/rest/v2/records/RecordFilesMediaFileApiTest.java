@@ -203,6 +203,17 @@ class RecordFilesMediaFileApiTest extends AbstractRestApiTest {
     }
 
     /**
+     * @see RecordFilesResource#getSourceFile(String)
+     * @verifies deliver files of linked record folder
+     */
+    @Test
+    void getSourceFile_shouldDeliverFilesOfLinkedRecordFolder() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        RecordTextApiChecks.assertLinkedRecordFolderDelivered(getBaseUri(), sourceFolder);
+    }
+
+    /**
      * Lets binary deliveries read files outside of the test viewer home, which is a folder of the source tree, by moving the viewer home to the
      * file system root.
      */

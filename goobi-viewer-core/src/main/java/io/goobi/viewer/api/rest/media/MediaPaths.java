@@ -21,13 +21,17 @@ package io.goobi.viewer.api.rest.media;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -186,6 +190,21 @@ public final class MediaPaths {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Opens a confined file for reading without following a symbolic link at the file itself. Folders on the way may be symbolic links, such
+     * as a record folder that links to the folder of another identifier; {@link #confine(Path, List)} has checked that the file lies inside
+     * its real folder.
+     *
+     * @param file confined file
+     * @return the input stream
+     * @throws IOException if the file cannot be opened, also if it is a symbolic link
+     * @should open file in linked folder
+     * @should refuse file that is a symbolic link
+     */
+    public static InputStream openNoFollow(Path file) throws IOException {
+        return Channels.newInputStream(FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
     }
 
     /**

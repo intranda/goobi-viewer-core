@@ -254,6 +254,7 @@ public class MediaFileResolver {
      * @should confine external resource to task folder
      * @should deny source and external resource before looking for the file
      * @should throw not found for symlinked file of streamed kind
+     * @should resolve streamed files in linked record folder
      * @should not cache external resources
      * @should resolve media download of audio and video derivatives
      * @should accept customer file names in file profile only
@@ -318,19 +319,20 @@ public class MediaFileResolver {
     }
 
     /**
-     * Checks that the files of kinds that are streamed with {@link io.goobi.viewer.controller.FileTools#openRejectingSymlinks(Path)} can be
-     * opened that way, so that such a file is not found instead of failing while the response is written.
+     * Checks that the files of kinds that are streamed with {@link MediaPaths#openNoFollow(Path)} can be opened that way, so that such a file
+     * is not found instead of failing while the response is written. Folders that are symbolic links, such as linked record folders, are
+     * allowed.
      *
      * @param resolved resolved file
      * @return the resolved file
-     * @throws MediaFileNotFoundException if a file of such a kind or its folder is a symbolic link
+     * @throws MediaFileNotFoundException if a file of such a kind is itself a symbolic link
      */
     private static ResolvedMediaFile requireNoSymlink(ResolvedMediaFile resolved) {
         if (!STREAMED_WITHOUT_SYMLINKS.contains(resolved.kind())) {
             return resolved;
         }
         for (Path path : resolved.paths()) {
-            if (Files.isSymbolicLink(path) || path.getParent() != null && Files.isSymbolicLink(path.getParent())) {
+            if (Files.isSymbolicLink(path)) {
                 throw new MediaFileNotFoundException(MSG_NOT_FOUND);
             }
         }

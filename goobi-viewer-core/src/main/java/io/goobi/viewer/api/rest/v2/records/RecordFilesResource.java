@@ -43,11 +43,11 @@ import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.api.rest.model.MediaResourceHelper;
 import io.goobi.viewer.api.rest.resourcebuilders.TextResourceBuilder;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
-import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -217,15 +217,16 @@ public class RecordFilesResource {
      *
      * <p>
      * The file is resolved and its access decided by the media file resolution: the name must be a single valid file name, the file must lie in
-     * the record's configured source folder (symbolic links leaving the folder are not followed) and the download-original-content privilege
-     * must be granted for the record. The content type is determined from the file name; if it cannot be determined, the response falls back
-     * to the declared octet stream type.
+     * the record's configured source folder, which may be a linked folder (a file that is itself a symbolic link is not delivered), and the
+     * download-original-content privilege must be granted for the record. The content type is determined from the file name; if it cannot be
+     * determined, the response falls back to the declared octet stream type.
      *
      * @param filename source file name
      * @return the source file content as a binary stream
      * @should return 400 for invalid name
      * @should return 404 for symlink leaving the source folder
      * @should deliver customer file names
+     * @should deliver files of linked record folder
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_SOURCE)
@@ -253,7 +254,7 @@ public class RecordFilesResource {
         }
 
         StreamingOutput so = out -> {
-            try (InputStream in = FileTools.openRejectingSymlinks(path)) {
+            try (InputStream in = MediaPaths.openNoFollow(path)) {
                 IOUtils.copy(in, out);
             }
         };

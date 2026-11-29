@@ -587,7 +587,36 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/sub/" + RESOURCE_NAME))
                 .granted());
         assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/link.txt"));
-        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/sublink/" + RESOURCE_NAME));
+        // A linked folder inside the task folder is no reason to refuse the file, as long as the file stays inside the task folder
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/sublink/" + RESOURCE_NAME))
+                .granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve streamed files in linked record folder
+     */
+    @Test
+    void resolve_shouldResolveStreamedFilesInLinkedRecordFolder() throws Exception {
+        Path sourceRoot = outsideFolder.resolve("source");
+        Path realSource = Files.createDirectories(sourceRoot.resolve(MediaTestRecords.OPEN_PI + "_real"));
+        Files.writeString(realSource.resolve("mets.xml"), "<mets/>");
+        Mockito.doReturn(sourceRoot.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        Files.createSymbolicLink(sourceRoot.resolve(MediaTestRecords.OPEN_PI), Path.of(MediaTestRecords.OPEN_PI + "_real"));
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, "mets.xml")).granted());
+
+        Path mediaRoot = outsideFolder.resolve("media");
+        Path realMedia = Files.createDirectories(mediaRoot.resolve(MediaTestRecords.AV_PI + "_real"));
+        Files.copy(DataFileTools.getDataFolder(MediaTestRecords.AV_PI, DataManager.getInstance().getConfiguration().getMediaFolder())
+                .resolve(MediaTestRecords.NAME_VIDEO_WEBM), realMedia.resolve(MediaTestRecords.NAME_VIDEO_WEBM));
+        Mockito.doReturn(mediaRoot.toString()).when(DataManager.getInstance().getConfiguration()).getMediaFolder();
+        Files.createSymbolicLink(mediaRoot.resolve(MediaTestRecords.AV_PI), Path.of(MediaTestRecords.AV_PI + "_real"));
+        assertTrue(resolver.resolve(request(MediaTestRecords.AV_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_VIDEO_WEBM)).granted());
+
+        Path realTasks = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI + "_real").resolve(TASK_ID));
+        Files.writeString(realTasks.resolve(RESOURCE_NAME), "content");
+        Files.createSymbolicLink(downloadFolder.resolve(MediaTestRecords.OPEN_PI), Path.of(MediaTestRecords.OPEN_PI + "_real"));
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/" + RESOURCE_NAME)).granted());
     }
 
     /**

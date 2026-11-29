@@ -57,6 +57,7 @@ import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.model.MediaDeliveryService;
 import io.goobi.viewer.api.rest.model.MediaResourceHelper;
@@ -370,8 +371,9 @@ public class RecordFileResource {
      *
      * <p>
      * The file is resolved and its access decided by the media file resolution: the name must be a single valid file name, the file must lie in
-     * the record's configured source folder (symbolic links leaving the folder are not followed) and the download-original-content privilege
-     * must be granted for the record. The content type is probed from the file name, falling back to a generic binary stream.
+     * the record's configured source folder, which may be a linked folder (a file that is itself a symbolic link is not delivered), and the
+     * download-original-content privilege must be granted for the record. The content type is probed from the file name, falling back to a
+     * generic binary stream.
      *
      * @param filename source file name
      * @return the source file content as a binary stream
@@ -379,6 +381,7 @@ public class RecordFileResource {
      * @should return 404 for symlink leaving the source folder
      * @should deliver customer file names
      * @should return 403 without required download ticket
+     * @should deliver files of linked record folder
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_SOURCE)
@@ -429,6 +432,7 @@ public class RecordFileResource {
      * @should return 404 for name not listed in index
      * @should pack model and its companion files into zip
      * @should deliver audio and video derivatives
+     * @should deliver files of linked record folder
      * @should return 403 without required download ticket
      */
     @GET
@@ -508,7 +512,7 @@ public class RecordFileResource {
             zip.setLevel(Deflater.BEST_COMPRESSION);
             for (Path file : files) {
                 zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
-                try (InputStream in = FileTools.openRejectingSymlinks(file)) {
+                try (InputStream in = MediaPaths.openNoFollow(file)) {
                     IOUtils.copy(in, zip);
                 }
                 zip.closeEntry();
@@ -520,7 +524,7 @@ public class RecordFileResource {
 
     private static StreamingOutput streamRejectingSymlinks(Path path) {
         return out -> {
-            try (InputStream in = FileTools.openRejectingSymlinks(path)) {
+            try (InputStream in = MediaPaths.openNoFollow(path)) {
                 IOUtils.copy(in, out);
             }
         };

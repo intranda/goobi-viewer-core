@@ -57,6 +57,7 @@ import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.Application;
 import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
@@ -450,6 +451,48 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
 
     private static String resource(String rawPath) {
         return "/records/" + MediaTestRecords.OPEN_PI + "/files/resources/" + rawPath;
+    }
+
+    /**
+     * @see RecordFileResource#getSourceFile(String)
+     * @verifies deliver files of linked record folder
+     */
+    @Test
+    void getSourceFile_shouldDeliverFilesOfLinkedRecordFolder() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        RecordTextApiChecks.assertLinkedRecordFolderDelivered(getBaseUri(), sourceFolder);
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies deliver files of linked record folder
+     */
+    @Test
+    void getMediaFile_shouldDeliverFilesOfLinkedRecordFolder() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Path mediaRoot = outsideFolder.resolve("media");
+        Path realFolder = Files.createDirectories(mediaRoot.resolve(MediaTestRecords.AV_PI + "_001"));
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.AV_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        for (String name : List.of(MediaTestRecords.NAME_VIDEO_WEBM, MediaTestRecords.NAME_AUDIO_MP3)) {
+            Files.copy(original.resolve(name), realFolder.resolve(name));
+        }
+        // An indexed name whose file is a symbolic link is not delivered
+        Files.createSymbolicLink(realFolder.resolve(MediaTestRecords.NAME_AUDIO_OGG), realFolder.resolve(MediaTestRecords.NAME_VIDEO_WEBM));
+        Mockito.doReturn(mediaRoot.toString()).when(DataManager.getInstance().getConfiguration()).getMediaFolder();
+        Files.createSymbolicLink(mediaRoot.resolve(MediaTestRecords.AV_PI), Path.of(MediaTestRecords.AV_PI + "_001"));
+
+        Answer media =
+                RecordImageApiChecks.get(getBaseUri(), RecordTextApiChecks.files(MediaTestRecords.AV_PI, "media", MediaTestRecords.NAME_VIDEO_WEBM));
+        assertEquals(200, media.status());
+        assertEquals(Files.size(realFolder.resolve(MediaTestRecords.NAME_VIDEO_WEBM)), media.body().length);
+        // Audio and video are streamed by the media delivery service, which also delivers web archives
+        Answer audio = RecordImageApiChecks.get(getBaseUri(),
+                "/records/" + MediaTestRecords.AV_PI + "/files/audio/mpeg/" + MediaTestRecords.NAME_AUDIO_MP3);
+        assertEquals(200, audio.status());
+        assertEquals(Files.size(realFolder.resolve(MediaTestRecords.NAME_AUDIO_MP3)), audio.body().length);
+        assertEquals(404, RecordImageApiChecks.get(getBaseUri(),
+                RecordTextApiChecks.files(MediaTestRecords.AV_PI, "media", MediaTestRecords.NAME_AUDIO_OGG)).status());
     }
 
     /**
