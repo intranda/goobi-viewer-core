@@ -589,12 +589,52 @@ public final class RecordImageApiChecks {
      * <p>For the duration of the check, a licence type for the open access condition grants only one of these privilege sets to everyone,
      * and the licence type of the restricted record grants one or both sets; the open access condition is then no longer free.
      *
+     * <p>Not every copy of the test index data has the file of the born-digital page; if it is missing, the pdf of {@link MediaTestRecords#OPEN_PI}
+     * is copied to its place for the duration of the check.
+     *
      * @param baseUri base uri of the test container
      * @throws IOException if a request fails
      * @throws InterruptedException if interrupted
      * @throws DAOException if a licence type cannot be stored
+     * @throws PresentationException if the data folder of a record cannot be found
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    public static void assertPagePdfPartsDecidedByFileType(URI baseUri) throws IOException, InterruptedException, DAOException {
+    public static void assertPagePdfPartsDecidedByFileType(URI baseUri)
+            throws IOException, InterruptedException, DAOException, PresentationException, IndexUnreachableException {
+        List<Path> provided = provideBornDigitalPage();
+        try {
+            assertPagePdfPartsDecidedByFileTypeWithData(baseUri);
+        } finally {
+            for (Path path : provided) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
+    /**
+     * Copies the pdf of {@link MediaTestRecords#OPEN_PI} to the place of the born-digital page file, if that file is missing.
+     *
+     * @return the created file and folders, in the order they are to be deleted; empty if the file exists
+     */
+    private static List<Path> provideBornDigitalPage() throws IOException, PresentationException, IndexUnreachableException {
+        String mediaFolder = DataManager.getInstance().getConfiguration().getMediaFolder();
+        Path page = DataFileTools.getDataFolder(BORN_DIGITAL_PI, mediaFolder).resolve(BORN_DIGITAL_PAGE);
+        if (Files.exists(page)) {
+            return List.of();
+        }
+        List<Path> created = new ArrayList<>();
+        created.add(page);
+        for (Path folder = page.getParent(); folder != null && !Files.exists(folder); folder = folder.getParent()) {
+            created.add(folder);
+        }
+        Assumptions.assumeTrue(Files.isWritable(created.get(created.size() - 1).getParent()),
+                "data folder of the born-digital record is not writable: " + page.getParent());
+        Files.createDirectories(page.getParent());
+        Files.copy(DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, mediaFolder).resolve(MediaTestRecords.NAME_DOWNLOAD_RESOURCE), page);
+        return created;
+    }
+
+    private static void assertPagePdfPartsDecidedByFileTypeWithData(URI baseUri) throws IOException, InterruptedException, DAOException {
         String image = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), PDF);
         String bornDigital = path(BORN_DIGITAL_PI, encode(BORN_DIGITAL_PAGE), PDF);
         assertEquals(200, get(baseUri, bornDigital).status());

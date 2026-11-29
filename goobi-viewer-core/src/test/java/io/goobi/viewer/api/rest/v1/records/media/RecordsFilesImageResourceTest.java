@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -62,10 +63,11 @@ class RecordsFilesImageResourceTest extends AbstractRestApiTest {
      */
     @Test
     void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() {
-        String url = urls.path(ApiUrls.RECORDS_FILES_IMAGE).params("PPN615391702", "00000002.tif").build();
+        String url = urls.path(ApiUrls.RECORDS_FILES_IMAGE).params(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TIF).build();
         try (Response response = target(url).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
             assertEquals(Response.Status.SEE_OTHER.getStatusCode(), response.getStatus());
-            assertEquals("https://viewer.goobi.io/api/v1/records/PPN615391702/files/images/00000002.tif/info.json",
+            assertEquals("https://viewer.goobi.io/api/v1/records/" + MediaTestRecords.OPEN_PI + "/files/images/" + MediaTestRecords.NAME_TIF
+                    + "/info.json",
                     response.getLocation().toString());
         }
     }
