@@ -85,6 +85,7 @@ public class ImageDeliverySupport {
     public static final String MULTI_FILE_SEPARATOR = "$";
 
     private static final String PROPERTY_PREFIX_PARAMETER = "param:";
+    private static final String PROPERTY_IGNORE_WATERMARK = PROPERTY_PREFIX_PARAMETER + "ignoreWatermark";
 
     private final HttpServletRequest request;
     private final HttpServletResponse response;
@@ -330,6 +331,8 @@ public class ImageDeliverySupport {
      * @param resolved resolved image
      * @throws ContentLibException if the file cannot be read
      * @throws NotFoundException if the file is no gif file
+     * @should accept gif file
+     * @should throw not found for other file with gif extension
      */
     public static void requireGif(ResolvedMediaFile resolved) throws ContentLibException {
         try {
@@ -345,8 +348,9 @@ public class ImageDeliverySupport {
      * Sets the watermark footer of a record page as content server parameters if the request asks for it with
      * {@value WatermarkHandler#PARAM_FOOTER}<code>=true</code>.
      *
-     * <p>The client only chooses whether the footer of the page is wanted. Footer variant and text are taken from the index; the request
-     * parameters that would choose them, or switch the watermark off, never reach the content server.
+     * <p>The client only chooses whether the footer of the page is wanted. Without the flag, the content server draws no footer on images.
+     * Footer variant and text are taken from the index; the request parameters that would choose them, or switch the watermark off, never
+     * reach the content server.
      *
      * @param resolved resolved page image
      */
@@ -366,11 +370,13 @@ public class ImageDeliverySupport {
         if (request == null || context == null || !Boolean.parseBoolean(request.getParameter(WatermarkHandler.PARAM_FOOTER))) {
             return;
         }
+        // The content server skips the footer of images unless this parameter is given
+        context.setProperty(PROPERTY_IGNORE_WATERMARK, Boolean.FALSE.toString());
         try {
             footer.getFooterParameters(resolved.pi(), resolved.indexedNames().get(0))
                     .forEach((name, value) -> context.setProperty(PROPERTY_PREFIX_PARAMETER + name, value));
         } catch (IndexUnreachableException | PresentationException | DAOException e) {
-            // The content server still draws the configured default footer
+            // Without variant and text the content server draws its default footer
             logger.warn("Watermark footer of the page cannot be determined: {}", e.getMessage());
         }
     }

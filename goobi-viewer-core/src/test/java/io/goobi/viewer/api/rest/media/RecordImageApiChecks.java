@@ -34,6 +34,8 @@ import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,6 +52,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
@@ -73,6 +77,8 @@ public final class RecordImageApiChecks {
     public static final String PDF = "/full.pdf";
     /** Image base url, which redirects to info.json. */
     public static final String ROOT = "";
+
+    private static final Path DEFAULT_CONTENT_SERVER_CONFIG = Path.of("src/test/resources/config_contentServer.xml");
 
     private static final Set<String> VIEW_PRIVILEGES = Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
 
@@ -111,6 +117,10 @@ public final class RecordImageApiChecks {
             "unbekannt_98.jpg",
             MediaTestRecords.NAME_ON_DISK_NOT_INDEXED,
             MediaTestRecords.NAME_SINGLE_PAGE);
+
+    /** Raw file name segments without extension that would be query syntax if a name were concatenated into a Solr query. */
+    public static final List<String> DOTLESS_QUERY_NAMES = List.of("a*", "*", "x%20OR%20PI_TOPSTRUCT:*", "*%20AND%20DOCSTRCT:*%20AND%20FILENAME:*",
+            "seite*", "x%20OR%20FILENAME:*");
 
     /** Raw file name segments with several files, which only the pdf route accepts; all other operations must reject them. */
     public static final List<String> MULTI_FILE_NAMES = List.of("seite%2001.jpg$00000015.tif", "00000015.tif$anim_13.gif");
@@ -238,6 +248,33 @@ public final class RecordImageApiChecks {
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
+    /**
+     * Checks that names without extension that look like Solr queries are answered with 404 (400 if they violate the name rules) on every
+     * operation of an open and a restricted record alike, so that they neither redirect to an indexed name nor reveal whether a query would
+     * match.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertDotlessQueriesNotFound(URI baseUri) throws IOException, InterruptedException {
+        List<String> failures = new ArrayList<>();
+        for (String pi : List.of(MediaTestRecords.OPEN_PI, MediaTestRecords.RESTRICTED_PI)) {
+            for (String name : DOTLESS_QUERY_NAMES) {
+                for (String operation : OPERATIONS) {
+                    String path = path(pi, name, operation);
+                    Answer answer = get(baseUri, path);
+                    // Names with a colon violate the name rules (400); all others are not found (404)
+                    int expected = name.contains(":") ? 400 : 404;
+                    if (answer.status() != expected) {
+                        failures.add(answer.status() + " " + path + " " + answer.header("Location"));
+                    }
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
     private static void checkRejected(URI baseUri, String path, List<String> failures) throws IOException, InterruptedException {
         Answer answer = get(baseUri, path);
         if (answer.status() != 400 && answer.status() != 404) {
@@ -340,6 +377,43 @@ public final class RecordImageApiChecks {
         assertEquals(200, pdf.status());
         assertTrue(pdf.text().startsWith("%PDF"));
         assertFalse(pdf.headers().map().containsKey("content-location"));
+    }
+
+    /**
+     * Checks that the content server draws the footer only on images requested with <code>footer=true</code>, whatever watermark parameters
+     * the client sends. The content server configuration is switched to a footer for the duration of the check.
+     *
+     * @param baseUri base uri of the test container
+     * @param tempDir folder for the footer configuration
+     * @throws IOException if a request fails or the configuration cannot be written
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertFooterDrawnOnlyWhenRequested(URI baseUri, Path tempDir) throws IOException, InterruptedException {
+        Path footerConfig = tempDir.resolve("config_imageFooter.xml");
+        Files.writeString(footerConfig, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<watermarks>\n"
+                + "  <watermark id=\"default\" width=\"500\" height=\"200\" color=\"FF0000\">\n"
+                + "    <text id=\"1\" x=\"5\" y=\"30\" origin=\"left\" fontname=\"Arial\" fontsize=\"24\" fontcolor=\"00FF00\">footer</text>\n"
+                + "  </watermark>\n</watermarks>\n", StandardCharsets.UTF_8);
+        Path serverConfig = tempDir.resolve("config_contentServer.xml");
+        Files.writeString(serverConfig, Files.readString(DEFAULT_CONTENT_SERVER_CONFIG, StandardCharsets.UTF_8)
+                .replace("<watermark use=\"false\" scale=\"true\" convertColorSpace=\"false\" scaleToPercent=\"6\"",
+                        "<watermark use=\"true\" scale=\"true\" convertColorSpace=\"false\" scaleToPercent=\"100\"")
+                .replace("file:///opt/digiverso/viewer/config/config_imageFooter.xml", footerConfig.toUri().toString()), StandardCharsets.UTF_8);
+        ContentServerConfiguration.install(ContentServerConfiguration.fromFiles(serverConfig, footerConfig));
+        try {
+            String imagePath = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), IMAGE);
+            Answer plain = get(baseUri, imagePath);
+            Answer clientParameters = get(baseUri, imagePath + "?ignoreWatermark=false&watermarkText=x&watermarkId=default");
+            Answer footer = get(baseUri, imagePath + "?footer=true");
+            Answer footerSwitchedOff = get(baseUri, imagePath + "?footer=true&ignoreWatermark=true&watermarkText=x");
+            assertEquals(200, plain.status());
+            assertEquals(200, footer.status());
+            assertArrayEquals(plain.body(), clientParameters.body());
+            assertFalse(Arrays.equals(plain.body(), footer.body()));
+            assertArrayEquals(footer.body(), footerSwitchedOff.body());
+        } finally {
+            AbstractTest.installContentServerConfiguration(DEFAULT_CONTENT_SERVER_CONFIG);
+        }
     }
 
     /**

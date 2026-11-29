@@ -8,11 +8,18 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Response;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -121,5 +128,44 @@ class ImageRequestFilterTest {
         assertFalse(ImageRequestFilter.isRemoteSource("00000001.tif"));
         assertFalse(ImageRequestFilter.isRemoteSource("file:///opt/digiverso/viewer/data/1/media/PPN123/00000001.tif"));
         assertFalse(ImageRequestFilter.isRemoteSource(null));
+    }
+
+    /**
+     * @see ImageRequestFilter#filter(ContainerRequestContext)
+     * @verifies not look up names of media file routes
+     */
+    @Test
+    void filter_shouldNotLookUpNamesOfMediaFileRoutes() throws Exception {
+        DataManager.getInstance().injectConfiguration(new Configuration(AbstractTest.TEST_CONFIG_PATH));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(FilterTools.ATTRIBUTE_PI, PI);
+        request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, "x OR PI_TOPSTRUCT:*");
+        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        ResourceInfo resourceInfo = Mockito.mock(ResourceInfo.class);
+        Mockito.when(resourceInfo.getResourceMethod()).thenReturn(RecordsFilesImageResource.class.getMethod("getImage", String.class,
+                String.class, String.class, String.class, String.class));
+        ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
+
+        new ImageRequestFilter(request, resourceInfo, searchIndex).filter(requestContext);
+
+        Mockito.verifyNoInteractions(searchIndex);
+        Mockito.verify(requestContext, Mockito.never()).abortWith(Mockito.any());
+    }
+
+    /**
+     * @see ImageRequestFilter#filter(ContainerRequestContext)
+     * @verifies never disclose content location of local files
+     */
+    @Test
+    void filter_shouldNeverDiscloseContentLocationOfLocalFiles() throws Exception {
+        DataManager.getInstance().injectConfiguration(new Configuration(AbstractTest.TEST_CONFIG_PATH));
+        assertTrue(DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation());
+        for (String imageName : new String[] { "00000001.tif", "file:///opt/digiverso/viewer/cms_media/x.jpg", null }) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageName);
+            ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
+            new ImageRequestFilter(request, null, Mockito.mock(SolrSearchIndex.class)).filter(requestContext);
+            Mockito.verify(requestContext).setProperty("param:disclose-content-location", "false");
+        }
     }
 }

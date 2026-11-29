@@ -34,9 +34,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
@@ -77,6 +79,15 @@ class RecordsFilesImageMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
+     * @verifies answer names without extension that look like queries with 404
+     */
+    @Test
+    void getImage_shouldAnswerNamesWithoutExtensionThatLookLikeQueriesWith404() throws Exception {
+        RecordImageApiChecks.assertDotlessQueriesNotFound(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies deliver every legitimate name through the viewer url and its percent form
      */
     @Test
@@ -91,6 +102,15 @@ class RecordsFilesImageMediaFileApiTest extends AbstractRestApiTest {
     @Test
     void getImage_shouldIgnoreContentServerQueryParameters() throws Exception {
         RecordImageApiChecks.assertContentServerParametersIgnored(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
+     * @verifies draw the footer only when requested
+     */
+    @Test
+    void getImage_shouldDrawTheFooterOnlyWhenRequested(@TempDir Path tempDir) throws Exception {
+        RecordImageApiChecks.assertFooterDrawnOnlyWhenRequested(getBaseUri(), tempDir);
     }
 
     /**

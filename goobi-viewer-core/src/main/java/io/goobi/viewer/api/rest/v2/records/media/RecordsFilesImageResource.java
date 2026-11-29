@@ -258,8 +258,10 @@ public class RecordsFilesImageResource {
      * @return a response streaming the image, or 304 if the client holds the current representation
      * @throws ContentLibException if a parameter is invalid or the image cannot be read
      * @should reject attack names with 400 or 404 on every operation
+     * @should answer names without extension that look like queries with 404
      * @should deliver every legitimate name through the viewer url and its percent form
      * @should ignore content server query parameters
+     * @should draw the footer only when requested
      * @should return 404 for name not in index
      * @should answer content server errors with a fixed message
      * @should require zoom privilege for percent encoded region and size

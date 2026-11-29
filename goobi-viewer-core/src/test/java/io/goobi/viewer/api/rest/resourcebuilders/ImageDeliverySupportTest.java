@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.resourcebuilders;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -66,6 +67,7 @@ import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
@@ -242,7 +244,7 @@ class ImageDeliverySupportTest {
         Map<String, String> parameters = support.parameters();
         assertEquals("footer id", parameters.get(WatermarkHandler.PARAM_WATERMARK_ID));
         assertEquals("index text", parameters.get(WatermarkHandler.PARAM_WATERMARK_TEXT));
-        assertFalse(parameters.containsKey("ignoreWatermark"));
+        assertEquals("false", parameters.get("ignoreWatermark"));
     }
 
     /**
@@ -253,9 +255,40 @@ class ImageDeliverySupportTest {
     void addPageFooter_shouldNotSetFooterParametersWithoutRequest() throws Exception {
         ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
         WatermarkHandler footer = Mockito.mock(WatermarkHandler.class);
+        Mockito.when(request.getParameterMap()).thenReturn(Map.of("ignoreWatermark", new String[] { "false" }));
         support.addPageFooter(resolvedPage(), footer);
         Mockito.verifyNoInteractions(footer);
         Mockito.verify(context, Mockito.never()).setProperty(Mockito.anyString(), Mockito.any());
+        assertFalse(support.parameters().containsKey("ignoreWatermark"));
+    }
+
+    /**
+     * @see ImageDeliverySupport#requireGif(ResolvedMediaFile)
+     * @verifies accept gif file
+     */
+    @Test
+    void requireGif_shouldAcceptGifFile() throws Exception {
+        Path gif = tempDir.resolve("anim.gif");
+        Files.write(gif, "GIF89a-content".getBytes(StandardCharsets.US_ASCII));
+        assertDoesNotThrow(() -> ImageDeliverySupport.requireGif(resolved(gif)));
+    }
+
+    /**
+     * @see ImageDeliverySupport#requireGif(ResolvedMediaFile)
+     * @verifies throw not found for other file with gif extension
+     */
+    @Test
+    void requireGif_shouldThrowNotFoundForOtherFileWithGifExtension() throws Exception {
+        Path fake = tempDir.resolve("fake.gif");
+        Files.write(fake, new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10 });
+        assertThrows(NotFoundException.class, () -> ImageDeliverySupport.requireGif(resolved(fake)));
+        Path tif = tempDir.resolve("sample.tif");
+        assertThrows(NotFoundException.class, () -> ImageDeliverySupport.requireGif(resolved(tif)));
+    }
+
+    private static ResolvedMediaFile resolved(Path path) {
+        return new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of(path.getFileName().toString()), List.of(path), null,
+                AccessPermission.granted(), RequiredPrivileges.of(), true);
     }
 
     /**

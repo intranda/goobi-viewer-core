@@ -124,20 +124,24 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: for a comma in the file name the image route redirects to the unchanged url, i.e. to itself.
+     * For a comma in the file name the image route redirects the base name to the indexed file name, which is denied for the restricted record.
      *
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
-     * @verifies redirect to itself for comma in file name of restricted record
+     * @verifies redirect to indexed name for comma in file name of restricted record
      */
     @Test
-    void doGet_shouldRedirectToItselfForCommaInFileNameOfRestrictedRecord() throws ServletException, IOException {
+    void doGet_shouldRedirectToIndexedNameForCommaInFileNameOfRestrictedRecord() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_COMMA);
         String path = "/records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/a%2Cb_03" + IMAGE_SUFFIX;
         assertEquals(configuredApiUrl() + path.substring(1), location);
+        String indexedNamePath = "/records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/a%2Cb_03.jpg" + IMAGE_SUFFIX;
         try (Response response = get(location)) {
             assertEquals(302, response.getStatus());
             assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals(path, response.getLocation().getRawPath());
+            assertEquals(indexedNamePath, response.getLocation().getRawPath());
+        }
+        try (Response response = target(indexedNamePath).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
+            assertEquals(403, response.getStatus());
         }
     }
 

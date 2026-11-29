@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.filters;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Optional;
@@ -32,6 +33,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
@@ -43,6 +45,7 @@ import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
@@ -61,8 +64,12 @@ public class ImageRequestFilter implements ContainerRequestFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageRequestFilter.class);
 
+    private static final String PROPERTY_DISCLOSE_CONTENT_LOCATION = "param:disclose-content-location";
+
     @Context
     private HttpServletRequest servletRequest;
+    @Context
+    private ResourceInfo resourceInfo;
 
     private final SolrSearchIndex searchIndex;
 
@@ -72,8 +79,20 @@ public class ImageRequestFilter implements ContainerRequestFilter {
     }
 
     public ImageRequestFilter(HttpServletRequest servletRequest, SolrSearchIndex searchIndex) {
+        this(servletRequest, null, searchIndex);
+    }
+
+    /**
+     * Creates a new ImageRequestFilter instance for testing.
+     *
+     * @param servletRequest current request
+     * @param resourceInfo matched resource; may be null
+     * @param searchIndex search index for page order redirects
+     */
+    ImageRequestFilter(HttpServletRequest servletRequest, ResourceInfo resourceInfo, SolrSearchIndex searchIndex) {
         super();
         this.servletRequest = servletRequest;
+        this.resourceInfo = resourceInfo;
         this.searchIndex = searchIndex;
     }
 
@@ -82,7 +101,12 @@ public class ImageRequestFilter implements ContainerRequestFilter {
      *
      * @param request the container request context
      * @throws IOException if the filename lookup fails
+     * <p>Routes bound with {@link MediaFileBinding} are redirected by the media file resolution, which looks names up without query syntax;
+     * this filter only sets their delivery parameters.
+     *
      * @should abort with 302 and resolved filename when filename is a page number
+     * @should not look up names of media file routes
+     * @should never disclose content location of local files
      */
     @Override
     public void filter(ContainerRequestContext request) throws IOException {
@@ -90,7 +114,7 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         String pi = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI);
         String imageName = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_FILENAME);
 
-        String redirectURI = forwardToCanonicalUrl(pi, imageName, servletRequest);
+        String redirectURI = isMediaFileRoute() ? null : forwardToCanonicalUrl(pi, imageName, servletRequest);
         if (redirectURI != null) {
             //if page order is given for image filename, redirect to url with correct filename
             try {
@@ -104,8 +128,21 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         if (!MediaDeliveryHandlers.isUnrestrictedUrl(imageName, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
                 DataManager.getInstance().getConfiguration())) {
             //filtering for accessConditions is done in AccessConditionRequestFilter
-            setRequestParameter(request, FilterTools.isThumbnail(servletRequest), imageName);
+            setRequestParameter(request, FilterTools.isThumbnail(servletRequest));
         }
+        if (!isRemoteSource(imageName)) {
+            request.setProperty(PROPERTY_DISCLOSE_CONTENT_LOCATION, Boolean.FALSE.toString());
+        }
+    }
+
+    private boolean isMediaFileRoute() {
+        if (resourceInfo == null) {
+            return false;
+        }
+        Method method = resourceInfo.getResourceMethod();
+        Class<?> resourceClass = resourceInfo.getResourceClass();
+        return method != null && method.isAnnotationPresent(MediaFileBinding.class)
+                || resourceClass != null && resourceClass.isAnnotationPresent(MediaFileBinding.class);
     }
 
     /**
@@ -160,9 +197,8 @@ public class ImageRequestFilter implements ContainerRequestFilter {
     /**
      * @param request the container request context to modify
      * @param isThumb whether the request is for a thumbnail image
-     * @param imageName image file name or url of the request; may be null
      */
-    private static void setRequestParameter(ContainerRequestContext request, boolean isThumb, String imageName) {
+    private static void setRequestParameter(ContainerRequestContext request, boolean isThumb) {
         if (isThumb) {
             request.setProperty("param:compression", "85");
         }
@@ -172,8 +208,8 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         Integer maxHeight = DataManager.getInstance().getConfiguration().getViewerMaxImageHeight();
         request.setProperty("param:maxHeight", maxHeight.toString());
 
-        if (!DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation() || !isRemoteSource(imageName)) {
-            request.setProperty("param:disclose-content-location", "false");
+        if (!DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation()) {
+            request.setProperty(PROPERTY_DISCLOSE_CONTENT_LOCATION, Boolean.FALSE.toString());
         }
     }
 
