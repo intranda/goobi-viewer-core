@@ -259,6 +259,24 @@ class ImageHandlerTest extends AbstractTest {
     }
 
     /**
+     * @see ImageHandler#getImageInformation(PhysicalElement, PageType)
+     * @verifies encode plus sign in filename
+     */
+    @Test
+    void getImageInformation_shouldEncodePlusSignInFilename()
+            throws URISyntaxException, ContentLibException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        PhysicalElement page = Mockito.mock(PhysicalElement.class);
+        Mockito.when(page.getFilepath()).thenReturn("IMG+2020 03.tif");
+        Mockito.when(page.getImageWidth()).thenReturn(800);
+        Mockito.when(page.getImageHeight()).thenReturn(1200);
+        Mockito.when(page.getMimeType()).thenReturn("image/tiff");
+        Mockito.when(page.getPi()).thenReturn("PPN1234");
+
+        ImageInformation info = handler.getImageInformation(page, PageType.viewObject);
+        Assertions.assertEquals(TestUtils.APPLICATION_ROOT_URL + "api/v1/records/PPN1234/files/images/IMG%2B2020%2003.tif", info.getId().toString());
+    }
+
+    /**
      * @verifies encode umlauts in filename
      */
     @Test

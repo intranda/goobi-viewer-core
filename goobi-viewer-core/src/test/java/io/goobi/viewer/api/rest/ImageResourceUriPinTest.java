@@ -252,15 +252,15 @@ class ImageResourceUriPinTest extends AbstractTest {
 
     /**
      * Pins the URIs of the temp media image resource for a filename with a plus sign and a space. The filename is encoded as a path segment
-     * in the resource URI, so the space becomes %20 and the plus sign stays.
+     * in the resource URI, so the space becomes %20 and the plus sign %2B, which the media file resolution decodes back to the name.
      */
     @Test
     void tempMediaImageResource_shouldPinUrisForSpecialFilename() throws ContentLibException {
         TempMediaImageResource resource = new TempMediaImageResource(tempContext, request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg"),
                 response, "folder1", SPECIAL_FILE, cacheManager);
         assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
-                "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG+2020%2003.jpg",
-                "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG+2020%2003.jpg/info.json");
+                "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG%2B2020%2003.jpg",
+                "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG%2B2020%2003.jpg/info.json");
     }
 
     /**

@@ -25,7 +25,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -163,9 +162,7 @@ public class CMSMediaContent extends CMSContent implements CMSMediaHolder, Compa
                             + getMediaItem().getId() + ".pdf");
                     return uri.toString();
                 }
-                String filename = getMediaItem().getFileName();
-                filename = URLEncoder.encode(filename, "utf-8");
-                return urls.get().path(ApiUrls.CMS_MEDIA, ApiUrls.CMS_MEDIA_FILES_FILE).params(filename).build();
+                return urls.get().path(ApiUrls.CMS_MEDIA, ApiUrls.CMS_MEDIA_FILES_FILE).params(getMediaItem().getFileName()).build();
 
             default:
                 // Images

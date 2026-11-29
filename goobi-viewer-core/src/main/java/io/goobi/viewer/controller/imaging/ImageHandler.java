@@ -181,6 +181,7 @@ public class ImageHandler {
      * @throws ViewerConfigurationException
      * @throws DAOException
      * @should return expected value for given input
+     * @should encode plus sign in filename
      */
     public ImageInformation getImageInformation(PhysicalElement page, PageType pageType)
             throws ContentLibException, ViewerConfigurationException, URISyntaxException, IndexUnreachableException, DAOException {
@@ -218,7 +219,9 @@ public class ImageHandler {
             apiUri = fileUri;
         } else {
             //create internal imageInformation uri
-            apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(page.getPi(), fileUri).buildURI();
+            // URLEncoder writes a space as '+'; %20 keeps the identifier readable, and a literal '+' is already %2B
+            String encodedName = StringTools.encodeUrl(Paths.get(page.getFilepath()).getFileName().toString()).replace("+", "%20");
+            apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(StringTools.encodeUrl(page.getPi()), encodedName).buildURI();
         }
 
         ViewAttributes viewAttributes = new ViewAttributes(page, docStruct, pageType);
