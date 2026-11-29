@@ -34,8 +34,9 @@ import io.goobi.viewer.controller.StringTools;
  *
  * <p>Two profiles apply, depending on who reads the file (see {@link MediaFileKind#canonicalizationProfile()}):
  * <ul>
- * <li>{@link Profile#STRICT} for files handed to the content server, which decodes paths again and splits page lists at <code>$</code>: the
- * characters <code>%</code>, <code>:</code> and <code>$</code> and the escape notations <code>U002F</code> etc. are rejected as well.</li>
+ * <li>{@link Profile#STRICT} for files handed to the content server: <code>$</code> separates the pages of a page range pdf, and
+ * <code>%</code>, <code>:</code> and the escape notations <code>U002F</code> etc. are rejected as well, so that a file name cannot be read in
+ * two ways.</li>
  * <li>{@link Profile#FILE} for files the viewer reads itself, whose names come from customers and may contain these characters.</li>
  * </ul>
  * Both reject empty names, <code>.</code> and <code>..</code>, slashes, backslashes, control characters, invalid UTF-8 and segments longer than
