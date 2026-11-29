@@ -39,6 +39,7 @@ import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
@@ -179,7 +180,9 @@ public class ExternalImageResource {
             @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
             @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
-        return support.externalImage(MediaFiles.require(context).externalUrl(), new IiifImageParameters(region, size, rotation, quality, format));
+        ResolvedMediaFile image = MediaFiles.require(context);
+        return support.externalImage(image.externalUrl(), image.externalPublicOnly(),
+                new IiifImageParameters(region, size, rotation, quality, format));
     }
 
     /**
@@ -208,7 +211,8 @@ public class ExternalImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
-        return new ImageInformation3(support.externalImageInformation(MediaFiles.require(context).externalUrl(), resourceURI));
+        ResolvedMediaFile image = MediaFiles.require(context);
+        return new ImageInformation3(support.externalImageInformation(image.externalUrl(), image.externalPublicOnly(), resourceURI));
     }
 
     /**
@@ -230,7 +234,8 @@ public class ExternalImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
-        return support.externalImageInformationForXml(MediaFiles.require(context).externalUrl(), resourceURI);
+        ResolvedMediaFile image = MediaFiles.require(context);
+        return support.externalImageInformationForXml(image.externalUrl(), image.externalPublicOnly(), resourceURI);
     }
 
     /**

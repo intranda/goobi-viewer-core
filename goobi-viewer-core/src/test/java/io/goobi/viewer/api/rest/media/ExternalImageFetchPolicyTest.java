@@ -30,7 +30,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -52,10 +51,13 @@ import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import de.unigoettingen.sub.commons.util.StreamUtils;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 
 /**
- * Checks that the uris which {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} returns are fetched by
- * the content server only from public addresses: redirects to internal addresses and internal addresses at connection time are refused.
+ * Checks that the sources which {@link MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)} returns are fetched by the
+ * content server only from public addresses if they are marked public only: redirects to internal addresses and internal addresses at
+ * connection time are refused. Sources are fetched like the delivery of the content server does, within a {@link PublicHostPolicy#publicOnly()}
+ * scope for public only sources.
  *
  * <p>The urls name public address literals, which pass the check of the viewer without a name lookup. Test servers can only listen on the
  * loopback address, so the connection pool of the content server is given a resolver that connects these literals to the loopback address
@@ -89,10 +91,6 @@ class ExternalImageFetchPolicyTest {
         if (testConnectionManager != null) {
             testConnectionManager.close();
         }
-        // The registrations of the policy are global and must not restrict later tests
-        Method clear = PublicHostPolicy.class.getDeclaredMethod("clearRegistrations");
-        clear.setAccessible(true);
-        clear.invoke(null);
     }
 
     /**
@@ -113,40 +111,53 @@ class ExternalImageFetchPolicyTest {
                 : others.resolve(host);
     }
 
+    /**
+     * Reads a source the way the delivery of the content server does: public only sources within a public only scope.
+     */
+    private static String read(ExternalImageSource source) throws IOException, URISyntaxException {
+        if (!source.publicOnly()) {
+            return read(source.uri());
+        }
+        try (PublicHostPolicy.Scope scope = PublicHostPolicy.publicOnly()) {
+            return read(source.uri());
+        }
+    }
+
     private static String read(URI uri) throws IOException, URISyntaxException {
         try (InputStream in = StreamUtils.getInputStreamFromUri(uri, null, null, null, null, null, 2000)) {
             return new String(in.readAllBytes());
         }
     }
 
-    private URI parse(String url) {
-        return MediaDeliveryHandlers.parseAllowedExternalImageUrl(url, VIEWER_BASE_URL, config).orElseThrow();
+    private ExternalImageSource check(String url) {
+        return MediaDeliveryHandlers.checkExternalImageUrl(url, VIEWER_BASE_URL, config).orElseThrow();
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
-     * @verifies keep redirects of registered hosts off internal addresses
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
+     * @verifies keep redirects of public only sources off internal addresses
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldKeepRedirectsOfRegisteredHostsOffInternalAddresses() throws Exception {
+    void checkExternalImageUrl_shouldKeepRedirectsOfPublicOnlySourcesOffInternalAddresses() throws Exception {
         install(simulatingPublicHosts(PublicHostPolicy.DNS_RESOLVER));
-        // Control with separate servers, so that no pooled connection is shared: the redirect of a configured url, whose host is not
-        // registered, reaches the internal server
+        // Control with separate servers, so that no pooled connection is shared: the redirect of a configured url, which is not public only,
+        // reaches the internal server
         try (CountingHttpServer internal = CountingHttpServer.serving();
                 CountingHttpServer configured = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
             Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("http://93\\.184\\.216\\.41:" + configured.port() + "/.*"));
-            URI url = parse("http://93.184.216.41:" + configured.port() + "/x.jpg");
-            assertFalse(PublicHostPolicy.isPublicAddressRequired("93.184.216.41"));
-            assertEquals("internal", read(url));
+            ExternalImageSource source = check("http://93.184.216.41:" + configured.port() + "/x.jpg");
+            assertFalse(source.publicOnly());
+            assertEquals("internal", read(source));
             assertEquals(1, internal.hits());
         }
         try (CountingHttpServer internal = CountingHttpServer.serving();
                 CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
-            URI url = parse("http://93.184.216.40:" + allowed.port() + "/x.jpg");
-            assertTrue(PublicHostPolicy.isPublicAddressRequired("93.184.216.40"));
-            assertThrows(IOException.class, () -> read(url));
+            ExternalImageSource source = check("http://93.184.216.40:" + allowed.port() + "/x.jpg");
+            assertTrue(source.publicOnly());
+            assertThrows(IOException.class, () -> read(source));
             assertEquals(1, allowed.hits());
             assertEquals(0, internal.hits());
+            assertFalse(PublicHostPolicy.isPublicAddressRequired("93.184.216.40"));
         }
     }
 
@@ -154,22 +165,23 @@ class ExternalImageFetchPolicyTest {
      * The resolver of the content server is given a name service that answers with the loopback address when the connection is made, after
      * the check of the viewer saw a public address.
      *
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
-     * @verifies refuse registered host that resolves to an internal address at connection time
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
+     * @verifies refuse public only source that resolves to an internal address at connection time
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRefuseRegisteredHostThatResolvesToAnInternalAddressAtConnectionTime() throws Exception {
+    void checkExternalImageUrl_shouldRefusePublicOnlySourceThatResolvesToAnInternalAddressAtConnectionTime() throws Exception {
         install(publicOnlyResolver(simulatingPublicHosts(SystemDefaultDnsResolver.INSTANCE)));
         try (CountingHttpServer internal = CountingHttpServer.serving()) {
-            URI url = parse("http://93.184.216.42:" + internal.port() + "/x.jpg");
-            assertThrows(IOException.class, () -> read(url));
+            ExternalImageSource source = check("http://93.184.216.42:" + internal.port() + "/x.jpg");
+            assertTrue(source.publicOnly());
+            assertThrows(IOException.class, () -> read(source));
             assertEquals(0, internal.hits());
         }
     }
 
     /**
      * Returns the public only resolver of the content server on top of the given name service; the content server creates it with the system
-     * name service only.
+     * name service only, which cannot be made to answer with a public address for a test server.
      */
     private static DnsResolver publicOnlyResolver(DnsResolver delegate) throws ReflectiveOperationException {
         Class<?> type = Class.forName(PublicHostPolicy.class.getName() + "$PublicOnlyDnsResolver");

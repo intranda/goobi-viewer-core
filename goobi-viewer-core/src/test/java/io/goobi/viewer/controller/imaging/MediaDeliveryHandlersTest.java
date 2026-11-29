@@ -46,6 +46,7 @@ import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 
 class MediaDeliveryHandlersTest extends AbstractTest {
 
@@ -200,18 +201,42 @@ class MediaDeliveryHandlersTest extends AbstractTest {
 
     /**
      * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
-     * @verifies register public host with the content server
+     * @verifies not register any host with the content server
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRegisterPublicHostWithTheContentServer() {
+    void parseAllowedExternalImageUrl_shouldNotRegisterAnyHostWithTheContentServer() {
         assertTrue(parse("https://93.184.216.35/images/foo.jpg").isPresent());
-        assertTrue(PublicHostPolicy.isPublicAddressRequired("93.184.216.35"));
-        // configured urls of internal hosts and the own host are not restricted to public addresses
+        assertFalse(PublicHostPolicy.isPublicAddressRequired("93.184.216.35"));
+    }
+
+    /**
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
+     * @verifies require public addresses only for url of other public host
+     */
+    @Test
+    void checkExternalImageUrl_shouldRequirePublicAddressesOnlyForUrlOfOtherPublicHost() {
+        Optional<ExternalImageSource> source = MediaDeliveryHandlers.checkExternalImageUrl("https://93.184.216.35/images/foo.jpg", SERVLET_PATH,
+                config);
+        assertEquals(Optional.of(new ExternalImageSource(URI.create("https://93.184.216.35/images/foo.jpg"), true)), source);
+    }
+
+    /**
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
+     * @verifies not restrict configured url theme image and cms media file
+     */
+    @Test
+    void checkExternalImageUrl_shouldNotRestrictConfiguredUrlThemeImageAndCmsMediaFile(@TempDir Path viewerHome) throws IOException {
         Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("https?://10.0.0.6/restricted/.*"));
-        assertTrue(parse("http://10.0.0.6/restricted/foo.jpg").isPresent());
-        assertFalse(PublicHostPolicy.isPublicAddressRequired("10.0.0.6"));
-        assertTrue(parse(SERVLET_PATH + "/resources/themes/mytheme/images/logo.png").isPresent());
-        assertFalse(PublicHostPolicy.isPublicAddressRequired("viewer.example.org"));
+        Path cmsFolder = Files.createDirectories(viewerHome.resolve("cms_media"));
+        Path cmsFile = Files.createFile(cmsFolder.resolve("public.jpg"));
+        Mockito.when(config.getViewerHome()).thenReturn(viewerHome.toString());
+        Mockito.when(config.getCmsMediaFolder()).thenReturn("cms_media");
+        for (String url : List.of("http://10.0.0.6/restricted/foo.jpg", SERVLET_PATH + "/resources/themes/mytheme/images/logo.png",
+                cmsFile.toUri().toString())) {
+            Optional<ExternalImageSource> source = MediaDeliveryHandlers.checkExternalImageUrl(url, SERVLET_PATH, config);
+            assertTrue(source.isPresent(), url);
+            assertFalse(source.get().publicOnly(), url);
+        }
     }
 
     /**
@@ -381,7 +406,6 @@ class MediaDeliveryHandlersTest extends AbstractTest {
                 "100.64.0.1", "100.127.255.254", "224.0.0.251", "239.255.255.250", "[ff02::1]", "[fc00::1]", "0.1.2.3")) {
             String url = "http://" + host + "/x.jpg";
             assertTrue(parse(url).isEmpty(), url);
-            assertFalse(PublicHostPolicy.isPublicAddressRequired(host), url);
         }
         // Neighbours of the ranges stay public
         for (String host : List.of("198.20.0.1", "192.0.1.1", "100.128.0.1", "223.0.0.1", "[2001:db9::1]")) {
@@ -399,7 +423,6 @@ class MediaDeliveryHandlersTest extends AbstractTest {
                 "[2001:0:4136:e378:8000:63bf:3fff:fdd2]", "[2001::1]")) {
             String url = "http://" + host + "/x.jpg";
             assertTrue(parse(url).isEmpty(), url);
-            assertFalse(PublicHostPolicy.isPublicAddressRequired(host), url);
         }
         // Neighbours of the ranges stay public
         for (String host : List.of("192.0.3.1", "198.51.101.1", "198.52.100.1", "203.0.114.1", "[2001:db7::1]", "[2001:4860::1]")) {

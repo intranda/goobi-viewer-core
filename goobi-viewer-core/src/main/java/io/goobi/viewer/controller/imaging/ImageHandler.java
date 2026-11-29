@@ -47,6 +47,7 @@ import de.intranda.api.services.Service;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageManager;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.ApiPath;
@@ -60,6 +61,7 @@ import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.RestApiManager;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 import io.goobi.viewer.controller.model.ViewAttributes;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -331,9 +333,10 @@ public class ImageHandler {
     /**
      * Reads the image information of an image file or url.
      *
-     * <p>An http(s) url is only fetched if {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} allows it
+     * <p>An http(s) url is only fetched if {@link MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)} allows it
      * (configured restricted urls, static theme images of this instance, hosts with public addresses only); the uri that check returns is
-     * fetched. Index or cms values could otherwise make the server request internal addresses.
+     * fetched, for hosts with public addresses within a {@link PublicHostPolicy#publicOnly()} scope, so that neither the connection nor a
+     * redirect reaches an internal address. Index or cms values could otherwise make the server request internal addresses.
      *
      * @param url IIIF image or info.json URL to retrieve image information from
      * @return the IIIF ImageInformation for the resolved image URL
@@ -341,12 +344,24 @@ public class ImageHandler {
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException if the image cannot be read or the url may not be fetched
      * @should not fetch url of internal host
      * @should fetch configured external url
+     * @should keep redirects of public host off internal addresses
      */
     public ImageInformation getImageInformation(final String url) throws URISyntaxException, ContentLibException {
         String imageUrl = url.replace("info.json", "full/max/0/default.jpg");
         // Scheme compared ignoring case, as the content server does when it opens the uri
-        URI imageUri = HTTP_URL.matcher(imageUrl).matches() ? getFetchableExternalUri(imageUrl)
-                : new PageSource(0, imageUrl, Collections.emptyMap()).getImageUri();
+        if (!HTTP_URL.matcher(imageUrl).matches()) {
+            return readImageInformation(new PageSource(0, imageUrl, Collections.emptyMap()).getImageUri(), imageUrl);
+        }
+        ExternalImageSource source = getFetchableExternalSource(imageUrl);
+        if (!source.publicOnly()) {
+            return readImageInformation(source.uri(), imageUrl);
+        }
+        try (PublicHostPolicy.Scope scope = PublicHostPolicy.publicOnly()) {
+            return readImageInformation(source.uri(), imageUrl);
+        }
+    }
+
+    private static ImageInformation readImageInformation(URI imageUri, String imageUrl) throws URISyntaxException, ContentLibException {
         try (ImageManager manager = new ImageManager(imageUri)) {
             return manager.getImageInformation(new URI(""));
         } catch (FileNotFoundException e) {
@@ -355,19 +370,19 @@ public class ImageHandler {
     }
 
     /**
-     * Returns the uri under which the server may fetch an external image url.
+     * Returns the source under which the server may fetch an external image url.
      *
      * @param url http(s) url as stored in the index or configuration
-     * @return the checked uri
+     * @return the checked source
      * @throws ContentLibException if the url may not be fetched by the server
      */
-    private static URI getFetchableExternalUri(String url) throws ContentLibException {
+    private static ExternalImageSource getFetchableExternalSource(String url) throws ContentLibException {
         Configuration config = DataManager.getInstance().getConfiguration();
         try {
-            Optional<URI> uri =
-                    MediaDeliveryHandlers.parseAllowedExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config);
-            if (uri.isPresent()) {
-                return uri.get();
+            Optional<ExternalImageSource> source =
+                    MediaDeliveryHandlers.checkExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config);
+            if (source.isPresent()) {
+                return source.get();
             }
         } catch (InvalidMediaFileNameException e) {
             logger.debug("Malformed external image url: {}", e.getMessage());

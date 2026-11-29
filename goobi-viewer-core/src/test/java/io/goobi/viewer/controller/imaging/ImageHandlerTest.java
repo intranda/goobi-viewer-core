@@ -21,12 +21,21 @@
  */
 package io.goobi.viewer.controller.imaging;
 
+import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.lang.reflect.Field;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.apache.http.config.RegistryBuilder;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.conn.socket.ConnectionSocketFactory;
+import org.apache.http.conn.socket.PlainConnectionSocketFactory;
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +44,8 @@ import org.mockito.Mockito;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import de.unigoettingen.sub.commons.util.PublicHostPolicy;
+import de.unigoettingen.sub.commons.util.StreamUtils;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
@@ -366,4 +377,40 @@ class ImageHandlerTest extends AbstractTest {
         }
     }
 
+    /**
+     * The public address literal of the allowed url is connected to the loopback address by a resolver installed in the connection pool of the
+     * content server.
+     *
+     * @see ImageHandler#getImageInformation(String)
+     * @verifies keep redirects of public host off internal addresses
+     */
+    @Test
+    void getImageInformation_shouldKeepRedirectsOfPublicHostOffInternalAddresses() throws Exception {
+        String publicLiteral = "93.184.216.43";
+        Field poolField = StreamUtils.class.getDeclaredField("connectionManager");
+        poolField.setAccessible(true);
+        Object original = poolField.get(null);
+        DnsResolver resolver = host -> publicLiteral.equals(host) ? new InetAddress[] { InetAddress.getByAddress(host, new byte[] { 127, 0, 0, 1 }) }
+                : PublicHostPolicy.DNS_RESOLVER.resolve(host);
+        PoolingHttpClientConnectionManager pool = new PoolingHttpClientConnectionManager(
+                RegistryBuilder.<ConnectionSocketFactory> create().register("http", PlainConnectionSocketFactory.getSocketFactory()).build(), null,
+                resolver);
+        poolField.set(null, pool);
+        try (CountingHttpServer internal = CountingHttpServer.serving();
+                CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
+            Assertions.assertThrows(ContentLibException.class,
+                    () -> handler.getImageInformation("http://" + publicLiteral + ":" + allowed.port() + "/x.jpg"));
+            Assertions.assertTrue(allowed.hits() > 0);
+            Assertions.assertEquals(0, internal.hits());
+            Assertions.assertFalse(PublicHostPolicy.isPublicAddressRequired(publicLiteral));
+            // The restriction ends with the lookup: a later fetch of this thread is not restricted
+            try (InputStream in = StreamUtils.getInputStreamFromUri(URI.create("http://127.0.0.1:" + internal.port() + "/x.jpg"), null, null, null,
+                    null, null, 2000)) {
+                Assertions.assertEquals("internal", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        } finally {
+            poolField.set(null, original);
+            pool.close();
+        }
+    }
 }

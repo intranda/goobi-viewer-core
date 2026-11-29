@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -173,7 +174,7 @@ public final class ExternalImageApiChecks {
     /**
      * Checks that an allowed public host whose answer redirects to the loopback address, and one that refuses the connection, are answered with
      * 404 and Cache-Control no-store on the image and both information documents, without disclosure, and that the internal server is never
-     * contacted.
+     * contacted, although the host of the allowed url is not registered with the content server.
      *
      * <p>The public address literal is connected to the loopback address by a resolver installed in the connection pool of the content server
      * for the duration of the check.
@@ -209,6 +210,8 @@ public final class ExternalImageApiChecks {
             assertTrue(failures.isEmpty(), String.join("\n", failures));
             assertTrue(allowed.hits() > 0);
             assertEquals(0, internal.hits());
+            // The delivery restricts its own fetches; no host is registered with the content server
+            assertFalse(PublicHostPolicy.isPublicAddressRequired(PUBLIC_LITERAL));
             int closedPort;
             try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
                 closedPort = socket.getLocalPort();

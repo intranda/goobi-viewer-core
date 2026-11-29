@@ -41,9 +41,11 @@ import io.goobi.viewer.model.security.RequiredPrivileges;
  * @param zoomAllowed true if zooming is allowed for the file or no zoom restriction applies
  * @param mediaType MIME type of the file as listed in the index, for {@link MediaFileKind#AUDIO} and {@link MediaFileKind#VIDEO}; null for
  *            other kinds
+ * @param externalPublicOnly true if the external url, and every redirect it follows, may only be fetched from public addresses; false for
+ *            local files and for external urls that may be fetched from any address
  */
 public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
-        RequiredPrivileges requiredPrivileges, boolean zoomAllowed, String mediaType) {
+        RequiredPrivileges requiredPrivileges, boolean zoomAllowed, String mediaType, boolean externalPublicOnly) {
 
     /**
      * Creates a new ResolvedMediaFile instance with unmodifiable copies of the lists.
@@ -57,10 +59,29 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
      * @param requiredPrivileges privileges the decision was made for
      * @param zoomAllowed true if zooming is allowed
      * @param mediaType MIME type of an audio or video file as listed in the index
+     * @param externalPublicOnly true if the external url may only be fetched from public addresses
      */
     public ResolvedMediaFile {
         indexedNames = List.copyOf(indexedNames);
         paths = List.copyOf(paths);
+    }
+
+    /**
+     * Creates a new ResolvedMediaFile instance whose external url, if any, may be fetched from any address.
+     *
+     * @param pi record identifier
+     * @param kind kind of the file
+     * @param indexedNames file names as listed in the index
+     * @param paths logical, confined paths
+     * @param externalUrl checked url of an external image
+     * @param access access decision
+     * @param requiredPrivileges privileges the decision was made for
+     * @param zoomAllowed true if zooming is allowed
+     * @param mediaType MIME type of an audio or video file as listed in the index
+     */
+    public ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
+            RequiredPrivileges requiredPrivileges, boolean zoomAllowed, String mediaType) {
+        this(pi, kind, indexedNames, paths, externalUrl, access, requiredPrivileges, zoomAllowed, mediaType, false);
     }
 
     /**
@@ -78,7 +99,7 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
      */
     public ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
             RequiredPrivileges requiredPrivileges, boolean zoomAllowed) {
-        this(pi, kind, indexedNames, paths, externalUrl, access, requiredPrivileges, zoomAllowed, null);
+        this(pi, kind, indexedNames, paths, externalUrl, access, requiredPrivileges, zoomAllowed, null, false);
     }
 
     /**

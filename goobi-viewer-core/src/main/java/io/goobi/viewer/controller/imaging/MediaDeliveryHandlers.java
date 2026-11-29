@@ -22,11 +22,7 @@
 package io.goobi.viewer.controller.imaging;
 
 import java.io.IOException;
-import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.net.SocketException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
@@ -260,9 +256,9 @@ public class MediaDeliveryHandlers {
      * <ul>
      * <li>http(s) urls matching one of the configured restricted urls ({@code viewer.externalContent.restrictedUrls}), regardless of the host,</li>
      * <li>static theme images of this viewer instance,</li>
-     * <li>other http(s) urls of hosts which resolve exclusively to public addresses; the host is registered with the content server's
-     * {@link PublicHostPolicy}, so that the connection, which resolves the host again, and every redirect it follows only reach public
-     * addresses as well, and</li>
+     * <li>other http(s) urls of hosts which resolve exclusively to public addresses; these must be fetched within the public-only restriction
+     * of the content server (see {@link #checkExternalImageUrl(String, String, Configuration)}), so that the connection, which resolves the
+     * host again, and every redirect it follows only reach public addresses as well, and</li>
      * <li>file urls of a file directly in the cms media folder.</li>
      * </ul>
      * Everything else (loopback, private or link-local addresses, other urls of this viewer instance, other file urls, other schemes) is rejected, so
@@ -286,7 +282,7 @@ public class MediaDeliveryHandlers {
      * @param config viewer configuration
      * @return the checked uri to fetch; empty if the url may not be delivered via the external image endpoint
      * @should allow http url of public host
-     * @should register public host with the content server
+     * @should not register any host with the content server
      * @should reject loopback and private addresses
      * @should reject url of own host
      * @should allow static theme image of own host
@@ -300,10 +296,31 @@ public class MediaDeliveryHandlers {
      * @should reject addresses of special purpose ranges
      * @should reject documentation and teredo addresses
      * @should encode characters not allowed in a uri
-     * @should keep redirects of registered hosts off internal addresses
-     * @should refuse registered host that resolves to an internal address at connection time
      */
     public static Optional<URI> parseAllowedExternalImageUrl(String unescapedUrl, String viewerBaseUrl, Configuration config) {
+        return checkExternalImageUrl(unescapedUrl, viewerBaseUrl, config).map(ExternalImageSource::uri);
+    }
+
+    /**
+     * Checks the plain url of an external image like {@link #parseAllowedExternalImageUrl(String, String, Configuration)} and also tells whether
+     * the server may fetch it only from public addresses.
+     *
+     * <p>Urls of other hosts are only allowed because their host resolved to public addresses when checked. They must be fetched within the
+     * public-only restriction of the content server ({@code DeliveryOptions#withPublicSourcesOnly()} or a {@link PublicHostPolicy#publicOnly()}
+     * scope), which checks the addresses again when connecting and keeps every redirect on public addresses. Configured restricted urls, static
+     * theme images of this instance and cms media files are fetched without that restriction: the first two may legitimately be served from
+     * internal addresses, the last is a local file.
+     *
+     * @param unescapedUrl the plain image url
+     * @param viewerBaseUrl configured base url of this viewer instance including scheme, host, port and context path
+     * @param config viewer configuration
+     * @return the checked source to fetch; empty if the url may not be delivered via the external image endpoint
+     * @should require public addresses only for url of other public host
+     * @should not restrict configured url theme image and cms media file
+     * @should keep redirects of public only sources off internal addresses
+     * @should refuse public only source that resolves to an internal address at connection time
+     */
+    public static Optional<ExternalImageSource> checkExternalImageUrl(String unescapedUrl, String viewerBaseUrl, Configuration config) {
         if (StringUtils.isBlank(unescapedUrl) || unescapedUrl.indexOf('%') >= 0) {
             return Optional.empty();
         }
@@ -318,7 +335,7 @@ public class MediaDeliveryHandlers {
         }
         switch (uri.getScheme().toLowerCase(Locale.ROOT)) {
             case "file":
-                return cmsMediaFileUri(uri, config);
+                return cmsMediaFileUri(uri, config).map(ExternalImageSource::unrestricted);
             case "http":
             case "https":
                 break;
@@ -336,16 +353,37 @@ public class MediaDeliveryHandlers {
         // Configured restricted urls are explicitly meant to be delivered through this endpoint, possibly from internal hosts.
         // Require both the given and the parsed form to match, so the url actually fetched is the one the pattern was meant for
         if (isRestrictedUrl(unescapedUrl, config) && isRestrictedUrl(uri.toString(), config)) {
-            return Optional.of(uri);
+            return Optional.of(ExternalImageSource.unrestricted(uri));
         }
         if (isOwnHost(host, viewerBaseUrl)) {
-            // The own host is not registered as public only: behind a reverse proxy it may resolve to an internal address
-            return isStaticImageUrl(uri.normalize().toString(), viewerBaseUrl, config) ? Optional.of(uri) : Optional.empty();
+            // The own host is not fetched public only: behind a reverse proxy it may resolve to an internal address
+            return isStaticImageUrl(uri.normalize().toString(), viewerBaseUrl, config) ? Optional.of(ExternalImageSource.unrestricted(uri))
+                    : Optional.empty();
         }
-        if (!resolvesToPublicAddressesOnly(host) || !PublicHostPolicy.requirePublicAddresses(host)) {
+        // Checked here as well, so that a url of an internal host is answered with 403 before anything is fetched
+        if (!resolvesToPublicAddressesOnly(host)) {
             return Optional.empty();
         }
-        return Optional.of(uri);
+        return Optional.of(new ExternalImageSource(uri, true));
+    }
+
+    /**
+     * Represents the checked source of an external image.
+     *
+     * @param uri the uri to fetch
+     * @param publicOnly true if the uri, and every redirect target, may only be fetched from public addresses
+     */
+    public record ExternalImageSource(URI uri, boolean publicOnly) {
+
+        /**
+         * Creates a source which is fetched without the public-only restriction.
+         *
+         * @param uri the uri to fetch
+         * @return the source
+         */
+        static ExternalImageSource unrestricted(URI uri) {
+            return new ExternalImageSource(uri, false);
+        }
     }
 
     /**
@@ -434,8 +472,8 @@ public class MediaDeliveryHandlers {
     }
 
     /**
-     * Resolves the host and checks that none of its addresses is a loopback, wildcard, link-local, site-local, unique-local, carrier-grade NAT or
-     * multicast address or an address of this machine. Unresolvable hosts are rejected.
+     * Resolves the host and checks that none of its addresses is non-public in the sense of {@link PublicHostPolicy#isNonPublicAddress(InetAddress)}.
+     * Unresolvable hosts are rejected.
      */
     private static boolean resolvesToPublicAddressesOnly(String host) {
         InetAddress[] addresses;
@@ -448,65 +486,12 @@ public class MediaDeliveryHandlers {
             return false;
         }
         for (InetAddress address : addresses) {
-            if (!isPublicAddress(address)) {
+            if (PublicHostPolicy.isNonPublicAddress(address)) {
                 logger.warn("Rejecting external image url with non-public host {} ({})", host, address.getHostAddress());
                 return false;
             }
         }
         return true;
-    }
-
-    /**
-     * Checks that an address is a global unicast address that is neither of a special purpose range nor an address of this machine. IPv6
-     * addresses that embed an IPv4 address (IPv4-compatible, NAT64 and 6to4) are rejected, since they reach the embedded address.
-     */
-    private static boolean isPublicAddress(InetAddress address) {
-        if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress()
-                || address.isMulticastAddress()) {
-            return false;
-        }
-        byte[] bytes = address.getAddress();
-        if (address instanceof Inet6Address && isNonPublicIpv6(bytes) || address instanceof Inet4Address && isNonPublicIpv4(bytes)) {
-            return false;
-        }
-        try {
-            // Addresses of this machine's network interfaces (e.g. its public ip)
-            return NetworkInterface.getByInetAddress(address) == null;
-        } catch (SocketException e) {
-            return false;
-        }
-    }
-
-    /**
-     * Checks the IPv4 ranges that {@link InetAddress} does not classify: 0.0.0.0/8, carrier-grade NAT 100.64.0.0/10, IETF protocol assignments
-     * 192.0.0.0/24, benchmarking 198.18.0.0/15, the documentation ranges 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24, and the reserved
-     * 240.0.0.0/4 including the broadcast address.
-     */
-    private static boolean isNonPublicIpv4(byte[] bytes) {
-        int first = bytes[0] & 0xff;
-        int second = bytes[1] & 0xff;
-        int third = bytes[2] & 0xff;
-        return first == 0 || first == 100 && (second & 0xc0) == 64 || first == 192 && second == 0 && (third == 0 || third == 2)
-                || first == 198 && (second & 0xfe) == 18 || first == 198 && second == 51 && third == 100
-                || first == 203 && second == 0 && third == 113 || first >= 240;
-    }
-
-    /**
-     * Checks the IPv6 ranges that {@link InetAddress} does not classify: unique local fc00::/7, IPv4-compatible ::/96, NAT64 64:ff9b::/32
-     * (covering 64:ff9b::/96 and 64:ff9b:1::/48), Teredo 2001::/32, documentation 2001:db8::/32 and 6to4 2002::/16.
-     */
-    private static boolean isNonPublicIpv6(byte[] bytes) {
-        if ((bytes[0] & 0xfe) == 0xfc) {
-            return true;
-        }
-        boolean ipv4Compatible = true;
-        for (int i = 0; i < 12; ++i) {
-            ipv4Compatible &= bytes[i] == 0;
-        }
-        int prefix = (bytes[0] & 0xff) << 8 | bytes[1] & 0xff;
-        int second = (bytes[2] & 0xff) << 8 | bytes[3] & 0xff;
-        return ipv4Compatible || prefix == 0x0064 && second == 0xff9b || prefix == 0x2001 && (second == 0x0000 || second == 0x0db8)
-                || prefix == 0x2002;
     }
 
     private static boolean isInFolder(final String url, String folder) {

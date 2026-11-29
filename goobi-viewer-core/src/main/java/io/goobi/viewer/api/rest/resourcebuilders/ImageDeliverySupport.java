@@ -220,15 +220,17 @@ public class ImageDeliverySupport {
      * server refuses or cannot reach with a not found error instead of a server error.
      *
      * @param imageUri external image uri
+     * @param publicSourcesOnly true if the source and every redirect target may only be fetched from public addresses
      * @param iiif IIIF path parameters
      * @return a 200 response streaming the image, or a 304 response
      * @throws ContentLibException if a parameter is invalid or the source does not exist or cannot be reached
      * @should answer remote source that cannot be reached with not found
+     * @should fetch public only source only from public addresses
      */
-    public Response externalImage(URI imageUri, IiifImageParameters iiif) throws ContentLibException {
+    public Response externalImage(URI imageUri, boolean publicSourcesOnly, IiifImageParameters iiif) throws ContentLibException {
         Response rendered;
         try {
-            rendered = image(imageUri, iiif);
+            rendered = delivery().image(imageUri, iiif, externalOptions(publicSourcesOnly));
         } catch (ContentLibException e) {
             throw refusedSourceToNotFound(imageUri, e);
         }
@@ -253,14 +255,16 @@ public class ImageDeliverySupport {
      * refuses or cannot reach with a not found error instead of a server error.
      *
      * @param imageUri external image uri
+     * @param publicSourcesOnly true if the source and every redirect target may only be fetched from public addresses
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if the source does not exist or cannot be read
      * @should answer remote source that cannot be reached with not found
+     * @should fetch public only source only from public addresses
      */
-    public ImageInformation externalImageInformation(URI imageUri, URI resourceUri) throws ContentLibException {
+    public ImageInformation externalImageInformation(URI imageUri, boolean publicSourcesOnly, URI resourceUri) throws ContentLibException {
         try {
-            return imageInformation(imageUri, resourceUri);
+            return delivery().imageInformation(imageUri, resourceUri, externalOptions(publicSourcesOnly));
         } catch (ContentLibException e) {
             throw refusedSourceToNotFound(imageUri, e);
         }
@@ -271,14 +275,16 @@ public class ImageDeliverySupport {
      * content server refuses or cannot reach with a not found error instead of a server error.
      *
      * @param imageUri external image uri
+     * @param publicSourcesOnly true if the source and every redirect target may only be fetched from public addresses
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if the source does not exist or cannot be read
      * @should answer remote source that cannot be reached with not found
+     * @should fetch public only source only from public addresses
      */
-    public ImageInformation externalImageInformationForXml(URI imageUri, URI resourceUri) throws ContentLibException {
+    public ImageInformation externalImageInformationForXml(URI imageUri, boolean publicSourcesOnly, URI resourceUri) throws ContentLibException {
         try {
-            return imageInformationForXml(imageUri, resourceUri);
+            return delivery().imageInformationForXml(imageUri, resourceUri, externalOptions(publicSourcesOnly));
         } catch (ContentLibException e) {
             throw refusedSourceToNotFound(imageUri, e);
         }
@@ -525,6 +531,10 @@ public class ImageDeliverySupport {
      */
     private DeliveryOptions options() {
         return new DeliveryOptions(isIiif3(), null, filterParameters()).withClientParameters(allowedParameters);
+    }
+
+    private DeliveryOptions externalOptions(boolean publicSourcesOnly) {
+        return publicSourcesOnly ? options().withPublicSourcesOnly() : options();
     }
 
     private Map<String, String> filterParameters() {

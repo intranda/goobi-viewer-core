@@ -49,6 +49,7 @@ import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -1186,29 +1187,32 @@ public class MediaFileResolver {
      * Resolves the image url of an {@link MediaFileKind#EXTERNAL_IMAGE} request and decides whether it may be delivered.
      *
      * <p>The raw url parameter is decoded and its escape sequences are resolved exactly once (see {@link MediaFileName#canonicalizeUrl(String)}),
-     * then checked by {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} against the viewer base url of
+     * then checked by {@link MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)} against the viewer base url of
      * the configuration, never against the host the request names. The checked uri is the
-     * {@link ResolvedMediaFile#externalUrl()} of the result, the one url the content server may fetch. Access is granted for allowed urls and
-     * denied for all others; zooming is allowed, since no record license applies to external images.
+     * {@link ResolvedMediaFile#externalUrl()} of the result, the one url the content server may fetch, and
+     * {@link ResolvedMediaFile#externalPublicOnly()} tells whether it may only be fetched from public addresses. Access is granted for allowed
+     * urls and denied for all others; zooming is allowed, since no record license applies to external images.
      *
      * @param req media request of kind {@link MediaFileKind#EXTERNAL_IMAGE}
      * @return the resolved external image; access is denied if the url may not be delivered
      * @throws InvalidMediaFileNameException if the url parameter is malformed
      * @should grant checked uri of allowed url
+     * @should restrict only urls of other public hosts to public addresses
      * @should deny url that may not be delivered
      * @should throw invalid name for double escaped url
      */
     public ResolvedMediaFile resolveExternalImage(MediaRequest req) {
         String url = MediaFileName.canonicalizeUrl(req.rawParam());
         Configuration config = DataManager.getInstance().getConfiguration();
-        Optional<URI> uri = MediaDeliveryHandlers.parseAllowedExternalImageUrl(url, config.getViewerBaseUrl(), config);
-        if (uri.isEmpty()) {
+        Optional<ExternalImageSource> source = MediaDeliveryHandlers.checkExternalImageUrl(url, config.getViewerBaseUrl(), config);
+        if (source.isEmpty()) {
             logger.debug("Rejected request for an external image url that may not be delivered");
             return new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(), List.of(), null, AccessPermission.denied(),
                     RequiredPrivileges.of(), true);
         }
-        return new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(uri.get().toString()), List.of(), uri.get(),
-                AccessPermission.granted(), RequiredPrivileges.of(), true);
+        URI uri = source.get().uri();
+        return new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(uri.toString()), List.of(), uri, AccessPermission.granted(),
+                RequiredPrivileges.of(), true, null, source.get().publicOnly());
     }
 
     /**

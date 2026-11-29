@@ -73,6 +73,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ImageInterpreterExcept
 import de.unigoettingen.sub.commons.contentlib.exceptions.ImageManagerException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.media.CountingHttpServer;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
@@ -461,7 +462,7 @@ class ImageDeliverySupportTest {
             Path file = folder.resolve(entry.getKey());
             URI source = ImageDeliverySupport.imageSourceURI(resolved(file));
             IiifImageParameters full = new IiifImageParameters("full", "max", "0", "default", "png");
-            for (Response response : List.of(support.image(source, full), support.externalImage(source, full))) {
+            for (Response response : List.of(support.image(source, full), support.externalImage(source, false, full))) {
                 BufferedImage image = ImageIO.read(new ByteArrayInputStream(render((StreamingOutput) response.getEntity())));
                 assertEquals(entry.getValue(), image.getWidth(), entry.getKey());
             }
@@ -485,7 +486,7 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * @see ImageDeliverySupport#externalImage(URI, IiifImageParameters)
+     * @see ImageDeliverySupport#externalImage(URI, boolean, IiifImageParameters)
      * @verifies answer remote source that cannot be reached with not found
      */
     @Test
@@ -493,7 +494,7 @@ class ImageDeliverySupportTest {
         URI closed = closedPortUri();
         IiifImageParameters params = new IiifImageParameters("full", "max", "0", "default", "jpg");
         WebApplicationException e = assertThrows(WebApplicationException.class, () -> {
-            Response rendered = externalSupport().externalImage(closed, params);
+            Response rendered = externalSupport().externalImage(closed, true, params);
             ((StreamingOutput) rendered.getEntity()).write(new ByteArrayOutputStream());
         });
         assertInstanceOf(ContentNotFoundException.class, e.getCause());
@@ -501,28 +502,84 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * @see ImageDeliverySupport#externalImageInformation(URI, URI)
+     * @see ImageDeliverySupport#externalImageInformation(URI, boolean, URI)
      * @verifies answer remote source that cannot be reached with not found
      */
     @Test
     void externalImageInformation_shouldAnswerRemoteSourceThatCannotBeReachedWithNotFound() throws Exception {
         URI closed = closedPortUri();
         ContentNotFoundException e = assertThrows(ContentNotFoundException.class,
-                () -> externalSupport().externalImageInformation(closed, URI.create("https://viewer.example.org/id")));
+                () -> externalSupport().externalImageInformation(closed, true, URI.create("https://viewer.example.org/id")));
         assertEquals("External image source not available", e.getMessage());
         Mockito.verify(response).setHeader("Cache-Control", "no-store");
     }
 
     /**
-     * @see ImageDeliverySupport#externalImageInformationForXml(URI, URI)
+     * @see ImageDeliverySupport#externalImageInformationForXml(URI, boolean, URI)
      * @verifies answer remote source that cannot be reached with not found
      */
     @Test
     void externalImageInformationForXml_shouldAnswerRemoteSourceThatCannotBeReachedWithNotFound() throws Exception {
         URI closed = closedPortUri();
         ContentNotFoundException e = assertThrows(ContentNotFoundException.class,
-                () -> externalSupport().externalImageInformationForXml(closed, URI.create("https://viewer.example.org/id")));
+                () -> externalSupport().externalImageInformationForXml(closed, true, URI.create("https://viewer.example.org/id")));
         assertEquals("External image source not available", e.getMessage());
+    }
+
+    /**
+     * @see ImageDeliverySupport#externalImage(URI, boolean, IiifImageParameters)
+     * @verifies fetch public only source only from public addresses
+     */
+    @Test
+    void externalImage_shouldFetchPublicOnlySourceOnlyFromPublicAddresses() throws Exception {
+        IiifImageParameters params = new IiifImageParameters("full", "max", "0", "default", "jpg");
+        try (CountingHttpServer internal = CountingHttpServer.serving()) {
+            URI source = URI.create("http://127.0.0.1:" + internal.port() + "/image.jpg");
+            WebApplicationException e = assertThrows(WebApplicationException.class, () -> {
+                Response rendered = externalSupport().externalImage(source, true, params);
+                ((StreamingOutput) rendered.getEntity()).write(new ByteArrayOutputStream());
+            });
+            assertInstanceOf(ContentNotFoundException.class, e.getCause());
+            assertEquals(0, internal.hits());
+            // Without the restriction the same source is fetched; the test server answers with text, so rendering fails afterwards
+            assertThrows(Exception.class, () -> {
+                Response rendered = externalSupport().externalImage(source, false, params);
+                ((StreamingOutput) rendered.getEntity()).write(new ByteArrayOutputStream());
+            });
+            assertTrue(internal.hits() > 0);
+        }
+    }
+
+    /**
+     * @see ImageDeliverySupport#externalImageInformation(URI, boolean, URI)
+     * @verifies fetch public only source only from public addresses
+     */
+    @Test
+    void externalImageInformation_shouldFetchPublicOnlySourceOnlyFromPublicAddresses() throws Exception {
+        URI id = URI.create("https://viewer.example.org/id");
+        try (CountingHttpServer internal = CountingHttpServer.serving()) {
+            URI source = URI.create("http://127.0.0.1:" + internal.port() + "/info.jpg");
+            assertThrows(ContentNotFoundException.class, () -> externalSupport().externalImageInformation(source, true, id));
+            assertEquals(0, internal.hits());
+            assertThrows(Exception.class, () -> externalSupport().externalImageInformation(source, false, id));
+            assertTrue(internal.hits() > 0);
+        }
+    }
+
+    /**
+     * @see ImageDeliverySupport#externalImageInformationForXml(URI, boolean, URI)
+     * @verifies fetch public only source only from public addresses
+     */
+    @Test
+    void externalImageInformationForXml_shouldFetchPublicOnlySourceOnlyFromPublicAddresses() throws Exception {
+        URI id = URI.create("https://viewer.example.org/id");
+        try (CountingHttpServer internal = CountingHttpServer.serving()) {
+            URI source = URI.create("http://127.0.0.1:" + internal.port() + "/xml.jpg");
+            assertThrows(ContentNotFoundException.class, () -> externalSupport().externalImageInformationForXml(source, true, id));
+            assertEquals(0, internal.hits());
+            assertThrows(Exception.class, () -> externalSupport().externalImageInformationForXml(source, false, id));
+            assertTrue(internal.hits() > 0);
+        }
     }
 
     /**
