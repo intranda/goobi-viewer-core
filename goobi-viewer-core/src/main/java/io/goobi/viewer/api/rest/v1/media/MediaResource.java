@@ -102,6 +102,7 @@ public class MediaResource {
     @ApiResponse(responseCode = "400", description = "Invalid file name or MIME subtype")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
     @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public void serveAudioContent(
             @Parameter(description = "Audio MIME subtype (e.g. mpeg, ogg)") @PathParam("mimetype") String format,
             @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename)
@@ -131,6 +132,7 @@ public class MediaResource {
     @ApiResponse(responseCode = "400", description = "Invalid file name or MIME subtype")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
     @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public void serveVideoContent(
             @Parameter(description = "Video MIME subtype (e.g. mp4, webm)") @PathParam("mimetype") String format,
             @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename)

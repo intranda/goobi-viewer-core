@@ -194,7 +194,7 @@ public class RecordFileResource {
             description = "Returns the JSON transcript file (e.g. of a podcast episode) from the record's transcript folder. Access requires"
                     + " the fulltext view permission for the page that lists the requested file.")
     @ApiResponse(responseCode = "200", description = "JSON transcript for the requested page", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name (must be a .json file)")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
     @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
@@ -230,7 +230,7 @@ public class RecordFileResource {
             description = "Returns the WebVTT file (e.g. of a podcast episode) from the record's vtt folder, converted into the transcript format"
                     + " of the Podlove Web Player. Access requires the fulltext view permission for the page that lists the requested file.")
     @ApiResponse(responseCode = "200", description = "Podlove transcript entries for the requested page", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name (must be a .vtt file)")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
     @ApiResponse(responseCode = "500", description = "The file is not a valid WebVTT file")

@@ -702,6 +702,7 @@ public class RecordResource {
                     + " (use /plaintext.zip instead)")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     @CORSBinding
     @IIIFPresentationBinding
     public String getPlaintext() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
@@ -737,6 +738,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getPlaintextAsZip()
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
         logger.trace("getPlaintextAsZip: {}", pi);
@@ -775,6 +777,7 @@ public class RecordResource {
                     + " (use /alto.zip instead)")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getAlto() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
         MediaFiles.require(requestContext);
         if (servletResponse != null) {
@@ -805,6 +808,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getAltoAsZip() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
         MediaFiles.require(requestContext);
         if (servletResponse != null) {
@@ -838,6 +842,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or language code")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No CMDI file found for the given record")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getCmdiLanguage(
             @Parameter(description = "preferred language for the TEI file, in ISO-639 format") @PathParam("lang") final String language)
             throws ContentNotFoundException {
@@ -875,6 +880,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or language code")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No TEI file found for the given record")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getTeiLanguage(
             @Parameter(description = "preferred language for the TEI file, in ISO-639 format") @PathParam("lang") final String language)
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
@@ -906,6 +912,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getTei() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
         Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
@@ -936,6 +943,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or language code")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getTeiAsZip(
             @Parameter(description = "preferred language for the TEI file, in ISO-639 format") @QueryParam("lang") final String language)
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {

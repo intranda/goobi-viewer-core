@@ -2548,7 +2548,7 @@
                 <logo>https://www.intranda.com/wp-content/uploads/2014/07/intranda_logo_blue_2014.png</logo>
             </provider>
 
-            <!-- discloseContentLocation: Show source file location of image requests in Content-Location HTTP header. Default is true. -->
+            <!-- discloseContentLocation: no effect; image routes never send a Content-Location header. -->
             <discloseContentLocation>false</discloseContentLocation>
         </iiif>
 
