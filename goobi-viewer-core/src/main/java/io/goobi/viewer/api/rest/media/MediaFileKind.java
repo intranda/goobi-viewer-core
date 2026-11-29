@@ -44,9 +44,13 @@ public enum MediaFileKind {
     TRANSCRIPT_JSON(List.of(SolrConstants.FILENAME_JSON), single(Configuration::getTranscriptFolder), true, false, false, true),
     TRANSCRIPT_VTT(List.of(SolrConstants.FILENAME_VTT), single(Configuration::getVttFolder), true, false, false, true),
     SOURCE(List.of(), single(Configuration::getOrigContentFolder), false, false, false, true),
-    /** Media file offered for download: the main file of a document or one of its audio and video derivatives. */
-    MEDIA_DOWNLOAD(List.of(SolrConstants.FILENAME, SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3, SolrConstants.FILENAME_OGG,
-            SolrConstants.FILENAME_MP4, SolrConstants.FILENAME_WEBM), single(Configuration::getMediaFolder), true, false, false, true),
+    /**
+     * Media file offered for download: the main file of a document or one of its image, audio and video format files. The sandboxed html
+     * file is left out: it is only shown in a sandbox and must not be delivered as a page of the viewer's own origin.
+     */
+    MEDIA_DOWNLOAD(Stream.concat(imageFields().stream(), Stream.of(SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3,
+            SolrConstants.FILENAME_OGG, SolrConstants.FILENAME_MP4, SolrConstants.FILENAME_WEBM)).toList(), single(Configuration::getMediaFolder),
+            true, false, false, true),
     AUDIO(List.of(SolrConstants.FILENAME, SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3,
             SolrConstants.FILENAME_OGG), single(Configuration::getMediaFolder),
             true, false, false, true),

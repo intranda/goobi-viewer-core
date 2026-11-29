@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -52,8 +53,10 @@ class MediaFileKindTest extends AbstractTest {
         assertEquals(List.of("FILENAME_FULLTEXT_SHORT", "FILENAME_FULLTEXT"), MediaFileKind.PLAINTEXT.indexFields());
         assertEquals(List.of("FILENAME_JSON"), MediaFileKind.TRANSCRIPT_JSON.indexFields());
         assertEquals(List.of("FILENAME_VTT"), MediaFileKind.TRANSCRIPT_VTT.indexFields());
-        assertEquals(List.of("FILENAME", "FILENAME_MPEG", "FILENAME_MPEG3", "FILENAME_OGG", "FILENAME_MP4", "FILENAME_WEBM"),
-                MediaFileKind.MEDIA_DOWNLOAD.indexFields());
+        List<String> downloads = new ArrayList<>(images);
+        downloads.addAll(List.of("FILENAME_MPEG", "FILENAME_MPEG3", "FILENAME_OGG", "FILENAME_MP4", "FILENAME_WEBM"));
+        assertEquals(downloads, MediaFileKind.MEDIA_DOWNLOAD.indexFields());
+        assertFalse(MediaFileKind.MEDIA_DOWNLOAD.indexFields().contains("FILENAME_HTML-SANDBOXED"));
         assertEquals(List.of("FILENAME", "FILENAME_MPEG", "FILENAME_MPEG3", "FILENAME_OGG"), MediaFileKind.AUDIO.indexFields());
         assertEquals(List.of("FILENAME", "FILENAME_MP4", "FILENAME_WEBM", "FILENAME_OGG"), MediaFileKind.VIDEO.indexFields());
         assertEquals(List.of("FILENAME"), MediaFileKind.OBJECT_3D.indexFields());

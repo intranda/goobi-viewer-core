@@ -655,6 +655,20 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve media download of image format files
+     */
+    @Test
+    void resolve_shouldResolveMediaDownloadOfImageFormatFiles() throws Exception {
+        ResolvedMediaFile resolved =
+                resolver.resolve(request(MediaTestRecords.GROUP_VOLUME_OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_GROUP_THUMBNAIL));
+        assertTrue(resolved.granted());
+        assertEquals(MediaTestRecords.NAME_GROUP_THUMBNAIL, resolved.path().getFileName().toString());
+        assertTrue(resolved.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES));
+        assertEquals(1, resolved.requiredPrivileges().getPrivileges(null).length);
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
      * @verifies accept customer file names in file profile only
      */
     @Test
@@ -704,6 +718,28 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         ResolvedMediaFile object =
                 resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT)));
         assertTrue(resolver.locateModelCompanions(object).isEmpty());
+    }
+
+    /**
+     * @see MediaFileResolver#locateModelCompanions(ResolvedMediaFile)
+     * @verifies leave out companion files that are symbolic links
+     */
+    @Test
+    void locateModelCompanions_shouldLeaveOutCompanionFilesThatAreSymbolicLinks() throws Exception {
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Path mediaRoot = outsideFolder.resolve("media");
+        Path recordFolder = Files.createDirectories(mediaRoot.resolve(MediaTestRecords.OBJECT_PI));
+        Path companions = Files.createDirectories(recordFolder.resolve(MediaTestRecords.NAME_OBJECT_FOLDER));
+        Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT), recordFolder.resolve(MediaTestRecords.NAME_OBJECT));
+        Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT_FOLDER).resolve(MediaTestRecords.NAME_OBJECT_MATERIAL),
+                companions.resolve(MediaTestRecords.NAME_OBJECT_MATERIAL));
+        Files.createSymbolicLink(companions.resolve(MediaTestRecords.NAME_OBJECT_TEXTURE),
+                companions.resolve(MediaTestRecords.NAME_OBJECT_MATERIAL));
+        Mockito.doReturn(mediaRoot.toString()).when(DataManager.getInstance().getConfiguration()).getMediaFolder();
+
+        ResolvedMediaFile model =
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.MEDIA_DOWNLOAD, encode(MediaTestRecords.NAME_OBJECT)));
+        assertEquals(List.of(companions.resolve(MediaTestRecords.NAME_OBJECT_MATERIAL)), resolver.locateModelCompanions(model));
     }
 
     /**

@@ -34,7 +34,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -493,6 +496,59 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
         assertEquals(Files.size(realFolder.resolve(MediaTestRecords.NAME_AUDIO_MP3)), audio.body().length);
         assertEquals(404, RecordImageApiChecks.get(getBaseUri(),
                 RecordTextApiChecks.files(MediaTestRecords.AV_PI, "media", MediaTestRecords.NAME_AUDIO_OGG)).status());
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies stream complete archive of large model
+     */
+    @Test
+    void getMediaFile_shouldStreamCompleteArchiveOfLargeModel() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Path mediaRoot = outsideFolder.resolve("media");
+        Path recordFolder = Files.createDirectories(mediaRoot.resolve(MediaTestRecords.OBJECT_PI));
+        Path companions = Files.createDirectories(recordFolder.resolve(MediaTestRecords.NAME_OBJECT_FOLDER));
+        // Vertices in random order compress badly, so that the archive is larger than the buffers of the container
+        StringBuilder model = new StringBuilder();
+        Random random = new Random(42);
+        while (model.length() < 200_000) {
+            model.append("v ").append(random.nextDouble()).append(' ').append(random.nextDouble()).append(' ').append(random.nextDouble())
+                    .append('\n');
+        }
+        Files.writeString(recordFolder.resolve(MediaTestRecords.NAME_OBJECT), model);
+        for (String name : List.of(MediaTestRecords.NAME_OBJECT_MATERIAL, MediaTestRecords.NAME_OBJECT_TEXTURE)) {
+            Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT_FOLDER).resolve(name), companions.resolve(name));
+        }
+        Mockito.doReturn(mediaRoot.toString()).when(DataManager.getInstance().getConfiguration()).getMediaFolder();
+
+        Answer answer =
+                RecordImageApiChecks.get(getBaseUri(), RecordTextApiChecks.files(MediaTestRecords.OBJECT_PI, "media", MediaTestRecords.NAME_OBJECT));
+        assertEquals(200, answer.status());
+        assertTrue(answer.headers().firstValue("Content-Length").map(length -> Long.parseLong(length) == answer.body().length).orElse(true));
+        Map<String, Long> entries = new LinkedHashMap<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(answer.body()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                entries.put(entry.getName(), (long) zip.readAllBytes().length);
+            }
+        }
+        assertEquals(List.of(MediaTestRecords.NAME_OBJECT, MediaTestRecords.NAME_OBJECT_MATERIAL, MediaTestRecords.NAME_OBJECT_TEXTURE),
+                List.copyOf(entries.keySet()));
+        assertEquals(Files.size(recordFolder.resolve(MediaTestRecords.NAME_OBJECT)), entries.get(MediaTestRecords.NAME_OBJECT));
+        assertEquals(Files.size(companions.resolve(MediaTestRecords.NAME_OBJECT_TEXTURE)), entries.get(MediaTestRecords.NAME_OBJECT_TEXTURE));
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies deliver image format files
+     */
+    @Test
+    void getMediaFile_shouldDeliverImageFormatFiles() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Answer answer = RecordImageApiChecks.get(getBaseUri(),
+                RecordTextApiChecks.files(MediaTestRecords.GROUP_VOLUME_OPEN_PI, "media", MediaTestRecords.NAME_GROUP_THUMBNAIL));
+        assertEquals(200, answer.status());
+        assertEquals("image/jpeg", answer.headers().firstValue("Content-Type").orElse(null));
     }
 
     /**

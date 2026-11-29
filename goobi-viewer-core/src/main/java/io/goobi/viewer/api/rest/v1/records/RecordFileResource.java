@@ -431,6 +431,8 @@ public class RecordFileResource {
      * @throws io.goobi.viewer.exceptions.PresentationException if the index rejects a query
      * @should return 404 for name not listed in index
      * @should pack model and its companion files into zip
+     * @should stream complete archive of large model
+     * @should deliver image format files
      * @should deliver audio and video derivatives
      * @should deliver files of linked record folder
      * @should return 403 without required download ticket
@@ -457,6 +459,11 @@ public class RecordFileResource {
                     schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename)
             throws ContentNotFoundException, PresentationException, IndexUnreachableException {
         ResolvedMediaFile resolved = MediaFiles.require(requestContext);
+        // The archive sets its own headers; the headers of the model file, such as its length, must not reach the response
+        Response modelArchive = getModelArchive(resolved);
+        if (modelArchive != null) {
+            return modelArchive;
+        }
         Path path = resolved.path();
         String fileName = path.getFileName().toString();
         String mimeType = MediaType.APPLICATION_OCTET_STREAM;
@@ -464,11 +471,6 @@ public class RecordFileResource {
             mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, fileName, path, false);
         } catch (IOException e) {
             logger.error("Failed to probe file content type");
-        }
-
-        Response modelArchive = getModelArchive(resolved);
-        if (modelArchive != null) {
-            return modelArchive;
         }
         String lowerFilename = fileName.toLowerCase();
         if (lowerFilename.endsWith(".wacz") || lowerFilename.endsWith(".warc") || lowerFilename.endsWith(".warc.gz")) {
@@ -508,16 +510,16 @@ public class RecordFileResource {
         String zipName = FileTools.replaceExtension(model.path().getFileName(), "zip").toString();
         new MediaResourceHelper(config).setGeneratedContentHeaders(servletResponse, zipName, MIME_TYPE_ZIP);
         StreamingOutput so = out -> {
-            ZipOutputStream zip = new ZipOutputStream(out);
-            zip.setLevel(Deflater.BEST_COMPRESSION);
-            for (Path file : files) {
-                zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
-                try (InputStream in = MediaPaths.openNoFollow(file)) {
-                    IOUtils.copy(in, zip);
+            try (ZipOutputStream zip = new ZipOutputStream(out)) {
+                zip.setLevel(Deflater.BEST_COMPRESSION);
+                for (Path file : files) {
+                    zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
+                    try (InputStream in = MediaPaths.openNoFollow(file)) {
+                        IOUtils.copy(in, zip);
+                    }
+                    zip.closeEntry();
                 }
-                zip.closeEntry();
             }
-            zip.finish();
         };
         return Response.ok(so, MIME_TYPE_ZIP).build();
     }

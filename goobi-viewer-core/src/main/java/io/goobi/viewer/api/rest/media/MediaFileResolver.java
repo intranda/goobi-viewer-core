@@ -257,6 +257,7 @@ public class MediaFileResolver {
      * @should resolve streamed files in linked record folder
      * @should not cache external resources
      * @should resolve media download of audio and video derivatives
+     * @should resolve media download of image format files
      * @should accept customer file names in file profile only
      */
     public ResolvedMediaFile resolve(MediaRequest req)
@@ -958,7 +959,7 @@ public class MediaFileResolver {
      * Returns the companion files that are delivered together with a 3D model downloaded as a media file: the files directly in the companion
      * folder <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> that the companion route of the model would deliver as well, i.e.
      * readable regular files inside that folder with a companion or texture extension that do not belong to the indexed files of the record.
-     * Hidden files are skipped.
+     * Hidden files and files that are symbolic links are skipped.
      *
      * @param model resolved media download
      * @return the logical paths of the companion files sorted by name; empty if the resolved file is no 3D model listed in the index or has no
@@ -968,6 +969,7 @@ public class MediaFileResolver {
      * @throws PresentationException if the index rejects a query
      * @should list companion files of model only
      * @should return empty list for file other than model
+     * @should leave out companion files that are symbolic links
      */
     public List<Path> locateModelCompanions(ResolvedMediaFile model) throws IOException, IndexUnreachableException, PresentationException {
         if (model.kind() != MediaFileKind.MEDIA_DOWNLOAD || model.indexedNames().size() != 1 || !isValidPi(model.pi())) {
@@ -992,7 +994,11 @@ public class MediaFileResolver {
                     || isFileOfRecord(model.pi(), name, match.get(), recordFiles)) {
                 continue;
             }
-            MediaPaths.confine(mediaFolder, List.of(companionFolder, name)).ifPresent(ret::add);
+            Optional<Path> path = MediaPaths.confine(mediaFolder, List.of(companionFolder, name));
+            // A symbolic link could not be opened while the archive is written, after the response has started
+            if (path.isPresent() && !Files.isSymbolicLink(path.get())) {
+                ret.add(path.get());
+            }
         }
         return ret;
     }
