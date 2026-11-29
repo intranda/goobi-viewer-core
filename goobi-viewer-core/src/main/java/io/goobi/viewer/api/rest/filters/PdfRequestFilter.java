@@ -304,13 +304,19 @@ public class PdfRequestFilter implements ContainerRequestFilter {
     }
 
     /**
-     * Checks the download quota of the record for the requested pdf.
+     * Checks the download quota of the record for the requested pdf and adds the pages of a section or page pdf to the quota of the session.
      *
-     * @param pi Record identifiers
-     * @param divId Structure element ID
+     * <p>Below a quota of 100 percent, a record pdf is denied. Each page of a section pdf or of a page pdf (single page or page range) must
+     * already count towards the session quota of the record or still fit into it, and is then added to it, also if a later page of the same
+     * request no longer fits.
+     *
+     * @param pi Record identifier
+     * @param divId Structure element ID; null for record and page pdfs
      * @param fileNames indexed file names of the pages of a page pdf; empty for record and section pdfs
-     * @param request Servlet request
-     * @throws ServiceNotAllowedException
+     * @param request Servlet request whose session holds the quota
+     * @throws ServiceNotAllowedException if the quota does not allow the pdf, or if the quota or the pages of the record cannot be determined
+     * @should add each page of a page pdf to the session quota
+     * @should deny record pdf below full quota
      */
     public static void filterForDownloadQuota(String pi, String divId, List<String> fileNames, HttpServletRequest request)
             throws ServiceNotAllowedException {

@@ -34,8 +34,10 @@ import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFiles;
@@ -44,6 +46,7 @@ import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
@@ -233,6 +236,46 @@ class PdfRequestFilterTest extends AbstractDatabaseAndSolrEnabledTest {
         // Verify the page was actually added to the quota map
         Assertions.assertNotNull(quotaMap.get("PPN123"));
         Assertions.assertTrue(quotaMap.get("PPN123").contains("00000001.tif"));
+    }
+
+    /**
+     * @see PdfRequestFilter#filterForDownloadQuota(String, String, List, HttpServletRequest)
+     * @verifies add each page of a page pdf to the session quota
+     */
+    @Test
+    void filterForDownloadQuota_shouldAddEachPageOfAPagePdfToTheSessionQuota() throws Exception {
+        Map<String, Set<String>> quotaMap = new HashMap<>();
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute("pdf_quota")).thenReturn(quotaMap);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        try (MockedStatic<AccessConditionUtils> utils = Mockito.mockStatic(AccessConditionUtils.class, Mockito.CALLS_REAL_METHODS)) {
+            // 25 percent of the 16 pages of the record
+            utils.when(() -> AccessConditionUtils.getPdfDownloadQuotaForRecord(OPEN_ACCESS_PI)).thenReturn(25);
+            List<String> range = List.of("00000001.tif", "00000002.tif", "00000003.tif");
+            PdfRequestFilter.filterForDownloadQuota(OPEN_ACCESS_PI, null, range, request);
+            Assertions.assertEquals(Set.copyOf(range), quotaMap.get(OPEN_ACCESS_PI));
+
+            List<String> exceeding = List.of("00000004.tif", "00000005.tif");
+            Assertions.assertThrows(ServiceNotAllowedException.class,
+                    () -> PdfRequestFilter.filterForDownloadQuota(OPEN_ACCESS_PI, null, exceeding, request));
+            PdfRequestFilter.filterForDownloadQuota(OPEN_ACCESS_PI, null, range, request);
+        }
+    }
+
+    /**
+     * @see PdfRequestFilter#filterForDownloadQuota(String, String, List, HttpServletRequest)
+     * @verifies deny record pdf below full quota
+     */
+    @Test
+    void filterForDownloadQuota_shouldDenyRecordPdfBelowFullQuota() {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        try (MockedStatic<AccessConditionUtils> utils = Mockito.mockStatic(AccessConditionUtils.class, Mockito.CALLS_REAL_METHODS)) {
+            utils.when(() -> AccessConditionUtils.getPdfDownloadQuotaForRecord(OPEN_ACCESS_PI)).thenReturn(99);
+            List<String> none = List.of();
+            Assertions.assertThrows(ServiceNotAllowedException.class,
+                    () -> PdfRequestFilter.filterForDownloadQuota(OPEN_ACCESS_PI, null, none, request));
+        }
     }
 
     /**

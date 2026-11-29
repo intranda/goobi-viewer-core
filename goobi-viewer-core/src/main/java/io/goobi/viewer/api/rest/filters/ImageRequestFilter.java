@@ -97,6 +97,11 @@ public class ImageRequestFilter implements ContainerRequestFilter {
     }
 
     /**
+     * Sets the compression of thumbnails and the maximum image size.
+     *
+     * <p>The content location is never disclosed: image routes send no Content-Location header, so the configuration switch
+     * <code>discloseContentLocation</code> has no effect.
+     *
      * @param request the container request context to modify
      * @param isThumb whether the request is for a thumbnail image
      */
@@ -116,8 +121,9 @@ public class ImageRequestFilter implements ContainerRequestFilter {
     }
 
     /**
-     * Checks whether the image of a request is read from an http(s) url. Only the location of such an image may be disclosed; the location of a
-     * file of the viewer is a server path.
+     * Checks whether the image of a request is read from an http(s) url. For all other images the content server is told explicitly not to
+     * disclose their location, which is a server path; the location of an http(s) image is not disclosed either, since image routes send no
+     * Content-Location header.
      *
      * @param imageName image file name or url of the request; may be null
      * @return true if the image name is an http or https url

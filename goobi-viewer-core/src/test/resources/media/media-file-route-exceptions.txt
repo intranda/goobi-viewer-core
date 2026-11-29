@@ -73,7 +73,7 @@ v1 POST /cms/media/files # write route: stores an uploaded file, delivers none; 
 v1 POST /temp/files/{folder} # write route: stores an uploaded file, delivers none; administrators only, folder and file name are checked with the strict media file name rules, since the images are later delivered through the content server (TempMediaFileResource#uploadMediaFiles)
 v1 PUT /crowdsourcing/campaigns/{campaignId}/{pi}/annotations # write route: stores crowdsourcing annotations in the database, answers without body, delivers no file (CampaignItemResource#setAnnotationsForManifest)
 v1 PUT /crowdsourcing/campaigns/{campaignId}/{pi}/{page} # write route: stores the crowdsourcing status of a page in the database, answers without body, delivers no file (CampaignItemResource#setItemForManifest)
-v1 PUT /records/{pi}/files/3d/{filename}/scene.svx.json # write route: stores or deletes files, delivers none; its file names are to be checked with the media file name canonicalizer (ObjectResource#setScene)
+v1 PUT /records/{pi}/files/3d/{filename}/scene.svx.json # write route: stores the Voyager scene of an indexed 3D model, delivers no file; administrators only, the model name is decoded and looked up in the index by the media file resolver (ObjectResource#setScene)
 v2 DELETE /cms/media/files # write route that rejects every request, deletes and delivers no file (CMSMediaResource#deleteAllFiles)
 v2 DELETE /cms/media/files/{filename} # write route that rejects every request, deletes and delivers no file (CMSMediaResource#deleteFile)
 v2 GET /auth/probe/{pi}/{filename} # IIIF authorization probe: answers with the access status only and decides via MediaFileResolver directly (AuthorizationFlowResource#probeResource)

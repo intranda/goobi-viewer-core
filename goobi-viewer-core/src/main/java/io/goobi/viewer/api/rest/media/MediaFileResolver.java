@@ -150,6 +150,8 @@ public class MediaFileResolver {
         }
 
         /**
+         * Returns the documents of the record that list files, querying the index on the first call only.
+         *
          * @return the record documents; empty if the list cannot be complete
          * @throws IndexUnreachableException if the index cannot be reached
          * @throws PresentationException if the index rejects the query

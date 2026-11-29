@@ -75,8 +75,8 @@ import jakarta.ws.rs.core.StreamingOutput;
  * Connects the image resources of the viewer to the shared {@link IiifDelivery} of the content server.
  *
  * <p>
- * Adds what only the viewer knows: the access error stored by the request filters, the {@code param:*} properties of the filters and the
- * requested IIIF version. Jersey creates a resource before the post-match filters run, so these are only visible once a resource
+ * Adds what only the viewer knows: the {@code param:*} properties of the filters and the requested IIIF version; access is decided by the
+ * request filters, not here. Jersey creates a resource before the post-match filters run, so these are only visible once a resource
  * method is called; this class therefore builds the {@link DeliveryOptions} anew on every call. The services are created on first use, so a
  * missing cache manager only fails where a service actually needs it.
  */
@@ -209,7 +209,7 @@ public class ImageDeliverySupport {
      * @param imageUri image uri, absolute or relative to the "imageSource" parameter
      * @param iiif IIIF path parameters
      * @return a 200 response streaming the image, or a 304 response
-     * @throws ContentLibException if access is denied, a parameter is invalid or the source does not exist
+     * @throws ContentLibException if a parameter is invalid or the source does not exist
      * @should use filter properties and attributes set after construction
      */
     public Response image(URI imageUri, IiifImageParameters iiif) throws ContentLibException {
@@ -342,7 +342,7 @@ public class ImageDeliverySupport {
      * @param imageUri image uri, absolute or relative to the "imageSource" parameter
      * @param resourceUri public uri of the image, used as id
      * @return the image information
-     * @throws ContentLibException if access is denied, the source does not exist or cannot be read
+     * @throws ContentLibException if the source does not exist or cannot be read
      */
     public ImageInformation imageInformation(URI imageUri, URI resourceUri) throws ContentLibException {
         return delivery().imageInformation(imageUri, resourceUri, options());
@@ -354,7 +354,7 @@ public class ImageDeliverySupport {
      * @param imageUri image uri, absolute or relative to the "imageSource" parameter
      * @param resourceUri public uri of the image, used as id
      * @return the image information
-     * @throws ContentLibException if access is denied, the source does not exist or cannot be read
+     * @throws ContentLibException if the source does not exist or cannot be read
      */
     public ImageInformation imageInformationForXml(URI imageUri, URI resourceUri) throws ContentLibException {
         return delivery().imageInformationForXml(imageUri, resourceUri, options());
@@ -365,7 +365,7 @@ public class ImageDeliverySupport {
      *
      * @param imageUri image uri, absolute or relative to the "imageSource" parameter
      * @return streaming output that renders the pdf when it is written
-     * @throws ContentLibException if access is denied, the request is invalid or the sources do not exist
+     * @throws ContentLibException if the request is invalid or the sources do not exist
      * @should render exactly the files of the page pdf source
      * @should include the alto text of a page in a linked record folder
      */
@@ -378,7 +378,7 @@ public class ImageDeliverySupport {
      *
      * @param imageUri image uri, absolute or relative to the "imageSource" parameter
      * @return streaming output that copies the file when it is written
-     * @throws ContentLibException if access is denied, the uri is invalid or the file does not exist
+     * @throws ContentLibException if the uri is invalid or the file does not exist
      */
     public StreamingOutput originalFile(URI imageUri) throws ContentLibException {
         return delivery().originalFile(imageUri, options());
