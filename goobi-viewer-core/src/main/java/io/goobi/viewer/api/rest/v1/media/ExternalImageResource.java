@@ -72,7 +72,7 @@ public class ExternalImageResource {
 
     private static final String DESCRIPTION_400 = "Invalid image url (malformed or double encoded) or IIIF parameter";
     private static final String DESCRIPTION_403 = "The image url may not be delivered";
-    private static final String DESCRIPTION_404 = "External image not found";
+    private static final String DESCRIPTION_404 = "External image source not available (not found, refused, or unreachable)";
 
     private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
@@ -135,7 +135,7 @@ public class ExternalImageResource {
     @ApiResponse(responseCode = "403", description = "Not returned by the redirect itself; listed because the image url is checked")
     // The external image server may return an HTML error page that the proxy passes through,
     // hence text/html is a possible content type for 404 responses.
-    @ApiResponse(responseCode = "404", description = DESCRIPTION_404 + " (may be returned as text/html by the upstream server)")
+    @ApiResponse(responseCode = "404", description = "External image not found (may be returned as text/html by the upstream server)")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
         MediaFiles.requireForInfo(context);
         return support.redirectToInfo(resourceURI);
