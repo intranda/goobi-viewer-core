@@ -44,8 +44,9 @@ import de.intranda.api.iiif.image.v3.ImageInformation3;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.controller.model.ViewAttributes;
 import io.goobi.viewer.exceptions.DAOException;
@@ -53,8 +54,6 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
-import io.goobi.viewer.model.security.AccessConditionUtils;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
@@ -62,11 +61,9 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.ext.Provider;
 
 /**
@@ -78,9 +75,6 @@ public class ImageInformationFilter implements ContainerResponseFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageInformationFilter.class);
 
-    @Context
-    private HttpServletRequest servletRequest;
-
     /**
      * Sets the image sizes, tiles and maximum sizes configured for the page type of the request on the image information response.
      *
@@ -88,6 +82,8 @@ public class ImageInformationFilter implements ContainerResponseFilter {
      * @param response JAX-RS container response context holding the image information
      * @throws IOException if any.
      * @should derive sizes from the page type of each request without carrying over state
+     * @should take zoom decision from resolved media file
+     * @should not allow zooming without resolved media file
      * @should not declare request specific instance fields
      */
     @Override
@@ -123,7 +119,7 @@ public class ImageInformationFilter implements ContainerResponseFilter {
             ImageType imageType = getImageType((ImageInformation) responseObject);
 
             try {
-                boolean mayZoom = isZoomingAllowed();
+                boolean mayZoom = isZoomingAllowed(request);
                 List<Integer> imageSizes = getImageSizesFromConfig(mayZoom, pageType, imageType);
                 setImageSizes((ImageInformation) responseObject, imageSizes);
                 setMaxImageSizes((ImageInformation) responseObject, mayZoom);
@@ -142,24 +138,15 @@ public class ImageInformationFilter implements ContainerResponseFilter {
     }
 
     /**
-     * @return true if zoom allowed; false otherwise
+     * Checks whether the image information may offer zooming, as decided by the media file resolution of the request.
+     *
+     * @param request JAX-RS container request context carrying the resolved media file
+     * @return true if no maximum unzoomed width is configured or the resolved file allows zooming; false if the request has no resolved file
      */
-    private boolean isZoomingAllowed() {
+    private static boolean isZoomingAllowed(ContainerRequestContext request) {
         if (DataManager.getInstance().getConfiguration().getUnzoomedImageAccessMaxWidth() > 0) {
-            String pi = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI);
-            String filename = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_FILENAME);
-            try {
-                return AccessConditionUtils
-                        .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(servletRequest.getSession(false), pi, filename,
-                                IPrivilegeHolder.PRIV_ZOOM_IMAGES, NetTools.getIpAddress(
-                                        servletRequest))
-                        .isGranted();
-            } catch (IndexUnreachableException | DAOException e) {
-                logger.error(e.toString(), e);
-                return false;
-            }
+            return request.getProperty(MediaFiles.PROPERTY) instanceof ResolvedMediaFile resolved && resolved.zoomAllowed();
         }
-
         return true;
     }
 

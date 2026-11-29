@@ -36,7 +36,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.net.URLDecoder;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +58,12 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
+import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.controller.imaging.WatermarkHandler;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.WebApplicationException;
@@ -204,5 +213,79 @@ class ImageDeliverySupportTest {
         Mockito.when(request.getAttribute("iiif_version")).thenReturn("3.0");
         Response response = support.image(URI.create("sample.tif"), new IiifImageParameters("full", "10,", "0", "default", "jpg"));
         assertEquals(200, response.getStatus());
+    }
+
+    /**
+     * @see ImageDeliverySupport#addPageFooter(ResolvedMediaFile, WatermarkHandler)
+     * @verifies set footer parameters from the index when requested
+     */
+    @Test
+    void addPageFooter_shouldSetFooterParametersFromTheIndexWhenRequested() throws Exception {
+        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
+        Mockito.when(request.getParameter(WatermarkHandler.PARAM_FOOTER)).thenReturn("true");
+        Mockito.when(request.getParameter(WatermarkHandler.PARAM_WATERMARK_TEXT)).thenReturn("client text");
+        Mockito.when(request.getParameterMap())
+                .thenReturn(Map.of(WatermarkHandler.PARAM_WATERMARK_TEXT, new String[] { "client text" }, "ignoreWatermark",
+                        new String[] { "true" }));
+        WatermarkHandler footer = Mockito.mock(WatermarkHandler.class);
+        Mockito.when(footer.getFooterParameters("PPN123", "00000001.tif"))
+                .thenReturn(Map.of(WatermarkHandler.PARAM_WATERMARK_ID, "footer id", WatermarkHandler.PARAM_WATERMARK_TEXT, "index text"));
+        Map<String, Object> properties = new HashMap<>();
+        Mockito.doAnswer(invocation -> properties.put(invocation.getArgument(0), invocation.getArgument(1)))
+                .when(context)
+                .setProperty(Mockito.anyString(), Mockito.any());
+        Mockito.when(context.getPropertyNames()).thenAnswer(invocation -> List.copyOf(properties.keySet()));
+        Mockito.when(context.getProperty(Mockito.anyString())).thenAnswer(invocation -> properties.get(invocation.getArgument(0)));
+
+        support.addPageFooter(resolvedPage(), footer);
+
+        Map<String, String> parameters = support.parameters();
+        assertEquals("footer id", parameters.get(WatermarkHandler.PARAM_WATERMARK_ID));
+        assertEquals("index text", parameters.get(WatermarkHandler.PARAM_WATERMARK_TEXT));
+        assertFalse(parameters.containsKey("ignoreWatermark"));
+    }
+
+    /**
+     * @see ImageDeliverySupport#addPageFooter(ResolvedMediaFile, WatermarkHandler)
+     * @verifies not set footer parameters without request
+     */
+    @Test
+    void addPageFooter_shouldNotSetFooterParametersWithoutRequest() throws Exception {
+        ImageDeliverySupport support = new ImageDeliverySupport(request, context, noCache);
+        WatermarkHandler footer = Mockito.mock(WatermarkHandler.class);
+        support.addPageFooter(resolvedPage(), footer);
+        Mockito.verifyNoInteractions(footer);
+        Mockito.verify(context, Mockito.never()).setProperty(Mockito.anyString(), Mockito.any());
+    }
+
+    /**
+     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
+     * @verifies join all resolved pages
+     */
+    @Test
+    void pdfSourceURI_shouldJoinAllResolvedPages() {
+        ResolvedMediaFile resolved = new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_PDF, List.of("x y.jpg", "z.tif"),
+                List.of(Paths.get("/data/media/PPN123/x y.jpg"), Paths.get("/data/media/PPN123/z.tif")), null, AccessPermission.granted(),
+                RequiredPrivileges.of(), true);
+        assertEquals("/data/media/PPN123/x y.jpg$/data/media/PPN123/z.tif",
+                PathConverter.getPath(ImageDeliverySupport.pdfSourceURI(resolved)).toString());
+    }
+
+    /**
+     * @see ImageDeliverySupport#imageSourceURI(ResolvedMediaFile)
+     * @verifies keep plus sign of file name
+     */
+    @Test
+    void imageSourceURI_shouldKeepPlusSignOfFileName() {
+        ResolvedMediaFile resolved = new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of("03+04 11.jpg"),
+                List.of(Paths.get("/data/media/PPN123/03+04 11.jpg")), null, AccessPermission.granted(), RequiredPrivileges.of(), true);
+        URI uri = ImageDeliverySupport.imageSourceURI(resolved);
+        assertEquals("file:///data/media/PPN123/03%2B04%2011.jpg", uri.toString());
+        assertEquals("/data/media/PPN123/03+04 11.jpg", URLDecoder.decode(uri.getRawPath(), StandardCharsets.UTF_8));
+    }
+
+    private static ResolvedMediaFile resolvedPage() {
+        return new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of("00000001.tif"), List.of(Path.of("/data/00000001.tif")), null,
+                AccessPermission.granted(), RequiredPrivileges.of(), true);
     }
 }

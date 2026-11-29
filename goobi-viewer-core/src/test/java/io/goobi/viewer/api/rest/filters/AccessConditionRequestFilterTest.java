@@ -55,9 +55,9 @@ import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
+import io.goobi.viewer.api.rest.v1.media.ExternalImageResource;
 import io.goobi.viewer.api.rest.v1.records.RecordResource;
 import io.goobi.viewer.api.rest.v1.records.media.ObjectResource;
-import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
@@ -207,7 +207,7 @@ class AccessConditionRequestFilterTest extends AbstractTest {
         ServiceNotAllowedException e = new ServiceNotAllowedException("denied");
 
         AccessConditionRequestFilter.handleDenial(context, request,
-                resourceInfo(RecordsFilesImageResource.class, RecordsFilesImageResource.class.getMethod("getPdf")), e);
+                resourceInfo(ExternalImageResource.class, ExternalImageResource.class.getMethod("getInfoAsJson")), e);
 
         verify(request).setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
         verify(context, never()).abortWith(any());
@@ -260,6 +260,6 @@ class AccessConditionRequestFilterTest extends AbstractTest {
                     boundClass.getName() + " defers access checks but does not deliver through ImageDeliverySupport");
         }
         assertFalse(AccessConditionRequestFilter.isDeferred(resourceInfo(ObjectResource.class, null)));
-        assertTrue(AccessConditionRequestFilter.isDeferred(resourceInfo(RecordsFilesImageResource.class, null)));
+        assertTrue(AccessConditionRequestFilter.isDeferred(resourceInfo(ExternalImageResource.class, null)));
     }
 }

@@ -29,12 +29,6 @@ v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{subsubfolder}/{auxfilename
 v1 GET /records/{pi}/files/alto/{filename} # RecordFileResource#getAlto
 v1 GET /records/{pi}/files/audio/{mimetype}/{filename} # MediaResource#serveAudioContent
 v1 GET /records/{pi}/files/cmdi/{filename} # RecordFileResource#getCMDI
-v1 GET /records/{pi}/files/images/{filename} # RecordsFilesImageResource#redirectToCanonicalImageInfo
-v1 GET /records/{pi}/files/images/{filename}/full.gif # RecordsFilesImageResource#getGif
-v1 GET /records/{pi}/files/images/{filename}/full.pdf # RecordsFilesImageResource#getPdf
-v1 GET /records/{pi}/files/images/{filename}/info.json # RecordsFilesImageResource#getInfoAsJson
-v1 GET /records/{pi}/files/images/{filename}/info.xml # RecordsFilesImageResource#getInfoAsXml
-v1 GET /records/{pi}/files/images/{filename}/{region}/{size}/{rotation}/{quality}.{format} # RecordsFilesImageResource#getImage
 v1 GET /records/{pi}/files/media/{filename} # RecordFileResource#getMediaFile
 v1 GET /records/{pi}/files/mei # RecordFileResource#getMEI
 v1 GET /records/{pi}/files/plaintext/{filename} # RecordFileResource#getPlaintext
@@ -75,12 +69,6 @@ v2 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v2 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
 v2 GET /records/{pi}/files/alto/{filename} # RecordFilesResource#getAlto
 v2 GET /records/{pi}/files/cmdi/{filename} # RecordFilesResource#getCMDI
-v2 GET /records/{pi}/files/images/{filename} # RecordsFilesImageResource#redirectToCanonicalImageInfo
-v2 GET /records/{pi}/files/images/{filename}/full.gif # RecordsFilesImageResource#getGif
-v2 GET /records/{pi}/files/images/{filename}/full.pdf # RecordsFilesImageResource#getPdf
-v2 GET /records/{pi}/files/images/{filename}/info.json # RecordsFilesImageResource#getInfoAsJson
-v2 GET /records/{pi}/files/images/{filename}/info.xml # RecordsFilesImageResource#getInfoAsXml
-v2 GET /records/{pi}/files/images/{filename}/{region}/{size}/{rotation}/{quality}.{format} # RecordsFilesImageResource#getImage
 v2 GET /records/{pi}/files/plaintext/{filename} # RecordFilesResource#getPlaintext
 v2 GET /records/{pi}/files/source/{filename} # RecordFilesResource#getSourceFile
 v2 GET /records/{pi}/files/tei/{filename} # RecordFilesResource#getTEI

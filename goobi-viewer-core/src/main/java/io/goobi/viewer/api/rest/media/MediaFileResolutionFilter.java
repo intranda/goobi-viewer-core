@@ -128,6 +128,9 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
     private static final Set<MediaFileKind> VIEW_LIMITED_KINDS =
             Set.of(MediaFileKind.PAGE_IMAGE, MediaFileKind.PAGE_PDF, MediaFileKind.OBJECT_3D, MediaFileKind.OBJECT_3D_AUX);
 
+    /** Content server parameter that would add the path of the delivered file as Content-Location header. */
+    static final String PROPERTY_DISCLOSE_CONTENT_LOCATION = "param:disclose-content-location";
+
     private static final String MSG_FORBIDDEN = "Access denied";
     private static final String MEDIA_TYPE_JSON_SUFFIX = "json";
 
@@ -219,6 +222,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should serve indexed name without extension without redirect
      * @should not redirect kinds other than page image and pdf
      * @should store resolved file as property
+     * @should never disclose content location
      * @should read raw not decoded path parameter
      * @should pass decoded path parameters and resource method
      * @should assemble raw path of multi segment kinds
@@ -284,6 +288,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
 
     private void accept(ContainerRequestContext request, MediaFileKind kind, Method method, ResolvedMediaFile resolved) {
         request.setProperty(MediaFiles.PROPERTY, resolved);
+        request.setProperty(PROPERTY_DISCLOSE_CONTENT_LOCATION, Boolean.FALSE.toString());
         if (resolved.pi() != null) {
             servletRequest.setAttribute(FilterTools.ATTRIBUTE_PI, resolved.pi());
         }

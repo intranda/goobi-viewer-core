@@ -507,6 +507,18 @@ class MediaFileResolutionFilterTest extends AbstractTest {
 
     /**
      * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies never disclose content location
+     */
+    @Test
+    void filter_shouldNeverDiscloseContentLocation() throws Exception {
+        imageRequest("seite+01.jpg", "seite+01.jpg", "full", "max");
+        when(resolver.resolve(any())).thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "seite 01.jpg", AccessPermission.granted()));
+        filter.filter(ctx);
+        assertEquals("false", properties.get(MediaFileResolutionFilter.PROPERTY_DISCLOSE_CONTENT_LOCATION));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
      * @verifies read raw not decoded path parameter
      */
     @Test

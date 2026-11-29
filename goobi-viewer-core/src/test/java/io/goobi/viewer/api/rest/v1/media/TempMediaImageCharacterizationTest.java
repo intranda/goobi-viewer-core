@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.v1.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -110,17 +111,16 @@ class TempMediaImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: with a configured maximum width for unzoomed images, the zoom check of the image information gets no record
-     * identifier and fails with an unmapped server error.
+     * With a configured maximum width for unzoomed images, image information without a resolved record file offers no zoom.
      *
      * @see TempMediaImageResource#getInfoAsJson()
-     * @verifies return 500 for administrator when unzoomed image width is limited
+     * @verifies return info without tiles for administrator when unzoomed image width is limited
      */
     @Test
-    void getInfoAsJson_shouldReturn500ForAdministratorWhenUnzoomedImageWidthIsLimited() {
+    void getInfoAsJson_shouldReturnInfoWithoutTilesForAdministratorWhenUnzoomedImageWidthIsLimited() {
         try (Response response = request(BASE_URL + "/info.json").header("Authorization", "Bearer " + ADMIN_TOKEN).get()) {
-            assertEquals(500, response.getStatus());
-            assertTrue(response.readEntity(String.class).contains("NullPointerException"));
+            assertEquals(200, response.getStatus());
+            assertFalse(response.readEntity(String.class).contains("\"tiles\""));
         }
     }
 

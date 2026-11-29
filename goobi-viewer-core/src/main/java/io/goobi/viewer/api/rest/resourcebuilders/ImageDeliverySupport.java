@@ -21,22 +21,43 @@
  */
 package io.goobi.viewer.api.rest.resourcebuilders;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_IMAGE;
+
+import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.jaxrs.DeliveryOptions;
 import de.unigoettingen.sub.commons.contentlib.jaxrs.IiifDelivery;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.media.MediaPaths;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
+import io.goobi.viewer.controller.imaging.WatermarkHandler;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -52,11 +73,16 @@ import jakarta.ws.rs.core.StreamingOutput;
  */
 public class ImageDeliverySupport {
 
+    private static final Logger logger = LogManager.getLogger(ImageDeliverySupport.class);
+
     /** Request attribute in which request filters store an access error. */
     public static final String REQUEST_ATTRIBUTE_ERROR = "error";
 
     /** Request parameter or attribute that selects the IIIF Image API version. */
     public static final String IIIF_VERSION = "iiif_version";
+
+    /** Separator of the page files of a page range pdf, in the file name segment and towards the content server. */
+    public static final String MULTI_FILE_SEPARATOR = "$";
 
     private static final String PROPERTY_PREFIX_PARAMETER = "param:";
 
@@ -247,6 +273,106 @@ public class ImageDeliverySupport {
      */
     public StreamingOutput originalFile(URI imageUri) throws ContentLibException {
         return delivery().originalFile(imageUri, options());
+    }
+
+    /**
+     * Returns the public uri of a record image, which is also its IIIF identifier.
+     *
+     * <p>Identifier and file name are URL-encoded like in the image urls the viewer builds, the space as <code>+</code>.
+     *
+     * @param version API version
+     * @param pi record identifier
+     * @param indexedName file name as listed in the index
+     * @return the resource uri
+     * @throws IllegalRequestException if no API url is available for the version
+     * @should encode file name like the viewer
+     */
+    public static URI recordImageURI(Version version, String pi, String indexedName) throws IllegalRequestException {
+        AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getCMSMediaImageApiManager(version);
+        if (urls == null) {
+            // No API manager exists while a legacy REST URL is configured
+            throw new IllegalRequestException("Image API is not available for the configured REST API URL");
+        }
+        return URI.create(urls.getApiUrl()
+                + RECORDS_FILES_IMAGE.replace("{pi}", URLEncoder.encode(pi, StandardCharsets.UTF_8))
+                        .replace("{filename}", URLEncoder.encode(indexedName, StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Returns the uri under which the content server reads a resolved image file.
+     *
+     * <p>The content server URL-decodes the uri string once more, which would turn a <code>+</code> of the file name into a space, so it is
+     * percent-encoded.
+     *
+     * @param resolved resolved image file
+     * @return the file uri of the logical path
+     * @should keep plus sign of file name
+     */
+    public static URI imageSourceURI(ResolvedMediaFile resolved) {
+        return URI.create(resolved.path().toUri().toString().replace("+", "%2B"));
+    }
+
+    /**
+     * Returns the source of a page pdf for the content server: the resolved page files in request order, separated by
+     * <code>$</code>.
+     *
+     * @param resolved resolved page files
+     * @return the file uri of the joined paths
+     * @should join all resolved pages
+     */
+    public static URI pdfSourceURI(ResolvedMediaFile resolved) {
+        return Paths.get(resolved.paths().stream().map(String::valueOf).collect(Collectors.joining(MULTI_FILE_SEPARATOR))).toUri();
+    }
+
+    /**
+     * Rejects files that are not gif files, so that the original file route cannot deliver other images in full resolution.
+     *
+     * @param resolved resolved image
+     * @throws ContentLibException if the file cannot be read
+     * @throws NotFoundException if the file is no gif file
+     */
+    public static void requireGif(ResolvedMediaFile resolved) throws ContentLibException {
+        try {
+            if (!MediaPaths.isGif(resolved.path())) {
+                throw new NotFoundException("Not a gif file");
+            }
+        } catch (IOException e) {
+            throw new ContentLibException("Image file cannot be read", e);
+        }
+    }
+
+    /**
+     * Sets the watermark footer of a record page as content server parameters if the request asks for it with
+     * {@value WatermarkHandler#PARAM_FOOTER}<code>=true</code>.
+     *
+     * <p>The client only chooses whether the footer of the page is wanted. Footer variant and text are taken from the index; the request
+     * parameters that would choose them, or switch the watermark off, never reach the content server.
+     *
+     * @param resolved resolved page image
+     */
+    public void addPageFooter(ResolvedMediaFile resolved) {
+        addPageFooter(resolved, MediaDeliveryHandlers.forRequest(request).getFooter());
+    }
+
+    /**
+     * Sets the watermark footer of a record page as content server parameters; see {@link #addPageFooter(ResolvedMediaFile)}.
+     *
+     * @param resolved resolved page image
+     * @param footer watermark handler that reads footer variant and text
+     * @should set footer parameters from the index when requested
+     * @should not set footer parameters without request
+     */
+    void addPageFooter(ResolvedMediaFile resolved, WatermarkHandler footer) {
+        if (request == null || context == null || !Boolean.parseBoolean(request.getParameter(WatermarkHandler.PARAM_FOOTER))) {
+            return;
+        }
+        try {
+            footer.getFooterParameters(resolved.pi(), resolved.indexedNames().get(0))
+                    .forEach((name, value) -> context.setProperty(PROPERTY_PREFIX_PARAMETER + name, value));
+        } catch (IndexUnreachableException | PresentationException | DAOException e) {
+            // The content server still draws the configured default footer
+            logger.warn("Watermark footer of the page cannot be determined: {}", e.getMessage());
+        }
     }
 
     /**

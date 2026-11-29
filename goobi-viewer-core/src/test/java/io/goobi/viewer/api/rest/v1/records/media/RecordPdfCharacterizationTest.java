@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v1.records.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -150,20 +149,20 @@ class RecordPdfCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: in the url the viewer builds the space is encoded as '+'; the access check takes it literally, finds no page and
-     * denies the page range, so no watermark text is passed on.
+     * In the url the viewer builds the space is encoded as '+', which the resolution decodes to the indexed name.
      *
      * @see RecordsFilesImageResource#getPdf()
-     * @verifies return 403 without watermark text for page range with plus encoded space
+     * @verifies return pdf with watermark text for page range with plus encoded space
      */
     @Test
-    void getPdf_shouldReturn403WithoutWatermarkTextForPageRangeWithPlusEncodedSpace() {
+    void getPdf_shouldReturnPdfWithWatermarkTextForPageRangeWithPlusEncodedSpace() {
         String url = pdfUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_TIF);
         assertTrue(url.contains("seite+01.jpg"), url);
         try (Response response = get(url)) {
-            assertEquals(403, response.getStatus());
+            assertEquals(200, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertNull(response.getHeaderString(HEADER_WATERMARK_TEXT));
+            assertEquals(WATERMARK_TEXT, response.getHeaderString(HEADER_WATERMARK_TEXT));
+            assertTrue(startsWith(response.readEntity(byte[].class), "%PDF"));
         }
     }
 

@@ -45,13 +45,11 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Rotation;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
-import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.faces.validators.PIValidator;
-import jakarta.ws.rs.BadRequestException;
 
 /**
  * Utility class for constructing and parsing IIIF Image API and Presentation API URLs.
@@ -249,13 +247,30 @@ public class IIIFUrlHandler {
             logger.debug("Not creating IIIF url for file {} of invalid record identifier {}", filename, pi);
             return false;
         }
-        try {
-            RecordsFilesImageResource.requireValidFilename(filename);
-            return true;
-        } catch (BadRequestException e) {
+        if (!isValidRecordFileName(filename)) {
             logger.debug("Not creating IIIF url for invalid file name {} of record {}", filename, pi);
             return false;
         }
+        return true;
+    }
+
+    /**
+     * Checks whether a file name can name a file inside the record's media folder. The escape sequences {@code U002F}, {@code U005C},
+     * {@code U003F} and {@code U0025} count as the characters they stand for.
+     *
+     * @param filename name of the image file
+     * @return false if the filename is blank, contains path separators or percent signs (also escaped) or is a dot segment
+     * @should reject path separators and dot segments
+     * @should accept regular filenames
+     */
+    static boolean isValidRecordFileName(String filename) {
+        if (StringUtils.isBlank(filename)) {
+            return false;
+        }
+        String unescaped = filename.replace("U002F", "/").replace("U005C", "\\").replace("U003F", "?").replace("U0025", "%");
+        String trimmed = unescaped.trim();
+        return !(unescaped.contains("/") || unescaped.contains("\\") || unescaped.contains("%") || unescaped.indexOf('\0') >= 0
+                || ".".equals(trimmed) || "..".equals(trimmed));
     }
 
     /**

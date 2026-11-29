@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.v1.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -85,17 +86,16 @@ class ExternalImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: with a configured maximum width for unzoomed images, the zoom check of the image information gets no record
-     * identifier and fails with an unmapped server error.
+     * With a configured maximum width for unzoomed images, image information without a resolved record file offers no zoom.
      *
      * @see ExternalImageResource#getInfoAsJson()
-     * @verifies return 500 for file url in cms media folder when unzoomed image width is limited
+     * @verifies return info without tiles for file url in cms media folder when unzoomed image width is limited
      */
     @Test
-    void getInfoAsJson_shouldReturn500ForFileUrlInCmsMediaFolderWhenUnzoomedImageWidthIsLimited() {
+    void getInfoAsJson_shouldReturnInfoWithoutTilesForFileUrlInCmsMediaFolderWhenUnzoomedImageWidthIsLimited() {
         try (Response response = get(externalUrl(cmsFileUrl()) + INFO)) {
-            assertEquals(500, response.getStatus());
-            assertTrue(response.readEntity(String.class).contains("NullPointerException"));
+            assertEquals(200, response.getStatus());
+            assertFalse(response.readEntity(String.class).contains("\"tiles\""));
         }
     }
 

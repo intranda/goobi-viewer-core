@@ -27,6 +27,7 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_FILES_IMAGE_INFO;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_FILES_IMAGE_PDF;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.ws.rs.core.MediaType;
@@ -144,17 +145,16 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
             String contentLocation = response.getHeaderString("Content-Location");
             byte[] entity = response.readEntity(byte[].class);
             assertEquals(200, status, "Should return status 200. Error message: " + new String(entity));
-            assertEquals("file:///opt/digiverso/viewer/data/2/media/" + PI_SPECIAL_CHARACTERS.replace("+", "%20") + "/"
-                    + FILENAME_SPECIAL_CHARACTERS.replace("+", "%20"), contentLocation);
+            assertNull(contentLocation);
             assertTrue(entity.length >= 5 * 5 * 8 * 3); //entity is at least as long as the image data
         }
     }
 
     /**
-     * @verifies return image data with content location header
+     * @verifies return image data without content location
      */
     @Test
-    void getImage_shouldReturnImageDataWithContentLocation() {
+    void getImage_shouldReturnImageDataWithoutContentLocation() {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_IIIF)
                 .params(PI, FILENAME + ".tif", REGION, SIZE, ROTATION, QUALITY, FORMAT)
                 .build();
@@ -166,7 +166,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
             String contentLocation = response.getHeaderString("Content-Location");
             byte[] entity = response.readEntity(byte[].class);
             assertEquals(200, status, "Should return status 200. Error message: " + new String(entity));
-            assertEquals("file:///opt/digiverso/viewer/data/1/media/" + PI + "/" + FILENAME + ".tif", contentLocation);
+            assertNull(contentLocation);
             assertTrue(entity.length >= 5 * 5 * 8 * 3); //entity is at least as long as the image data
         }
     }

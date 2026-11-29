@@ -27,6 +27,7 @@ import java.net.URISyntaxException;
 import java.util.Optional;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -103,7 +104,7 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         if (!MediaDeliveryHandlers.isUnrestrictedUrl(imageName, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
                 DataManager.getInstance().getConfiguration())) {
             //filtering for accessConditions is done in AccessConditionRequestFilter
-            setRequestParameter(request, FilterTools.isThumbnail(servletRequest));
+            setRequestParameter(request, FilterTools.isThumbnail(servletRequest), imageName);
         }
     }
 
@@ -159,8 +160,9 @@ public class ImageRequestFilter implements ContainerRequestFilter {
     /**
      * @param request the container request context to modify
      * @param isThumb whether the request is for a thumbnail image
+     * @param imageName image file name or url of the request; may be null
      */
-    private static void setRequestParameter(ContainerRequestContext request, boolean isThumb) {
+    private static void setRequestParameter(ContainerRequestContext request, boolean isThumb, String imageName) {
         if (isThumb) {
             request.setProperty("param:compression", "85");
         }
@@ -170,11 +172,21 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         Integer maxHeight = DataManager.getInstance().getConfiguration().getViewerMaxImageHeight();
         request.setProperty("param:maxHeight", maxHeight.toString());
 
-        if (!DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation()) {
+        if (!DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation() || !isRemoteSource(imageName)) {
             request.setProperty("param:disclose-content-location", "false");
-
         }
+    }
 
+    /**
+     * Checks whether the image of a request is read from an http(s) url. Only the location of such an image may be disclosed; the location of a
+     * file of the viewer is a server path.
+     *
+     * @param imageName image file name or url of the request; may be null
+     * @return true if the image name is an http or https url
+     * @should accept http urls only
+     */
+    static boolean isRemoteSource(String imageName) {
+        return imageName != null && (Strings.CI.startsWith(imageName, "http:") || Strings.CI.startsWith(imageName, "https:"));
     }
 
 }

@@ -1,0 +1,407 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.api.rest.media;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.apache.commons.lang3.StringUtils;
+import org.apache.solr.client.solrj.SolrClient;
+import org.apache.solr.client.solrj.SolrRequest;
+import org.apache.solr.client.solrj.SolrServerException;
+import org.apache.solr.common.util.NamedList;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.LicenseType;
+
+/**
+ * Sends raw requests to the record image routes and checks the answers to the attack matrix, independent of the API version.
+ *
+ * <p>Requests are sent with {@link HttpClient}, so that the path reaches the server exactly as given: neither percent-encoded sequences nor
+ * characters like <code>{</code> are interpreted or re-encoded by a client library.
+ */
+public final class RecordImageApiChecks {
+
+    /** IIIF image request of a small image, which the test configuration allows without the zoom privilege for open records. */
+    public static final String IMAGE = "/full/!6,6/0/default.jpg";
+    /** IIIF image request of the largest image that the test configuration counts as unzoomed. */
+    public static final String UNZOOMED_IMAGE = "/full/2,/0/default.jpg";
+    public static final String INFO_JSON = "/info.json";
+    public static final String INFO_XML = "/info.xml";
+    public static final String GIF = "/full.gif";
+    public static final String PDF = "/full.pdf";
+    /** Image base url, which redirects to info.json. */
+    public static final String ROOT = "";
+
+    private static final Set<String> VIEW_PRIVILEGES = Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
+
+    /** All operations of the record image routes. */
+    public static final List<String> OPERATIONS = List.of(IMAGE, INFO_JSON, INFO_XML, GIF, PDF, ROOT);
+
+    /**
+     * Raw (percent-encoded as sent) file name segments that must be rejected with 400 or 404 on every operation of {@link MediaTestRecords#OPEN_PI}.
+     */
+    public static final List<String> ATTACK_NAMES = List.of(
+            // traversal into another record, the configuration and the file system
+            "..U002Fmediatest_restrictedU002Fseite%2001.jpg",
+            "..%2Fmediatest_restricted%2Fseite%2001.jpg",
+            "..%252Fmediatest_restricted%252Fseite%2001.jpg",
+            "subU005C..U005C..U005Cx.tif",
+            "..U002F..U002FetcU002Fhostname.gif",
+            "..U002FconfigU002Fconfig_viewer.gif",
+            "seite%2001.jpgU003Fx.jpg",
+            "..%2F..%2Fetc%2Fhostname.gif",
+            "..U00252Fmediatest_restrictedU00252Fseite%2001.jpg",
+            "%2E%2E",
+            "%2E",
+            // scheme like names
+            "x:U005Cseite%2001.jpg",
+            "x:seite%2001.jpg",
+            "file:%2F%2F%2Fetc%2Fhostname.gif",
+            // Solr injection
+            "a%22%20ORDER:1%20FILENAME:%22%5Cx.tif",
+            "a%22%20*%20%22%5Cx.tif",
+            "a%20*%20%5Cx.xml",
+            "a%20%7B!terms%20f%3DPI_TOPSTRUCT%7Dmediatest_restricted%20%5Cx.xml",
+            "a))%20OR%20(THUMBNAIL:*.jpg",
+            "*.jpg",
+            "seite*.jpg",
+            // not listed in the index of this record
+            "unbekannt_98.jpg",
+            MediaTestRecords.NAME_ON_DISK_NOT_INDEXED,
+            MediaTestRecords.NAME_SINGLE_PAGE);
+
+    /** Raw file name segments with several files, which only the pdf route accepts; all other operations must reject them. */
+    public static final List<String> MULTI_FILE_NAMES = List.of("seite%2001.jpg$00000015.tif", "00000015.tif$anim_13.gif");
+
+    /** Raw file name segments with several files that the pdf route must reject with 400 or 404. */
+    public static final List<String> PDF_ATTACK_NAMES = List.of(
+            "00000015.tif$..U002Fmediatest_restrictedU002Fseite%2001.jpg",
+            "00000015.tif$unbekannt_98.jpg",
+            "00000015.tif$",
+            "$00000015.tif",
+            "00000015.tif$x:seite%2001.jpg");
+
+    /**
+     * Query parameters the content server would read if they reached it; none of them may change the answer.
+     */
+    public static final String CONTENT_SERVER_QUERY = "?imageSource=file:%2F%2F%2Fetc&folder=%2Fetc&pdfSource=%2Fetc&altoSource=%2Fetc"
+            + "&metsSource=%2Fetc&metsFile=file:%2F%2F%2Fetc%2Fpasswd&repository=%2Fetc&ignoreWatermark=true&watermarkText=x&watermarkId=y"
+            + "&maxWidth=100000&maxHeight=100000&compression=1&disclose-content-location=true&ignoreCache=true&config=x&images=%2Fetc";
+
+    /**
+     * Answer of a raw request.
+     *
+     * @param status HTTP status
+     * @param body response body
+     * @param headers response headers
+     */
+    public record Answer(int status, byte[] body, HttpHeaders headers) {
+
+        /**
+         * Returns the body as UTF-8 text.
+         *
+         * @return the body
+         */
+        public String text() {
+            return new String(body, StandardCharsets.UTF_8);
+        }
+
+        /**
+         * Returns the first value of a header.
+         *
+         * @param name header name
+         * @return the value; null if the header is missing
+         */
+        public String header(String name) {
+            return headers.firstValue(name).orElse(null);
+        }
+    }
+
+    private RecordImageApiChecks() {
+    }
+
+    /**
+     * Encodes a file name the way the viewer encodes it in image urls.
+     *
+     * @param name file name
+     * @return the encoded name, space as <code>+</code>
+     */
+    public static String encode(String name) {
+        return URLEncoder.encode(name, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Encodes a file name with the space as <code>%20</code>, as other clients do.
+     *
+     * @param name file name
+     * @return the encoded name
+     */
+    public static String encodePercent(String name) {
+        return encode(name).replace("+", "%20");
+    }
+
+    /**
+     * Returns the raw path of an operation of a record image.
+     *
+     * @param pi record identifier
+     * @param rawName file name segment as sent
+     * @param operation one of {@link #OPERATIONS}
+     * @return path starting with <code>/records/</code>
+     */
+    public static String path(String pi, String rawName, String operation) {
+        return "/records/" + pi + "/files/images/" + rawName + operation;
+    }
+
+    /**
+     * Sends a GET request without following redirects.
+     *
+     * @param baseUri base uri of the test container
+     * @param rawPathAndQuery raw path, optionally with query
+     * @return the answer
+     * @throws IOException if the request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static Answer get(URI baseUri, String rawPathAndQuery) throws IOException, InterruptedException {
+        String base = baseUri.toString().replaceAll("/+$", "");
+        HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + rawPathAndQuery)).GET().build();
+        HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return new Answer(response.statusCode(), response.body(), response.headers());
+    }
+
+    /**
+     * Checks that every attack name is rejected with 400 or 404 on every operation, without disclosing paths.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertAttacksRejected(URI baseUri) throws IOException, InterruptedException {
+        List<String> failures = new ArrayList<>();
+        for (String name : ATTACK_NAMES) {
+            for (String operation : OPERATIONS) {
+                checkRejected(baseUri, path(MediaTestRecords.OPEN_PI, name, operation), failures);
+            }
+        }
+        for (String name : MULTI_FILE_NAMES) {
+            for (String operation : OPERATIONS) {
+                if (!PDF.equals(operation)) {
+                    checkRejected(baseUri, path(MediaTestRecords.OPEN_PI, name, operation), failures);
+                }
+            }
+        }
+        for (String name : PDF_ATTACK_NAMES) {
+            checkRejected(baseUri, path(MediaTestRecords.OPEN_PI, name, PDF), failures);
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    private static void checkRejected(URI baseUri, String path, List<String> failures) throws IOException, InterruptedException {
+        Answer answer = get(baseUri, path);
+        if (answer.status() != 400 && answer.status() != 404) {
+            failures.add(answer.status() + " " + path + ": " + StringUtils.abbreviate(answer.text(), 200));
+        } else if (answer.text().contains("viewer/data") || answer.text().contains("Exception") || answer.header("Content-Location") != null) {
+            failures.add("disclosure " + path + ": " + answer.text());
+        }
+    }
+
+    /**
+     * Checks that every page name of {@link MediaTestRecords#OPEN_PI} is delivered on every operation through the urls the viewer builds, and
+     * that the <code>%20</code> form of the name delivers the same bytes.
+     *
+     * <p>Not checked here: {@link MediaTestRecords#NAME_FAKE_GIF}, whose JPEG content behind a gif name the content server cannot read; the
+     * gif route is checked for gif files only; info.xml, for which the test application has no XML writer, is only checked to pass the
+     * resolution; pdf for {@link MediaTestRecords#NAME_PLUS}, whose name the pdf generation decodes once more.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertLegitimateNamesDelivered(URI baseUri) throws IOException, InterruptedException {
+        List<String> failures = new ArrayList<>();
+        for (String name : MediaTestRecords.OPEN_PAGE_NAMES) {
+            if (MediaTestRecords.NAME_FAKE_GIF.equals(name)) {
+                continue;
+            }
+            for (String operation : List.of(IMAGE, INFO_JSON, INFO_XML, PDF, ROOT)) {
+                if (PDF.equals(operation) && MediaTestRecords.NAME_PLUS.equals(name)) {
+                    continue;
+                }
+                Answer viewerForm = get(baseUri, MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, name, operation));
+                if (INFO_XML.equals(operation)) {
+                    if (Set.of(400, 403, 404).contains(viewerForm.status())) {
+                        failures.add(viewerForm.status() + " " + operation + " " + name);
+                    }
+                    continue;
+                }
+                int expected = ROOT.equals(operation) ? 303 : 200;
+                if (viewerForm.status() != expected) {
+                    failures.add(viewerForm.status() + " " + operation + " " + name);
+                    continue;
+                }
+                if (!PDF.equals(operation) && !ROOT.equals(operation)) {
+                    Answer percentForm = get(baseUri, path(MediaTestRecords.OPEN_PI, encodePercent(name), operation));
+                    if (percentForm.status() != 200 || !Arrays.equals(viewerForm.body(), percentForm.body())) {
+                        failures.add("%20 form " + percentForm.status() + " " + operation + " " + name);
+                    }
+                }
+            }
+        }
+        Answer gif = get(baseUri, MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_GIF, GIF));
+        if (gif.status() != 200) {
+            failures.add(gif.status() + " " + GIF + " " + MediaTestRecords.NAME_GIF);
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
+     * Returns the message of a JSON error body.
+     *
+     * @param answer answer with a JSON error body
+     * @return status and message, e.g. <code>404 File not found</code>
+     */
+    public static String errorOf(Answer answer) {
+        try {
+            JsonNode body = new ObjectMapper().readTree(answer.text());
+            return body.get("status").asInt() + " " + body.get("message").asText();
+        } catch (JsonProcessingException e) {
+            return "no JSON error body: " + answer.text();
+        }
+    }
+
+    /**
+     * Checks that content server query parameters do not change the answer of any operation.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertContentServerParametersIgnored(URI baseUri) throws IOException, InterruptedException {
+        for (String[] request : List.of(new String[] { MediaTestRecords.NAME_TIF, IMAGE }, new String[] { MediaTestRecords.NAME_TIF, INFO_JSON },
+                new String[] { MediaTestRecords.NAME_TIF, INFO_XML }, new String[] { MediaTestRecords.NAME_GIF, GIF },
+                new String[] { MediaTestRecords.NAME_TIF, ROOT })) {
+            String path = path(MediaTestRecords.OPEN_PI, encode(request[0]), request[1]);
+            Answer plain = get(baseUri, path);
+            Answer withParameters = get(baseUri, path + CONTENT_SERVER_QUERY);
+            assertEquals(plain.status(), withParameters.status(), path);
+            assertArrayEquals(plain.body(), withParameters.body(), path);
+            assertEquals(plain.header("Location"), withParameters.header("Location") == null ? null
+                    : withParameters.header("Location").replace(CONTENT_SERVER_QUERY, ""), path);
+            assertFalse(withParameters.headers().map().containsKey("content-location"), path);
+        }
+        String imagePath = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), IMAGE);
+        Answer footer = get(baseUri, imagePath + "?footer=true");
+        assertEquals(200, footer.status());
+        assertArrayEquals(footer.body(), get(baseUri, imagePath + "?footer=true&watermarkText=x&watermarkId=y&ignoreWatermark=true").body());
+        String pdfPath = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), PDF);
+        Answer pdf = get(baseUri, pdfPath + CONTENT_SERVER_QUERY);
+        assertEquals(200, pdf.status());
+        assertTrue(pdf.text().startsWith("%PDF"));
+        assertFalse(pdf.headers().map().containsKey("content-location"));
+    }
+
+    /**
+     * Grants the view privileges, but not the zoom privilege, to everyone for records with the access condition of
+     * {@link MediaTestRecords#RESTRICTED_PI}.
+     *
+     * @throws DAOException if the license type cannot be loaded or saved
+     */
+    public static void grantViewWithoutZoom() throws DAOException {
+        LicenseType licenseType = DataManager.getInstance().getDao().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+        licenseType.getPrivileges().addAll(VIEW_PRIVILEGES);
+        DataManager.getInstance().getDao().updateLicenseType(licenseType);
+    }
+
+    /**
+     * Removes the privileges granted by {@link #grantViewWithoutZoom()}.
+     *
+     * @throws DAOException if the license type cannot be loaded or saved
+     */
+    public static void revokeViewWithoutZoom() throws DAOException {
+        LicenseType licenseType = DataManager.getInstance().getDao().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+        licenseType.getPrivileges().removeAll(VIEW_PRIVILEGES);
+        DataManager.getInstance().getDao().updateLicenseType(licenseType);
+    }
+
+    /**
+     * Counts the requests sent through the wrapped Solr client.
+     */
+    public static final class CountingSolrClient extends SolrClient {
+
+        private static final long serialVersionUID = 1L;
+
+        private final transient SolrClient delegate;
+        private final AtomicInteger requestCount = new AtomicInteger();
+
+        /**
+         * Creates a new CountingSolrClient instance.
+         *
+         * @param delegate client that executes the requests
+         */
+        public CountingSolrClient(SolrClient delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public NamedList<Object> request(SolrRequest<?> request, String collection) throws SolrServerException, IOException {
+            requestCount.incrementAndGet();
+            return delegate.request(request, collection);
+        }
+
+        /**
+         * Returns the number of requests sent so far and resets the counter.
+         *
+         * @return number of requests
+         */
+        public int takeRequestCount() {
+            return requestCount.getAndSet(0);
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
+        }
+    }
+}

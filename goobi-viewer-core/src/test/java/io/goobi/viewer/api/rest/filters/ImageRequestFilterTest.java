@@ -16,7 +16,9 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImageRequestFilterTest {
 
@@ -108,4 +110,16 @@ class ImageRequestFilterTest {
         Mockito.verify(searchIndex, Mockito.never()).getFilename(Mockito.eq(PI), Mockito.anyInt());
     }
 
+    /**
+     * @see ImageRequestFilter#isRemoteSource(String)
+     * @verifies accept http urls only
+     */
+    @Test
+    void isRemoteSource_shouldAcceptHttpUrlsOnly() {
+        assertTrue(ImageRequestFilter.isRemoteSource("https://example.org/image.jpg"));
+        assertTrue(ImageRequestFilter.isRemoteSource("HTTP:U002FU002Fexample.orgU002Fimage.jpg"));
+        assertFalse(ImageRequestFilter.isRemoteSource("00000001.tif"));
+        assertFalse(ImageRequestFilter.isRemoteSource("file:///opt/digiverso/viewer/data/1/media/PPN123/00000001.tif"));
+        assertFalse(ImageRequestFilter.isRemoteSource(null));
+    }
 }

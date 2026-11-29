@@ -29,6 +29,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,11 @@ import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.cache.NoCacheConfiguration;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.api.rest.v1.authentication.UserAvatarResource;
 import io.goobi.viewer.api.rest.v1.cms.CMSMediaImageResource;
@@ -49,6 +55,8 @@ import io.goobi.viewer.api.rest.v2.cms.CMSMediaImageResource3;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -57,6 +65,9 @@ import jakarta.ws.rs.core.Response;
 /**
  * Pins the resource URI, the image URI and the info.json redirect location of all image resources, independent of any base class.
  * The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
+ *
+ * <p>The record image resources deliver the file that the media file resolution resolved for the request, so they have no image URI of
+ * their own; their resource URI is built from the indexed file name.
  */
 class ImageResourceUriPinTest extends AbstractTest {
 
@@ -85,51 +96,49 @@ class ImageResourceUriPinTest extends AbstractTest {
     }
 
     /**
-     * Pins the URIs of the v1 records image resource for a simple filename.
+     * Pins the resource URI and the info.json redirect location of the v1 records image resource for a simple filename.
      */
     @Test
     void recordsFilesImageResourceV1_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        RecordsFilesImageResource resource = new RecordsFilesImageResource(context,
+        RecordsFilesImageResource resource = new RecordsFilesImageResource(resolvedContext(SIMPLE_FILE),
                 request("/api/v1", "/records/PPN123/files/images/" + SIMPLE_FILE), response, "PPN123", SIMPLE_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
-                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif/info.json");
+        assertRecordPins(ImageDeliverySupport.recordImageURI(Version.v1, "PPN123", SIMPLE_FILE), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/00000001.tif");
     }
 
     /**
-     * Pins the URIs of the v1 records image resource for a filename with a plus sign and a space.
+     * Pins the resource URI and the info.json redirect location of the v1 records image resource for an indexed filename with a plus sign and
+     * a space, which are encoded like in the image urls of the viewer.
      */
     @Test
     void recordsFilesImageResourceV1_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        RecordsFilesImageResource resource = new RecordsFilesImageResource(context,
-                request("/api/v1", "/records/PPN123/files/images/IMG+2020%2003.jpg"), response, "PPN123", SPECIAL_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
-                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG+2020+03.jpg/info.json");
+        RecordsFilesImageResource resource = new RecordsFilesImageResource(resolvedContext(SPECIAL_FILE),
+                request("/api/v1", "/records/PPN123/files/images/IMG%2B2020+03.jpg"), response, "PPN123", SPECIAL_FILE, cacheManager);
+        assertRecordPins(ImageDeliverySupport.recordImageURI(Version.v1, "PPN123", SPECIAL_FILE), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG%2B2020+03.jpg");
     }
 
     /**
-     * Pins the URIs of the v2 records image resource for a simple filename.
+     * Pins the resource URI and the info.json redirect location of the v2 records image resource for a simple filename.
      */
     @Test
     void recordsFilesImageResourceV2_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        var resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
-                request("/api/v2", "/records/PPN123/files/images/" + SIMPLE_FILE), response, urlsV2, "PPN123", SIMPLE_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif", "PPN123/00000001.tif",
-                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif/info.json");
+        var resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(resolvedContext(SIMPLE_FILE),
+                request("/api/v2", "/records/PPN123/files/images/" + SIMPLE_FILE), response, "PPN123", SIMPLE_FILE, cacheManager);
+        assertRecordPins(ImageDeliverySupport.recordImageURI(Version.v2, "PPN123", SIMPLE_FILE), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/00000001.tif");
     }
 
     /**
-     * Pins the URIs of the v2 records image resource for a filename with a plus sign and a space.
+     * Pins the resource URI and the info.json redirect location of the v2 records image resource for an indexed filename with a plus sign and
+     * a space, which are encoded like in the image urls of the viewer.
      */
     @Test
     void recordsFilesImageResourceV2_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        var resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(context,
-                request("/api/v2", "/records/PPN123/files/images/IMG+2020%2003.jpg"), response, urlsV2, "PPN123", SPECIAL_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg", "PPN123/IMG%202020%2003.jpg",
-                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG+2020+03.jpg/info.json");
+        var resource = new io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource(resolvedContext(SPECIAL_FILE),
+                request("/api/v2", "/records/PPN123/files/images/IMG%2B2020+03.jpg"), response, "PPN123", SPECIAL_FILE, cacheManager);
+        assertRecordPins(ImageDeliverySupport.recordImageURI(Version.v2, "PPN123", SPECIAL_FILE), resource.redirectToCanonicalImageInfo(),
+                "https://viewer.goobi.io/api/v2/records/PPN123/files/images/IMG%2B2020+03.jpg");
     }
 
     /**
@@ -270,6 +279,21 @@ class ImageResourceUriPinTest extends AbstractTest {
         assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
                 "http://localhost:8080/viewer/api/v1/users/7/avatar/", "file:///{home}/users/avatar/user_7.jpg",
                 "http://localhost:8080/viewer/api/v1/users/7/avatar/info.json");
+    }
+
+    private static void assertRecordPins(URI actualResourceUri, Response redirect, String resourceUri) {
+        assertEquals(resourceUri, actualResourceUri.toString());
+        assertEquals(resourceUri + "/info.json", redirect.getLocation().toString());
+    }
+
+    /**
+     * Returns a request context carrying the resolution of the given record image, as the media file resolution filter stores it.
+     */
+    private static ContainerRequestContext resolvedContext(String indexedName) {
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of(indexedName),
+                List.of(Path.of("/data/media/PPN123", indexedName)), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        return ret;
     }
 
     private void assertPins(URI actualResourceUri, URI actualImageUri, Response redirect, String resourceUri, String imageUri, String location) {

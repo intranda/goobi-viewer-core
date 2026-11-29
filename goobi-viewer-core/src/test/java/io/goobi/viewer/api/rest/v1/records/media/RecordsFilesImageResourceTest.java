@@ -25,11 +25,15 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+
 import org.glassfish.jersey.client.ClientProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
@@ -110,27 +114,12 @@ class RecordsFilesImageResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * @verifies reject path separators and dot segments
-     * @see RecordsFilesImageResource#requireValidFilename
+     * @see ImageDeliverySupport#recordImageURI(Version, String, String)
+     * @verifies encode file name like the viewer
      */
     @Test
-    void requireValidFilename_shouldRejectPathSeparatorsAndDotSegments() {
-        for (String filename : new String[] { "..U002FPPN_CLOSEDU002F00000001.tif", "..U002F..U002FetcU002Fx.jpg", "U002FetcU002Fx.jpg",
-                "..U005Cx.jpg", "../x.jpg", "a/b.jpg", "a\\b.jpg", "..", ".", "http:U002FU002F127.0.0.1U002Fx.jpg",
-                "U0025U0032eU0025U0032eU002Fx.jpg", "%2e%2e%2fx.jpg", "", " ", null }) {
-            assertThrows(BadRequestException.class, () -> RecordsFilesImageResource.requireValidFilename(filename), String.valueOf(filename));
-        }
-    }
-
-    /**
-     * @verifies accept regular filenames
-     * @see RecordsFilesImageResource#requireValidFilename
-     */
-    @Test
-    void requireValidFilename_shouldAcceptRegularFilenames() {
-        for (String filename : new String[] { "00000001.tif", "IMG+20200322+144253.jpg", "file name with spaces.jpg", "a..b.jpg",
-                "00000001" }) {
-            assertEquals(filename, RecordsFilesImageResource.requireValidFilename(filename));
-        }
+    void recordImageURI_shouldEncodeFileNameLikeTheViewer() throws IllegalRequestException {
+        assertEquals("https://viewer.goobi.io/api/v1/records/PPN123/files/images/IMG%2B2020+03%2Ca.jpg",
+                ImageDeliverySupport.recordImageURI(Version.v1, "PPN123", "IMG+2020 03,a.jpg").toString());
     }
 }

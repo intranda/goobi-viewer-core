@@ -92,8 +92,8 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the base name is encoded with '+' for the space and without extension; the image route finds the file by its base
-     * name and delivers it.
+     * Pins current behaviour: the base name is encoded with '+' for the space and without extension; the image route redirects the base name to
+     * the indexed file name, under which the image is delivered.
      *
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
      * @verifies deliver image found by base name for space in file name
@@ -102,11 +102,10 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     void doGet_shouldDeliverImageFoundByBaseNameForSpaceInFileName() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.OPEN_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_SPACE);
         assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/seite+01" + IMAGE_SUFFIX, location);
-        try (Response response = get(location)) {
+        try (Response response = followIndexedNameRedirect(location, MediaTestRecords.OPEN_PI)) {
             assertEquals(200, response.getStatus());
             assertEquals("image/jpeg", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals("private, max-age=77", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertTrue(response.getHeaderString("Content-Location").endsWith("/seite%2001.jpg"));
         }
     }
 
@@ -118,7 +117,7 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     void doGet_shouldRedirectToDeniedImageForRestrictedRecord() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_SPACE);
         assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/seite+01" + IMAGE_SUFFIX, location);
-        try (Response response = get(location)) {
+        try (Response response = followIndexedNameRedirect(location, MediaTestRecords.RESTRICTED_PI)) {
             assertEquals(403, response.getStatus());
             assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
         }
@@ -162,6 +161,19 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     /**
      * Requests the given redirect target, which starts with the configured API url, from the test container.
      */
+    /**
+     * Requests the image url of a base name, which redirects to the indexed name {@link MediaTestRecords#NAME_SPACE}, and follows the redirect.
+     */
+    private Response followIndexedNameRedirect(String location, String pi) {
+        String indexedNameUrl;
+        try (Response response = get(location)) {
+            assertEquals(302, response.getStatus());
+            indexedNameUrl = response.getLocation().getRawPath();
+            assertEquals("/records/" + pi + "/files/images/seite+01.jpg" + IMAGE_SUFFIX, indexedNameUrl);
+        }
+        return target(indexedNameUrl).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get();
+    }
+
     private Response get(String location) {
         assertTrue(location.startsWith(configuredApiUrl()), location);
         String path = "/" + location.substring(configuredApiUrl().length());

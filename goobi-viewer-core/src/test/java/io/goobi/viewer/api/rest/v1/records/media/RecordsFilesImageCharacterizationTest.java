@@ -180,22 +180,21 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the viewer encodes the space as '+'; the access check sees the literal '+', finds no page and treats the open
-     * image as restricted, while the content server decodes the '+' and finds the file.
+     * The viewer encodes the space as '+', which the resolution decodes to the indexed name.
      *
      * @see RecordsFilesImageResource#getInfoAsJson()
-     * @verifies return info without tiles and with auth services for space in file name of open record
+     * @verifies return sizes and tiles for space in file name of open record
      */
     @Test
-    void getInfoAsJson_shouldReturnInfoWithoutTilesAndWithAuthServicesForSpaceInFileNameOfOpenRecord() throws IOException {
+    void getInfoAsJson_shouldReturnSizesAndTilesForSpaceInFileNameOfOpenRecord() throws IOException {
         try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, INFO))) {
             assertEquals(200, response.getStatus());
             assertEquals(CACHE_INFO, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
             JsonNode info = mapper.readTree(response.readEntity(String.class));
             assertTrue(info.has("width"));
             assertTrue(info.has("height"));
-            assertFalse(info.has("tiles"));
-            assertTrue(info.toString().contains("AuthProbeService2"));
+            assertTrue(info.has("tiles"));
+            assertFalse(info.toString().contains("AuthProbeService2"));
         }
     }
 
@@ -256,16 +255,17 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the access check sees the literal '+' of the viewer url, finds no page and denies the open image.
+     * The viewer encodes the space as '+', which the resolution decodes to the indexed name.
      *
      * @see RecordsFilesImageResource#getPdf()
-     * @verifies return 403 for space in file name of open record
+     * @verifies return pdf for space in file name of open record
      */
     @Test
-    void getPdf_shouldReturn403ForSpaceInFileNameOfOpenRecord() {
+    void getPdf_shouldReturnPdfForSpaceInFileNameOfOpenRecord() {
         try (Response response = get(pdfUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE))) {
-            assertEquals(403, response.getStatus());
+            assertEquals(200, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
+            assertTrue(startsWith(response.readEntity(byte[].class), "%PDF"));
         }
     }
 
@@ -316,17 +316,19 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the redirect url is built with the unencoded file name, which is not a valid URI; the redirect is dropped and
-     * the page order number is looked up as file name.
+     * The redirect target names the file like the urls the viewer builds, the space as '+'.
      *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
-     * @verifies return 404 when page order resolves to file name with space
+     * @verifies redirect 302 to encoded file name when page order resolves to file name with space
      */
     @Test
-    void getImage_shouldReturn404WhenPageOrderResolvesToFileNameWithSpace() {
+    void getImage_shouldRedirect302ToEncodedFileNameWhenPageOrderResolvesToFileNameWithSpace() {
         try (Response response = get("/records/" + MediaTestRecords.OPEN_PI + "/files/images/1/full/max/0/default.jpg")) {
-            assertEquals(404, response.getStatus());
+            assertEquals(302, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
+            String target = MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, "/full/max/0/default.jpg");
+            assertEquals(getBaseUri().resolve(target),
+                    response.getLocation());
         }
     }
 
@@ -347,23 +349,18 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: a file name unknown to the index is reported as access denied instead of not found.
-     *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
-     * @verifies return 403 for file name not in index of open record
+     * @verifies return 404 for file name not in index of open record
      */
     @Test
-    void getImage_shouldReturn403ForFileNameNotInIndexOfOpenRecord() {
+    void getImage_shouldReturn404ForFileNameNotInIndexOfOpenRecord() {
         try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, NAME_NOT_INDEXED, SMALL_IMAGE))) {
-            assertEquals(403, response.getStatus());
+            assertEquals(404, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
         }
     }
 
     /**
-     * Pins current behaviour: the image information is not access checked, so an unknown file name ends as not found while the image
-     * request reports access denied.
-     *
      * @see RecordsFilesImageResource#getInfoAsJson()
      * @verifies return 404 for file name not in index of open record
      */
@@ -376,7 +373,7 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the content server falls back to a file with the same base name and another extension.
+     * The resolution falls back to a file with the same base name and another extension; the location of the file is not disclosed.
      *
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies deliver file on disk for indexed name with other extension
@@ -385,29 +382,30 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     void getImage_shouldDeliverFileOnDiskForIndexedNameWithOtherExtension() {
         try (Response response = get(MediaTestRecords.imageUrl(MediaTestRecords.FALLBACK_PI, MediaTestRecords.NAME_FALLBACK_INDEXED, SMALL_IMAGE))) {
             assertEquals(200, response.getStatus());
-            assertTrue(response.getHeaderString("Content-Location").endsWith("/" + MediaTestRecords.NAME_FALLBACK_DISK));
+            assertEquals("image/jpeg", response.getMediaType().toString());
+            assertNull(response.getHeaderString("Content-Location"));
+            assertTrue(response.readEntity(byte[].class).length > 0);
         }
     }
 
     /**
-     * Pins current behaviour: the id and the redirect target encode the comma twice ({@code a%252Cb_03.jpg}), unlike the urls the viewer builds
-     * ({@code a%2Cb_03.jpg}).
+     * The id and the redirect target encode the comma like the urls the viewer builds ({@code a%2Cb_03.jpg}).
      *
      * @see RecordsFilesImageResource#getInfoAsJson()
-     * @verifies use double encoded comma in id and redirect target
+     * @verifies use viewer encoding of comma in id and redirect target
      */
     @Test
-    void getInfoAsJson_shouldUseDoubleEncodedCommaInIdAndRedirectTarget() throws IOException {
+    void getInfoAsJson_shouldUseViewerEncodingOfCommaInIdAndRedirectTarget() throws IOException {
         String baseUrl = MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_COMMA, "");
-        String doubleEncoded = CONFIGURED_API_URL + "/records/" + MediaTestRecords.OPEN_PI + "/files/images/a%252Cb_03.jpg";
+        String encoded = CONFIGURED_API_URL + "/records/" + MediaTestRecords.OPEN_PI + "/files/images/a%2Cb_03.jpg";
         try (Response response = get(baseUrl + INFO)) {
             assertEquals(200, response.getStatus());
             JsonNode info = mapper.readTree(response.readEntity(String.class));
-            assertEquals(doubleEncoded, info.get("@id").asText());
+            assertEquals(encoded, info.get("@id").asText());
         }
         try (Response response = get(baseUrl)) {
             assertEquals(303, response.getStatus());
-            assertEquals(doubleEncoded + INFO, response.getLocation().toString());
+            assertEquals(encoded + INFO, response.getLocation().toString());
         }
     }
 
