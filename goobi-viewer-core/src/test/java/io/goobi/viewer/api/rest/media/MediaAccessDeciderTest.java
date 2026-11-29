@@ -59,6 +59,7 @@ import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
@@ -664,6 +665,31 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(resolution.folders(), copy.folders());
         assertFalse(copy.access().isGranted());
         assertFalse(copy.zoomAllowed());
+    }
+
+    /**
+     * @see MediaAccessDecider#cacheResolution(jakarta.servlet.http.HttpSession, String, CachedResolution)
+     * @verifies store denied resolution with placeholder information serializable
+     */
+    @Test
+    void cacheResolution_shouldStoreDeniedResolutionWithPlaceholderInformationSerializable() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        AccessPermission denied = AccessPermission.denied().setAccessTicketRequired(true);
+        denied.setAccessDeniedPlaceholderInfo(Map.of("en", new AccessDeniedInfoConfig("en", "https://example.org/denied.png", "Denied")));
+        decider.cacheResolution(session, "PRIV_MEDIA|key",
+                new CachedResolution(List.of("a.jpg"), List.of("/data/media/pi/a.jpg"), List.of("/data/media/pi"), denied, false));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(session.getAttribute("PRIV_MEDIA|key"));
+        }
+        CachedResolution copy;
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (CachedResolution) in.readObject();
+        }
+        assertFalse(copy.access().isGranted());
+        assertTrue(copy.access().isAccessTicketRequired());
+        assertTrue(copy.access().getAccessDeniedPlaceholderInfo().isEmpty());
     }
 
     /**

@@ -113,12 +113,14 @@ public class MediaAccessDecider {
     private static final String QUERY_PREFIX_IDDOC = SolrConstants.IDDOC + ":";
 
     /**
-     * Holds a cached resolution in the session. Contains only serializable values, so that sessions can be persisted.
+     * Holds a cached resolution in the session. Contains only serializable values, so that sessions can be persisted: the access decision is
+     * kept without its placeholder information for denied access and without a pending check of a further licensee, which the delivery of
+     * media files does not read.
      *
      * @param indexedNames file names as listed in the index
      * @param paths logical, confined paths as strings
      * @param folders folder each path was confined to, as strings
-     * @param access access decision
+     * @param access access decision, without placeholder information and pending licensee check
      * @param zoomAllowed true if zooming is allowed
      * @param mediaType MIME type of an audio or video file; null for other kinds
      */
@@ -128,7 +130,7 @@ public class MediaAccessDecider {
         private static final long serialVersionUID = -4120396342869935702L;
 
         /**
-         * Creates a new CachedResolution instance with unmodifiable copies of the lists.
+         * Creates a new CachedResolution instance with unmodifiable copies of the lists and a serializable copy of the access decision.
          *
          * @param indexedNames file names as listed in the index
          * @param paths logical, confined paths as strings
@@ -141,6 +143,13 @@ public class MediaAccessDecider {
             indexedNames = List.copyOf(indexedNames);
             paths = List.copyOf(paths);
             folders = List.copyOf(folders);
+            if (access != null) {
+                access = new AccessPermission().setGranted(access.isGranted())
+                        .setAccessTicketRequired(access.isAccessTicketRequired())
+                        .setDownloadTicketRequired(access.isDownloadTicketRequired())
+                        .setRedirect(access.isRedirect())
+                        .setRedirectUrl(access.getRedirectUrl());
+            }
         }
 
         /**
@@ -506,6 +515,7 @@ public class MediaAccessDecider {
      * @param key cache key from {@link #cacheKey(MediaFileKind, RequiredPrivileges, String, String)}
      * @param resolution resolution to cache
      * @should store serializable value
+     * @should store denied resolution with placeholder information serializable
      */
     void cacheResolution(HttpSession session, String key, CachedResolution resolution) {
         AccessConditionUtils.addSessionPermission(key, resolution, session);
