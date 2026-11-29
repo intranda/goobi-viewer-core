@@ -23,6 +23,7 @@ package io.goobi.viewer.servlets;
 
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.util.Optional;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.media.MediaIndexLookup;
 import io.goobi.viewer.controller.DataManager;
 
 /**
@@ -41,12 +43,19 @@ import io.goobi.viewer.controller.DataManager;
  */
 class DFGViewerImageTest extends AbstractTest {
 
-    DFGViewerImage servlet;
+    private static final String PI = "1574750503285_37";
+
+    private DFGViewerImage servlet;
+    private MediaIndexLookup lookup;
 
     @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
-        servlet = new DFGViewerImage();
+        lookup = Mockito.mock(MediaIndexLookup.class);
+        Mockito.when(lookup.findFileNameByBaseName(Mockito.anyString(), Mockito.anyString())).thenReturn(Optional.empty());
+        Mockito.when(lookup.findFileNameByOrder(Mockito.anyString(), Mockito.anyInt())).thenReturn(Optional.empty());
+        Mockito.when(lookup.findFileNameByBaseName(PI, "1575272395963")).thenReturn(Optional.of("1575272395963.tif"));
+        servlet = new DFGViewerImage(lookup);
     }
 
     /**
@@ -58,7 +67,7 @@ class DFGViewerImageTest extends AbstractTest {
 
         String requestUrl = "/1574750503285_37/800/0/1575272395963.jpg";
         String expectedForwardUrl = DataManager.getInstance().getConfiguration().getIIIFApiUrl()
-                + "records/1574750503285_37/files/images/1575272395963/full/800,/0/default.jpg";
+                + "records/1574750503285_37/files/images/1575272395963.tif/full/800,/0/default.jpg";
 
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
@@ -74,10 +83,11 @@ class DFGViewerImageTest extends AbstractTest {
      * @verifies forward to image api url non ascii characters
      */
     @Test
-    public void doGet_shouldForwardToImageApiUrlNonAsciiCharacters() throws ServletException, IOException {
+    public void doGet_shouldForwardToImageApiUrlNonAsciiCharacters() throws Exception {
 
         String filename = "Bilder für eine Ausstellung";
-        String filenameEscaped = URLEncoder.encode(filename, "utf-8");
+        Mockito.when(lookup.findFileNameByBaseName(PI, filename)).thenReturn(Optional.of(filename + ".tif"));
+        String filenameEscaped = URLEncoder.encode(filename + ".tif", "utf-8");
 
         String requestUrl = "/1574750503285_37/800/0/" + filename + ".jpg";
         String expectedForwardUrl = DataManager.getInstance().getConfiguration().getIIIFApiUrl()
@@ -102,7 +112,7 @@ class DFGViewerImageTest extends AbstractTest {
 
         String requestUrl = "/1574750503285_37/max/0/1575272395963.jpg";
         String expectedForwardUrl = DataManager.getInstance().getConfiguration().getIIIFApiUrl()
-                + "records/1574750503285_37/files/images/1575272395963/full/max/0/default.jpg";
+                + "records/1574750503285_37/files/images/1575272395963.tif/full/max/0/default.jpg";
 
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
@@ -112,6 +122,59 @@ class DFGViewerImageTest extends AbstractTest {
         servlet.doGet(request, response);
 
         Mockito.verify(response).sendRedirect(expectedForwardUrl);
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies forward to indexed name of page order
+     */
+    @Test
+    void doGet_shouldForwardToIndexedNameOfPageOrder() throws Exception {
+        Mockito.when(lookup.findFileNameByOrder(PI, 2)).thenReturn(Optional.of(" 00000002.jpg"));
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        Mockito.when(request.getPathInfo()).thenReturn("/" + PI + "/800/0/00000002.jpg");
+
+        servlet.doGet(request, response);
+
+        Mockito.verify(response).sendRedirect(DataManager.getInstance().getConfiguration().getIIIFApiUrl()
+                + "records/" + PI + "/files/images/+00000002.jpg/full/800,/0/default.jpg");
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 404 for unknown file
+     */
+    @Test
+    void doGet_shouldReturn404ForUnknownFile() throws Exception {
+        for (String name : new String[] { "unknown.jpg", "seite*.jpg", "*.jpg", "9999.jpg", "99999999999.jpg", ".jpg" }) {
+            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+            Mockito.when(request.getPathInfo()).thenReturn("/" + PI + "/800/0/" + name);
+
+            servlet.doGet(request, response);
+
+            Mockito.verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, "Image not found");
+            Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
+        }
+        Mockito.verify(lookup).findFileNameByOrder(PI, 9999);
+        Mockito.verify(lookup, Mockito.never()).findFileNameByOrder(Mockito.anyString(), Mockito.intThat(order -> order != 9999));
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 400 for invalid pi
+     */
+    @Test
+    void doGet_shouldReturn400ForInvalidPi() throws Exception {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        Mockito.when(request.getPathInfo()).thenReturn("/PPN*/800/0/1575272395963.jpg");
+
+        servlet.doGet(request, response);
+
+        Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid record identifier");
+        Mockito.verifyNoInteractions(lookup);
     }
 
     /**
@@ -155,7 +218,7 @@ class DFGViewerImageTest extends AbstractTest {
         // With normalization the path collapses to 4 segments and redirect is correct.
         String requestUrl = "/../1574750503285_37/800/0/1575272395963.jpg";
         String expectedForwardUrl = DataManager.getInstance().getConfiguration().getIIIFApiUrl()
-                + "records/1574750503285_37/files/images/1575272395963/full/800,/0/default.jpg";
+                + "records/1574750503285_37/files/images/1575272395963.tif/full/800,/0/default.jpg";
 
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         HttpServletResponse response = Mockito.mock(HttpServletResponse.class);

@@ -24,6 +24,7 @@ package io.goobi.viewer.api.rest.media;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -251,7 +252,7 @@ public final class RecordImageApiChecks {
     /**
      * Checks that names without extension that look like Solr queries are answered with 404 (400 if they violate the name rules) on every
      * operation of an open and a restricted record alike, so that they neither redirect to an indexed name nor reveal whether a query would
-     * match.
+     * match: no answer carries a Location header, and the answers for both records are identical.
      *
      * @param baseUri base uri of the test container
      * @throws IOException if a request fails
@@ -259,20 +260,50 @@ public final class RecordImageApiChecks {
      */
     public static void assertDotlessQueriesNotFound(URI baseUri) throws IOException, InterruptedException {
         List<String> failures = new ArrayList<>();
-        for (String pi : List.of(MediaTestRecords.OPEN_PI, MediaTestRecords.RESTRICTED_PI)) {
-            for (String name : DOTLESS_QUERY_NAMES) {
-                for (String operation : OPERATIONS) {
+        for (String name : DOTLESS_QUERY_NAMES) {
+            for (String operation : OPERATIONS) {
+                Answer open = null;
+                for (String pi : List.of(MediaTestRecords.OPEN_PI, MediaTestRecords.RESTRICTED_PI)) {
                     String path = path(pi, name, operation);
                     Answer answer = get(baseUri, path);
                     // Names with a colon violate the name rules (400); all others are not found (404)
                     int expected = name.contains(":") ? 400 : 404;
-                    if (answer.status() != expected) {
+                    if (answer.status() != expected || answer.header("Location") != null) {
                         failures.add(answer.status() + " " + path + " " + answer.header("Location"));
+                    }
+                    if (open == null) {
+                        open = answer;
+                    } else if (!Arrays.equals(open.body(), answer.body())) {
+                        failures.add("body differs between open and restricted record: " + path);
                     }
                 }
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
+     * Checks that the page order 1 of {@link MediaTestRecords#OPEN_PI} is redirected to the URL-encoded indexed name of the first page on the
+     * image and image information operations, and that an unknown page order is not found.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertPageOrderRedirected(URI baseUri) throws IOException, InterruptedException {
+        for (String operation : List.of(IMAGE, INFO_JSON)) {
+            Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, "1", operation));
+            assertEquals(302, answer.status(), operation);
+            // The media file resolution redirects within the requested API; a redirect to the configured content API url would come from elsewhere
+            assertTrue(answer.header("Location").startsWith(baseUri.toString().replaceAll("/+$", "") + "/records/"), answer.header("Location"));
+            String location = URI.create(answer.header("Location")).getRawPath();
+            assertTrue(location.endsWith(path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_SPACE), operation)), location);
+
+            Answer unknown = get(baseUri, path(MediaTestRecords.OPEN_PI, "9999", operation));
+            assertEquals(404, unknown.status(), operation);
+            assertNull(unknown.header("Location"), operation);
+            assertEquals("404 File not found", errorOf(unknown), operation);
+        }
     }
 
     private static void checkRejected(URI baseUri, String path, List<String> failures) throws IOException, InterruptedException {

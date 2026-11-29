@@ -333,18 +333,16 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the redirect encodes the space as %20, unlike the urls the viewer builds ('+').
-     *
      * @see RecordsFilesImageResource#getInfoAsJson()
-     * @verifies redirect 302 with percent encoded file name when page order given
+     * @verifies redirect 302 to encoded file name of the same api when page order given
      */
     @Test
-    void getInfoAsJson_shouldRedirect302WithPercentEncodedFileNameWhenPageOrderGiven() {
+    void getInfoAsJson_shouldRedirect302ToEncodedFileNameOfTheSameApiWhenPageOrderGiven() {
         try (Response response = get("/records/" + MediaTestRecords.OPEN_PI + "/files/images/1" + INFO)) {
             assertEquals(302, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals(CONFIGURED_API_URL + "/records/" + MediaTestRecords.OPEN_PI + "/files/images/seite%2001.jpg" + INFO,
-                    response.getLocation().toString());
+            assertEquals(getBaseUri().resolve(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, INFO)),
+                    response.getLocation());
         }
     }
 

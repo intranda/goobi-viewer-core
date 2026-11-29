@@ -88,6 +88,15 @@ class RecordsFilesImageMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
+     * @verifies redirect page order to the encoded indexed name and answer unknown page order with 404
+     */
+    @Test
+    void getImage_shouldRedirectPageOrderToTheEncodedIndexedNameAndAnswerUnknownPageOrderWith404() throws Exception {
+        RecordImageApiChecks.assertPageOrderRedirected(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies deliver every legitimate name through the viewer url and its percent form
      */
     @Test

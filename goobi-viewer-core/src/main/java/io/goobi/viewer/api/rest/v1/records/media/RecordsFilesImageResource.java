@@ -263,6 +263,7 @@ public class RecordsFilesImageResource {
      * @throws ContentLibException if a parameter is invalid or the image cannot be read
      * @should reject attack names with 400 or 404 on every operation
      * @should answer names without extension that look like queries with 404
+     * @should redirect page order to the encoded indexed name and answer unknown page order with 404
      * @should deliver every legitimate name through the viewer url and its percent form
      * @should ignore content server query parameters
      * @should draw the footer only when requested

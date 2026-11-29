@@ -24,8 +24,10 @@ package io.goobi.viewer.servlets;
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Optional;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
@@ -44,10 +46,13 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType.Colortype;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.RegionRequest;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Rotation;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.media.MediaIndexLookup;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 
 /**
@@ -62,17 +67,32 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
     
     private static final long serialVersionUID = 683037127834153441L;
 
+    /** Index lookup for tests; null in production, where the search index of the application is used at the time of each request. */
+    private final transient MediaIndexLookup lookup;
+
     /**
      * Creates a new DFGViewerImage instance.
      */
     public DFGViewerImage() {
-        super();
+        this(null);
     }
 
     /**
-     * Handles GET requests by redirecting to the corresponding IIIF image API URL.
-     * <p>
-     * The path info must have exactly four segments: {@code /{pi}/{width}/{rotation}/{filename}}.
+     * Creates a new DFGViewerImage instance for testing.
+     *
+     * @param lookup index lookup of the file names
+     */
+    DFGViewerImage(MediaIndexLookup lookup) {
+        super();
+        this.lookup = lookup;
+    }
+
+    /**
+     * Handles GET requests by redirecting to the IIIF image API URL of the indexed page file.
+     *
+     * <p>The path info must have exactly four segments: {@code /{pi}/{width}/{rotation}/{filename}}. The file is looked up in the index by the
+     * base name of the requested file name, which the DFG viewer requests with its own extension, and else, if the base name is a number, by
+     * page order. The redirect names the indexed file directly; the image route decides access to it.
      *
      * @param request the HTTP request
      * @param response the HTTP response
@@ -81,6 +101,15 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      * @should forward to image api url
      * @should forward to image api url non ascii characters
      * @should forward to image api url max width
+     * @should forward to indexed name of page order
+     * @should redirect to indexed name of base name
+     * @should redirect to encoded indexed name for space in file name
+     * @should redirect to indexed name of page order
+     * @should redirect to denied image for restricted record
+     * @should redirect once to indexed name for comma in file name of restricted record
+     * @should not match wildcard names
+     * @should return 404 for unknown file
+     * @should return 400 for invalid pi
      * @should return 400 when path info is blank
      * @should return 400 when path has wrong segment count
      * @should normalize traversal segments before processing
@@ -90,11 +119,7 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
 
         String pathInfo = request.getPathInfo();
         if (StringUtils.isBlank(pathInfo)) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing image path");
-            } catch (IOException e) {
-                logger.error(e.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing image path");
             return;
         }
 
@@ -102,47 +127,71 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
         Path path = Paths.get(pathInfo).normalize();
 
         if (path.getNameCount() != 4) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image path format");
-            } catch (IOException e) {
-                logger.error(e.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid image path format");
             return;
         }
 
         String pi = path.getName(0).toString();
-        String id = FilenameUtils.getBaseName(path.getName(3).toString());
+        String fileName = path.getName(3).toString();
         String widthString = path.getName(1).toString();
         String rotation = path.getName(2).toString();
+        if (!PIValidator.validatePi(pi)) {
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid record identifier");
+            return;
+        }
 
         try {
-            String idUrl = URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
+            Scale scale = parseScale(widthString);
+            Optional<String> indexedName = findIndexedName(pi, FilenameUtils.getBaseName(fileName));
+            if (indexedName.isEmpty()) {
+                sendError(response, HttpServletResponse.SC_NOT_FOUND, "Image not found");
+                return;
+            }
+            String nameUrl = URLEncoder.encode(indexedName.get(), StandardCharsets.UTF_8);
 
             String baseUri = DataManager.getInstance()
                     .getRestApiManager()
                     .getContentApiManager()
-                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(pi, idUrl).build())
-                    .orElse(DataManager.getInstance().getConfiguration().getRestApiUrl() + "image/" + pi + "/" + idUrl);
+                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(pi, nameUrl).build())
+                    .orElse(DataManager.getInstance().getConfiguration().getRestApiUrl() + "image/" + pi + "/" + nameUrl);
 
-            Scale scale = parseScale(widthString);
-            String format = FilenameUtils.getExtension(path.getName(3).toString());
+            String format = FilenameUtils.getExtension(fileName);
             String uri = BeanUtils.getImageDeliveryBean()
                     .getIiif()
                     .getIIIFImageUrl(baseUri, RegionRequest.FULL, scale, new Rotation(rotation), Colortype.DEFAULT,
                             ImageFileFormat.getImageFileFormatFromFileExtension(format));
             response.sendRedirect(uri);
         } catch (IllegalRequestException e) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Size parameter must be a number, but is: " + widthString);
-            } catch (IOException e1) {
-                logger.error(e1.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Size parameter must be a number, but is: " + widthString);
+        } catch (IndexUnreachableException e) {
+            logger.error("DFG viewer image cannot be resolved, index unreachable: {}", e.getMessage());
+            sendError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Service unavailable");
+        } catch (PresentationException e) {
+            logger.error("DFG viewer image cannot be resolved: {}", e.getMessage());
+            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Image cannot be resolved");
         } catch (ViewerConfigurationException | ServiceNotImplementedException | IOException e) {
-            try {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
-            } catch (IOException e1) {
-                logger.error(e1.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+        }
+    }
+
+    /**
+     * Returns the indexed name of the page file with the given base name or, if there is none and the base name is a number, of the page with
+     * that order.
+     */
+    private Optional<String> findIndexedName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
+        MediaIndexLookup indexLookup = lookup != null ? lookup : new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        Optional<String> ret = indexLookup.findFileNameByBaseName(pi, baseName);
+        if (ret.isEmpty() && baseName.matches("\\d{1,9}")) {
+            ret = indexLookup.findFileNameByOrder(pi, Integer.parseInt(baseName));
+        }
+        return ret;
+    }
+
+    private static void sendError(HttpServletResponse response, int status, String message) {
+        try {
+            response.sendError(status, message);
+        } catch (IOException e) {
+            logger.error(e.getMessage());
         }
     }
 

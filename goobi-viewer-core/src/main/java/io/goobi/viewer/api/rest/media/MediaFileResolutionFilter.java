@@ -74,10 +74,10 @@ import jakarta.ws.rs.ext.Provider;
 /**
  * Resolves the media file of every resource method bound with {@link MediaFileBinding} before the method runs, and decides access to it.
  *
- * <p>The kind and the name of the file name path parameter are read from the {@link MediaFileBinding} of the matched method, or else of its
- * class; the <code>kind</code> of the binding on this filter class has no meaning, Jersey binds by annotation type only. The file name is
- * passed to {@link MediaFileResolver} as the raw, still percent-encoded path parameter, so that it is decoded exactly once. Kinds whose file
- * name consists of several path parameters get them joined with <code>/</code> in this order:
+ * <p>The kind and the name of the file name path parameter are read from the {@link MediaFileBinding} of the matched method, or else of its class
+ * (see {@link MediaFileBindings}); the <code>kind</code> of the binding on this filter class has no meaning, Jersey binds by annotation type only.
+ * The file name is passed to {@link MediaFileResolver} as the raw, still percent-encoded path parameter, so that it is decoded exactly once. Kinds
+ * whose file name consists of several path parameters get them joined with <code>/</code> in this order:
  * <ul>
  * <li>{@link MediaFileKind#OBJECT_3D_AUX}: file name parameter (model), <code>subfolder</code>, <code>subsubfolder</code>,
  * <code>auxfilename</code>; missing parameters are skipped</li>
@@ -237,7 +237,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
     @Override
     public void filter(ContainerRequestContext request) {
         Method method = resourceInfo.getResourceMethod();
-        MediaFileBinding binding = binding(method, resourceInfo.getResourceClass());
+        MediaFileBinding binding = MediaFileBindings.find(method, resourceInfo.getResourceClass()).orElse(null);
         if (binding == null || binding.kind() == MediaFileKind.EXTERNAL_IMAGE) {
             logger.error("Media file resolution is not applicable to resource method {}", method);
             abort(request, Status.INTERNAL_SERVER_ERROR);
@@ -352,13 +352,6 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         }
         response.getHeaders().remove(HttpHeaders.CONTENT_LOCATION);
         response.setEntity(errorMessage(status), new Annotation[0], MediaType.APPLICATION_JSON_TYPE);
-    }
-
-    private static MediaFileBinding binding(Method method, Class<?> resourceClass) {
-        if (method != null && method.isAnnotationPresent(MediaFileBinding.class)) {
-            return method.getAnnotation(MediaFileBinding.class);
-        }
-        return resourceClass != null ? resourceClass.getAnnotation(MediaFileBinding.class) : null;
     }
 
     private static Map<String, String> firstValues(MultivaluedMap<String, String> params) {

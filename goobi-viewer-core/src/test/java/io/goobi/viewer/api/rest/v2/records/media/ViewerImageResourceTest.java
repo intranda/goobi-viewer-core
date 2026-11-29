@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.glassfish.jersey.client.ClientProperties;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,12 +100,24 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     @Test
     void redirectToCanonicalImageInfo_shouldRedirectFromBaseUrlToInfoJson() {
         String url = urls.path(RECORDS_FILES_IMAGE).params(PI, FILENAME).build();
-        String id = urls.path(RECORDS_FILES_IMAGE_INFO).params(PI, FILENAME + ".tif").build();
+        // The page order is redirected to the image base url of the indexed name, which redirects to its info.json
+        String indexedUrl = "/records/" + PI + "/files/images/" + FILENAME + ".tif";
         try (Response response = target(url)
+                .property(ClientProperties.FOLLOW_REDIRECTS, false)
                 .request()
                 .accept(MediaType.APPLICATION_JSON)
                 .get()) {
             assertEquals(302, response.getStatus(), "Should return status 302");
+            assertTrue(response.getHeaderString("Location").endsWith(indexedUrl),
+                    "Expected \"" + indexedUrl + "\". But was \"" + response.getHeaderString("Location") + "\"");
+        }
+        String id = urls.path(RECORDS_FILES_IMAGE_INFO).params(PI, FILENAME + ".tif").build();
+        try (Response response = target(indexedUrl)
+                .property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .get()) {
+            assertEquals(303, response.getStatus(), "Should return status 303");
             assertTrue(response.getHeaderString("Location").endsWith(id),
                     "Expected \"" + id + "\". But was \"" + response.getHeaderString("Location") + "\"");
         }

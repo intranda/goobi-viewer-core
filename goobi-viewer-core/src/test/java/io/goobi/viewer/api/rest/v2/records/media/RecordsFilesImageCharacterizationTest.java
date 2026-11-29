@@ -74,8 +74,6 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     private static final String CACHE_NO_STORE = "no-store";
 
     private static final String CONFIGURED_API_URL = "https://viewer.goobi.io/api/v2";
-    /** The page order redirect of image information requests points to the v1 API. */
-    private static final String CONFIGURED_V1_API_URL = "https://viewer.goobi.io/api/v1";
 
     @BeforeEach
     @Override
@@ -290,19 +288,16 @@ class RecordsFilesImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the redirect of a v2 request points to the v1 API and encodes the space as %20, unlike the urls the viewer
-     * builds ('+').
-     *
      * @see RecordsFilesImageResource#getInfoAsJson()
-     * @verifies redirect 302 to v1 url with percent encoded file name when page order given
+     * @verifies redirect 302 to encoded file name of the same api when page order given
      */
     @Test
-    void getInfoAsJson_shouldRedirect302ToV1UrlWithPercentEncodedFileNameWhenPageOrderGiven() {
+    void getInfoAsJson_shouldRedirect302ToEncodedFileNameOfTheSameApiWhenPageOrderGiven() {
         try (Response response = get("/records/" + MediaTestRecords.OPEN_PI + "/files/images/1" + INFO)) {
             assertEquals(302, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals(CONFIGURED_V1_API_URL + "/records/" + MediaTestRecords.OPEN_PI + "/files/images/seite%2001.jpg" + INFO,
-                    response.getLocation().toString());
+            assertEquals(getBaseUri().resolve(MediaTestRecords.imageUrl(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, INFO)),
+                    response.getLocation());
         }
     }
 

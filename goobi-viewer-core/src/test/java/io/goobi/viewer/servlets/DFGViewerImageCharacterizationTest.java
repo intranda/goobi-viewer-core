@@ -47,7 +47,7 @@ import jakarta.ws.rs.core.Response;
  * leads to.
  *
  * <p>The tests need the synthetic mediatest records (see {@link MediaTestRecords}) in the Solr index and their files in the data repository
- * named by the index. Tests whose Javadoc says "pins current behaviour" describe behaviour that is arguably defective and is expected to change.
+ * named by the index.
  *
  * <p>The redirect target is requested from the v1 REST API of the test container. Requests are made from localhost, so full access for localhost
  * is switched off. The test configuration limits delivered images to 6x7 pixels, so the DFG requests ask for a width of 5 pixels.
@@ -67,24 +67,17 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the extension of the requested file is dropped; the base name {@code 00000015} is then read as page order 15, whose
-     * file happens to be {@code 00000015.tif}, so the image is found through a second redirect.
+     * The DFG viewer requests the file with its own extension; the servlet redirects to the indexed file with the same base name.
      *
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
-     * @verifies redirect to image url without extension
+     * @verifies redirect to indexed name of base name
      */
     @Test
-    void doGet_shouldRedirectToImageUrlWithoutExtension() throws ServletException, IOException {
+    void doGet_shouldRedirectToIndexedNameOfBaseName() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.OPEN_PI + "/" + WIDTH + "/0/00000015.jpg");
-        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/00000015" + IMAGE_SUFFIX, location);
-        String pageOrderUrl;
+        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/" + MediaTestRecords.NAME_TIF + IMAGE_SUFFIX,
+                location);
         try (Response response = get(location)) {
-            assertEquals(302, response.getStatus());
-            assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            pageOrderUrl = response.getLocation().getRawPath();
-            assertEquals("/records/" + MediaTestRecords.OPEN_PI + "/files/images/" + MediaTestRecords.NAME_TIF + IMAGE_SUFFIX, pageOrderUrl);
-        }
-        try (Response response = target(pageOrderUrl).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
             assertEquals(200, response.getStatus());
             assertEquals("image/jpeg", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals("private, max-age=77", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
@@ -92,20 +85,30 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the base name is encoded with '+' for the space and without extension; the image route redirects the base name to
-     * the indexed file name, under which the image is delivered.
-     *
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
-     * @verifies deliver image found by base name for space in file name
+     * @verifies redirect to encoded indexed name for space in file name
      */
     @Test
-    void doGet_shouldDeliverImageFoundByBaseNameForSpaceInFileName() throws ServletException, IOException {
+    void doGet_shouldRedirectToEncodedIndexedNameForSpaceInFileName() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.OPEN_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_SPACE);
-        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/seite+01" + IMAGE_SUFFIX, location);
-        try (Response response = followIndexedNameRedirect(location, MediaTestRecords.OPEN_PI)) {
+        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/seite+01.jpg" + IMAGE_SUFFIX, location);
+        try (Response response = get(location)) {
             assertEquals(200, response.getStatus());
             assertEquals("image/jpeg", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals("private, max-age=77", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
+        }
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies redirect to indexed name of page order
+     */
+    @Test
+    void doGet_shouldRedirectToIndexedNameOfPageOrder() throws ServletException, IOException {
+        String location = redirect("/" + MediaTestRecords.OPEN_PI + "/" + WIDTH + "/0/00000002.jpg");
+        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.OPEN_PI + "/files/images/+00000002.jpg" + IMAGE_SUFFIX, location);
+        try (Response response = get(location)) {
+            assertEquals(200, response.getStatus());
         }
     }
 
@@ -116,32 +119,43 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     @Test
     void doGet_shouldRedirectToDeniedImageForRestrictedRecord() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_SPACE);
-        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/seite+01" + IMAGE_SUFFIX, location);
-        try (Response response = followIndexedNameRedirect(location, MediaTestRecords.RESTRICTED_PI)) {
+        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/seite+01.jpg" + IMAGE_SUFFIX, location);
+        try (Response response = get(location)) {
             assertEquals(403, response.getStatus());
             assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
         }
     }
 
     /**
-     * For a comma in the file name the image route redirects the base name to the indexed file name, which is denied for the restricted record.
+     * For a comma in the file name the servlet redirects once, directly to the indexed file name, which is denied for the restricted record.
      *
      * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
-     * @verifies redirect to indexed name for comma in file name of restricted record
+     * @verifies redirect once to indexed name for comma in file name of restricted record
      */
     @Test
-    void doGet_shouldRedirectToIndexedNameForCommaInFileNameOfRestrictedRecord() throws ServletException, IOException {
+    void doGet_shouldRedirectOnceToIndexedNameForCommaInFileNameOfRestrictedRecord() throws ServletException, IOException {
         String location = redirect("/" + MediaTestRecords.RESTRICTED_PI + "/" + WIDTH + "/0/" + MediaTestRecords.NAME_COMMA);
-        String path = "/records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/a%2Cb_03" + IMAGE_SUFFIX;
-        assertEquals(configuredApiUrl() + path.substring(1), location);
-        String indexedNamePath = "/records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/a%2Cb_03.jpg" + IMAGE_SUFFIX;
+        assertEquals(configuredApiUrl() + "records/" + MediaTestRecords.RESTRICTED_PI + "/files/images/a%2Cb_03.jpg" + IMAGE_SUFFIX, location);
         try (Response response = get(location)) {
-            assertEquals(302, response.getStatus());
-            assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals(indexedNamePath, response.getLocation().getRawPath());
-        }
-        try (Response response = target(indexedNamePath).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
             assertEquals(403, response.getStatus());
+        }
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies not match wildcard names
+     */
+    @Test
+    void doGet_shouldNotMatchWildcardNames() throws ServletException, IOException {
+        for (String pi : new String[] { MediaTestRecords.OPEN_PI, MediaTestRecords.RESTRICTED_PI }) {
+            for (String name : new String[] { "seite*.jpg", "a*.jpg", "*.jpg", "x OR PI_TOPSTRUCT:*.jpg", "9999.jpg" }) {
+                HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+                HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+                Mockito.when(request.getPathInfo()).thenReturn("/" + pi + "/800/0/" + name);
+                new DFGViewerImage().doGet(request, response);
+                Mockito.verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, "Image not found");
+                Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
+            }
         }
     }
 
@@ -165,19 +179,6 @@ class DFGViewerImageCharacterizationTest extends AbstractRestApiTest {
     /**
      * Requests the given redirect target, which starts with the configured API url, from the test container.
      */
-    /**
-     * Requests the image url of a base name, which redirects to the indexed name {@link MediaTestRecords#NAME_SPACE}, and follows the redirect.
-     */
-    private Response followIndexedNameRedirect(String location, String pi) {
-        String indexedNameUrl;
-        try (Response response = get(location)) {
-            assertEquals(302, response.getStatus());
-            indexedNameUrl = response.getLocation().getRawPath();
-            assertEquals("/records/" + pi + "/files/images/seite+01.jpg" + IMAGE_SUFFIX, indexedNameUrl);
-        }
-        return target(indexedNameUrl).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get();
-    }
-
     private Response get(String location) {
         assertTrue(location.startsWith(configuredApiUrl()), location);
         String path = "/" + location.substring(configuredApiUrl().length());
