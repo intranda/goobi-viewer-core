@@ -40,10 +40,12 @@ import java.nio.file.Files;
 import java.net.URLDecoder;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 
@@ -52,6 +54,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
+import com.lowagie.text.pdf.PdfDictionary;
+import com.lowagie.text.pdf.PdfName;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.cache.NoCacheConfiguration;
@@ -59,7 +66,10 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
+import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
@@ -76,6 +86,11 @@ import jakarta.ws.rs.core.UriInfo;
 
 class ImageDeliverySupportTest {
 
+    private static final Path DEFAULT_CONTENT_SERVER_CONFIG = Path.of("src/test/resources/config_contentServer.xml");
+    /** Names the content server would decode once more if they were passed unencoded. */
+    private static final List<String> PDF_SOURCE_NAMES = List.of("a%20b.jpg", "x#1.jpg", "100%.jpg", "seite 01.jpg", "Übersicht.jpg",
+            "l'image (4).jpg", "a&b=c@d!.jpg", "x;y?.jpg");
+
     @TempDir
     Path tempDir;
 
@@ -91,6 +106,7 @@ class ImageDeliverySupportTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        AbstractTest.installContentServerConfiguration(DEFAULT_CONTENT_SERVER_CONFIG);
         Path file = tempDir.resolve("sample.tif");
         ImageIO.write(new BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB), "tiff", file.toFile());
         sample = file.toUri();
@@ -302,6 +318,163 @@ class ImageDeliverySupportTest {
                 RequiredPrivileges.of(), true);
         assertEquals("/data/media/PPN123/x y.jpg$/data/media/PPN123/z.tif",
                 PathConverter.getPath(ImageDeliverySupport.pdfSourceURI(resolved)).toString());
+    }
+
+    /**
+     * The content server must open exactly the resolved files, also for names it would otherwise decode once more.
+     *
+     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
+     * @verifies encode percent plus and hash of each path
+     */
+    @Test
+    void pdfSourceURI_shouldEncodePercentPlusAndHashOfEachPath() throws Exception {
+        List<Path> paths = PDF_SOURCE_NAMES.stream().map(name -> Path.of("/data/media/PPN123", name)).toList();
+        URI uri = ImageDeliverySupport.pdfSourceURI(pagePdf(paths));
+
+        // Same steps as IiifDelivery#pdf and PdfService#singleImagePdfWriter
+        SinglePdfRequest pdfRequest = new SinglePdfRequest(PathConverter.getPath(uri).toString(), new HashMap<>());
+        List<Path> opened = new ArrayList<>();
+        for (PageSource pageSource : pdfRequest.getPageSources()) {
+            opened.add(PathConverter.getPath(pageSource.getImageUri()));
+        }
+        assertEquals(paths, opened);
+    }
+
+    /**
+     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
+     * @verifies reject path containing separator
+     */
+    @Test
+    void pdfSourceURI_shouldRejectPathContainingSeparator() {
+        ResolvedMediaFile resolved = pagePdf(List.of(Path.of("/data/media/PPN123/a.jpg"), Path.of("/data/media/PPN123/b$c.jpg")));
+        assertThrows(IllegalArgumentException.class, () -> ImageDeliverySupport.pdfSourceURI(resolved));
+    }
+
+    /**
+     * Each requested file has a lookalike with the name the content server would produce by decoding the name once more; all images have
+     * different sizes.
+     *
+     * @see ImageDeliverySupport#pdf(URI)
+     * @verifies render exactly the files of the page pdf source
+     */
+    @Test
+    void pdf_shouldRenderExactlyTheFilesOfThePagePdfSource() throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
+        writeImage(folder.resolve("a%20b.jpg"), 60, 20, "jpg");
+        writeImage(folder.resolve("a b.jpg"), 20, 60, "jpg");
+        writeImage(folder.resolve("x#1.jpg"), 70, 20, "jpg");
+        writeImage(folder.resolve("x.jpg"), 20, 70, "jpg");
+        writeImage(folder.resolve("100%.jpg"), 80, 20, "jpg");
+        writeImage(folder.resolve("seite 01.jpg"), 90, 20, "jpg");
+        writeImage(folder.resolve("Übersicht.jpg"), 100, 20, "jpg");
+        List<Path> paths = Stream.of("a%20b.jpg", "x#1.jpg", "100%.jpg", "seite 01.jpg", "Übersicht.jpg").map(folder::resolve).toList();
+        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
+        Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.resolve("media").toUri().toString());
+
+        StreamingOutput output = new ImageDeliverySupport(request, context, noCache).pdf(ImageDeliverySupport.pdfSourceURI(pagePdf(paths)));
+        assertEquals(List.of("60x20", "70x20", "80x20", "90x20", "100x20"), imageSizes(render(output)));
+    }
+
+    /**
+     * The image reader of the content server URL-decodes the file uri of a page, so a <code>+</code> of the file name is read as a space
+     * whatever the source uri carries; this is why the media file resolution does not resolve page pdf files with a <code>+</code>.
+     *
+     * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
+     * @verifies leave plus sign to be read as space by the content server
+     */
+    @Test
+    void pdfSourceURI_shouldLeavePlusSignToBeReadAsSpaceByTheContentServer() throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
+        writeImage(folder.resolve("03+04_11.jpg"), 60, 20, "jpg");
+        writeImage(folder.resolve("03 04_11.jpg"), 20, 60, "jpg");
+        Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
+        Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.resolve("media").toUri().toString());
+
+        URI source = ImageDeliverySupport.pdfSourceURI(pagePdf(List.of(folder.resolve("03+04_11.jpg"))));
+        assertEquals(List.of("20x60"), imageSizes(render(new ImageDeliverySupport(request, context, noCache).pdf(source))));
+    }
+
+    /**
+     * The content server derives the ALTO file from the image path relative to the image source, so the logical path through the folder link
+     * must be passed, not the real path of the linked folder.
+     *
+     * @see ImageDeliverySupport#pdf(URI)
+     * @verifies include the alto text of a page in a linked record folder
+     */
+    @Test
+    void pdf_shouldIncludeTheAltoTextOfAPageInALinkedRecordFolder() throws Exception {
+        Path media = Files.createDirectories(tempDir.resolve("media"));
+        writeImage(Files.createDirectories(media.resolve("PPN123")).resolve("00000001.jpg"), 300, 200, "jpg");
+        Files.createSymbolicLink(media.resolve("PPN123_001"), Path.of("PPN123"));
+        Path alto = tempDir.resolve("alto");
+        writeAlto(Files.createDirectories(alto.resolve("PPN123_001")).resolve("00000001.xml"), "Verknuepft");
+        writeAlto(Files.createDirectories(alto.resolve("PPN123")).resolve("00000001.xml"), "Eigen");
+        Path serverConfig = tempDir.resolve("config_contentServer.xml");
+        Files.writeString(serverConfig, Files.readString(DEFAULT_CONTENT_SERVER_CONFIG, StandardCharsets.UTF_8)
+                .replace("<defaultRepositoryPathAlto value=\"file:///opt/digiverso/viewer/alto/\" usage=\"false\"/>",
+                        "<defaultRepositoryPathAlto value=\"file:///opt/digiverso/viewer/alto/\" usage=\"true\"/>"),
+                StandardCharsets.UTF_8);
+        AbstractTest.installContentServerConfiguration(serverConfig);
+        try {
+            Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource", "param:altoSource"));
+            Mockito.when(context.getProperty("param:imageSource")).thenReturn(media.toUri().toString());
+            Mockito.when(context.getProperty("param:altoSource")).thenReturn(alto.toUri().toString());
+            URI source = ImageDeliverySupport.pdfSourceURI(pagePdf(List.of(media.resolve("PPN123_001/00000001.jpg"))));
+
+            PdfReader reader = new PdfReader(render(new ImageDeliverySupport(request, context, noCache).pdf(source)));
+            try {
+                String text = new PdfTextExtractor(reader).getTextFromPage(1);
+                assertTrue(text.contains("Verknuepft"), text);
+                assertFalse(text.contains("Eigen"), text);
+            } finally {
+                reader.close();
+            }
+        } finally {
+            AbstractTest.installContentServerConfiguration(DEFAULT_CONTENT_SERVER_CONFIG);
+        }
+    }
+
+    private static ResolvedMediaFile pagePdf(List<Path> paths) {
+        return new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_PDF, paths.stream().map(path -> path.getFileName().toString()).toList(), paths,
+                null, AccessPermission.granted(), RequiredPrivileges.of(), true);
+    }
+
+    private static void writeImage(Path file, int width, int height, String format) throws IOException {
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), format, file.toFile());
+    }
+
+    private static void writeAlto(Path file, String word) throws IOException {
+        Files.writeString(file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<alto xmlns=\"http://www.loc.gov/standards/alto/ns-v2#\">"
+                + "<Layout><Page ID=\"p1\" WIDTH=\"300\" HEIGHT=\"200\" PHYSICAL_IMG_NR=\"1\"><PrintSpace HPOS=\"0\" VPOS=\"0\" WIDTH=\"300\""
+                + " HEIGHT=\"200\"><TextBlock ID=\"b1\" HPOS=\"10\" VPOS=\"10\" WIDTH=\"280\" HEIGHT=\"50\"><TextLine ID=\"l1\" HPOS=\"10\""
+                + " VPOS=\"10\" WIDTH=\"280\" HEIGHT=\"50\"><String ID=\"s1\" CONTENT=\"" + word + "\" HPOS=\"10\" VPOS=\"10\" WIDTH=\"280\""
+                + " HEIGHT=\"50\"/></TextLine></TextBlock></PrintSpace></Page></Layout></alto>\n", StandardCharsets.UTF_8);
+    }
+
+    private static List<String> imageSizes(byte[] pdfBytes) throws IOException {
+        List<String> sizes = new ArrayList<>();
+        PdfReader reader = new PdfReader(pdfBytes);
+        try {
+            for (int i = 1; i <= reader.getNumberOfPages(); i++) {
+                PdfDictionary xObjects = reader.getPageN(i).getAsDict(PdfName.RESOURCES).getAsDict(PdfName.XOBJECT);
+                for (PdfName name : xObjects.getKeys()) {
+                    PdfDictionary xObject = (PdfDictionary) PdfReader.getPdfObject(xObjects.get(name));
+                    if (PdfName.IMAGE.equals(xObject.getAsName(PdfName.SUBTYPE))) {
+                        sizes.add(xObject.getAsNumber(PdfName.WIDTH).intValue() + "x" + xObject.getAsNumber(PdfName.HEIGHT).intValue());
+                    }
+                }
+            }
+        } finally {
+            reader.close();
+        }
+        return sizes;
+    }
+
+    private static byte[] render(StreamingOutput output) throws IOException {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            output.write(out);
+            return out.toByteArray();
+        }
     }
 
     /**

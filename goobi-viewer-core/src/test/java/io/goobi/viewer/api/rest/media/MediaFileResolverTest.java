@@ -61,6 +61,7 @@ import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.SolrConstants;
 
@@ -228,6 +229,37 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(names, resolved.indexedNames());
         assertEquals(names, resolved.paths().stream().map(p -> p.getFileName().toString()).toList());
         assertTrue(resolved.granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found for page pdf part whose path contains the separator or a plus sign
+     */
+    @Test
+    void resolve_shouldThrowNotFoundForPagePdfPartWhosePathContainsTheSeparatorOrAPlusSign() throws Exception {
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, encode(MediaTestRecords.NAME_PLUS)));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF,
+                encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_PLUS)));
+        // The image routes deliver the file
+        assertTrue(resolveImage(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_PLUS).granted());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies require download ticket if any part of page range requires one
+     */
+    @Test
+    void resolve_shouldRequireDownloadTicketIfAnyPartOfPageRangeRequiresOne() throws Exception {
+        MediaAccessDecider decider = Mockito.spy(new MediaAccessDecider());
+        Mockito.doReturn(AccessPermission.granted(), AccessPermission.granted().setDownloadTicketRequired(true))
+                .when(decider)
+                .decide(Mockito.any(), Mockito.any(), Mockito.any());
+        String raw = encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_COMMA);
+
+        ResolvedMediaFile resolved = new MediaFileResolver(lookup, decider).resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_PDF, raw));
+
+        assertTrue(resolved.granted());
+        assertTrue(resolved.access().isDownloadTicketRequired());
     }
 
     /**

@@ -478,7 +478,8 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address
      * @param client client application requesting access
      * @param query Solr query used to retrieve the hits (used for moving wall checks)
-     * @return First denied {@link AccessPermission}; otherwise the first granted one; denied if hits are empty
+     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege
+     *         requires one; denied if hits are empty
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @throws DAOException
@@ -488,11 +489,13 @@ public final class AccessConditionUtils {
      * @should deny if any hit is denied
      * @should require all privileges
      * @should deny if no hits
+     * @should require download ticket if any granted privilege requires one
      */
     public static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
             List<LicenseType> licenseTypes, User user, String ipAddress, Optional<ClientApplication> client, String query)
             throws IndexUnreachableException, PresentationException, DAOException {
         AccessPermission ret = null;
+        boolean downloadTicketRequired = false;
         for (SolrDocument doc : hits) {
             Collection<Object> fieldValues = doc.getFieldValues(SolrConstants.ACCESSCONDITION);
             if (fieldValues == null) {
@@ -516,10 +519,11 @@ public final class AccessConditionUtils {
                 if (ret == null) {
                     ret = access;
                 }
+                downloadTicketRequired |= access.isDownloadTicketRequired();
             }
         }
 
-        return ret != null ? ret : AccessPermission.denied();
+        return ret != null ? ret.setDownloadTicketRequired(downloadTicketRequired) : AccessPermission.denied();
     }
 
     /**

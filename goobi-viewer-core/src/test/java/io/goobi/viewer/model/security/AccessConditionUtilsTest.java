@@ -29,7 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -1640,6 +1642,25 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(AccessConditionUtils.checkAccessPermissionForFileHits(Collections.singletonList(fileHit(DocType.PAGE)), zoom,
                 restrictedLicenseTypeAllowing(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES), null, null, Optional.empty(),
                 null).isGranted());
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionForFileHits(List,RequiredPrivileges,List,User,String,Optional,String)
+     * @verifies require download ticket if any granted privilege requires one
+     */
+    @Test
+    void checkAccessPermissionForFileHits_shouldRequireDownloadTicketIfAnyGrantedPrivilegeRequiresOne() throws Exception {
+        // The licence type grants viewing to everyone; the page pdf download is granted by a user licence that requires a ticket
+        User user = mock(User.class);
+        when(user.canSatisfyAllAccessConditions(any(), eq(IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF), any()))
+                .thenReturn(AccessPermission.granted().setDownloadTicketRequired(true));
+        RequiredPrivileges pagePdf = RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF);
+
+        AccessPermission access = AccessConditionUtils.checkAccessPermissionForFileHits(Collections.singletonList(fileHit(DocType.PAGE)), pagePdf,
+                restrictedLicenseTypeAllowing(IPrivilegeHolder.PRIV_VIEW_IMAGES), user, null, Optional.empty(), null);
+
+        assertTrue(access.isGranted());
+        assertTrue(access.isDownloadTicketRequired());
     }
 
     /**

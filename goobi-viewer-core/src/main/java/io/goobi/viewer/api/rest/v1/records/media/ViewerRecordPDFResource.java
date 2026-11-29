@@ -111,6 +111,7 @@ public class ViewerRecordPDFResource {
      * Generates the PDF for the entire record and streams it to the response.
      *
      * @return streaming output that writes the generated pdf
+     * @should deliver open record and deny restricted record
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF)

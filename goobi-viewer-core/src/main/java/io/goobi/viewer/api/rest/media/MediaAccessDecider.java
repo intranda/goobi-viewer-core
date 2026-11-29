@@ -286,6 +286,7 @@ public class MediaAccessDecider {
      * @throws DAOException if the license types cannot be loaded
      * @throws MediaFileNotFoundException if a record without index entries for its files does not exist
      * @should require all documents to grant
+     * @should require download ticket if any document requires one
      * @should not grant full image via work thumbnail
      * @should evaluate moving wall per record
      * @should check record for kinds without index entries
@@ -323,6 +324,7 @@ public class MediaAccessDecider {
             throws IndexUnreachableException, PresentationException, DAOException {
         List<LicenseType> licenseTypes = DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes();
         AccessPermission ret = null;
+        boolean downloadTicketRequired = false;
         for (SolrDocument doc : documents) {
             Object iddoc = doc.getFirstValue(SolrConstants.IDDOC);
             if (iddoc == null) {
@@ -337,8 +339,9 @@ public class MediaAccessDecider {
             if (ret == null) {
                 ret = access;
             }
+            downloadTicketRequired |= access.isDownloadTicketRequired();
         }
-        return ret != null ? ret : AccessPermission.denied();
+        return ret != null ? ret.setDownloadTicketRequired(downloadTicketRequired) : AccessPermission.denied();
     }
 
     private static AccessPermission decideForRecord(String pi, AccessContext context, RequiredPrivileges privileges)

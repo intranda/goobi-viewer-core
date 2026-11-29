@@ -50,6 +50,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.faces.validators.PIValidator;
+import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
 import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
@@ -102,6 +103,8 @@ import jakarta.ws.rs.ext.Provider;
  * of its status and removes the Content-Location header of the JAX-RS response, so that exception mappers cannot disclose paths either. It
  * cannot cover exceptions that no mapper handles (the container answers them), errors while a streaming body is written after the response is
  * committed, and headers that resources write directly to the servlet response.
+ *
+ * <p>Page pdfs whose access requires a download ticket are rejected with 403 unless the session holds a ticket for the record.
  *
  * <p>For page images and page pdfs, a name without extension that is not an indexed file name is taken as page order (if numeric) or base name
  * and redirected (302) to the same url with the indexed name of that page.
@@ -216,6 +219,8 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should abort 400 for invalid name of root redirect
      * @should not apply view limit to info routes
      * @should abort 403 when concurrent view limit reached
+     * @should abort 403 for page pdf without required download ticket
+     * @should pass page pdf with required download ticket
      * @should redirect page order to encoded indexed name
      * @should redirect base name to indexed name
      * @should abort 404 if page order is unknown
@@ -305,6 +310,11 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         }
         if (role == RouteRole.DATA) {
             if (VIEW_LIMITED_KINDS.contains(kind) && !viewLimitCheck.allows(resolved.pi(), servletRequest)) {
+                abort(request, Status.FORBIDDEN);
+                return;
+            }
+            if (kind == MediaFileKind.PAGE_PDF && resolved.access().isDownloadTicketRequired()
+                    && !AccessConditionUtils.isHasDownloadTicket(resolved.pi(), servletRequest.getSession(false))) {
                 abort(request, Status.FORBIDDEN);
                 return;
             }

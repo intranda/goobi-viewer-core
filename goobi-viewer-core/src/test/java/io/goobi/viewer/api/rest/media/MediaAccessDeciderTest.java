@@ -45,6 +45,7 @@ import java.util.Optional;
 import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpSession;
 
@@ -399,6 +400,27 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         assertFalse(decider.decide(req, combine(MediaTestRecords.NAME_SPACE, open, restricted), privileges).isGranted());
         assertFalse(decider.decide(req, combine(MediaTestRecords.NAME_SPACE, restricted, open), privileges).isGranted());
         assertFalse(decider.decide(req, new IndexMatch(MediaTestRecords.NAME_SPACE, List.of()), privileges).isGranted());
+    }
+
+    /**
+     * @see MediaAccessDecider#decide(MediaRequest, IndexMatch, RequiredPrivileges)
+     * @verifies require download ticket if any document requires one
+     */
+    @Test
+    void decide_shouldRequireDownloadTicketIfAnyDocumentRequiresOne() throws Exception {
+        IndexMatch open = find(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE);
+        IndexMatch match = combine(MediaTestRecords.NAME_SPACE, open, open);
+        MediaRequest req = infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(null));
+        try (MockedStatic<AccessConditionUtils> utils = Mockito.mockStatic(AccessConditionUtils.class)) {
+            utils.when(() -> AccessConditionUtils.checkAccessPermissionForFileHits(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
+                    Mockito.any(), Mockito.any(), Mockito.any()))
+                    .thenReturn(AccessPermission.granted(), AccessPermission.granted().setDownloadTicketRequired(true));
+
+            AccessPermission access = decider.decide(req, match, infoPrivileges());
+
+            assertTrue(access.isGranted());
+            assertTrue(access.isDownloadTicketRequired());
+        }
     }
 
     /**

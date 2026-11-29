@@ -25,14 +25,15 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_IMAGE;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.StringJoiner;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -260,6 +261,8 @@ public class ImageDeliverySupport {
      * @param imageUri image uri, absolute or relative to the "imageSource" parameter
      * @return streaming output that renders the pdf when it is written
      * @throws ContentLibException if access is denied, the request is invalid or the sources do not exist
+     * @should render exactly the files of the page pdf source
+     * @should include the alto text of a page in a linked record folder
      */
     public StreamingOutput pdf(URI imageUri) throws ContentLibException {
         return delivery().pdf(imageUri, options());
@@ -314,15 +317,37 @@ public class ImageDeliverySupport {
     }
 
     /**
-     * Returns the source of a page pdf for the content server: the resolved page files in request order, separated by
-     * <code>$</code>.
+     * Returns the source of a page pdf for the content server: the absolute logical paths of the resolved page files in request order,
+     * separated by <code>$</code>.
+     *
+     * <p>The content server decodes the uri to a path string, splits it at <code>$</code> and URL-decodes every part once more, which would
+     * turn a <code>%xx</code> sequence into a character and cut a part at <code>#</code>. Therefore <code>%</code>, <code>+</code> and
+     * <code>#</code> of each path are percent-encoded before the uri is built, so that the content server opens exactly the resolved file. A
+     * <code>+</code> still reaches the image reader of the content server unencoded, which reads it as a space; the media file resolution
+     * therefore does not resolve page pdf files whose path contains a <code>+</code>.
      *
      * @param resolved resolved page files
      * @return the file uri of the joined paths
+     * @throws IllegalArgumentException if a path contains the separator <code>$</code>
      * @should join all resolved pages
+     * @should encode percent plus and hash of each path
+     * @should reject path containing separator
+     * @should leave plus sign to be read as space by the content server
      */
     public static URI pdfSourceURI(ResolvedMediaFile resolved) {
-        return Paths.get(resolved.paths().stream().map(String::valueOf).collect(Collectors.joining(MULTI_FILE_SEPARATOR))).toUri();
+        StringJoiner joined = new StringJoiner(MULTI_FILE_SEPARATOR);
+        for (Path path : resolved.paths()) {
+            String absolute = path.toAbsolutePath().toString();
+            if (absolute.contains(MULTI_FILE_SEPARATOR)) {
+                throw new IllegalArgumentException("Page file path contains the page separator");
+            }
+            joined.add(absolute.replace("%", "%25").replace("+", "%2B").replace("#", "%23"));
+        }
+        try {
+            return new URI("file", null, joined.toString(), null);
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("Page file paths cannot be converted to a uri", e);
+        }
     }
 
     /**

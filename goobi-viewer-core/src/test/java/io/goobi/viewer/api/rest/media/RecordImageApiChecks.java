@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -43,22 +44,34 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.imageio.ImageIO;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.SolrRequest;
 import org.apache.solr.client.solrj.SolrServerException;
+import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.util.NamedList;
+import org.junit.jupiter.api.Assumptions;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PdfReader;
 
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.solr.SolrConstants;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.container.ContainerResponseContext;
+import jakarta.ws.rs.container.ContainerResponseFilter;
 
 /**
  * Sends raw requests to the record image routes and checks the answers to the attack matrix, independent of the API version.
@@ -321,7 +334,8 @@ public final class RecordImageApiChecks {
      *
      * <p>Not checked here: {@link MediaTestRecords#NAME_FAKE_GIF}, whose JPEG content behind a gif name the content server cannot read; the
      * gif route is checked for gif files only; info.xml, for which the test application has no XML writer, is only checked to pass the
-     * resolution; pdf for {@link MediaTestRecords#NAME_PLUS}, whose name the pdf generation decodes once more.
+     * resolution; pdf for {@link MediaTestRecords#NAME_PLUS}, which the content server cannot open for a pdf (see
+     * {@link #assertPlusNameNotDeliveredAsLookalike(URI)}).
      *
      * @param baseUri base uri of the test container
      * @throws IOException if a request fails
@@ -448,6 +462,123 @@ public final class RecordImageApiChecks {
     }
 
     /**
+     * Checks the access decision of page range pdfs: a range with one restricted page is denied although its other page is granted, an unknown
+     * page is not found and a traversal part is invalid.
+     *
+     * <p>The pages of the restricted record share one access condition; for the duration of the check, the restrictions of its licence type
+     * count as expired for the second page only, which grants exactly that page.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     * @throws DAOException if the licence type cannot be loaded
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     */
+    public static void assertPageRangeAccessDecided(URI baseUri)
+            throws IOException, InterruptedException, DAOException, IndexUnreachableException, PresentationException {
+        String grantedPage = MediaTestRecords.RESTRICTED_PAGE_NAMES.get(1);
+        String restrictedPage = MediaTestRecords.RESTRICTED_PAGE_NAMES.get(2);
+        SolrDocument page = DataManager.getInstance()
+                .getSearchIndex()
+                .getFirstDoc("+" + SolrConstants.PI_TOPSTRUCT + ":" + MediaTestRecords.RESTRICTED_PI + " +" + SolrConstants.DOCTYPE + ":PAGE +"
+                        + SolrConstants.FILENAME + ":\"" + grantedPage + "\"", List.of(SolrConstants.IDDOC));
+        String query = SolrConstants.IDDOC + ":" + page.getFirstValue(SolrConstants.IDDOC);
+        LicenseType licenseType = DataManager.getInstance().getLicenseTypeCache().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+        licenseType.getRestrictionsExpired().put(query, true);
+        try {
+            Answer granted = get(baseUri, path(MediaTestRecords.RESTRICTED_PI, encode(grantedPage), PDF));
+            assertEquals(200, granted.status(), granted.text());
+            assertEquals(1, pageCount(granted));
+
+            Answer range = get(baseUri, path(MediaTestRecords.RESTRICTED_PI, encode(grantedPage) + "$" + encode(restrictedPage), PDF));
+            assertEquals(403, range.status());
+            assertEquals("403 Access denied", errorOf(range));
+        } finally {
+            licenseType.getRestrictionsExpired().remove(query);
+        }
+
+        Answer unknown = get(baseUri, path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_SPACE) + "$" + encode("unbekannt_98.jpg"), PDF));
+        assertEquals(404, unknown.status());
+        assertEquals("404 File not found", errorOf(unknown));
+        Answer traversal = get(baseUri, path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF) + "$..U002Fmediatest_restrictedU002F"
+                + encode(MediaTestRecords.NAME_SPACE), PDF));
+        assertEquals(400, traversal.status());
+        assertEquals("400 Invalid request", errorOf(traversal));
+    }
+
+    /**
+     * Checks that a page range pdf contains every requested page, for names with characters the content server would decode once more, through
+     * the urls the viewer builds and their <code>%20</code> form.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertPageRangeContainsAllPages(URI baseUri) throws IOException, InterruptedException {
+        List<String> names = List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_LEADING_SPACE, MediaTestRecords.NAME_COMMA,
+                MediaTestRecords.NAME_PARENS, MediaTestRecords.NAME_UMLAUT, MediaTestRecords.NAME_APOS, MediaTestRecords.NAME_AT,
+                MediaTestRecords.NAME_EQ, MediaTestRecords.NAME_BANG, MediaTestRecords.NAME_AMP, MediaTestRecords.NAME_DOTDOT, MediaTestRecords.NAME_TIF);
+        for (boolean percentForm : new boolean[] { false, true }) {
+            String raw = String.join("$", names.stream().map(name -> percentForm ? encodePercent(name) : encode(name)).toList());
+            Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, raw, PDF));
+            assertEquals(200, answer.status(), raw);
+            assertEquals(names.size(), pageCount(answer), raw);
+        }
+    }
+
+    /**
+     * Checks that page pdfs of a file with <code>+</code> in its name are not found, alone and in a page range, while files with the names the
+     * content server would read instead lie in the same folder. The content server cannot open such a file for a pdf; it must not deliver the
+     * other file instead.
+     *
+     * <p>The other files are created in the media folder of {@link MediaTestRecords#OPEN_PI} and deleted afterwards; the check is skipped if
+     * the folder is not writable.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails or the files cannot be written
+     * @throws InterruptedException if interrupted
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     */
+    public static void assertPlusNameNotDeliveredAsLookalike(URI baseUri)
+            throws IOException, InterruptedException, PresentationException, IndexUnreachableException {
+        Path folder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Assumptions.assumeTrue(Files.isWritable(folder), "media folder of the test record is not writable: " + folder);
+        String baseName = MediaTestRecords.NAME_PLUS.replace('+', ' ').substring(0, MediaTestRecords.NAME_PLUS.length() - ".jpg".length());
+        List<Path> lookalikes = List.of(folder.resolve(baseName + ".jpg"), folder.resolve(baseName + ".png"));
+        try {
+            ImageIO.write(new BufferedImage(20, 60, BufferedImage.TYPE_INT_RGB), "jpg", lookalikes.get(0).toFile());
+            ImageIO.write(new BufferedImage(30, 30, BufferedImage.TYPE_INT_RGB), "png", lookalikes.get(1).toFile());
+            for (String raw : List.of(encode(MediaTestRecords.NAME_PLUS), encode(MediaTestRecords.NAME_SPACE) + "$" + encode(MediaTestRecords.NAME_PLUS))) {
+                Answer answer = get(baseUri, path(MediaTestRecords.OPEN_PI, raw, PDF));
+                assertEquals(404, answer.status(), raw);
+                assertEquals("404 File not found", errorOf(answer), raw);
+            }
+        } finally {
+            for (Path lookalike : lookalikes) {
+                Files.deleteIfExists(lookalike);
+            }
+        }
+    }
+
+    /**
+     * Returns the number of pages of a pdf answer.
+     *
+     * @param answer answer with a pdf body
+     * @return the page count
+     * @throws IOException if the body is no pdf
+     */
+    public static int pageCount(Answer answer) throws IOException {
+        PdfReader reader = new PdfReader(answer.body());
+        try {
+            return reader.getNumberOfPages();
+        } finally {
+            reader.close();
+        }
+    }
+
+    /**
      * Grants the view privileges, but not the zoom privilege, to everyone for records with the access condition of
      * {@link MediaTestRecords#RESTRICTED_PI}.
      *
@@ -507,6 +638,24 @@ public final class RecordImageApiChecks {
         @Override
         public void close() throws IOException {
             delegate.close();
+        }
+    }
+
+    /**
+     * Copies the watermark text that the pdf request filter sets as request property into the response header {@link #HEADER}; the content
+     * server renders the text into the page images, where it cannot be read back.
+     */
+    public static class WatermarkTextHeaderFilter implements ContainerResponseFilter {
+
+        /** Response header with the watermark text passed to the content server. */
+        public static final String HEADER = "X-Test-Watermark-Text";
+
+        @Override
+        public void filter(ContainerRequestContext requestContext, ContainerResponseContext responseContext) {
+            Object text = requestContext.getProperty("param:watermarkText");
+            if (text != null) {
+                responseContext.getHeaders().add(HEADER, text.toString());
+            }
         }
     }
 }

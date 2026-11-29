@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -42,12 +43,16 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileResolutionFilter;
+import io.goobi.viewer.api.rest.media.MediaFiles;
 import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -64,7 +69,6 @@ import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.core.Context;
@@ -74,8 +78,13 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.Provider;
 
 /**
- * JAX-RS request filter for PDF download requests. Checks whether the request has the required privileges to access the PDF and whether the
- * configured download quota for the record has been reached.
+ * JAX-RS request filter for PDF download requests. Checks the configured download quota for the record and sets the content server parameters
+ * of the pdf.
+ *
+ * <p>The access to page and page range pdfs (routes with {@link MediaFileBinding} of kind {@link MediaFileKind#PAGE_PDF}) is decided by
+ * {@link MediaFileResolutionFilter}; this filter reads their pages from the {@link ResolvedMediaFile} of the request. Record and section
+ * pdfs have no requested file name; their pages are taken from the METS file by the content server, so this filter decides their access on
+ * record level: the pdf download privilege of the record or section, every contained page and a download ticket if one is required.
  */
 @Provider
 @PdfBinding
@@ -85,6 +94,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
 
     private static final String ATTRIBUTE_PDF_QUOTA = "pdf_quota";
     private static final String INSUFFICIENT_QUOTA_PREFIX = "Insufficient download quota for record '";
+    private static final String PDF_EXTENSION = ".pdf";
     /** Request parameter with the structure element of a page pdf, used by the content server for the title page. */
     static final String PARAM_DIVISION = "divID";
     static final String PROPERTY_DIVISION = "param:" + PARAM_DIVISION;
@@ -104,7 +114,9 @@ public class PdfRequestFilter implements ContainerRequestFilter {
     /**
      * {@inheritDoc}
      *
-     * @should grant access to page range
+     * @should not decide access to page pdf resolved by the resolution filter
+     * @should read pages of page pdf from resolution instead of request attribute
+     * @should refuse page pdf whose resolution is not granted
      */
     @Override
     public void filter(ContainerRequestContext request) throws IOException {
@@ -114,38 +126,11 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                 throw new ServiceNotAllowedException("PDF API is disabled");
             }
 
-            //Path requestPath = Paths.get(request.getUriInfo().getPath());
-            //            String requestPath = request.getUriInfo().getPath();
-
-            String pi = null;
-            String divId = null;
-            String imageName = null;
-            String privName = IPrivilegeHolder.PRIV_DOWNLOAD_PDF;
-            if (servletRequest.getAttribute("pi") != null) {
-                pi = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI);
-                divId = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_LOGID);
-                if (servletRequest.getAttribute("filename") != null) {
-                    imageName = (String) servletRequest.getAttribute("filename");
-                    // Check different privilege between born digital and page PDF files
-                    if (imageName != null && imageName.toLowerCase().endsWith(".pdf")) {
-                        privName = IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES;
-                    } else {
-                        privName = IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF;
-                    }
-                }
-            }
-            filterForAccessConditions(pi, divId, privName);
-            if (imageName == null) {
-                // Record or chapter PDF: contains all pages of the structure element, which can be more restricted than the element itself
-                filterForPageAccessConditions(pi, divId);
-            } else if (IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF.equals(privName)) {
-                // Single page or page range PDF: each requested page can be more restricted than the record
-                filterForPageFileAccessConditions(pi, FilterTools.splitFileNames(imageName));
-            }
-            filterForDownloadQuota(pi, divId, imageName, servletRequest);
-            addRequestParameters(pi, divId, imageName, request);
-            if (IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF.equals(privName)) {
-                addPagePdfParameters(pi, servletRequest, request, new MediaIndexLookup(DataManager.getInstance().getSearchIndex()));
+            Optional<ResolvedMediaFile> pagePdf = pagePdf(request);
+            if (pagePdf.isPresent()) {
+                filterPagePdf(pagePdf.get(), request);
+            } else {
+                filterRecordPdf(request);
             }
         } catch (ServiceNotAllowedException | IndexUnreachableException | PresentationException | DAOException e) {
             String mediaType = MediaType.APPLICATION_JSON;
@@ -156,11 +141,72 @@ public class PdfRequestFilter implements ContainerRequestFilter {
     }
 
     /**
+     * Returns the resolution of a page or page range pdf.
+     *
+     * @param request request context
+     * @return the resolved pages; empty for record and section pdfs and all other pdf routes
+     */
+    private static Optional<ResolvedMediaFile> pagePdf(ContainerRequestContext request) {
+        if (request.getProperty(MediaFiles.PROPERTY) instanceof ResolvedMediaFile resolved && resolved.kind() == MediaFileKind.PAGE_PDF) {
+            return Optional.of(resolved);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Applies quota, watermark and content server parameters to a page or page range pdf, using the indexed names of the resolved pages.
+     *
+     * @param resolved resolved pages
+     * @param request request context
+     * @throws ServiceNotAllowedException if the resolution is not granted or the download quota is exhausted
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @throws DAOException if the database cannot be read
+     */
+    private void filterPagePdf(ResolvedMediaFile resolved, ContainerRequestContext request)
+            throws ServiceNotAllowedException, IndexUnreachableException, PresentationException, DAOException {
+        if (!resolved.granted()) {
+            throw new ServiceNotAllowedException("Serving this content is restricted due to access conditions");
+        }
+        String pi = resolved.pi();
+        List<String> fileNames = resolved.indexedNames();
+        filterForDownloadQuota(pi, null, fileNames, servletRequest);
+        addRequestParameters(pi, null, fileNames.get(0), request);
+        if (fileNames.stream().noneMatch(name -> name.toLowerCase(Locale.ROOT).endsWith(PDF_EXTENSION))) {
+            addPagePdfParameters(pi, servletRequest, request, new MediaIndexLookup(DataManager.getInstance().getSearchIndex()));
+        }
+    }
+
+    /**
+     * Decides access to a record or section pdf on record level and applies quota and watermark.
+     *
+     * @param request request context
+     * @throws ServiceNotAllowedException if access is denied or the download quota is exhausted
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @throws DAOException if the database cannot be read
+     */
+    private void filterRecordPdf(ContainerRequestContext request)
+            throws ServiceNotAllowedException, IndexUnreachableException, PresentationException, DAOException {
+        String pi = null;
+        String divId = null;
+        if (servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI) != null) {
+            pi = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI);
+            divId = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_LOGID);
+        }
+        filterForAccessConditions(pi, divId, IPrivilegeHolder.PRIV_DOWNLOAD_PDF);
+        // The pdf contains all pages of the structure element, which can be more restricted than the element itself
+        filterForPageAccessConditions(pi, divId);
+        filterForDownloadQuota(pi, divId, List.of(), servletRequest);
+        addRequestParameters(pi, divId, null, request);
+    }
+
+    /**
      * Sets watermarkText and watermarkId properties to request object.
      *
      * @param pi record identifier
      * @param divId structure element log ID, or null for full record
-     * @param imageName image file name, or null for chapter/record PDF
+     * @param imageName indexed file name of the first page, or null for chapter/record PDF
      * @param request JAX-RS container request context to set properties on
      * @throws PresentationException
      * @throws IndexUnreachableException
@@ -178,8 +224,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                         .getFooterIdIfExists(topDocument)
                         .ifPresent(footerId -> request.setProperty("param:watermarkId", footerId));
                 if (StringUtils.isNotBlank(imageName)) {
-                    String actualImageName = getFirstImageName(imageName);
-                    Optional<PhysicalElement> page = Optional.ofNullable(AbstractPageLoader.create(topDocument).getPageForFileName(actualImageName));
+                    Optional<PhysicalElement> page = Optional.ofNullable(AbstractPageLoader.create(topDocument).getPageForFileName(imageName));
                     page.flatMap(watermarkHandler::getWatermarkTextIfExists)
                             .ifPresent(text -> request.setProperty("param:watermarkText", text));
 
@@ -187,7 +232,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                             .ifPresent(p -> {
 
                                 Path indexedSourceFile = Paths.get(DataFileTools.getSourceFilePath(p.getPi() + ".xml", p.getDataRepository(),
-                                        (actualImageName != null && topDocument.getSourceDocFormat() != null) ? topDocument.getSourceDocFormat()
+                                        topDocument.getSourceDocFormat() != null ? topDocument.getSourceDocFormat()
                                                 : SolrConstants.SOURCEDOCFORMAT_METS));
                                 if (Files.exists(indexedSourceFile)) {
                                     request.setProperty("param:metsFile", indexedSourceFile.toUri());
@@ -231,29 +276,17 @@ public class PdfRequestFilter implements ContainerRequestFilter {
     }
 
     /**
-     * If the imageName is actually a list of names, return the first name.
-     *
-     * @param imageName potentially multi-value image name string separated by {@link FilterTools#FILE_NAME_SEPARATOR}
-     * @return First image name
-     * @should return single image name unchanged
-     * @should return first name of image name list
-     */
-    static String getFirstImageName(String imageName) {
-        List<String> imageNames = FilterTools.splitFileNames(imageName);
-        return imageNames.isEmpty() ? imageName : imageNames.get(0);
-    }
-
-    /**
+     * Checks the download quota of the record for the requested pdf.
      *
      * @param pi Record identifiers
      * @param divId Structure element ID
-     * @param contentFileName image or PDF file name for page-level quota check, or null
+     * @param fileNames indexed file names of the pages of a page pdf; empty for record and section pdfs
      * @param request Servlet request
      * @throws ServiceNotAllowedException
      */
-    void filterForDownloadQuota(String pi, String divId, String contentFileName, HttpServletRequest request)
+    void filterForDownloadQuota(String pi, String divId, List<String> fileNames, HttpServletRequest request)
             throws ServiceNotAllowedException {
-        logger.trace("filterForDownloadQuota({}, {}, {})", pi, divId, contentFileName);
+        logger.trace("filterForDownloadQuota({}, {}, {})", pi, divId, fileNames);
         try {
             int percentage = AccessConditionUtils.getPdfDownloadQuotaForRecord(pi);
             logger.trace("percentage: {}", percentage);
@@ -263,7 +296,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
             }
 
             // Full record PDF
-            if (StringUtils.isEmpty(divId) && StringUtils.isEmpty(contentFileName)) {
+            if (StringUtils.isEmpty(divId) && fileNames.isEmpty()) {
                 throw new ServiceNotAllowedException(INSUFFICIENT_QUOTA_PREFIX + pi + "': " + percentage + "%");
             }
 
@@ -271,7 +304,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                     .getSearchIndex()
                     .getHitCount("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":PAGE");
 
-            if (StringUtils.isNotEmpty(divId) && StringUtils.isEmpty(contentFileName)) {
+            if (StringUtils.isNotEmpty(divId) && fileNames.isEmpty()) {
                 // Chapter PDF
                 String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + " +" + SolrConstants.LOGID + ":"
                         + ClientUtils.escapeQueryChars(divId) + " +" + SolrConstants.DOCTYPE + ":PAGE";
@@ -294,9 +327,9 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                         throw new ServiceNotAllowedException(INSUFFICIENT_QUOTA_PREFIX + pi + "': " + percentage + "%");
                     }
                 }
-            } else if (StringUtils.isEmpty(divId) && StringUtils.isNotEmpty(contentFileName)) {
+            } else if (StringUtils.isEmpty(divId)) {
                 // Page PDF (single page or page range); each page counts towards the quota
-                for (String fileName : FilterTools.splitFileNames(contentFileName)) {
+                for (String fileName : fileNames) {
                     if (!checkPageAllowed(pi, fileName, percentage, numTotalRecordPages, request)) {
                         logger.trace("Insufficient download quota");
                         throw new ServiceNotAllowedException(INSUFFICIENT_QUOTA_PREFIX + pi + "': " + percentage + "%");
@@ -430,33 +463,6 @@ public class PdfRequestFilter implements ContainerRequestFilter {
     void filterForPageAccessConditions(String pi, String divId) throws ServiceNotAllowedException {
         if (!AccessConditionUtils.isAllPagesGrantedForPdf(pi, divId, servletRequest)) {
             logger.trace("Access denied for {}/{} due to restricted pages", pi, divId);
-            throw new ServiceNotAllowedException("Serving this content is restricted due to access conditions");
-        }
-    }
-
-    /**
-     * Denies a single page or page range PDF if {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF} is not granted for any of the requested pages.
-     *
-     * @param pi record identifier to check access for
-     * @param fileNames image file names of the requested pages
-     * @throws ServiceNotAllowedException if no file name is given or any requested page is restricted
-     * @should grant access if all pages granted
-     * @should deny access if any page restricted
-     * @should deny access if no file names given
-     */
-    void filterForPageFileAccessConditions(String pi, List<String> fileNames) throws ServiceNotAllowedException {
-        HttpSession session = servletRequest.getSession(false);
-        String ipAddress = NetTools.getIpAddress(servletRequest);
-        boolean access;
-        try {
-            access = FilterTools.isGrantedForAllFiles(fileNames,
-                    fileName -> AccessConditionUtils.checkAccessPermissionByIdentifierAndFileNameWithSessionMap(session, pi, fileName,
-                            IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF, ipAddress, null));
-        } catch (IndexUnreachableException | DAOException e) {
-            throw new ServiceNotAllowedException("Serving this content is currently impossible due to " + e.getMessage());
-        }
-        if (!access) {
-            logger.trace("Access denied for {}/{} due to restricted pages", pi, fileNames);
             throw new ServiceNotAllowedException("Serving this content is restricted due to access conditions");
         }
     }

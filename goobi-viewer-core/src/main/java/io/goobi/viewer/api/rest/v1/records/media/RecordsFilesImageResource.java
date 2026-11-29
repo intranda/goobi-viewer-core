@@ -137,6 +137,10 @@ public class RecordsFilesImageResource {
      *
      * @return streaming output that writes the rendered pdf
      * @throws ContentLibException if rendering fails
+     * @should deny page range with restricted page and reject unknown and invalid pages
+     * @should deliver every page of a page range
+     * @should not deliver another file for a name with plus sign
+     * @should pass watermark text for plus and percent encoded space
      */
     @GET
     @Path(RECORDS_FILES_IMAGE_PDF)

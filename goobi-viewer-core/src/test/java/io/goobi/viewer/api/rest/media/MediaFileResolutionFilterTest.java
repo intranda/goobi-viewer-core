@@ -59,6 +59,7 @@ import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.ws.rs.GET;
@@ -386,6 +387,42 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         viewLimitAllows = false;
         filter.filter(ctx);
         assertGenericError(abortResponse(), 403);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 403 for page pdf without required download ticket
+     */
+    @Test
+    void filter_shouldAbort403ForPagePdfWithoutRequiredDownloadTicket() throws Exception {
+        pdfRequest();
+        when(resolver.resolve(any()))
+                .thenReturn(resolved(MediaFileKind.PAGE_PDF, "x.jpg", AccessPermission.granted().setDownloadTicketRequired(true)));
+        // A ticket for another record does not count
+        AccessConditionUtils.addDownloadTicketToSession("OTHER", servletRequest.getSession(true));
+        filter.filter(ctx);
+        assertGenericError(abortResponse(), 403);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies pass page pdf with required download ticket
+     */
+    @Test
+    void filter_shouldPassPagePdfWithRequiredDownloadTicket() throws Exception {
+        pdfRequest();
+        when(resolver.resolve(any()))
+                .thenReturn(resolved(MediaFileKind.PAGE_PDF, "x.jpg", AccessPermission.granted().setDownloadTicketRequired(true)));
+        AccessConditionUtils.addDownloadTicketToSession(PI, servletRequest.getSession(true));
+        filter.filter(ctx);
+        verify(ctx, never()).abortWith(any());
+        assertNotNull(properties.get(MediaFiles.PROPERTY));
+    }
+
+    private void pdfRequest() throws NoSuchMethodException {
+        route("pdf");
+        param("pi", PI, PI);
+        param("filename", "x.jpg", "x.jpg");
     }
 
     /**

@@ -44,6 +44,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
+import io.goobi.viewer.api.rest.media.RecordImageApiChecks.WatermarkTextHeaderFilter;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.Application;
 import io.goobi.viewer.controller.Configuration;
@@ -51,9 +52,6 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.imaging.PdfHandler;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import jakarta.ws.rs.client.WebTarget;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerResponseContext;
-import jakarta.ws.rs.container.ContainerResponseFilter;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
@@ -65,11 +63,10 @@ import jakarta.ws.rs.core.Response;
  *
  * <p>Requests are made from localhost, so full access for localhost is switched off. A fixed watermark text is configured. The content server
  * renders the watermark into the page images, so the text the PDF filter passes on is exposed by a test filter as response header
- * {@link #HEADER_WATERMARK_TEXT}.
+ * {@link WatermarkTextHeaderFilter#HEADER}.
  */
 class RecordPdfCharacterizationTest extends AbstractRestApiTest {
 
-    private static final String HEADER_WATERMARK_TEXT = "X-Test-Watermark-Text";
     private static final String WATERMARK_TEXT = "mediatest watermark";
     private static final String CACHE_NO_STORE = "no-store";
 
@@ -161,7 +158,7 @@ class RecordPdfCharacterizationTest extends AbstractRestApiTest {
         try (Response response = get(url)) {
             assertEquals(200, response.getStatus());
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertEquals(WATERMARK_TEXT, response.getHeaderString(HEADER_WATERMARK_TEXT));
+            assertEquals(WATERMARK_TEXT, response.getHeaderString(WatermarkTextHeaderFilter.HEADER));
             assertTrue(startsWith(response.readEntity(byte[].class), "%PDF"));
         }
     }
@@ -179,7 +176,7 @@ class RecordPdfCharacterizationTest extends AbstractRestApiTest {
             assertEquals("application/pdf", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
             assertEquals("attachment; filename=\"mediatest_open_seite 01.jpg$00000015.pdf\"", response.getHeaderString("Content-Disposition"));
-            assertEquals(WATERMARK_TEXT, response.getHeaderString(HEADER_WATERMARK_TEXT));
+            assertEquals(WATERMARK_TEXT, response.getHeaderString(WatermarkTextHeaderFilter.HEADER));
             assertTrue(startsWith(response.readEntity(byte[].class), "%PDF"));
         }
     }
@@ -212,19 +209,5 @@ class RecordPdfCharacterizationTest extends AbstractRestApiTest {
     private static boolean startsWith(byte[] body, String prefix) {
         byte[] expected = prefix.getBytes(StandardCharsets.US_ASCII);
         return body.length >= expected.length && Arrays.equals(Arrays.copyOf(body, expected.length), expected);
-    }
-
-    /**
-     * Copies the watermark text that the PDF request filter sets as request property into a response header.
-     */
-    public static class WatermarkTextHeaderFilter implements ContainerResponseFilter {
-
-        @Override
-        public void filter(ContainerRequestContext requestContext, ContainerResponseContext responseContext) {
-            Object text = requestContext.getProperty("param:watermarkText");
-            if (text != null) {
-                responseContext.getHeaders().add(HEADER_WATERMARK_TEXT, text.toString());
-            }
-        }
     }
 }

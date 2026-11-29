@@ -68,6 +68,8 @@ public class MediaFileResolver {
     private static final String ALTO_EXTENSION = ".xml";
     private static final String PDF_EXTENSION = "pdf";
     private static final String NAME_SEPARATOR_MULTI_FILE = "$";
+    /** Characters the content server cannot take in the path of a page pdf file: the page separator and the plus sign. */
+    private static final char[] PAGE_PDF_UNSAFE_CHARS = { '$', '+' };
     private static final String NAME_SEPARATOR_PATH = "/";
     private static final String MIMETYPE_PREFIX_AUDIO = "audio/";
     private static final String MIMETYPE_PREFIX_VIDEO = "video/";
@@ -161,6 +163,8 @@ public class MediaFileResolver {
      * @should throw not found for indexed name missing on disk
      * @should throw not found for file on disk not in index
      * @should resolve each part of page range
+     * @should require download ticket if any part of page range requires one
+     * @should throw not found for page pdf part whose path contains the separator or a plus sign
      * @should throw not found if any part is unknown
      * @should deduplicate and limit parts of page range
      * @should return denied access for restricted record
@@ -282,6 +286,11 @@ public class MediaFileResolver {
             }
             Located located = locateIndexedFile(req.pi(), kind, match, config, recordFiles)
                     .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
+            if (kind.multiFile() && StringUtils.containsAny(located.path().toString(), PAGE_PDF_UNSAFE_CHARS)) {
+                // The content server receives the pages of a pdf joined by "$" and could not tell the parts apart; its image reader decodes
+                // a "+" of the path to a space and would open another file
+                throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+            }
             matches.add(match);
             indexedNames.add(match.indexedName());
             paths.add(located.path());
@@ -289,11 +298,16 @@ public class MediaFileResolver {
         }
 
         AccessPermission access = null;
+        boolean downloadTicketRequired = false;
         for (IndexMatch match : matches) {
             AccessPermission matchAccess = decider.decide(req, match, privileges);
             if (access == null || access.isGranted() && !matchAccess.isGranted()) {
                 access = matchAccess;
             }
+            downloadTicketRequired |= matchAccess.isGranted() && matchAccess.isDownloadTicketRequired();
+        }
+        if (access.isGranted() && downloadTicketRequired) {
+            access.setDownloadTicketRequired(true);
         }
 
         boolean zoomAllowed = true;
