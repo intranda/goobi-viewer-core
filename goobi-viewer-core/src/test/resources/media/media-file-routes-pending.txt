@@ -1,2 +1,0 @@
-# File delivering routes that are not yet bound with @MediaFileBinding: <api> <method> <path> # resource method
-# Each conversion task removes the routes it binds; the list must be empty once all routes are converted.

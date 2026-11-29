@@ -257,6 +257,11 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should hit session cache
      * @should deliver resolved file to bound resource
      * @should account for every file delivering route
+     * @should only contain existing methods with reason
+     * @should name existing path parameter
+     * @should reject unresolvable name
+     * @should be listed when delivering files
+     * @should not decode or resolve client names outside media package
      * @should pass no file name for routes that name no file
      * @should abort 400 if file name parameter is missing
      * @should take language from path then query then locale
@@ -363,6 +368,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      *
      * @param method resource method; may be null
      * @return the role; {@link RouteRole#DATA} for methods without {@link ImageInfoBinding}
+     * @should treat only redirecting image information methods without own path as root redirect
      */
     static RouteRole role(Method method) {
         if (method == null || !method.isAnnotationPresent(ImageInfoBinding.class)) {

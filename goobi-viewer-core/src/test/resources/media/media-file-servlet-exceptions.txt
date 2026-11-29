@@ -1,0 +1,16 @@
+# Servlets and JSF actions that write a response body of their own, outside of the REST APIs and thus of the media file resolution filter.
+# servlet <class name> # reason, faces <Class#method> # reason
+servlet io.goobi.viewer.servlets.DFGViewerImage # resolves the page image through the index and redirects to the record image route, which is bound to the media file resolution filter; delivers no file itself
+servlet io.goobi.viewer.servlets.HarvestServlet # delivers status lists from the database and a zip it generates from the CMS page texts of a record into a temp folder of its own, no requested file name and no record or media folder file
+servlet io.goobi.viewer.servlets.IdentifierResolver # redirects identifiers to record pages, delivers no file
+servlet io.goobi.viewer.servlets.MetsResolver # delivers the source metadata file of a record, chosen by the server from the indexed identifier and data repository, no requested file name; checks the metadata download privilege and filters restricted metadata itself
+servlet io.goobi.viewer.servlets.OEmbedServlet # oEmbed descriptions built from the index, delivers no stored file
+servlet io.goobi.viewer.servlets.PpnResolver # redirects identifiers to record pages, delivers no file
+servlet io.goobi.viewer.servlets.RssResolver # RSS feed generated from index fields, delivers no stored file
+servlet io.goobi.viewer.servlets.saml.SAMLAssertionServlet # login endpoint, no file delivery
+servlet jakarta.faces.webapp.FacesServlet # renders the JSF pages; JSF actions that write files are listed as faces entries
+faces ActiveDocumentBean#downloadTOCAction # table of contents pdf generated from index fields, delivers no stored file
+faces AdminConfigEditorBean#downloadFile # administrators only; delivers a backup of a configuration file chosen from the server side backup list, not a record or media folder file
+faces AnnotationBean#downloadAnnotations # excel sheet of annotations generated from the database, delivers no stored file
+faces DownloadBean#downloadFileAction # delivers the pdf or epub that a download job generated, located by the job from the database, no requested file name; checks access to the record before streaming
+faces SearchBean#exportSearchAsRisAction # RIS export of a search generated from index fields, delivers no stored file

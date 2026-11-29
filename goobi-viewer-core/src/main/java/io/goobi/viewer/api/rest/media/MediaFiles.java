@@ -66,6 +66,7 @@ public final class MediaFiles {
      * @throws IllegalStateException if no file was resolved for the request
      * @should return denied file
      * @should throw when not resolved
+     * @should only be called by json image information routes and root redirects
      */
     public static ResolvedMediaFile requireForInfo(ContainerRequestContext ctx) {
         if (ctx != null && ctx.getProperty(PROPERTY) instanceof ResolvedMediaFile resolved) {

@@ -31,31 +31,28 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import org.glassfish.jersey.server.ResourceConfig;
-import org.glassfish.jersey.server.model.Resource;
-import org.glassfish.jersey.server.model.ResourceMethod;
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
+import io.goobi.viewer.api.rest.media.MediaFileRoutes.Route;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 
 /**
- * Ratchet that keeps every file delivering route of the v1 and v2 APIs accounted for.
+ * Keeps every file delivering route of the v1 and v2 APIs bound to the media file resolution filter.
  *
  * <p>A route counts as file delivering if any of these holds:
  * <ul>
- * <li>its path template has one of the path parameters in {@link #FILE_PATH_PARAMETERS} or a segment <code>files</code></li>
+ * <li>its path template has a path parameter whose name contains one of {@link #FILE_PATH_PARAMETER_PARTS} (ignoring case), or a segment
+ * <code>files</code></li>
  * <li>its resource class lies in a package named <code>media</code></li>
  * <li>it produces a media type in {@link #FILE_MEDIA_TYPES} (also as wildcard subtype of image, audio, video or model)</li>
  * <li>it returns {@link StreamingOutput}, {@link File}, {@link Path}, {@link InputStream} or <code>byte[]</code>, or returns {@link Response} and
@@ -64,23 +61,21 @@ import jakarta.ws.rs.core.StreamingOutput;
  * <li>its path starts with one of {@link #FILE_PATH_PREFIXES} and it produces a JSON media type (<code>application/json</code>,
  * <code>application/ld+json</code> or another <code>+json</code> type), whatever it returns</li>
  * </ul>
- * Each such route must be bound with {@link MediaFileBinding}, or be listed in <code>media/media-file-routes-pending.txt</code> (routes still to
- * be converted) or in <code>media/media-file-route-exceptions.txt</code> (routes that do not deliver files of a record or the media folders,
- * each with a reason after <code>#</code>). A pending route that is bound fails the test, so that converted routes leave the pending list.
+ * Each such route must be bound with {@link MediaFileBinding}, or be listed in <code>media/media-file-route-exceptions.txt</code> (routes that
+ * do not deliver files of a record or the media folders, each with a reason after <code>#</code>).
  *
  * <p>Routes are written as <code>&lt;api&gt; &lt;HTTP method&gt; &lt;path template&gt;</code>, e.g.
  * <code>v1 GET /records/{pi}/files/images/{filename}/info.json</code>. Routes that share method and path and differ only in the produced media
- * types get the media types appended, e.g. <code>v1 GET /records/{pi}/plaintext [text/plain]</code>.
+ * types get the media types appended, e.g. <code>v1 GET /records/{pi}/plaintext [text/plain]</code>. Each exception ends with the resource
+ * method in parentheses, e.g. <code>(RecordResource#getSource)</code>.
  */
 class MediaFileRouteCompletenessTest {
 
-    private static final Set<String> FILE_PATH_PARAMETERS =
-            Set.of("filename", "filenames", "auxfilename", "subfolder", "subsubfolder", "folder", "path", "taskId", "logfile");
+    private static final List<String> FILE_PATH_PARAMETER_PARTS = List.of("file", "name", "path", "folder", "img", "aux", "taskid");
     private static final Set<String> FILE_MEDIA_TYPES = Set.of("application/pdf", "application/octet-stream", "application/zip",
-            "application/epub+zip", "text/vtt", "image/*", "audio/*", "video/*", "model/*");
+            "application/epub+zip", "text/xml", "application/xml", "text/plain", "text/vtt", "image/*", "audio/*", "video/*", "model/*");
     private static final Set<String> FILE_MEDIA_TYPE_PREFIXES = Set.of("image/", "audio/", "video/", "model/");
     private static final Set<Class<?>> FILE_RETURN_TYPES = Set.of(StreamingOutput.class, File.class, Path.class, InputStream.class, byte[].class);
-    private static final Pattern TEMPLATE_VARIABLE = Pattern.compile("\\{\\s*([\\w-]+)\\s*(:[^}]*)?}");
 
     private static final String FILES_SEGMENT = "files";
     private static final String MEDIA_PACKAGE = "media";
@@ -88,27 +83,30 @@ class MediaFileRouteCompletenessTest {
     /** Path families that deliver files; JSON routes below them are checked as well. */
     private static final List<String> FILE_PATH_PREFIXES = List.of(RECORDS_PREFIX, "/cms/media/files", "/temp/", "/images/external/");
 
-    private static final String PENDING = "src/test/resources/media/media-file-routes-pending.txt";
     private static final String EXCEPTIONS = "src/test/resources/media/media-file-route-exceptions.txt";
+    private static final String REDIRECT_CALL = ".redirectToInfo(";
 
     /**
-     * Holds a route and whether it is bound to the media file resolution filter.
+     * Holds a route with its key.
      *
-     * @param bound true if the resource method or class carries {@link MediaFileBinding}
-     * @param fileDelivering true if the heuristic counts the route as file delivering
-     * @param method resource method, for messages
+     * @param key route key, see the class documentation
+     * @param route the route
      */
-    private record Route(boolean bound, boolean fileDelivering, String method) {
+    private record KeyedRoute(String key, Route route) {
+
+        boolean fileDelivering() {
+            return isFileDelivering(route);
+        }
     }
 
     /**
-     * Holds a route before collisions of its key are resolved.
+     * Holds an entry of the exception list.
      *
-     * @param key route key without media types
-     * @param produces produced media types
-     * @param route the route
+     * @param route route key
+     * @param reason reason after <code>#</code>; may be blank
+     * @param method resource method named in parentheses at the end of the reason; null if missing
      */
-    private record Entry(String key, String produces, Route route) {
+    private record ExceptionEntry(String route, String reason, String method) {
     }
 
     /**
@@ -117,93 +115,149 @@ class MediaFileRouteCompletenessTest {
      */
     @Test
     void routes_shouldAccountForEveryFileDeliveringRoute() throws IOException {
-        List<Entry> entries = new ArrayList<>();
-        collect("v1", "io.goobi.viewer.api.rest.v1", entries);
-        collect("v2", "io.goobi.viewer.api.rest.v2", entries);
-        Map<String, Route> routes = toRoutes(entries);
-        Set<String> pending = readRoutes(PENDING, false);
-        Set<String> exceptions = readRoutes(EXCEPTIONS, true);
+        Map<String, KeyedRoute> routes = routes();
+        Map<String, ExceptionEntry> exceptions = readExceptions();
 
         List<String> problems = new ArrayList<>();
         routes.forEach((key, route) -> {
-            if (route.fileDelivering() && !route.bound() && !pending.contains(key) && !exceptions.contains(key)) {
-                problems.add("Unaccounted file route (bind it, or list it as pending or exception): " + key + "    # " + route.method());
-            }
-            if (route.bound() && pending.contains(key)) {
-                problems.add("Bound route still listed as pending: " + key);
-            }
-            if (route.bound() && exceptions.contains(key)) {
-                problems.add("Bound route listed as exception: " + key);
+            if (route.fileDelivering() && !route.route().bound() && !exceptions.containsKey(key)) {
+                problems.add("Unaccounted file route (bind it, or list it as exception with a reason): " + key + " # ("
+                        + route.route().methodName() + ")");
             }
         });
-        for (String key : pending) {
-            if (!routes.containsKey(key)) {
-                problems.add("Pending route does not exist: " + key);
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
+     * @verifies only contain existing methods with reason
+     */
+    @Test
+    void exceptionList_shouldOnlyContainExistingMethodsWithReason() throws IOException {
+        Map<String, KeyedRoute> routes = routes();
+        List<String> problems = new ArrayList<>();
+        for (ExceptionEntry entry : readExceptions().values()) {
+            KeyedRoute route = routes.get(entry.route());
+            if (entry.reason().isBlank()) {
+                problems.add("Exception without reason: " + entry.route());
             }
-        }
-        for (String key : exceptions) {
-            if (!routes.containsKey(key)) {
-                problems.add("Exception route does not exist: " + key);
+            if (route == null) {
+                problems.add("Exception route does not exist: " + entry.route());
+                continue;
+            }
+            if (!route.route().methodName().equals(entry.method())) {
+                problems.add("Exception names " + entry.method() + " instead of (" + route.route().methodName() + "): " + entry.route());
+            }
+            if (route.route().bound()) {
+                problems.add("Bound route listed as exception: " + entry.route());
+            } else if (!route.fileDelivering()) {
+                problems.add("Exception route does not count as file delivering, remove it: " + entry.route());
             }
         }
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
     /**
-     * Keys the routes; routes with the same key get their produced media types appended, so that none overwrites another.
+     * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
+     * @verifies name existing path parameter
      */
-    private static Map<String, Route> toRoutes(List<Entry> entries) {
+    @Test
+    void bindingParam_shouldNameExistingPathParameter() {
+        List<String> problems = new ArrayList<>();
+        for (Route route : allRoutes()) {
+            MediaFileBinding binding = route.binding().orElse(null);
+            if (binding == null) {
+                continue;
+            }
+            Set<String> parameters = route.pathParameters();
+            String where = route.api() + " " + route.httpMethod() + " " + route.path() + " (" + route.methodName() + ")";
+            if (!MediaFileBinding.NO_FILE_NAME.equals(binding.param()) && !parameters.contains(binding.param())) {
+                problems.add("Binding parameter '" + binding.param() + "' is no path parameter: " + where);
+            }
+            if (binding.kind().recordScoped() && !parameters.contains(MediaFileResolutionFilter.PARAM_PI)) {
+                problems.add("Record scoped kind " + binding.kind() + " without path parameter pi: " + where);
+            }
+            if (binding.kind() == MediaFileKind.TEMP_MEDIA && !parameters.contains(MediaFileResolutionFilter.PARAM_FOLDER)) {
+                problems.add("Temp media route without path parameter folder: " + where);
+            }
+            if (binding.kind() == MediaFileKind.EXTERNAL_RESOURCE && !parameters.contains(MediaFileResolutionFilter.PARAM_TASK_ID)) {
+                problems.add("External resource route without path parameter taskId: " + where);
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#role(Method)
+     * @verifies treat only redirecting image information methods without own path as root redirect
+     */
+    @Test
+    void role_shouldTreatOnlyRedirectingImageInformationMethodsWithoutOwnPathAsRootRedirect() throws IOException {
+        List<String> problems = new ArrayList<>();
+        int rootRedirects = 0;
+        for (Route route : allRoutes()) {
+            Method method = route.method();
+            if (MediaFileResolutionFilter.role(method) != MediaFileResolutionFilter.RouteRole.ROOT_REDIRECT) {
+                continue;
+            }
+            rootRedirects++;
+            String where = route.api() + " " + route.httpMethod() + " " + route.path() + " (" + route.methodName() + ")";
+            if (!Response.class.equals(method.getReturnType())) {
+                problems.add("Root redirect does not return a response: " + where);
+            }
+            List<String> bodies = JavaSourceScan.read(method.getDeclaringClass()).bodies(method.getName());
+            if (bodies.isEmpty() || !bodies.stream().allMatch(body -> body.contains(REDIRECT_CALL))) {
+                problems.add("Root redirect does not answer with the redirect to its image information: " + where);
+            }
+            if (!route.bound()) {
+                problems.add("Root redirect is not bound to the media file resolution: " + where);
+            }
+        }
+        assertTrue(rootRedirects > 0, "No image information root redirects found");
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    private static List<Route> allRoutes() {
+        List<Route> ret = new ArrayList<>(MediaFileRoutes.collect("v1", MediaFileRoutes.V1_PACKAGE));
+        ret.addAll(MediaFileRoutes.collect("v2", MediaFileRoutes.V2_PACKAGE));
+        assertTrue(ret.stream().anyMatch(route -> route.method().isAnnotationPresent(ImageInfoBinding.class)), "No routes found");
+        return ret;
+    }
+
+    /**
+     * Keys the routes; routes with the same method and path get their produced media types appended, so that none overwrites another.
+     */
+    private static Map<String, KeyedRoute> routes() {
+        List<Route> all = allRoutes();
         Map<String, Long> counts = new TreeMap<>();
-        entries.forEach(entry -> counts.merge(entry.key(), 1L, Long::sum));
-        Map<String, Route> ret = new TreeMap<>();
-        for (Entry entry : entries) {
-            String key = counts.get(entry.key()) > 1 ? entry.key() + " " + entry.produces() : entry.key();
-            assertTrue(ret.put(key, entry.route()) == null, "Ambiguous route key: " + key);
+        all.forEach(route -> counts.merge(baseKey(route), 1L, Long::sum));
+        Map<String, KeyedRoute> ret = new TreeMap<>();
+        for (Route route : all) {
+            String base = baseKey(route);
+            String key = counts.get(base) > 1 ? base + " " + route.resourceMethod().getProducedTypes() : base;
+            assertTrue(ret.put(key, new KeyedRoute(key, route)) == null, "Ambiguous route key: " + key);
         }
         return ret;
     }
 
-    private static void collect(String api, String packageName, List<Entry> out) {
-        ResourceConfig config = new ResourceConfig().packages(true, packageName);
-        for (Class<?> cls : config.getClasses()) {
-            if (cls.getName().startsWith(packageName + ".") && Resource.isAcceptable(cls) && cls.isAnnotationPresent(jakarta.ws.rs.Path.class)) {
-                collect(api, Resource.from(cls), "", out);
-            }
-        }
+    private static String baseKey(Route route) {
+        return route.api() + " " + route.httpMethod() + " " + route.path();
     }
 
-    private static void collect(String api, Resource resource, String prefix, List<Entry> out) {
-        String path = join(prefix, resource.getPath());
-        for (ResourceMethod m : resource.getResourceMethods()) {
-            Method method = m.getInvocable().getDefinitionMethod();
-            boolean bound = m.getNameBindings().contains(MediaFileBinding.class) || method.isAnnotationPresent(MediaFileBinding.class)
-                    || method.getDeclaringClass().isAnnotationPresent(MediaFileBinding.class);
-            out.add(new Entry(api + " " + m.getHttpMethod() + " " + path, m.getProducedTypes().toString(),
-                    new Route(bound, isFileDelivering(path, m, method), method.getDeclaringClass().getSimpleName() + "#" + method.getName())));
-        }
-        resource.getChildResources().forEach(child -> collect(api, child, path, out));
-    }
-
-    private static String join(String prefix, String path) {
-        if (path == null || path.isEmpty()) {
-            return prefix;
-        }
-        String ret = prefix.endsWith("/") || path.startsWith("/") ? prefix + path : prefix + "/" + path;
-        return ret.startsWith("/") ? ret : "/" + ret;
-    }
-
-    private static boolean isFileDelivering(String path, ResourceMethod m, Method method) {
+    private static boolean isFileDelivering(Route route) {
+        String path = route.path();
+        Method method = route.method();
         if (path.contains("/" + FILES_SEGMENT + "/") || path.endsWith("/" + FILES_SEGMENT)
                 || method.getDeclaringClass().getPackageName().endsWith("." + MEDIA_PACKAGE)) {
             return true;
         }
-        Matcher matcher = TEMPLATE_VARIABLE.matcher(path);
-        while (matcher.find()) {
-            if (FILE_PATH_PARAMETERS.contains(matcher.group(1))) {
+        for (String parameter : route.pathParameters()) {
+            String name = parameter.toLowerCase(Locale.ROOT);
+            if (FILE_PATH_PARAMETER_PARTS.stream().anyMatch(name::contains)) {
                 return true;
             }
         }
-        List<MediaType> produced = m.getProducedTypes();
+        List<MediaType> produced = route.resourceMethod().getProducedTypes();
         for (MediaType type : produced) {
             String name = type.getType() + "/" + type.getSubtype();
             if (FILE_MEDIA_TYPES.contains(name) || FILE_MEDIA_TYPE_PREFIXES.stream().anyMatch(name::startsWith)) {
@@ -233,25 +287,25 @@ class MediaFileRouteCompletenessTest {
     }
 
     /**
-     * Reads the routes of a list file; text after <code>#</code> is a comment.
+     * Reads the exception list; lines starting with <code>#</code> are comments.
      *
-     * @param file list file
-     * @param reasonRequired if true, every route needs a comment that gives the reason
-     * @return the routes
+     * @return the entries by route key
      */
-    private static Set<String> readRoutes(String file, boolean reasonRequired) throws IOException {
-        Set<String> ret = new TreeSet<>();
-        Collection<String> lines = Files.readAllLines(Path.of(file), StandardCharsets.UTF_8);
-        for (String line : lines) {
+    private static Map<String, ExceptionEntry> readExceptions() throws IOException {
+        Map<String, ExceptionEntry> ret = new TreeMap<>();
+        for (String line : Files.readAllLines(Path.of(EXCEPTIONS), StandardCharsets.UTF_8)) {
             int hash = line.indexOf(" #");
             String route = (hash >= 0 ? line.substring(0, hash) : line).trim();
             if (route.isEmpty() || route.startsWith("#")) {
                 continue;
             }
-            if (reasonRequired) {
-                assertTrue(hash >= 0 && !line.substring(hash + 2).isBlank(), "Exception without reason: " + line);
+            String reason = hash >= 0 ? line.substring(hash + 2).trim() : "";
+            String method = null;
+            if (reason.endsWith(")") && reason.lastIndexOf('(') >= 0) {
+                method = reason.substring(reason.lastIndexOf('(') + 1, reason.length() - 1);
+                reason = reason.substring(0, reason.lastIndexOf('(')).trim();
             }
-            assertTrue(ret.add(route), "Duplicate route: " + route);
+            assertTrue(ret.put(route, new ExceptionEntry(route, reason, method)) == null, "Duplicate route: " + route);
         }
         return ret;
     }
