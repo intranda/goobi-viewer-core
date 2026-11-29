@@ -92,8 +92,8 @@ class ObjectResourceCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: the material file lying flat next to the model is listed as a direct child of the model url, which no route serves;
-     * the flat texture is not listed.
+     * Lists the files of the companion folder below the model url, where the companion route serves them; the flat material file is only
+     * listed if the companion folder has none, the flat texture is not listed.
      *
      * @see ObjectResource#getInfo(jakarta.servlet.http.HttpServletRequest, jakarta.servlet.http.HttpServletResponse)
      * @verifies list model and companion files
@@ -109,7 +109,7 @@ class ObjectResourceCharacterizationTest extends AbstractRestApiTest {
             assertEquals(OBJECT_URL, info.get("uri").asText());
             List<String> resources = new ArrayList<>();
             info.get("resources").forEach(resource -> resources.add(resource.asText()));
-            assertEquals(List.of(OBJECT_URL + "/modell.mtl", OBJECT_URL + "/modell/modell.mtl", OBJECT_URL + "/modell/textur.jpg"), resources);
+            assertEquals(List.of(OBJECT_URL + "/modell/modell.mtl", OBJECT_URL + "/modell/textur.jpg"), resources);
         }
         try (Response response = get(OBJECT_URL + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL)) {
             assertEquals(404, response.getStatus());

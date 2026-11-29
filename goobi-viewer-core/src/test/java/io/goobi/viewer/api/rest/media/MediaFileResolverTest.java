@@ -889,6 +889,83 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies deny 3d companion before looking for it
+     */
+    @Test
+    void resolve_shouldDeny3dCompanionBeforeLookingForIt() throws Exception {
+        MediaAccessDecider decider = Mockito.spy(new MediaAccessDecider());
+        Mockito.doReturn(AccessPermission.denied()).when(decider).decide(Mockito.any(), Mockito.any(), Mockito.any());
+        MediaFileResolver denying = new MediaFileResolver(lookup, decider);
+        String prefix = MediaTestRecords.NAME_OBJECT + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/";
+        for (String name : List.of(MediaTestRecords.NAME_OBJECT_TEXTURE, "fehlt.jpg", "notiz.txt")) {
+            ResolvedMediaFile resolved = denying.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, prefix + name));
+            assertFalse(resolved.granted(), name);
+            assertTrue(resolved.paths().isEmpty(), name);
+        }
+        Mockito.verify(lookup, Mockito.never()).findRecordFileDocuments(Mockito.anyString());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve 3d textures of texture formats but no active content
+     */
+    @Test
+    void resolve_shouldResolve3dTexturesOfTextureFormatsButNoActiveContent() throws Exception {
+        Path companionFolder = useObjectMediaCopy().resolve(MediaTestRecords.NAME_OBJECT_FOLDER);
+        String prefix = MediaTestRecords.NAME_OBJECT + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/";
+        for (String name : List.of("t.ktx2", "t.dds", "t.TGA", "t.exr", "t.basis", "t.bmp", "t.hdr", "t.ktx")) {
+            Files.writeString(companionFolder.resolve(name), "x");
+            assertEquals(companionFolder.resolve(name),
+                    resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, prefix + name)).path(), name);
+        }
+        for (String name : List.of("t.svg", "t.html", "t.xml")) {
+            Files.writeString(companionFolder.resolve(name), "<x/>");
+            assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, prefix + name));
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#listObjectCompanions(ResolvedMediaFile)
+     * @verifies list only companion files the companion route delivers
+     */
+    @Test
+    void listObjectCompanions_shouldListOnlyCompanionFilesTheCompanionRouteDelivers() throws Exception {
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Path record = useObjectMediaCopy();
+        Path companionFolder = record.resolve(MediaTestRecords.NAME_OBJECT_FOLDER);
+        Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT), record.resolve(MediaTestRecords.NAME_OBJECT));
+        Files.writeString(record.resolve("modell.mtl"), "flat");
+        Files.writeString(companionFolder.resolve("t.ktx2"), "x");
+        Files.writeString(companionFolder.resolve("t.svg"), "<svg/>");
+        Files.writeString(companionFolder.resolve(".hidden.jpg"), "x");
+        Files.createDirectories(companionFolder.resolve("sub.jpg"));
+        Files.createSymbolicLink(companionFolder.resolve("link.jpg"), companionFolder.resolve(MediaTestRecords.NAME_OBJECT_TEXTURE));
+        Files.createSymbolicLink(companionFolder.resolve("out.jpg"), Files.writeString(outsideFolder.resolve("geheim.jpg"), "x"));
+        String prefix = MediaTestRecords.NAME_OBJECT_FOLDER + "/";
+
+        ResolvedMediaFile model =
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT)));
+        // The flat material is listed below the companion folder, where the companion route finds it
+        List<String> expected = List.of(prefix + "modell.mtl", prefix + "t.ktx2", prefix + MediaTestRecords.NAME_OBJECT_TEXTURE);
+        assertEquals(expected, resolver.listObjectCompanions(model));
+        for (String companion : expected) {
+            assertTrue(resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX,
+                    MediaTestRecords.NAME_OBJECT + "/" + companion)).granted(), companion);
+        }
+
+        // A companion that is listed as file of the record is left out
+        Mockito.doReturn(Optional.of(List.of(recordDocument("other-page", SolrConstants.FILENAME, MediaTestRecords.NAME_OBJECT_TEXTURE))))
+                .when(lookup)
+                .findRecordFileDocuments(MediaTestRecords.OBJECT_PI);
+        assertEquals(List.of(prefix + "modell.mtl", prefix + "t.ktx2"), resolver.listObjectCompanions(model));
+
+        ResolvedMediaFile download =
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.MEDIA_DOWNLOAD, encode(MediaTestRecords.NAME_OBJECT)));
+        assertTrue(resolver.listObjectCompanions(download).isEmpty());
+    }
+
+    /**
      * @see MediaFileResolver#findModel(String, String)
      * @verifies return indexed name of model
      */

@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -49,6 +50,7 @@ import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.solr.SolrConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
@@ -123,7 +125,10 @@ class ObjectResourceMediaFileApiTest extends AbstractRestApiTest {
         try {
             for (String url : List.of(OBJECT_URL, OBJECT_URL + "/info.json", OBJECT_URL + "/scene.svx.json",
                     OBJECT_URL + "/" + FOLDER + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL,
-                    OBJECT_URL + "/" + FOLDER + "/" + MediaTestRecords.NAME_OBJECT_TEXTURE)) {
+                    OBJECT_URL + "/" + FOLDER + "/" + MediaTestRecords.NAME_OBJECT_TEXTURE,
+                    // Missing and unservable companion names are denied as well, so that they cannot be told from existing ones
+                    OBJECT_URL + "/" + FOLDER + "/fehlt.jpg", OBJECT_URL + "/" + FOLDER + "/notiz.txt",
+                    OBJECT_URL + "/" + FOLDER + "/sub/fehlt.jpg")) {
                 Answer answer = RecordImageApiChecks.get(getBaseUri(), url);
                 assertEquals(403, answer.status(), url);
                 assertFalse(new String(answer.body(), StandardCharsets.UTF_8).contains(MediaTestRecords.OBJECT_PI), url);
@@ -260,9 +265,42 @@ class ObjectResourceMediaFileApiTest extends AbstractRestApiTest {
         Path target = Files.writeString(outsideFolder.resolve("ziel.json"), "unchanged");
         Files.createSymbolicLink(record.resolve("modell.svx.json"), target);
         try (Response response = sceneResource(MediaTestRecords.OBJECT_PI, MediaTestRecords.NAME_OBJECT).setScene("{}")) {
-            assertEquals(500, response.getStatus());
+            assertEquals(409, response.getStatus());
         }
         assertEquals("unchanged", Files.readString(target));
+    }
+
+    /**
+     * @see ObjectResource#setScene(String)
+     * @verifies reject request without admin login
+     */
+    @Test
+    void setScene_shouldRejectRequestWithoutAdminLogin() throws Exception {
+        Path record = useMediaCopy();
+        try (Response response = target(OBJECT_URL + "/scene.svx.json").request().put(Entity.json("{}"))) {
+            assertEquals(401, response.getStatus());
+        }
+        assertFalse(Files.exists(record.resolve("modell.svx.json")));
+    }
+
+    /**
+     * @see ObjectResource#getInfo(HttpServletRequest, HttpServletResponse)
+     * @verifies list only resources the companion routes deliver
+     */
+    @Test
+    void getInfo_shouldListOnlyResourcesTheCompanionRoutesDeliver() throws Exception {
+        Path record = useMediaCopy();
+        Files.writeString(record.resolve(FOLDER).resolve("t.ktx2"), "x");
+        Files.writeString(record.resolve(FOLDER).resolve("t.svg"), "<svg/>");
+        Answer answer = RecordImageApiChecks.get(getBaseUri(), OBJECT_URL + "/info.json");
+        assertEquals(200, answer.status());
+        List<String> resources = new ArrayList<>();
+        mapper.readTree(answer.body()).get("resources").forEach(resource -> resources.add(resource.asText()));
+        assertEquals(List.of(OBJECT_URL + "/" + FOLDER + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL, OBJECT_URL + "/" + FOLDER + "/t.ktx2",
+                OBJECT_URL + "/" + FOLDER + "/" + MediaTestRecords.NAME_OBJECT_TEXTURE), resources);
+        for (String resource : resources) {
+            assertEquals(200, RecordImageApiChecks.get(getBaseUri(), resource).status(), resource);
+        }
     }
 
     private static ObjectResource sceneResource(String pi, String rawName) {

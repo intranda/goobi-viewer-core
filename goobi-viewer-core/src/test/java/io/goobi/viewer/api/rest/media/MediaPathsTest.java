@@ -301,4 +301,27 @@ class MediaPathsTest {
         assertFalse(MediaPaths.isGif(renamed));
         assertFalse(MediaPaths.isGif(tiny));
     }
+
+    /**
+     * @see MediaPaths#isCompanionFileName(String)
+     * @verifies accept material buffer image and texture files
+     */
+    @Test
+    void isCompanionFileName_shouldAcceptMaterialBufferImageAndTextureFiles() {
+        for (String name : List.of("m.mtl", "m.bin", "t.jpg", "t.PNG", "t.webp", "t.bmp", "t.tga", "t.dds", "t.ktx", "t.KTX2", "t.hdr", "t.exr",
+                "t.basis")) {
+            assertTrue(MediaPaths.isCompanionFileName(name), name);
+        }
+    }
+
+    /**
+     * @see MediaPaths#isCompanionFileName(String)
+     * @verifies reject active content and other files
+     */
+    @Test
+    void isCompanionFileName_shouldRejectActiveContentAndOtherFiles() {
+        for (String name : List.of("t.svg", "t.html", "t.htm", "t.xml", "t.xhtml", "m.obj", "m.svx.json", "d.pdf", "notiz.txt", "ohne")) {
+            assertFalse(MediaPaths.isCompanionFileName(name), name);
+        }
+    }
 }

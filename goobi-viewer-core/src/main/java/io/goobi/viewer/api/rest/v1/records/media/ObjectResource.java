@@ -29,19 +29,15 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_3D_AUXILIARY_FIL
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_3D_INFO;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_3D_SCENE;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -153,6 +149,7 @@ public class ObjectResource {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should return 403 if access to the file is denied
+     * @should list only resources the companion routes deliver
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_3D_INFO)
@@ -167,15 +164,14 @@ public class ObjectResource {
     public ObjectInfo getInfo(@Context HttpServletRequest request, @Context HttpServletResponse response)
             throws PresentationException, IndexUnreachableException {
         ResolvedMediaFile model = MediaFiles.require(requestContext);
-        String baseFilename = FilenameUtils.getBaseName(model.indexedNames().get(0));
-        Path mediaDirectory = DataFileTools.getMediaFolder(pi);
 
         try {
             URI objectURI = new URI(request.getRequestURL().toString().replaceAll("/(info.json)?$", ""));
             URI relativeURI = URI.create(objectURI.getPath());
-            List<URI> resourceURIs = getResources(mediaDirectory.toString(), baseFilename, objectURI.toString()).stream()
-                    .map(uri -> URI.create(uri.getPath()))
-                    .toList();
+            List<URI> resourceURIs = new ArrayList<>();
+            for (String companion : new MediaFileResolver().listObjectCompanions(model)) {
+                resourceURIs.add(new URI(null, null, objectURI.getPath() + "/" + companion, null));
+            }
             ObjectInfo info = new ObjectInfo(relativeURI);
             info.setResources(resourceURIs);
 
@@ -237,9 +233,11 @@ public class ObjectResource {
      * like for the read routes; the scene file is written without following a symbolic link.
      *
      * @param scene Voyager scene JSON
-     * @return 200 if saved; 400 for an invalid model name; 404 if the record lists no such model; 500 if the file cannot be written
+     * @return 200 if saved; 400 for an invalid model name; 404 if the record lists no such model; 409 if the scene file is a symbolic link; 500
+     *         if the file cannot be written
      * @should write scene of indexed model into media folder of record
      * @should not write through symbolic link
+     * @should reject request without admin login
      */
     @PUT
     @jakarta.ws.rs.Path(RECORDS_FILES_3D_SCENE)
@@ -251,12 +249,18 @@ public class ObjectResource {
     @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "401", description = "Admin login required")
     @ApiResponse(responseCode = "404", description = "Object file not found")
+    @ApiResponse(responseCode = "409", description = "The scene file is a symbolic link")
     @ApiResponse(responseCode = "500", description = "Error writing scene file")
     public Response setScene(String scene) {
         String rawName = requestContext.getUriInfo().getPathParameters(false).getFirst("filename");
+        Path svxFile = null;
         try {
             String modelName = new MediaFileResolver().findModel(pi, rawName);
-            Path svxFile = DataFileTools.getMediaFolder(pi).resolve(FilenameUtils.getBaseName(modelName) + SCENE_FILE_SUFFIX);
+            svxFile = DataFileTools.getMediaFolder(pi).resolve(FilenameUtils.getBaseName(modelName) + SCENE_FILE_SUFFIX);
+            if (Files.isSymbolicLink(svxFile)) {
+                logger.debug("Voyager scene file of {} is a symbolic link and is not overwritten", pi);
+                return Response.status(Status.CONFLICT).entity("Scene file cannot be written").build();
+            }
             Files.writeString(svxFile, scene, StringTools.DEFAULT_CHARSET, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
                     StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         } catch (InvalidMediaFileNameException e) {
@@ -264,6 +268,11 @@ public class ObjectResource {
         } catch (MediaFileNotFoundException e) {
             return Response.status(Status.NOT_FOUND).entity("Object file not found").build();
         } catch (IOException | PresentationException | IndexUnreachableException e) {
+            if (svxFile != null && Files.isSymbolicLink(svxFile)) {
+                // Replaced by a symbolic link after the check; the write refused to follow it
+                logger.debug("Voyager scene file of {} is a symbolic link and is not overwritten", pi);
+                return Response.status(Status.CONFLICT).entity("Scene file cannot be written").build();
+            }
             logger.error("Error writing voyager scene file of {}", pi, e);
             return Response.serverError().entity("Error writing voyager scene file").build();
         }
@@ -417,34 +426,5 @@ public class ObjectResource {
                 IOUtils.copy(in, out);
             }
         };
-    }
-
-    /**
-     * @param baseFolder absolute path to the media directory
-     * @param baseFilename object filename without extension
-     * @param baseURI base URI used to construct resource URIs
-     * @return List<URI>
-     * @throws IOException
-     * @throws URISyntaxException
-     */
-    private static List<URI> getResources(String baseFolder, String baseFilename, String baseURI) throws IOException, URISyntaxException {
-        List<URI> resourceURIs = new ArrayList<>();
-
-        java.nio.file.Path mtlFilePath = Paths.get(baseFolder, baseFilename + ".mtl");
-        if (mtlFilePath.toFile().isFile()) {
-            resourceURIs.add(new URI(baseURI + "/" + Paths.get(baseFolder).relativize(mtlFilePath)));
-        }
-
-        java.nio.file.Path resourceFolderPath = Paths.get(baseFolder, baseFilename);
-        if (resourceFolderPath.toFile().isDirectory()) {
-            try (DirectoryStream<java.nio.file.Path> directoryStream = Files.newDirectoryStream(resourceFolderPath)) {
-                for (java.nio.file.Path path : directoryStream) {
-                    java.nio.file.Path relPath = resourceFolderPath.getParent().relativize(path);
-                    resourceURIs.add(new URI(baseURI + "/" + relPath.toString().replace(File.separator, "/")));
-                }
-            }
-        }
-        Collections.sort(resourceURIs);
-        return resourceURIs;
     }
 }

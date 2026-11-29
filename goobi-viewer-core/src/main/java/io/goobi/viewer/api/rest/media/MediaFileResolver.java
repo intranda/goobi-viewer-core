@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -265,6 +266,8 @@ public class MediaFileResolver {
      * @should accept customer file names in file profile only
      * @should find 3d model in its companion folder
      * @should throw not found for symlinked 3d model or companion
+     * @should deny 3d companion before looking for it
+     * @should resolve 3d textures of texture formats but no active content
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -844,11 +847,12 @@ public class MediaFileResolver {
     /**
      * Resolves a companion file of a 3D model.
      *
-     * <p>The model must be listed in the index and have a model extension. The companion file must have a companion or texture extension and
-     * lie in the companion folder <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> or directly in
-     * <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file that belongs to the indexed files of the record (see
-     * {@link #isFileOfRecord(String, String, IndexMatch, RecordFiles)}) is no companion file; it is only delivered through its own route, so
-     * that its own access conditions apply.
+     * <p>The model must be listed in the index and have a model extension. Access is decided for the model before the companion file is
+     * looked at, so that a denied request cannot tell existing from missing companion files. The companion file must have a companion or
+     * texture extension (see {@link MediaPaths#isCompanionFileName(String)}) and lie in the companion folder
+     * <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> or directly in <code>&lt;media&gt;/&lt;pi&gt;/</code>. A file that
+     * belongs to the indexed files of the record (see {@link #isFileOfRecord(String, String, IndexMatch, RecordFiles)}) is no companion file;
+     * it is only delivered through its own route, so that its own access conditions apply.
      */
     private Resolution resolveObjectCompanion(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config,
             RecordFiles recordFiles) throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -857,10 +861,14 @@ public class MediaFileResolver {
         if (!fitsKind(MediaFileKind.OBJECT_3D, model)) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
+        AccessPermission access = decider.decide(req, model, privileges);
+        if (!access.isGranted()) {
+            return new Resolution(new ResolvedMediaFile(req.pi(), req.kind(), List.of(model.indexedName()), List.of(), null, access, privileges,
+                    true), List.of());
+        }
         List<String> companion = segments.subList(1, segments.size());
         String fileName = companion.get(companion.size() - 1);
-        String extension = extension(fileName);
-        if (!MediaPaths.COMPANION_EXTENSIONS.contains(extension) && !MediaPaths.IMAGE_EXTENSIONS.contains(extension)
+        if (!MediaPaths.isCompanionFileName(fileName)
                 || companion.size() > 1 && !FilenameUtils.getBaseName(model.indexedName()).equals(companion.get(0))) {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
@@ -874,7 +882,6 @@ public class MediaFileResolver {
             path = MediaPaths.confine(folder, List.of(fileName));
         }
         Path file = path.orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
-        AccessPermission access = decider.decide(req, model, privileges);
         return new Resolution(
                 new ResolvedMediaFile(req.pi(), req.kind(), List.of(model.indexedName()), List.of(file), null, access, privileges, true),
                 List.of(folder));
@@ -1013,35 +1020,94 @@ public class MediaFileResolver {
      * @should leave out companion files that are symbolic links
      */
     public List<Path> locateModelCompanions(ResolvedMediaFile model) throws IOException, IndexUnreachableException, PresentationException {
-        if (model.kind() != MediaFileKind.MEDIA_DOWNLOAD || model.indexedNames().size() != 1 || !isValidPi(model.pi())) {
+        if (model.kind() != MediaFileKind.MEDIA_DOWNLOAD) {
             return List.of();
         }
-        String modelName = model.indexedNames().get(0);
-        if (!MediaPaths.MODEL_EXTENSIONS.contains(extension(modelName))) {
-            return List.of();
-        }
-        Optional<IndexMatch> match = lookup.find(model.pi(), MediaFileKind.OBJECT_3D, modelName, false);
-        if (match.isEmpty() || !fitsKind(MediaFileKind.OBJECT_3D, match.get())) {
+        Optional<IndexMatch> match = modelMatch(model);
+        if (match.isEmpty()) {
             return List.of();
         }
         Path mediaFolder = DataFileTools.getDataFolder(model.pi(), DataManager.getInstance().getConfiguration().getMediaFolder());
-        String companionFolder = FilenameUtils.getBaseName(modelName);
+        String companionFolder = FilenameUtils.getBaseName(match.get().indexedName());
         RecordFiles recordFiles = new RecordFiles(model.pi());
         List<Path> ret = new ArrayList<>();
         for (String name : MediaPaths.listNames(mediaFolder.resolve(companionFolder))) {
-            String extension = extension(name);
-            if (name.startsWith(".")
-                    || !MediaPaths.COMPANION_EXTENSIONS.contains(extension) && !MediaPaths.IMAGE_EXTENSIONS.contains(extension)
-                    || isFileOfRecord(model.pi(), name, match.get(), recordFiles)) {
-                continue;
-            }
-            Optional<Path> path = MediaPaths.confine(mediaFolder, List.of(companionFolder, name));
-            // A symbolic link could not be opened while the archive is written, after the response has started
-            if (path.isPresent() && !Files.isSymbolicLink(path.get())) {
-                ret.add(path.get());
+            if (!name.startsWith(".")) {
+                confineCompanion(model.pi(), mediaFolder, List.of(companionFolder, name), match.get(), recordFiles).ifPresent(ret::add);
             }
         }
         return ret;
+    }
+
+    /**
+     * Returns the companion files of a resolved 3D model as paths relative to the url of the model, for the resource list of the model: the
+     * files of {@link #locateModelCompanions(ResolvedMediaFile)} as <code>&lt;model base name&gt;/&lt;name&gt;</code>, and the material file
+     * <code>&lt;model base name&gt;.mtl</code> lying directly in the media folder as <code>&lt;model base name&gt;/&lt;model base name&gt;.mtl</code>
+     * unless the companion folder has its own. Every listed path is delivered by the companion route of the model.
+     *
+     * @param model resolved 3D model
+     * @return the relative paths sorted; empty if the resolved file is no 3D model listed in the index
+     * @throws IOException on file system errors other than a missing folder; the message may contain a path and must not be exposed
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @should list only companion files the companion route delivers
+     */
+    public List<String> listObjectCompanions(ResolvedMediaFile model) throws IOException, IndexUnreachableException, PresentationException {
+        if (model.kind() != MediaFileKind.OBJECT_3D) {
+            return List.of();
+        }
+        Optional<IndexMatch> match = modelMatch(model);
+        if (match.isEmpty()) {
+            return List.of();
+        }
+        Path mediaFolder = DataFileTools.getDataFolder(model.pi(), DataManager.getInstance().getConfiguration().getMediaFolder());
+        String companionFolder = FilenameUtils.getBaseName(match.get().indexedName());
+        RecordFiles recordFiles = new RecordFiles(model.pi());
+        List<String> ret = new ArrayList<>();
+        for (String name : MediaPaths.listNames(mediaFolder.resolve(companionFolder))) {
+            if (!name.startsWith(".")
+                    && confineCompanion(model.pi(), mediaFolder, List.of(companionFolder, name), match.get(), recordFiles).isPresent()) {
+                ret.add(companionFolder + NAME_SEPARATOR_PATH + name);
+            }
+        }
+        String material = companionFolder + ".mtl";
+        String materialPath = companionFolder + NAME_SEPARATOR_PATH + material;
+        if (!ret.contains(materialPath) && confineCompanion(model.pi(), mediaFolder, List.of(material), match.get(), recordFiles).isPresent()) {
+            ret.add(materialPath);
+        }
+        Collections.sort(ret);
+        return ret;
+    }
+
+    /**
+     * Returns the index match of a resolved file if it is a 3D model listed in the index.
+     */
+    private Optional<IndexMatch> modelMatch(ResolvedMediaFile model) throws IndexUnreachableException, PresentationException {
+        if (model.indexedNames().size() != 1 || !isValidPi(model.pi())) {
+            return Optional.empty();
+        }
+        String modelName = model.indexedNames().get(0);
+        if (!MediaPaths.MODEL_EXTENSIONS.contains(extension(modelName))) {
+            return Optional.empty();
+        }
+        Optional<IndexMatch> match = lookup.find(model.pi(), MediaFileKind.OBJECT_3D, modelName, false);
+        if (match.isEmpty() || !fitsKind(MediaFileKind.OBJECT_3D, match.get())) {
+            return Optional.empty();
+        }
+        return match;
+    }
+
+    /**
+     * Confines a file below the media folder that the companion route of the model would deliver: a companion or texture extension, no file of
+     * the record, and not a symbolic link, which could not be opened while the response is written.
+     */
+    private static Optional<Path> confineCompanion(String pi, Path mediaFolder, List<String> segments, IndexMatch model, RecordFiles recordFiles)
+            throws IOException, IndexUnreachableException, PresentationException {
+        String name = segments.get(segments.size() - 1);
+        if (!MediaPaths.isCompanionFileName(name) || isFileOfRecord(pi, name, model, recordFiles)) {
+            return Optional.empty();
+        }
+        return MediaPaths.confine(mediaFolder, segments).filter(path -> !Files.isSymbolicLink(path));
     }
 
     /**

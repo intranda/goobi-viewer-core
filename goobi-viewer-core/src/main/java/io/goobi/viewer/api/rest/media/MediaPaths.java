@@ -39,6 +39,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
+import org.apache.commons.io.FilenameUtils;
+
 /**
  * Confines resolved media files to their folder and detects GIF files.
  *
@@ -54,6 +56,11 @@ public final class MediaPaths {
     public static final Set<String> MODEL_EXTENSIONS = Set.of("obj", "ply", "stl", "fbx", "3ds", "gltf", "glb", "x3d", "x3dv", "x3db");
     /** Files loaded relative to a model file: OBJ materials and glTF buffers. */
     public static final Set<String> COMPANION_EXTENSIONS = Set.of("mtl", "bin");
+    /**
+     * Texture and environment map formats of 3D models besides {@link #IMAGE_EXTENSIONS}. Formats with active content (svg, html, xml) are left
+     * out, since companion files are delivered from the viewer's own origin.
+     */
+    public static final Set<String> TEXTURE_EXTENSIONS = Set.of("bmp", "tga", "dds", "ktx", "ktx2", "hdr", "exr", "basis");
 
     private static final String GIF_EXTENSION = ".gif";
     private static final byte[] GIF87A = "GIF87a".getBytes(StandardCharsets.US_ASCII);
@@ -190,6 +197,20 @@ public final class MediaPaths {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Checks whether a file name has the extension of a file that a 3D model loads relative to itself: a material or buffer file
+     * ({@link #COMPANION_EXTENSIONS}), an image ({@link #IMAGE_EXTENSIONS}) or a texture ({@link #TEXTURE_EXTENSIONS}).
+     *
+     * @param fileName file name
+     * @return true if the extension, ignoring case, is one of these
+     * @should accept material buffer image and texture files
+     * @should reject active content and other files
+     */
+    public static boolean isCompanionFileName(String fileName) {
+        String extension = FilenameUtils.getExtension(fileName).toLowerCase(Locale.ROOT);
+        return COMPANION_EXTENSIONS.contains(extension) || IMAGE_EXTENSIONS.contains(extension) || TEXTURE_EXTENSIONS.contains(extension);
     }
 
     /**
