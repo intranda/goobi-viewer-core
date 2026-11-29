@@ -314,15 +314,16 @@ public class ImageHandler {
         String url = null;
         if (isExternalUrl(path)) {
             url = path;
+            // An external url may carry credentials or point at an internal host, so only the page is named
+            logger.warn("Image dimensions not found in Solr index for PI='{}', page {} — reading the external image", page.getPi(),
+                    page.getOrder());
         } else {
             url = DataFileTools.getDataFilePath(page.getPi(), DataManager.getInstance().getConfiguration().getMediaFolder(), null, page.getFilepath())
                     .toUri()
                     .toString();
+            logger.warn("Image dimensions not found in Solr index for PI='{}', file='{}' — falling back to disk read", page.getPi(),
+                    page.getFilepath());
         }
-
-        // Warn when falling back to disk read because WIDTH/HEIGHT are missing in the Solr index
-        logger.warn("Image dimensions not found in Solr index for PI='{}', file='{}' — falling back to disk read", page.getPi(),
-                page.getFilepath());
         logger.trace(url);
         return getImageInformation(url);
     }
