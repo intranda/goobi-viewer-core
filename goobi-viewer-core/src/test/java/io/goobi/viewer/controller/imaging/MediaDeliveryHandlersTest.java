@@ -56,6 +56,16 @@ class MediaDeliveryHandlersTest extends AbstractTest {
         Mockito.when(config.getTheme()).thenReturn("mytheme");
     }
 
+    /**
+     * @see MediaDeliveryHandlers#isPublicUrl(String, Configuration)
+     * @verifies return false for uri of unknown scheme
+     */
+    @Test
+    void isPublicUrl_shouldReturnFalseForUriOfUnknownScheme() {
+        assertFalse(MediaDeliveryHandlers.isPublicUrl("x:seite 01.jpg", config));
+        assertFalse(MediaDeliveryHandlers.isPublicUrl("x:U005Cseite 01.jpg", config));
+    }
+
     private static MockHttpServletRequest request() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setScheme("https");

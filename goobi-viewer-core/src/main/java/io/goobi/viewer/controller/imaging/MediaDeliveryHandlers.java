@@ -210,6 +210,7 @@ public class MediaDeliveryHandlers {
      * @param url URL to test
      * @param config viewer configuration
      * @return true if given url is cms or temp url; false otherwise
+     * @should return false for uri of unknown scheme
      */
     public static boolean isPublicUrl(String url, Configuration config) {
         return isCmsUrl(url, config) || isTempUrl(url, config);
@@ -415,6 +416,10 @@ public class MediaDeliveryHandlers {
         }
         try {
             URI uri = PathConverter.toURI(StringTools.decodeUrl(url));
+            if (uri.isOpaque()) {
+                // An opaque uri such as "x:name.jpg" has no path that could lie in a folder
+                return false;
+            }
             Path path = PathConverter.getPath(uri);
             if (path.isAbsolute()) {
                 return path.normalize().startsWith(Paths.get(folder));
