@@ -56,6 +56,10 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
  * Parameters that select a source are never allowed, even if the viewer itself sends them: <code>usePdfSource</code> and <code>divID</code>
  * of page pdf urls are set by the pdf request filter from a strictly parsed boolean (or the configuration) and from a validated structure
  * element instead.
+ *
+ * <p>The content server ignores most of these client parameters itself unless the delivery options or its configuration name them (see
+ * <code>DeliveryOptions#withClientParameters</code>); this allowlist is defence in depth and also hides the parameters that the content
+ * server does not treat as sensitive.
  */
 public class IcsParameterAllowlistRequest extends HttpServletRequestWrapper {
 

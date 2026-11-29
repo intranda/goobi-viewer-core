@@ -143,7 +143,7 @@ class ImageDeliverySupportTest {
     void parameters_shouldPassOnlyAllowedRequestParameters() {
         Mockito.when(request.getParameterMap())
                 .thenReturn(Map.of("pageType", new String[] { "viewImage" }, "imageSource", new String[] { "file:///etc/" }, "watermarkText",
-                        new String[] { "text" }));
+                        new String[] { "text" }, "watermarkId", new String[] { "footer" }));
         Mockito.when(context.getPropertyNames()).thenReturn(List.of());
 
         Map<String, String> parameters = new ImageDeliverySupport(request, context, noCache).parameters();
@@ -151,7 +151,7 @@ class ImageDeliverySupportTest {
 
         Map<String, String> footer =
                 new ImageDeliverySupport(request, null, context, noCache, IcsParameterAllowlistRequest.FOOTER_PARAMETERS).parameters();
-        assertEquals(Map.of("pageType", "viewImage", "watermarkText", "text"), footer);
+        assertEquals(Map.of("pageType", "viewImage", "watermarkText", "text", "watermarkId", "footer"), footer);
     }
 
     /**
@@ -348,14 +348,11 @@ class ImageDeliverySupportTest {
     }
 
     /**
-     * The image reader of the content server URL-decodes the file uri of a page, so a <code>+</code> of the file name is read as a space
-     * whatever the source uri carries; this is why the media file resolution does not resolve page pdf files with a <code>+</code>.
-     *
      * @see ImageDeliverySupport#pdfSourceURI(ResolvedMediaFile)
-     * @verifies leave plus sign to be read as space by the content server
+     * @verifies keep plus sign for the content server
      */
     @Test
-    void pdfSourceURI_shouldLeavePlusSignToBeReadAsSpaceByTheContentServer() throws Exception {
+    void pdfSourceURI_shouldKeepPlusSignForTheContentServer() throws Exception {
         Path folder = Files.createDirectories(tempDir.resolve("media/PPN123"));
         writeImage(folder.resolve("03+04_11.jpg"), 60, 20, "jpg");
         writeImage(folder.resolve("03 04_11.jpg"), 20, 60, "jpg");
@@ -363,7 +360,7 @@ class ImageDeliverySupportTest {
         Mockito.when(context.getProperty("param:imageSource")).thenReturn(tempDir.resolve("media").toUri().toString());
 
         URI source = ImageDeliverySupport.pdfSourceURI(pagePdf(List.of(folder.resolve("03+04_11.jpg"))));
-        assertEquals(List.of("20x60"), imageSizes(render(new ImageDeliverySupport(request, context, noCache).pdf(source))));
+        assertEquals(List.of("60x20"), imageSizes(render(new ImageDeliverySupport(request, context, noCache).pdf(source))));
     }
 
     /**

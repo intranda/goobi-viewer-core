@@ -158,6 +158,10 @@ public class ImageDeliverySupport {
     /**
      * Returns the query parameters of the request merged with the {@code param:*} properties set by request filters.
      *
+     * <p>Only the allowed request parameters are visible. The content server ignores client parameters that select sources, templates,
+     * watermarks or limits unless the delivery options or its configuration name them; the delivery options name the allowed request
+     * parameters, so the footer route keeps <code>watermarkText</code> and <code>watermarkId</code> of the client.
+     *
      * @return a new map; without a servlet request only the filter properties
      * @should read filter properties set after construction
      * @should pass only allowed request parameters
@@ -410,8 +414,8 @@ public class ImageDeliverySupport {
     /**
      * Returns the uri under which the content server reads a resolved image file.
      *
-     * <p>The content server URL-decodes the uri string once more, which would turn a <code>+</code> of the file name into a space, so it is
-     * percent-encoded.
+     * <p>The content server decodes a file uri once and keeps a literal <code>+</code>; it is percent-encoded nevertheless, so that no reader
+     * of the uri can take it for an encoded space.
      *
      * @param resolved resolved image file
      * @return the file uri of the logical path
@@ -425,11 +429,10 @@ public class ImageDeliverySupport {
      * Returns the source of a page pdf for the content server: the absolute logical paths of the resolved page files in request order,
      * separated by <code>$</code>.
      *
-     * <p>The content server decodes the uri to a path string, splits it at <code>$</code> and URL-decodes every part once more, which would
-     * turn a <code>%xx</code> sequence into a character and cut a part at <code>#</code>. Therefore <code>%</code>, <code>+</code> and
-     * <code>#</code> of each path are percent-encoded before the uri is built, so that the content server opens exactly the resolved file. A
-     * <code>+</code> still reaches the image reader of the content server unencoded, which reads it as a space; the media file resolution
-     * therefore does not resolve page pdf files whose path contains a <code>+</code>.
+     * <p>The content server decodes the uri to a path string, splits it at <code>$</code> and percent-decodes every part once more, which would
+     * turn a <code>%xx</code> sequence into a character and cut a part at <code>#</code>; a literal <code>+</code> stays a plus sign.
+     * Therefore <code>%</code>, <code>+</code> and <code>#</code> of each path are percent-encoded before the uri is built, so that the
+     * content server opens exactly the resolved file.
      *
      * @param resolved resolved page files
      * @return the file uri of the joined paths
@@ -437,7 +440,7 @@ public class ImageDeliverySupport {
      * @should join all resolved pages
      * @should encode percent plus and hash of each path
      * @should reject path containing separator
-     * @should leave plus sign to be read as space by the content server
+     * @should keep plus sign for the content server
      */
     public static URI pdfSourceURI(ResolvedMediaFile resolved) {
         StringJoiner joined = new StringJoiner(MULTI_FILE_SEPARATOR);
@@ -548,9 +551,12 @@ public class ImageDeliverySupport {
         return delivery;
     }
 
-    /** Built on every call, because filters set the properties and attributes after this instance is created. */
+    /**
+     * Built on every call, because filters set the properties and attributes after this instance is created. The allowed request parameters
+     * are named as client parameters, so that the content server keeps those it would otherwise ignore as sensitive.
+     */
     private DeliveryOptions options() {
-        return new DeliveryOptions(isIiif3(), null, filterParameters());
+        return new DeliveryOptions(isIiif3(), null, filterParameters()).withClientParameters(allowedParameters);
     }
 
     private Map<String, String> filterParameters() {
