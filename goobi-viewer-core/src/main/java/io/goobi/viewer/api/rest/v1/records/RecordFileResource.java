@@ -42,15 +42,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.MediaResourceBinding;
@@ -58,27 +55,21 @@ import io.goobi.viewer.api.rest.resourcebuilders.PodloveTranscriptConverter;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.model.MediaDeliveryService;
 import io.goobi.viewer.api.rest.model.MediaResourceHelper;
 import io.goobi.viewer.api.rest.resourcebuilders.TextResourceBuilder;
 import io.goobi.viewer.controller.Configuration;
-import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
-import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
-import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.faces.validators.PIValidator;
-import io.goobi.viewer.model.security.AccessConditionUtils;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.model.viewer.StringPair;
-import io.goobi.viewer.model.viewer.record.views.FileType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -378,23 +369,22 @@ public class RecordFileResource {
      * Returns a source metadata file (e.g. METS/LIDO) of the record.
      *
      * <p>
-     * The requested file is resolved beneath the record's configured source folder and rejected as invalid if the resolved path would escape that
-     * folder. The content type is probed from the file name, falling back to a generic binary stream. Access requires the download-original-content
-     * privilege for the record.
+     * The file is resolved and its access decided by the media file resolution: the name must be a single valid file name, the file must lie in
+     * the record's configured source folder (symbolic links leaving the folder are not followed) and the download-original-content privilege
+     * must be granted for the record. The content type is probed from the file name, falling back to a generic binary stream.
      *
      * @param filename source file name
      * @return the source file content as a binary stream
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the filename is invalid or would resolve outside the
-     *             record's source folder
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no such file exists
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the download-original-content privilege is not granted
+     * @should return 400 for invalid name
+     * @should return 404 for symlink leaving the source folder
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_SOURCE)
+    @MediaFileBinding(kind = MediaFileKind.SOURCE)
     @Operation(tags = { "records" }, summary = "Get source files of record",
-            description = "The requested file is resolved beneath the record's configured source folder and rejected as invalid if the"
-                    + " resolved path would escape that folder. The content type is probed from the file name, falling back to a generic"
-                    + " binary stream. Access requires the download-original-content privilege for the record.")
+            description = "The requested file must lie in the record's configured source folder; invalid names are rejected. The content type"
+                    + " is probed from the file name, falling back to a generic binary stream. Access requires the download-original-content"
+                    + " privilege for the record.")
     @ApiResponse(responseCode = "200", description = "Source file content",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid filename")
@@ -403,74 +393,48 @@ public class RecordFileResource {
     @ApiResponse(responseCode = "500", description = "Content library error")
     public Response getSourceFile(
             @Parameter(description = "Source file name",
-                    schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename)
-            throws ContentLibException, PresentationException, IndexUnreachableException, DAOException {
-        // DataFileTools.getDataFilePath calls FileTools.sanitizeFileName which throws
-        // IllegalArgumentException for filenames with illegal characters (e.g. control chars).
-        // Wrap it as IllegalRequestException so ContentExceptionMapper returns HTTP 400.
-        Path path;
+                    schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename) {
+        Path path = MediaFiles.require(requestContext).path();
+        String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
-            path = DataFileTools.getDataFilePath(pi, DataManager.getInstance().getConfiguration().getOrigContentFolder(), null, filename);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException("Invalid file name: " + filename);
-        }
-        // Defense in depth: ensure the resolved path cannot escape the record's source folder
-        Path baseFolder = DataFileTools.getDataFolder(pi, DataManager.getInstance().getConfiguration().getOrigContentFolder());
-        if (!FileTools.isWithin(path, baseFolder)) {
-            throw new IllegalRequestException("Invalid file name: " + filename);
-        }
-        if (!Files.isRegularFile(path)) {
-            throw new ContentNotFoundException("Source file " + filename + " not found");
-        }
-
-        boolean access = AccessConditionUtils.checkContentFileAccessPermission(pi, servletRequest).isGranted();
-        if (!access) {
-            throw new ServiceNotAllowedException("Access to source file " + filename + " not allowed");
-        }
-
-        String mimeType = "application/octet-stream";
-        try {
-            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, filename, path, false);
+            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, path.getFileName().toString(), path,
+                    false);
         } catch (IOException e) {
             logger.error("Failed to probe file content type");
         }
-
-        StreamingOutput so = out -> {
-            try (InputStream in = FileTools.openRejectingSymlinks(path)) {
-                IOUtils.copy(in, out);
-            }
-        };
-        return Response.ok(so, mimeType).build();
+        return Response.ok(streamRejectingSymlinks(path), mimeType).build();
     }
 
     /**
-     * Returns a media file (e.g. audio, video, 3D model or web archive) of the record.
+     * Returns a media file (e.g. born-digital download, 3D model or web archive) of the record.
      *
      * <p>
-     * The requested file is resolved beneath the record's configured media folder and rejected as invalid if the resolved path would escape that
-     * folder. Whether access is granted depends on the file's mime type: image files require the download-images privilege, every other file requires
-     * the download-born-digital-files privilege.
+     * The file is resolved and its access decided by the media file resolution: the name must be listed in the index for the record and the
+     * file must lie in the record's media folder. Image files require the download-images privilege, every other file requires the
+     * download-born-digital-files privilege; files of download resources always require the latter. A license that requires a download ticket
+     * requires one in the session.
      *
      * <p>
-     * A 3D model file whose sibling model folder exists is delivered together with the other files found in that folder, packed into a zip archive
-     * generated on the fly. A ".wacz", ".warc" or ".warc.gz" file is streamed through the web archive delivery service instead of being returned
-     * directly. The request is recorded for the file-download usage statistics.
+     * A 3D model with companion files (see {@link MediaFileResolver#locateModelCompanions(ResolvedMediaFile)}) is
+     * delivered together with them, packed into a zip archive generated on the fly. A ".wacz", ".warc" or ".warc.gz" file is streamed through the
+     * media delivery service instead of being returned directly. The request is recorded for the file-download usage statistics.
      *
      * @param filename media file name
-     * @return the media file content as a binary stream, or no entity if the file is a web archive delivered through the web archive delivery service
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the filename is invalid or would resolve outside the
-     *             record's media folder
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no such file exists
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the required download privilege is not granted
+     * @return the media file content as a binary stream, or no entity if the file is a web archive delivered through the media delivery service
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if a web archive cannot be read
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.PresentationException if the index rejects a query
+     * @should return 404 for name not listed in index
+     * @should pack model and its companion files into zip
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_MEDIA)
+    @MediaFileBinding(kind = MediaFileKind.MEDIA_DOWNLOAD)
     @Operation(tags = { "records" }, summary = "Get media files of record",
-            description = "Whether access is granted depends on the file's mime type: image files require the download-images privilege,"
-                    + " every other file requires the download-born-digital-files privilege. A 3D model file whose sibling model folder"
-                    + " exists is delivered together with the other files found in that folder, packed into a zip archive generated on the"
-                    + " fly; a web archive file (.wacz/.warc/.warc.gz) is streamed through the web archive delivery service instead of being"
-                    + " returned directly.")
+            description = "The file must be listed in the index for the record. Image files require the download-images privilege, every other"
+                    + " file requires the download-born-digital-files privilege. A 3D model with companion files is delivered together with"
+                    + " them, packed into a zip archive generated on the fly; a web archive file (.wacz/.warc/.warc.gz) is streamed through"
+                    + " the media delivery service instead of being returned directly.")
     @ApiResponse(responseCode = "200", description = "Media file content",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid filename")
@@ -483,104 +447,82 @@ public class RecordFileResource {
     public Response getMediaFile(
             @Parameter(description = "Media file name",
                     schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename)
-            throws ContentLibException, PresentationException, IndexUnreachableException, DAOException {
-        // DataFileTools.getDataFilePath calls FileTools.sanitizeFileName which throws
-        // IllegalArgumentException for filenames with illegal characters (e.g. control chars).
-        // Wrap it as IllegalRequestException so ContentExceptionMapper returns HTTP 400.
-        Path path;
+            throws ContentNotFoundException, PresentationException, IndexUnreachableException {
+        ResolvedMediaFile resolved = MediaFiles.require(requestContext);
+        Path path = resolved.path();
+        String fileName = path.getFileName().toString();
+        String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
-            path = DataFileTools.getDataFilePath(pi, DataManager.getInstance().getConfiguration().getMediaFolder(), null, filename);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException("Invalid file name: " + filename);
-        }
-        // Defense in depth: ensure the resolved path cannot escape the record's media folder
-        Path baseFolder = DataFileTools.getDataFolder(pi, DataManager.getInstance().getConfiguration().getMediaFolder());
-        if (!FileTools.isWithin(path, baseFolder)) {
-            throw new IllegalRequestException("Invalid file name: " + filename);
-        }
-        if (!Files.isRegularFile(path)) {
-            throw new ContentNotFoundException("Media file " + filename + " not found");
-        }
-
-        boolean access = checkMediaFileAccess(filename);
-        if (!access) {
-            throw new ServiceNotAllowedException("Access to source file " + filename + " not allowed");
-        }
-
-        String mimeType = "application/octet-stream";
-        try {
-            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, filename, path, false);
+            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, fileName, path, false);
         } catch (IOException e) {
             logger.error("Failed to probe file content type");
         }
 
-        if (FileType.getContentTypeFor(filename).startsWith("model/")) {
-            // Derive the base name from the already-resolved (sanitized) path, not the raw request parameter
-            String baseFilename = FilenameUtils.getBaseName(path.getFileName().toString());
-            Path modelFolder = path.getParent().resolve(baseFilename);
-            // Only proceed if the model folder stays inside the record's media folder
-            if (Files.exists(modelFolder) && FileTools.isWithin(modelFolder, baseFolder)) {
-                Path tempFolder = Path.of(DataManager.getInstance().getConfiguration().getTempFolder(), pi + "_3d_" + System.currentTimeMillis());
-                try {
-                    Files.createDirectories(tempFolder);
-                    List<File> fileList = new ArrayList<>();
-                    fileList.add(path.toFile());
-                    // Only zip files that are genuine descendants of the model folder (guards against symlink/traversal escapes)
-                    FileTools.listFiles(modelFolder, p -> true)
-                            .stream()
-                            .filter(p -> FileTools.isWithin(p, modelFolder))
-                            .forEach(p -> fileList.add(p.toFile()));
-                    // Derive the zip name from the validated path, not the raw request parameter, to keep the output path untainted
-                    Path zipFile = tempFolder.resolve(FileTools.replaceExtension(path.getFileName(), "zip").toString());
-                    FileTools.compressZipFile(fileList, zipFile.toFile(), 9);
-                    mimeType = new MediaResourceHelper(config).setContentHeaders(servletResponse, zipFile.getFileName().toString(), zipFile);
-                    StreamingOutput so = out -> {
-                        try (InputStream in = FileTools.openRejectingSymlinks(zipFile)) {
-                            IOUtils.copy(in, out);
-                        } finally {
-                            FileUtils.deleteQuietly(tempFolder.toFile());
-                        }
-                    };
-                    return Response.ok(so, mimeType).build();
-                } catch (IOException e) {
-                    logger.error("Error creating zip archive for 3d file {}", path, e);
-                    Response.serverError().entity("Error creating zip archive for 3d file " + path);
-                }
-            }
+        Response modelArchive = getModelArchive(resolved);
+        if (modelArchive != null) {
+            return modelArchive;
         }
-        String lowerFilename = path.getFileName().toString().toLowerCase();
+        String lowerFilename = fileName.toLowerCase();
         if (lowerFilename.endsWith(".wacz") || lowerFilename.endsWith(".warc") || lowerFilename.endsWith(".warc.gz")) {
-            String archiveMimeType = mimeType != null ? mimeType : "application/octet-stream";
+            String archiveMimeType = mimeType != null ? mimeType : MediaType.APPLICATION_OCTET_STREAM;
             try {
                 new MediaDeliveryService().processRequest(servletRequest, servletResponse, path.toAbsolutePath().toString(), archiveMimeType);
             } catch (IOException e) {
-                throw new ContentNotFoundException("Error reading web archive: " + filename);
+                throw new ContentNotFoundException("Error reading web archive");
             }
             return null;
         }
+        return Response.ok(streamRejectingSymlinks(path), mimeType).build();
+    }
 
-        StreamingOutput so = out -> {
+    /**
+     * Returns the zip archive of a 3D model and its companion files.
+     *
+     * @param model resolved media download
+     * @return the response with the archive; null if the file is no 3D model with companion files or the archive cannot be created
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     */
+    private Response getModelArchive(ResolvedMediaFile model) throws IndexUnreachableException, PresentationException {
+        Path path = model.path();
+        Path tempFolder = null;
+        try {
+            List<Path> companions = new MediaFileResolver().locateModelCompanions(model);
+            if (companions.isEmpty()) {
+                return null;
+            }
+            tempFolder = Path.of(DataManager.getInstance().getConfiguration().getTempFolder(), pi + "_3d_" + System.currentTimeMillis());
+            Files.createDirectories(tempFolder);
+            List<File> fileList = new ArrayList<>();
+            fileList.add(path.toFile());
+            companions.forEach(p -> fileList.add(p.toFile()));
+            Path zipFile = tempFolder.resolve(FileTools.replaceExtension(path.getFileName(), "zip").toString());
+            FileTools.compressZipFile(fileList, zipFile.toFile(), 9);
+            String mimeType = new MediaResourceHelper(config).setContentHeaders(servletResponse, zipFile.getFileName().toString(), zipFile);
+            Path deleteFolder = tempFolder;
+            StreamingOutput so = out -> {
+                try (InputStream in = FileTools.openRejectingSymlinks(zipFile)) {
+                    IOUtils.copy(in, out);
+                } finally {
+                    FileUtils.deleteQuietly(deleteFolder.toFile());
+                }
+            };
+            return Response.ok(so, mimeType).build();
+        } catch (IOException e) {
+            logger.error("Error creating zip archive for a 3d file of record {}: {}", pi, e.getMessage());
+            if (tempFolder != null) {
+                FileUtils.deleteQuietly(tempFolder.toFile());
+            }
+            return null;
+        }
+    }
+
+    private static StreamingOutput streamRejectingSymlinks(Path path) {
+        return out -> {
             try (InputStream in = FileTools.openRejectingSymlinks(path)) {
                 IOUtils.copy(in, out);
             }
         };
-        return Response.ok(so, mimeType).build();
-
-    }
-
-    protected boolean checkMediaFileAccess(String filename) throws IndexUnreachableException, DAOException {
-
-        try {
-            MimeType mediaType = MimeType.of(Path.of(filename));
-            if (mediaType.isImage()) {
-                return AccessConditionUtils.checkAccessPermissionByIdentifierAndFileNameWithSessionMap(servletRequest.getSession(false), pi, filename,
-                        IPrivilegeHolder.PRIV_DOWNLOAD_IMAGES, NetTools.getIpAddress(servletRequest)).isGranted();
-            }
-        } catch (IOException e) {
-            logger.warn("Unable to read mimetype of file {}", filename);
-        }
-        return AccessConditionUtils.checkAccessPermissionByIdentifierAndFileNameWithSessionMap(servletRequest.getSession(false), pi, filename,
-                IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES, NetTools.getIpAddress(servletRequest)).isGranted();
     }
 
     /**
@@ -625,24 +567,22 @@ public class RecordFileResource {
      * Downloads a file from a previously completed external resource download task.
      *
      * <p>
-     * The path is resolved beneath the given task's own folder inside the record's configured download folder; a path that would escape that folder
-     * is rejected as invalid. Access requires the download-born-digital-files privilege for the record. The request is recorded for the file-download
-     * usage statistics.
+     * The file is resolved and its access decided by the media file resolution: the task id and every segment of the path must be valid file
+     * names, and the file must lie in the folder of the task inside the record's configured download folder. Access requires the
+     * download-born-digital-files privilege for the record. The request is recorded for the file-download usage statistics.
      *
      * @param taskId download resource task id
      * @param path file path relative to the download directory
      * @return the downloaded resource file content as a binary stream
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the path would resolve outside the task's folder
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no such file exists
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if the download-born-digital-files privilege is not
-     *             granted
+     * @should return 400 for traversal and encoded slash
+     * @should return 404 for symlink leaving the task folder
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_EXTERNAL_RESOURCE_DOWNLOAD)
+    @MediaFileBinding(kind = MediaFileKind.EXTERNAL_RESOURCE, param = "path")
     @Operation(tags = { "records" }, summary = "Download an external resource previously downloaded to the viewer server",
-            description = "The path is resolved beneath the given task's own folder inside the record's configured download folder; a path"
-                    + " that would escape that folder is rejected as invalid. Access requires the download-born-digital-files privilege for"
-                    + " the record.")
+            description = "The file must lie in the folder of the given task inside the record's configured download folder; invalid paths are"
+                    + " rejected. Access requires the download-born-digital-files privilege for the record.")
     @ApiResponse(responseCode = "200", description = "Downloaded external resource file",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid file path")
@@ -653,54 +593,16 @@ public class RecordFileResource {
     @RecordFileDownloadBinding
     public Response getDownloadedResource(
             @Parameter(description = "download resource task id") @PathParam("taskId") String taskId,
-            @Parameter(description = "file path relative to the download directory") @PathParam("path") String path)
-            throws PresentationException, IndexUnreachableException, ContentNotFoundException, IllegalRequestException, DAOException,
-            RecordNotFoundException, ServiceNotAllowedException {
-
-        checkExternalResourceAccessConditions();
-
-        Path downloadFolder = DataFileTools.getDataFolder(pi, DataManager.getInstance().getConfiguration().getDownloadFolder("resource"));
-        Path taskFolder = downloadFolder.resolve(taskId);
-        Path resourceFile = taskFolder.resolve(Path.of(path)).normalize();
-        if (!resourceFile.startsWith(taskFolder)) {
-            throw new IllegalRequestException("May not download from path " + path);
+            @Parameter(description = "file path relative to the download directory") @PathParam("path") String path) {
+        Path resourceFile = MediaFiles.require(requestContext).path();
+        String mimeType = MediaType.APPLICATION_OCTET_STREAM;
+        try {
+            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, resourceFile.getFileName().toString(),
+                    resourceFile, true);
+        } catch (IOException e) {
+            logger.error("Failed to probe file content type");
         }
-        String mimeType = "application/octet-stream";
-        if (Files.isRegularFile(resourceFile)) {
-            try {
-                mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, resourceFile.getFileName().toString(),
-                        resourceFile, true);
-            } catch (IOException e) {
-                logger.error("Failed to probe file content type");
-            }
-            StreamingOutput so = out -> {
-                try (InputStream in = FileTools.openRejectingSymlinks(resourceFile)) {
-                    IOUtils.copy(in, out);
-                }
-            };
-            return Response.ok(so, mimeType).build();
-        }
-
-        throw new ContentNotFoundException("No resource found at " + resourceFile);
-    }
-
-    /**
-     * Throw an AccessDenied error if the request doesn't satisfy the access conditions for downloading externally sourced resource files. Mirrors
-     * {@link io.goobi.viewer.model.viewer.ViewManager#isAccessPermissionExternalResources()}.
-     *
-     * @throws ServiceNotAllowedException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
-     */
-    private void checkExternalResourceAccessConditions()
-            throws ServiceNotAllowedException, IndexUnreachableException, DAOException, RecordNotFoundException {
-        boolean access = AccessConditionUtils
-                .checkAccessPermissionByIdentifierAndLogId(pi, null, IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES, servletRequest)
-                .isGranted();
-        if (!access) {
-            throw new ServiceNotAllowedException("Access to external resource downloads for record '" + pi + "' not allowed");
-        }
+        return Response.ok(streamRejectingSymlinks(resourceFile), mimeType).build();
     }
 
 }

@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.media;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -84,6 +85,13 @@ public class MediaFileResolver {
     private static final String MIMETYPE_PREFIX_VIDEO = "video/";
     private static final Set<String> AUDIO_EXTENSIONS = Set.of("mp3", "mpga", "ogg", "oga", "opus", "wav", "m4a", "aac", "flac");
     private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "m4v", "webm", "ogv", "mov", "mkv");
+    /** Path parameter of the audio and video routes that names the MIME subtype the client asks for. */
+    static final String PARAM_MEDIA_FORMAT = "mimetype";
+    private static final Pattern MEDIA_FORMAT = Pattern.compile("[a-z0-9][a-z0-9.+-]{0,63}");
+    /** Subtypes the viewer uses in audio urls for the MIME type <code>audio/mpeg</code>. */
+    private static final Set<String> MPEG_AUDIO_ALIASES = Set.of("mp3", "mpeg3");
+    private static final String MPEG_SUBTYPE = "mpeg";
+    private static final String FILENAME_FIELD_PREFIX = SolrConstants.FILENAME + "_";
     /** Kinds whose routes may name no file; see {@link #resolve(MediaRequest)}. */
     private static final Set<MediaFileKind> RECORD_LEVEL_KINDS =
             Set.of(MediaFileKind.ALTO, MediaFileKind.PLAINTEXT, MediaFileKind.TEI, MediaFileKind.CMDI, MediaFileKind.MEI);
@@ -175,6 +183,12 @@ public class MediaFileResolver {
      * names none.</li>
      * </ul>
      *
+     * <p>For {@link MediaFileKind#AUDIO} and {@link MediaFileKind#VIDEO}, the result carries the MIME type of the file as listed in the index
+     * (see {@link #mediaType(MediaFileKind, IndexMatch, String)}). The path parameter {@value #PARAM_MEDIA_FORMAT}, if present, names the
+     * subtype the client asks for; it must be a MIME subtype token and must name the type of the file, else the name counts as invalid.
+     *
+     * <p>{@link MediaFileKind#EXTERNAL_RESOURCE} files are confined to the folder of their task, which must not be a symbolic link.
+     *
      * @param req media request
      * @return the resolved file; access may be denied, which is no error
      * @throws InvalidMediaFileNameException if the raw name violates the canonicalization rules or a page range has more than
@@ -224,6 +238,11 @@ public class MediaFileResolver {
      * @should deny language file of restricted record before looking for it
      * @should resolve mei named in index
      * @should decide plain text requested by alto name also by documents of the text file
+     * @should take media type of audio and video files from index
+     * @should throw invalid name for media format of other type
+     * @should throw invalid name for malformed media format
+     * @should not reuse cached media type for other format
+     * @should confine external resource to task folder
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -235,6 +254,7 @@ public class MediaFileResolver {
             return resolveRecordLevel(req);
         }
         List<String> names = canonicalNames(kind, req.rawParam());
+        String mediaFormat = requestedMediaFormat(req);
         if (!fitsTranscriptExtension(kind, names.get(0))) {
             throw new InvalidMediaFileNameException("File name does not fit the requested kind");
         }
@@ -248,27 +268,33 @@ public class MediaFileResolver {
         Configuration config = DataManager.getInstance().getConfiguration();
         RequiredPrivileges privileges = kind == MediaFileKind.MEDIA_DOWNLOAD ? decider.mediaDownloadPrivileges(names.get(0))
                 : decider.requiredPrivileges(req, config);
-        String key = MediaAccessDecider.cacheKey(kind, privileges, req.pi(),
-                String.join(kind.multiFile() ? NAME_SEPARATOR_MULTI_FILE : NAME_SEPARATOR_PATH, names));
+        String cacheName = String.join(kind.multiFile() ? NAME_SEPARATOR_MULTI_FILE : NAME_SEPARATOR_PATH, names);
+        if (mediaFormat != null) {
+            // Neither a file name nor a valid format contains a slash, so the pair stays unambiguous
+            cacheName += NAME_SEPARATOR_PATH + mediaFormat;
+        }
+        String key = MediaAccessDecider.cacheKey(kind, privileges, req.pi(), cacheName);
         Optional<CachedResolution> cached = decider.getCachedResolution(req.access().session(), req.pi(), key);
         if (cached.isPresent() && isStillConfined(cached.get())) {
             CachedResolution c = cached.get();
             return new ResolvedMediaFile(req.pi(), kind, c.indexedNames(), c.paths().stream().map(Paths::get).toList(), null, c.access(),
-                    privileges, c.zoomAllowed());
+                    privileges, c.zoomAllowed(), c.mediaType());
         }
 
         RecordFiles recordFiles = new RecordFiles(req.pi());
         Resolution resolution;
         if (kind.indexed()) {
-            resolution = resolveIndexed(req, names, privileges, config, recordFiles);
+            resolution = resolveIndexed(req, names, mediaFormat, privileges, config, recordFiles);
         } else if (kind == MediaFileKind.OBJECT_3D_AUX) {
             resolution = resolveObjectCompanion(req, names, privileges, config, recordFiles);
+        } else if (kind == MediaFileKind.EXTERNAL_RESOURCE) {
+            resolution = resolveExternalResource(req, names, privileges, config);
         } else {
             resolution = resolveInRecordFolder(req, names, privileges, config);
         }
         ResolvedMediaFile ret = resolution.file();
         decider.cacheResolution(req.access().session(), key, new CachedResolution(ret.indexedNames(), toStrings(ret.paths()),
-                toStrings(resolution.folders()), ret.access(), ret.zoomAllowed()));
+                toStrings(resolution.folders()), ret.access(), ret.zoomAllowed(), ret.mediaType()));
         return ret;
     }
 
@@ -289,6 +315,79 @@ public class MediaFileResolver {
             return segments;
         }
         return List.of(MediaFileName.canonicalize(rawParam));
+    }
+
+    /**
+     * Returns the MIME subtype that an audio or video request names in the path parameter {@value #PARAM_MEDIA_FORMAT}.
+     *
+     * @param req media request
+     * @return the subtype in lower case; null for other kinds or if the parameter is missing
+     * @throws InvalidMediaFileNameException if the parameter is no MIME subtype token
+     */
+    private static String requestedMediaFormat(MediaRequest req) {
+        if (req.kind() != MediaFileKind.AUDIO && req.kind() != MediaFileKind.VIDEO) {
+            return null;
+        }
+        String format = req.decodedPathParams().get(PARAM_MEDIA_FORMAT);
+        if (format == null) {
+            return null;
+        }
+        String ret = format.toLowerCase(Locale.ROOT);
+        if (!MEDIA_FORMAT.matcher(ret).matches()) {
+            throw new InvalidMediaFileNameException("Invalid media format");
+        }
+        return ret;
+    }
+
+    /**
+     * Returns the MIME type of an audio or video file as listed in the index.
+     *
+     * <p>Each document of the match contributes one MIME type for every file name field of the kind that lists the file: for
+     * {@link SolrConstants#FILENAME} its {@link SolrConstants#MIMETYPE}, for a format field <code>FILENAME_&lt;FORMAT&gt;</code> the main type
+     * of the kind with the format as subtype. Only types of the main type of the kind count. The subtypes <code>mp3</code> and
+     * <code>mpeg3</code> stand for <code>mpeg</code>, as the viewer builds audio urls with them.
+     *
+     * @param kind {@link MediaFileKind#AUDIO} or {@link MediaFileKind#VIDEO}
+     * @param match index match of the file
+     * @param requestedFormat subtype the client asks for, in lower case; null if the client names none
+     * @return the type of the file whose subtype is the requested one, or the first type of the file if none is requested; null if the index
+     *         lists no type of the kind for the file and none is requested
+     * @throws InvalidMediaFileNameException if a subtype is requested that the index lists for the file under no type of the kind
+     * @should derive type from mimetype or format field
+     */
+    static String mediaType(MediaFileKind kind, IndexMatch match, String requestedFormat) {
+        String prefix = kind == MediaFileKind.AUDIO ? MIMETYPE_PREFIX_AUDIO : MIMETYPE_PREFIX_VIDEO;
+        Set<String> types = new LinkedHashSet<>();
+        for (SolrDocument doc : match.documents()) {
+            for (String field : kind.indexFields()) {
+                if (!hasValue(doc, field, match.indexedName())) {
+                    continue;
+                }
+                String type = null;
+                if (SolrConstants.FILENAME.equals(field)) {
+                    if (doc.getFirstValue(SolrConstants.MIMETYPE) instanceof String mimeType) {
+                        type = mimeType.trim().toLowerCase(Locale.ROOT);
+                    }
+                } else if (field.startsWith(FILENAME_FIELD_PREFIX)) {
+                    type = prefix + normalizedSubtype(field.substring(FILENAME_FIELD_PREFIX.length()).toLowerCase(Locale.ROOT));
+                }
+                if (type != null && type.startsWith(prefix) && type.length() > prefix.length()) {
+                    types.add(type);
+                }
+            }
+        }
+        if (requestedFormat == null) {
+            return types.stream().findFirst().orElse(null);
+        }
+        String requested = normalizedSubtype(requestedFormat);
+        return types.stream()
+                .filter(type -> normalizedSubtype(type.substring(prefix.length())).equals(requested))
+                .findFirst()
+                .orElseThrow(() -> new InvalidMediaFileNameException("Media format does not fit the requested file"));
+    }
+
+    private static String normalizedSubtype(String subtype) {
+        return MPEG_AUDIO_ALIASES.contains(subtype) ? MPEG_SUBTYPE : subtype;
     }
 
     private static boolean isValidPi(String pi) {
@@ -459,9 +558,11 @@ public class MediaFileResolver {
         return true;
     }
 
-    private Resolution resolveIndexed(MediaRequest req, List<String> names, RequiredPrivileges privileges, Configuration config,
+    private Resolution resolveIndexed(MediaRequest req, List<String> names, String mediaFormat, RequiredPrivileges privileges, Configuration config,
             RecordFiles recordFiles) throws IndexUnreachableException, PresentationException, DAOException, IOException {
         MediaFileKind kind = req.kind();
+        boolean mediaKind = kind == MediaFileKind.AUDIO || kind == MediaFileKind.VIDEO;
+        String mediaType = null;
         boolean thumbnailRequest = privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
         List<IndexMatch> matches = new ArrayList<>(names.size());
         List<String> indexedNames = new ArrayList<>(names.size());
@@ -471,6 +572,9 @@ public class MediaFileResolver {
             IndexMatch match = lookup.find(req.pi(), kind, name, thumbnailRequest).orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
             if (!fitsKind(kind, match)) {
                 throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+            }
+            if (mediaKind) {
+                mediaType = mediaType(kind, match, mediaFormat);
             }
             Located located = locateIndexedFile(req.pi(), kind, match, config, recordFiles)
                     .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
@@ -510,7 +614,8 @@ public class MediaFileResolver {
             zoomAllowed = access.isGranted()
                     && (privileges.contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES) || decider.isZoomAllowed(req, matches.get(0)));
         }
-        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, privileges, zoomAllowed), folders);
+        return new Resolution(new ResolvedMediaFile(req.pi(), kind, indexedNames, paths, null, access, privileges, zoomAllowed, mediaType),
+                folders);
     }
 
     /**
@@ -765,6 +870,71 @@ public class MediaFileResolver {
         Set<Object> ret = new HashSet<>();
         for (SolrDocument doc : documents) {
             ret.add(doc.getFirstValue(SolrConstants.IDDOC));
+        }
+        return ret;
+    }
+
+    /**
+     * Resolves a file of an external resource download task: the first segment names the task, the others the path below its folder
+     * <code>&lt;download folder&gt;/&lt;pi&gt;/&lt;task&gt;/</code>. The file must lie in the real task folder, and the task folder must not be a
+     * symbolic link, so that no task can deliver files of another task or of another record.
+     */
+    private Resolution resolveExternalResource(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
+            throws IndexUnreachableException, PresentationException, DAOException, IOException {
+        AccessPermission access = decider.decide(req, null, privileges);
+        for (String folderName : req.kind().folderNames(config)) {
+            Path taskFolder = DataFileTools.getDataFolder(req.pi(), folderName).resolve(segments.get(0));
+            if (Files.isSymbolicLink(taskFolder)) {
+                continue;
+            }
+            Optional<Path> path = MediaPaths.confine(taskFolder, segments.subList(1, segments.size()));
+            if (path.isPresent()) {
+                return new Resolution(new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, segments)),
+                        List.of(path.get()), null, access, privileges, true), List.of(taskFolder));
+            }
+        }
+        throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+    }
+
+    /**
+     * Returns the companion files that are delivered together with a 3D model downloaded as a media file: the files directly in the companion
+     * folder <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code> that the companion route of the model would deliver as well, i.e.
+     * readable regular files inside that folder with a companion or texture extension that do not belong to the indexed files of the record.
+     * Hidden files are skipped.
+     *
+     * @param model resolved media download
+     * @return the logical paths of the companion files sorted by name; empty if the resolved file is no 3D model listed in the index or has no
+     *         companion files
+     * @throws IOException on file system errors other than a missing folder; the message may contain a path and must not be exposed
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @should list companion files of model only
+     * @should return empty list for file other than model
+     */
+    public List<Path> locateModelCompanions(ResolvedMediaFile model) throws IOException, IndexUnreachableException, PresentationException {
+        if (model.kind() != MediaFileKind.MEDIA_DOWNLOAD || model.indexedNames().size() != 1 || !isValidPi(model.pi())) {
+            return List.of();
+        }
+        String modelName = model.indexedNames().get(0);
+        if (!MediaPaths.MODEL_EXTENSIONS.contains(extension(modelName))) {
+            return List.of();
+        }
+        Optional<IndexMatch> match = lookup.find(model.pi(), MediaFileKind.OBJECT_3D, modelName, false);
+        if (match.isEmpty() || !fitsKind(MediaFileKind.OBJECT_3D, match.get())) {
+            return List.of();
+        }
+        Path mediaFolder = DataFileTools.getDataFolder(model.pi(), DataManager.getInstance().getConfiguration().getMediaFolder());
+        String companionFolder = FilenameUtils.getBaseName(modelName);
+        RecordFiles recordFiles = new RecordFiles(model.pi());
+        List<Path> ret = new ArrayList<>();
+        for (String name : MediaPaths.listNames(mediaFolder.resolve(companionFolder))) {
+            String extension = extension(name);
+            if (name.startsWith(".")
+                    || !MediaPaths.COMPANION_EXTENSIONS.contains(extension) && !MediaPaths.IMAGE_EXTENSIONS.contains(extension)
+                    || isFileOfRecord(model.pi(), name, match.get(), recordFiles)) {
+                continue;
+            }
+            MediaPaths.confine(mediaFolder, List.of(companionFolder, name)).ifPresent(ret::add);
         }
         return ret;
     }

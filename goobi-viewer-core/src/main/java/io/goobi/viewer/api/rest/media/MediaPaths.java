@@ -189,6 +189,29 @@ public final class MediaPaths {
     }
 
     /**
+     * Lists the names of the entries of a folder.
+     *
+     * @param folder folder to list
+     * @return the entry names sorted; empty if the folder does not exist. The entries are not confined yet.
+     * @throws IOException on I/O errors other than a missing folder; the message may contain a path, so callers must not expose it
+     * @should list names sorted and return empty for missing folder
+     */
+    public static List<String> listNames(Path folder) throws IOException {
+        List<String> ret = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folder)) {
+            for (Path entry : stream) {
+                ret.add(entry.getFileName().toString());
+            }
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            return List.of();
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
+        }
+        ret.sort(null);
+        return ret;
+    }
+
+    /**
      * Checks whether the file has a .gif extension and starts with a GIF signature.
      *
      * @param file file to check

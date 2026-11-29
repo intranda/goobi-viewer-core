@@ -24,11 +24,6 @@ v1 GET /records/{pi}/files/3d/{filename}/scene.svx.json # ObjectResource#getScen
 v1 GET /records/{pi}/files/3d/{filename}/{subfolder}//{auxfilename} # ObjectResource#getObjectResource2
 v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{auxfilename} # ObjectResource#getObjectResource
 v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{subsubfolder}/{auxfilename} # ObjectResource#getObjectResource
-v1 GET /records/{pi}/files/audio/{mimetype}/{filename} # MediaResource#serveAudioContent
-v1 GET /records/{pi}/files/media/{filename} # RecordFileResource#getMediaFile
-v1 GET /records/{pi}/files/resources/{taskId}/{path: .+} # RecordFileResource#getDownloadedResource
-v1 GET /records/{pi}/files/source/{filename} # RecordFileResource#getSourceFile
-v1 GET /records/{pi}/files/video/{mimetype}/{filename} # MediaResource#serveVideoContent
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # TempMediaImageResource#redirectToCanonicalImageInfo
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # TempMediaImageResource#getGif
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # TempMediaImageResource#getPdf
@@ -55,4 +50,3 @@ v2 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalIm
 v2 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v2 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v2 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
-v2 GET /records/{pi}/files/source/{filename} # RecordFilesResource#getSourceFile

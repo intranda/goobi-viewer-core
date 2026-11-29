@@ -21,8 +21,11 @@
  */
 package io.goobi.viewer.api.rest.v2.records;
 
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
@@ -39,6 +42,11 @@ import io.goobi.viewer.controller.DataManager;
  * since the test configuration limits them below the texts of the open record.
  */
 class RecordFilesMediaFileApiTest extends AbstractRestApiTest {
+
+    @TempDir
+    private Path sourceFolder;
+    @TempDir
+    private Path outsideFolder;
 
     @BeforeEach
     @Override
@@ -159,5 +167,33 @@ class RecordFilesMediaFileApiTest extends AbstractRestApiTest {
     @Test
     void getCMDI_shouldReturn400ForUnknownLanguage() throws Exception {
         RecordTextApiChecks.assertUnknownLanguageRejected(getBaseUri());
+    }
+
+    /**
+     * @see RecordFilesResource#getSourceFile(String)
+     * @verifies return 400 for invalid name
+     */
+    @Test
+    void getSourceFile_shouldReturn400ForInvalidName() throws Exception {
+        RecordTextApiChecks.assertInvalidSourceNamesRejected(getBaseUri());
+    }
+
+    /**
+     * @see RecordFilesResource#getSourceFile(String)
+     * @verifies return 404 for symlink leaving the source folder
+     */
+    @Test
+    void getSourceFile_shouldReturn404ForSymlinkLeavingTheSourceFolder() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        RecordTextApiChecks.assertSourceSymlinkNotFollowed(getBaseUri(), sourceFolder, outsideFolder);
+    }
+
+    /**
+     * Lets binary deliveries read files outside of the test viewer home, which is a folder of the source tree, by moving the viewer home to the
+     * file system root.
+     */
+    private void deliverFilesOutsideViewerHome() {
+        Mockito.doReturn(sourceFolder.getRoot().toString()).when(DataManager.getInstance().getConfiguration()).getViewerHome();
     }
 }

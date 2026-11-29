@@ -39,9 +39,11 @@ import io.goobi.viewer.model.security.RequiredPrivileges;
  * @param access access decision; a denial is no error but this value
  * @param requiredPrivileges privileges the decision was made for
  * @param zoomAllowed true if zooming is allowed for the file or no zoom restriction applies
+ * @param mediaType MIME type of the file as listed in the index, for {@link MediaFileKind#AUDIO} and {@link MediaFileKind#VIDEO}; null for
+ *            other kinds
  */
 public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
-        RequiredPrivileges requiredPrivileges, boolean zoomAllowed) {
+        RequiredPrivileges requiredPrivileges, boolean zoomAllowed, String mediaType) {
 
     /**
      * Creates a new ResolvedMediaFile instance with unmodifiable copies of the lists.
@@ -54,10 +56,29 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
      * @param access access decision
      * @param requiredPrivileges privileges the decision was made for
      * @param zoomAllowed true if zooming is allowed
+     * @param mediaType MIME type of an audio or video file as listed in the index
      */
     public ResolvedMediaFile {
         indexedNames = List.copyOf(indexedNames);
         paths = List.copyOf(paths);
+    }
+
+    /**
+     * Creates a new ResolvedMediaFile instance without MIME type, for kinds other than {@link MediaFileKind#AUDIO} and
+     * {@link MediaFileKind#VIDEO}.
+     *
+     * @param pi record identifier
+     * @param kind kind of the file
+     * @param indexedNames file names as listed in the index
+     * @param paths logical, confined paths
+     * @param externalUrl checked url of an external image
+     * @param access access decision
+     * @param requiredPrivileges privileges the decision was made for
+     * @param zoomAllowed true if zooming is allowed
+     */
+    public ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
+            RequiredPrivileges requiredPrivileges, boolean zoomAllowed) {
+        this(pi, kind, indexedNames, paths, externalUrl, access, requiredPrivileges, zoomAllowed, null);
     }
 
     /**

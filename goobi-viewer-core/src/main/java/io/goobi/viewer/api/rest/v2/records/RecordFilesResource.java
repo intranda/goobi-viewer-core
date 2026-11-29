@@ -30,7 +30,6 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_FILES_TEI;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.apache.commons.io.IOUtils;
@@ -39,7 +38,6 @@ import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
@@ -49,14 +47,10 @@ import io.goobi.viewer.api.rest.model.MediaResourceHelper;
 import io.goobi.viewer.api.rest.resourcebuilders.TextResourceBuilder;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
-import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.StringTools;
-import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -222,54 +216,43 @@ public class RecordFilesResource {
      * Returns a source metadata file (e.g. METS/LIDO) of the record.
      *
      * <p>
-     * The requested filename is sanitized to strip any path components and restricted to letters, digits, spaces and the characters
-     * {@code . , - _ ! ( ) '} before being resolved beneath the record's configured source folder; any other name is rejected. Rejection happens as
-     * an {@code IllegalArgumentException} that is neither caught here nor mapped, so the caller sees an undeclared 500 rather than the 400 the v1
-     * endpoint returns. The content type is determined from the file name; if it cannot be determined, the response falls back to the declared octet
-     * stream type. Access requires the download-original-content privilege for the record.
+     * The file is resolved and its access decided by the media file resolution: the name must be a single valid file name, the file must lie in
+     * the record's configured source folder (symbolic links leaving the folder are not followed) and the download-original-content privilege
+     * must be granted for the record. The content type is determined from the file name; if it cannot be determined, the response falls back
+     * to the declared octet stream type.
      *
      * @param filename source file name
      * @return the source file content as a binary stream
-     * @throws ContentNotFoundException if no such file exists
-     * @throws ServiceNotAllowedException if the download-original-content privilege is not granted
+     * @should return 400 for invalid name
+     * @should return 404 for symlink leaving the source folder
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_SOURCE)
+    @MediaFileBinding(kind = MediaFileKind.SOURCE)
     @Operation(tags = { "records" }, summary = "Get source files of record",
-            description = "The requested filename is sanitized to strip any path components and restricted to letters, digits, spaces and"
-                    + " the characters . , - _ ! ( ) ' before being resolved beneath the record's configured source folder; any other name is"
-                    + " rejected, though unlike the v1 endpoint an invalid name is not reported as a 400. The content type is determined from"
-                    + " the file name; if it cannot be determined, the response falls back to the declared octet stream type. Access requires"
-                    + " the download-original-content privilege for the record.")
+            description = "The requested file must lie in the record's configured source folder; invalid names are rejected with 400. The"
+                    + " content type is determined from the file name; if it cannot be determined, the response falls back to the declared"
+                    + " octet stream type. Access requires the download-original-content privilege for the record.")
     @ApiResponse(responseCode = "200", description = "Source file of the record",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
-    // Error responses (404, 403) are returned as application/json even though success is application/octet-stream
+    // Error responses (400, 403, 404) are returned as application/json even though success is application/octet-stream
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "403", description = "Access to this source file is restricted")
     @ApiResponse(responseCode = "404", description = "Source file not found")
     @Produces(MediaType.APPLICATION_OCTET_STREAM)
     public Response getSourceFile(
-            @Parameter(description = "Source file name") @PathParam("filename") final String filename)
-            throws ContentLibException, PresentationException, IndexUnreachableException, DAOException {
-        String sanitizedFileName = FileTools.sanitizeFileName(filename); // Make sure filename doesn't inject a path traversal
-        Path path = DataFileTools.getDataFilePath(pi, DataManager.getInstance().getConfiguration().getOrigContentFolder(), null, sanitizedFileName);
-        if (!Files.isRegularFile(path)) { //NOSONAR File name is sanitized at this point
-            throw new ContentNotFoundException("Source file " + sanitizedFileName + " not found");
-        }
-
-        boolean access = AccessConditionUtils.checkContentFileAccessPermission(pi, servletRequest).isGranted();
-        if (!access) {
-            throw new ServiceNotAllowedException("Access to source file " + sanitizedFileName + " not allowed");
-        }
-
-        String mimeType = "appplication/octet-stream";
+            @Parameter(description = "Source file name") @PathParam("filename") final String filename) {
+        Path path = MediaFiles.require(requestContext).path();
+        String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
-            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, sanitizedFileName, path, false);
+            mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, path.getFileName().toString(), path,
+                    false);
         } catch (IOException e) {
             logger.error("Failed to probe file content type");
         }
 
         StreamingOutput so = out -> {
-            try (InputStream in = Files.newInputStream(path)) {
+            try (InputStream in = FileTools.openRejectingSymlinks(path)) {
                 IOUtils.copy(in, out);
             }
         };

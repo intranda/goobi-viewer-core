@@ -244,6 +244,20 @@ class MediaPathsTest {
     }
 
     /**
+     * @see MediaPaths#listNames(Path)
+     * @verifies list names sorted and return empty for missing folder
+     */
+    @Test
+    void listNames_shouldListNamesSortedAndReturnEmptyForMissingFolder() throws IOException {
+        Files.writeString(tmp.resolve("b.mtl"), "x");
+        Files.createDirectories(tmp.resolve("c"));
+        Files.writeString(tmp.resolve("a.jpg"), "x");
+        assertEquals(List.of("a.jpg", "b.mtl", "c"), MediaPaths.listNames(tmp));
+        assertEquals(List.of(), MediaPaths.listNames(tmp.resolve("fehlt")));
+        assertEquals(List.of(), MediaPaths.listNames(tmp.resolve("a.jpg")));
+    }
+
+    /**
      * @see MediaPaths#isGif(Path)
      * @verifies require extension and signature
      */

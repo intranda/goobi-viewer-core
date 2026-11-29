@@ -109,7 +109,10 @@ import jakarta.ws.rs.ext.Provider;
  * cannot cover exceptions that no mapper handles (the container answers them), errors while a streaming body is written after the response is
  * committed, and headers that resources write directly to the servlet response.
  *
- * <p>Page pdfs whose access requires a download ticket are rejected with 403 unless the session holds a ticket for the record.
+ * <p>Downloads ({@link MediaFileKind#PAGE_PDF}, {@link MediaFileKind#MEDIA_DOWNLOAD}, {@link MediaFileKind#SOURCE},
+ * {@link MediaFileKind#EXTERNAL_RESOURCE}) whose access requires a download ticket are rejected with 403 unless the session holds a ticket for
+ * the record. The other kinds are viewed, not downloaded, and are not subject to download tickets: a license that requires a ticket marks every
+ * privilege it grants, also the viewing ones.
  *
  * <p>For page images and page pdfs, a name without extension that is not an indexed file name is taken as page order (if numeric) or base name
  * and redirected (302) to the same url with the indexed name of that page.
@@ -136,6 +139,10 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
     /** Kinds whose routes count as views of the record for the concurrent view limit. */
     private static final Set<MediaFileKind> VIEW_LIMITED_KINDS =
             Set.of(MediaFileKind.PAGE_IMAGE, MediaFileKind.PAGE_PDF, MediaFileKind.OBJECT_3D, MediaFileKind.OBJECT_3D_AUX);
+
+    /** Kinds whose routes deliver downloads, which a license can make subject to a download ticket. */
+    private static final Set<MediaFileKind> DOWNLOAD_TICKET_KINDS =
+            Set.of(MediaFileKind.PAGE_PDF, MediaFileKind.MEDIA_DOWNLOAD, MediaFileKind.SOURCE, MediaFileKind.EXTERNAL_RESOURCE);
 
     /** Content server parameter that would add the path of the delivered file as Content-Location header. */
     static final String PROPERTY_DISCLOSE_CONTENT_LOCATION = "param:disclose-content-location";
@@ -227,6 +234,9 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should abort 403 when concurrent view limit reached
      * @should abort 403 for page pdf without required download ticket
      * @should pass page pdf with required download ticket
+     * @should abort 403 for every download kind without required download ticket
+     * @should pass media download with required download ticket
+     * @should not require download ticket for viewed kinds
      * @should redirect page order to encoded indexed name
      * @should redirect base name to indexed name
      * @should abort 404 if page order is unknown
@@ -331,7 +341,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
                 abort(request, Status.FORBIDDEN);
                 return;
             }
-            if (kind == MediaFileKind.PAGE_PDF && resolved.access().isDownloadTicketRequired()
+            if (DOWNLOAD_TICKET_KINDS.contains(kind) && resolved.access().isDownloadTicketRequired()
                     && !AccessConditionUtils.isHasDownloadTicket(resolved.pi(), servletRequest.getSession(false))) {
                 abort(request, Status.FORBIDDEN);
                 return;

@@ -25,10 +25,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
@@ -51,6 +58,16 @@ import io.goobi.viewer.solr.SolrConstants.DocType;
  * since the test configuration limits them below the texts of the open record.
  */
 class RecordFileMediaFileApiTest extends AbstractRestApiTest {
+
+    private static final String TASK_ID = "task1";
+    private static final String RESOURCE_NAME = "datei.txt";
+
+    @TempDir
+    private Path sourceFolder;
+    @TempDir
+    private Path downloadFolder;
+    @TempDir
+    private Path outsideFolder;
 
     @BeforeEach
     @Override
@@ -302,5 +319,118 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
             licenseType.getPrivileges().remove(IPrivilegeHolder.PRIV_LIST);
             DataManager.getInstance().getDao().updateLicenseType(licenseType);
         }
+    }
+
+    /**
+     * @see RecordFileResource#getSourceFile(String)
+     * @verifies return 400 for invalid name
+     */
+    @Test
+    void getSourceFile_shouldReturn400ForInvalidName() throws Exception {
+        RecordTextApiChecks.assertInvalidSourceNamesRejected(getBaseUri());
+    }
+
+    /**
+     * @see RecordFileResource#getSourceFile(String)
+     * @verifies return 404 for symlink leaving the source folder
+     */
+    @Test
+    void getSourceFile_shouldReturn404ForSymlinkLeavingTheSourceFolder() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        RecordTextApiChecks.assertSourceSymlinkNotFollowed(getBaseUri(), sourceFolder, outsideFolder);
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies return 404 for name not listed in index
+     */
+    @Test
+    void getMediaFile_shouldReturn404ForNameNotListedInIndex() throws Exception {
+        for (String name : List.of(MediaTestRecords.NAME_ON_DISK_NOT_INDEXED, "unbekannt_98.pdf", "BEILAGE.PDF")) {
+            assertEquals(404, RecordImageApiChecks.get(getBaseUri(), RecordTextApiChecks.files(MediaTestRecords.OPEN_PI, "media", name)).status(),
+                    name);
+        }
+        // Names of other records, other folders and the model companion files are not delivered through the media route
+        for (String name : List.of("..%2Fmediatest_restricted%2Fbeilage.pdf", "%2E%2E", "modell%2Fmodell.mtl")) {
+            assertEquals(400, RecordImageApiChecks.get(getBaseUri(), RecordTextApiChecks.files(MediaTestRecords.OPEN_PI, "media", name)).status(),
+                    name);
+        }
+        assertEquals(404, RecordImageApiChecks.get(getBaseUri(),
+                RecordTextApiChecks.files(MediaTestRecords.OBJECT_PI, "media", MediaTestRecords.NAME_OBJECT_MATERIAL)).status());
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies pack model and its companion files into zip
+     */
+    @Test
+    void getMediaFile_shouldPackModelAndItsCompanionFilesIntoZip() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Answer answer =
+                RecordImageApiChecks.get(getBaseUri(), RecordTextApiChecks.files(MediaTestRecords.OBJECT_PI, "media", MediaTestRecords.NAME_OBJECT));
+        assertEquals(200, answer.status());
+        List<String> entries = new ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(answer.body()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                entries.add(entry.getName());
+            }
+        }
+        assertEquals(List.of(MediaTestRecords.NAME_OBJECT, MediaTestRecords.NAME_OBJECT_MATERIAL, MediaTestRecords.NAME_OBJECT_TEXTURE), entries);
+    }
+
+    /**
+     * @see RecordFileResource#getDownloadedResource(String, String)
+     * @verifies return 400 for traversal and encoded slash
+     */
+    @Test
+    void getDownloadedResource_shouldReturn400ForTraversalAndEncodedSlash() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Path taskFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI).resolve(TASK_ID));
+        Files.writeString(taskFolder.resolve(RESOURCE_NAME), "resource");
+        Mockito.doReturn(downloadFolder.toString()).when(DataManager.getInstance().getConfiguration()).getDownloadFolder("resource");
+        assertEquals(200, RecordImageApiChecks.get(getBaseUri(), resource(TASK_ID + "/" + RESOURCE_NAME)).status());
+        for (String path : List.of(TASK_ID + "/..%2F..%2F" + MediaTestRecords.RESTRICTED_PI + "%2F" + TASK_ID + "%2F" + RESOURCE_NAME,
+                TASK_ID + "/a%2F" + RESOURCE_NAME, "%2E%2E/" + RESOURCE_NAME, TASK_ID + "/%2E%2E/" + RESOURCE_NAME, TASK_ID + "/x:" + RESOURCE_NAME,
+                TASK_ID + "%2F" + RESOURCE_NAME + "/x")) {
+            assertEquals(400, RecordImageApiChecks.get(getBaseUri(), resource(path)).status(), path);
+        }
+    }
+
+    /**
+     * @see RecordFileResource#getDownloadedResource(String, String)
+     * @verifies return 404 for symlink leaving the task folder
+     */
+    @Test
+    void getDownloadedResource_shouldReturn404ForSymlinkLeavingTheTaskFolder() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Path recordFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI));
+        Path taskFolder = Files.createDirectories(recordFolder.resolve(TASK_ID));
+        Path otherTask = Files.createDirectories(recordFolder.resolve("task2"));
+        Files.writeString(otherTask.resolve(RESOURCE_NAME), "other task");
+        Path secret = Files.writeString(outsideFolder.resolve("geheim.txt"), "secret");
+        Files.createSymbolicLink(taskFolder.resolve("fremd.txt"), otherTask.resolve(RESOURCE_NAME));
+        Files.createSymbolicLink(taskFolder.resolve("geheim.txt"), secret);
+        Files.createSymbolicLink(recordFolder.resolve("task3"), otherTask);
+        Mockito.doReturn(downloadFolder.toString()).when(DataManager.getInstance().getConfiguration()).getDownloadFolder("resource");
+
+        assertEquals(200, RecordImageApiChecks.get(getBaseUri(), resource("task2/" + RESOURCE_NAME)).status());
+        for (String path : List.of(TASK_ID + "/fremd.txt", TASK_ID + "/geheim.txt", "task3/" + RESOURCE_NAME, TASK_ID + "/fehlt.txt")) {
+            Answer answer = RecordImageApiChecks.get(getBaseUri(), resource(path));
+            assertEquals(404, answer.status(), path);
+            assertFalse(answer.text().contains("secret"), path);
+        }
+    }
+
+    private static String resource(String rawPath) {
+        return "/records/" + MediaTestRecords.OPEN_PI + "/files/resources/" + rawPath;
+    }
+
+    /**
+     * Lets binary deliveries read files outside of the test viewer home, which is a folder of the source tree, by moving the viewer home to the
+     * file system root.
+     */
+    private void deliverFilesOutsideViewerHome() {
+        Mockito.doReturn(sourceFolder.getRoot().toString()).when(DataManager.getInstance().getConfiguration()).getViewerHome();
     }
 }

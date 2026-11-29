@@ -143,6 +143,34 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         }
 
         @GET
+        @jakarta.ws.rs.Path("/media")
+        @MediaFileBinding(kind = MediaFileKind.MEDIA_DOWNLOAD)
+        String media() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/source")
+        @MediaFileBinding(kind = MediaFileKind.SOURCE)
+        String source() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/resources/{taskId}")
+        @MediaFileBinding(kind = MediaFileKind.EXTERNAL_RESOURCE)
+        String resource() {
+            return "";
+        }
+
+        @GET
+        @jakarta.ws.rs.Path("/audio")
+        @MediaFileBinding(kind = MediaFileKind.AUDIO)
+        String audio() {
+            return "";
+        }
+
+        @GET
         @jakarta.ws.rs.Path("/{subfolder}/{auxfilename}")
         @MediaFileBinding(kind = MediaFileKind.OBJECT_3D_AUX)
         String companion() {
@@ -441,6 +469,67 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         filter.filter(ctx);
         verify(ctx, never()).abortWith(any());
         assertNotNull(properties.get(MediaFiles.PROPERTY));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 403 for every download kind without required download ticket
+     */
+    @Test
+    void filter_shouldAbort403ForEveryDownloadKindWithoutRequiredDownloadTicket() throws Exception {
+        Map<String, MediaFileKind> routes =
+                Map.of("media", MediaFileKind.MEDIA_DOWNLOAD, "source", MediaFileKind.SOURCE, "resource", MediaFileKind.EXTERNAL_RESOURCE);
+        for (Map.Entry<String, MediaFileKind> entry : routes.entrySet()) {
+            setUp();
+            route(entry.getKey());
+            param("pi", PI, PI);
+            param("filename", "x.pdf", "x.pdf");
+            param("taskId", "task1", "task1");
+            when(resolver.resolve(any()))
+                    .thenReturn(resolved(entry.getValue(), "x.pdf", AccessPermission.granted().setDownloadTicketRequired(true)));
+            AccessConditionUtils.addDownloadTicketToSession("OTHER", servletRequest.getSession(true));
+            filter.filter(ctx);
+            assertGenericError(abortResponse(), 403);
+        }
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies pass media download with required download ticket
+     */
+    @Test
+    void filter_shouldPassMediaDownloadWithRequiredDownloadTicket() throws Exception {
+        route("media");
+        param("pi", PI, PI);
+        param("filename", "x.pdf", "x.pdf");
+        when(resolver.resolve(any()))
+                .thenReturn(resolved(MediaFileKind.MEDIA_DOWNLOAD, "x.pdf", AccessPermission.granted().setDownloadTicketRequired(true)));
+        AccessConditionUtils.addDownloadTicketToSession(PI, servletRequest.getSession(true));
+        filter.filter(ctx);
+        verify(ctx, never()).abortWith(any());
+        assertNotNull(properties.get(MediaFiles.PROPERTY));
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies not require download ticket for viewed kinds
+     */
+    @Test
+    void filter_shouldNotRequireDownloadTicketForViewedKinds() throws Exception {
+        route("audio");
+        param("pi", PI, PI);
+        param("filename", "x.mp3", "x.mp3");
+        when(resolver.resolve(any()))
+                .thenReturn(resolved(MediaFileKind.AUDIO, "x.mp3", AccessPermission.granted().setDownloadTicketRequired(true)));
+        filter.filter(ctx);
+        verify(ctx, never()).abortWith(any());
+
+        setUp();
+        imageRequest("x.jpg", "x.jpg", "full", "max");
+        when(resolver.resolve(any()))
+                .thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "x.jpg", AccessPermission.granted().setDownloadTicketRequired(true)));
+        filter.filter(ctx);
+        verify(ctx, never()).abortWith(any());
     }
 
     private void pdfRequest() throws NoSuchMethodException {

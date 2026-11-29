@@ -119,18 +119,19 @@ class MediaResourceCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: denied access is reported as 401 instead of 403.
+     * The restricted record lists no audio or video files, so the media file resolution does not find them before access is decided; denied
+     * access to a listed file is answered with 403 (see {@link MediaResourceMediaFileApiTest}).
      *
      * @see MediaResource#serveVideoContent(String, String)
-     * @verifies return 401 for restricted record
+     * @verifies return 404 for files the restricted record does not list as audio or video
      */
     @Test
-    void serveVideoContent_shouldReturn401ForRestrictedRecord() {
+    void serveVideoContent_shouldReturn404ForFilesTheRestrictedRecordDoesNotListAsAudioOrVideo() {
         for (String url : List.of(restrictedMedia("video/mp4", MediaTestRecords.NAME_VIDEO_MP4),
                 restrictedMedia("audio/mpeg", MediaTestRecords.NAME_AUDIO_MP3),
                 restrictedMedia("video/mp4", "seite%2001.jpg"))) {
             try (Response response = request(url).get()) {
-                assertEquals(401, response.getStatus(), url);
+                assertEquals(404, response.getStatus(), url);
                 assertEquals("application/json", response.getHeaderString(HttpHeaders.CONTENT_TYPE), url);
                 assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL), url);
             }

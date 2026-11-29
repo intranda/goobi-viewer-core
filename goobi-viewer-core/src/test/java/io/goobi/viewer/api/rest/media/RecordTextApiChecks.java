@@ -43,8 +43,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
 
 /**
- * Checks shared by the v1 and v2 API tests of the full-text file routes (ALTO, plain text, page TEI, CMDI) against the synthetic media test
- * records (see {@link MediaTestRecords}).
+ * Checks shared by the v1 and v2 API tests of the full-text file routes (ALTO, plain text, page TEI, CMDI) and the source file route against
+ * the synthetic media test records (see {@link MediaTestRecords}).
  */
 public final class RecordTextApiChecks {
 
@@ -72,6 +72,10 @@ public final class RecordTextApiChecks {
     public static final String NAME_OTHER_RECORD = "00000010.xml";
     /** German CMDI file of {@link MediaTestRecords#OPEN_PI}. */
     public static final String CMDI_DE = "mediatest_open_de.xml";
+
+    /** Raw file name segments that the source file route must reject with 400. */
+    public static final List<String> INVALID_SOURCE_NAMES = List.of("%2E%2E", "%2E", "..%2Fmedia%2Fmediatest_open%2Fseite%2001.jpg",
+            "..U002Fmedia", "sub%5Coriginal.pdf", "x:original.pdf", "orig%00inal.pdf", "orig%0Ainal.pdf", "%25", "orig%C3inal.pdf");
 
     private static final String DATA_REPOSITORY_MARKER = "/viewer/data/";
 
@@ -263,5 +267,45 @@ public final class RecordTextApiChecks {
             assertEquals(400, answer.status(), language);
             assertEquals("400 Invalid request", RecordImageApiChecks.errorOf(answer), language);
         }
+    }
+
+    /**
+     * Checks that the source file route rejects invalid file names with 400 and a fixed message.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertInvalidSourceNamesRejected(URI baseUri) throws IOException, InterruptedException {
+        for (String name : INVALID_SOURCE_NAMES) {
+            Answer answer = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", name));
+            assertEquals(400, answer.status(), name);
+            assertEquals("400 Invalid request", RecordImageApiChecks.errorOf(answer), name);
+        }
+    }
+
+    /**
+     * Checks that the source file route delivers files of the source folder of the record, but no file that a symbolic link in that folder
+     * points to outside of it. The configuration must name <code>sourceFolder</code> as source folder.
+     *
+     * @param baseUri base uri of the test container
+     * @param sourceFolder source folder of the configuration
+     * @param outsideFolder folder outside of the source folder
+     * @throws IOException if a request or a file operation fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertSourceSymlinkNotFollowed(URI baseUri, Path sourceFolder, Path outsideFolder) throws IOException, InterruptedException {
+        Path recordFolder = Files.createDirectories(sourceFolder.resolve(MediaTestRecords.OPEN_PI));
+        Files.writeString(recordFolder.resolve("mets.xml"), "<mets/>");
+        Path secret = Files.writeString(outsideFolder.resolve("geheim.xml"), "<secret/>");
+        Files.createSymbolicLink(recordFolder.resolve("link.xml"), secret);
+
+        Answer delivered = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", "mets.xml"));
+        assertEquals(200, delivered.status());
+        assertEquals("<mets/>", delivered.text());
+        Answer link = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", "link.xml"));
+        assertEquals(404, link.status());
+        assertFalse(link.text().contains("secret"));
+        assertEquals(404, RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", "fehlt.xml")).status());
     }
 }

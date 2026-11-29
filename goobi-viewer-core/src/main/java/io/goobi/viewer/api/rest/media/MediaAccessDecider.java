@@ -120,11 +120,12 @@ public class MediaAccessDecider {
      * @param folders folder each path was confined to, as strings
      * @param access access decision
      * @param zoomAllowed true if zooming is allowed
+     * @param mediaType MIME type of an audio or video file; null for other kinds
      */
-    record CachedResolution(List<String> indexedNames, List<String> paths, List<String> folders, AccessPermission access, boolean zoomAllowed)
-            implements Serializable {
+    record CachedResolution(List<String> indexedNames, List<String> paths, List<String> folders, AccessPermission access, boolean zoomAllowed,
+            String mediaType) implements Serializable {
 
-        private static final long serialVersionUID = 2735113469231504312L;
+        private static final long serialVersionUID = -4120396342869935702L;
 
         /**
          * Creates a new CachedResolution instance with unmodifiable copies of the lists.
@@ -134,11 +135,25 @@ public class MediaAccessDecider {
          * @param folders folder each path was confined to, as strings
          * @param access access decision
          * @param zoomAllowed true if zooming is allowed
+         * @param mediaType MIME type of an audio or video file
          */
         CachedResolution {
             indexedNames = List.copyOf(indexedNames);
             paths = List.copyOf(paths);
             folders = List.copyOf(folders);
+        }
+
+        /**
+         * Creates a new CachedResolution instance without MIME type.
+         *
+         * @param indexedNames file names as listed in the index
+         * @param paths logical, confined paths as strings
+         * @param folders folder each path was confined to, as strings
+         * @param access access decision
+         * @param zoomAllowed true if zooming is allowed
+         */
+        CachedResolution(List<String> indexedNames, List<String> paths, List<String> folders, AccessPermission access, boolean zoomAllowed) {
+            this(indexedNames, paths, folders, access, zoomAllowed, null);
         }
     }
 

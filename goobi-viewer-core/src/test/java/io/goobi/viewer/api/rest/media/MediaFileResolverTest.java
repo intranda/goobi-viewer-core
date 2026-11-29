@@ -24,6 +24,7 @@ package io.goobi.viewer.api.rest.media;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -446,6 +447,159 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(dotDot));
         assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/link.txt"));
         assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID));
+    }
+
+    private static MediaRequest mediaRequest(String pi, MediaFileKind kind, String name, String format, AccessContext access) {
+        Map<String, String> params = format != null ? Map.of(MediaFileResolver.PARAM_MEDIA_FORMAT, format) : Map.of();
+        return new MediaRequest(pi, kind, encode(name), params, null, access);
+    }
+
+    private String mediaType(MediaFileKind kind, String name, String format) throws Exception {
+        return resolver.resolve(mediaRequest(MediaTestRecords.AV_PI, kind, name, format, anonymous())).mediaType();
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies take media type of audio and video files from index
+     */
+    @Test
+    void resolve_shouldTakeMediaTypeOfAudioAndVideoFilesFromIndex() throws Exception {
+        assertEquals("audio/mpeg", mediaType(MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_MP3, "mpeg"));
+        assertEquals("audio/mpeg", mediaType(MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_MP3, "mp3"));
+        assertEquals("audio/mpeg", mediaType(MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_MP3, "MPEG"));
+        assertEquals("audio/mpeg", mediaType(MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_MP3, null));
+        assertEquals("audio/ogg", mediaType(MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_OGG, "ogg"));
+        assertEquals("video/mp4", mediaType(MediaFileKind.VIDEO, MediaTestRecords.NAME_VIDEO_MP4, "mp4"));
+        assertEquals("video/webm", mediaType(MediaFileKind.VIDEO, MediaTestRecords.NAME_VIDEO_WEBM, "webm"));
+        assertNull(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, MediaTestRecords.NAME_SOURCE_FILE)).mediaType());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw invalid name for media format of other type
+     */
+    @Test
+    void resolve_shouldThrowInvalidNameForMediaFormatOfOtherType() {
+        for (String[] request : List.of(new String[] { MediaTestRecords.NAME_AUDIO_MP3, "ogg" }, new String[] { MediaTestRecords.NAME_AUDIO_MP3,
+                "html" }, new String[] { MediaTestRecords.NAME_AUDIO_OGG, "mp4" })) {
+            MediaRequest req = mediaRequest(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, request[0], request[1], anonymous());
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), request[1]);
+        }
+        MediaRequest video = mediaRequest(MediaTestRecords.AV_PI, MediaFileKind.VIDEO, MediaTestRecords.NAME_VIDEO_MP4, "webm", anonymous());
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(video));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw invalid name for malformed media format
+     */
+    @Test
+    void resolve_shouldThrowInvalidNameForMalformedMediaFormat() throws Exception {
+        for (String format : List.of("text/html", "audio/mpeg", "mp\\eg", "mp\neg", "mp\0eg", "mp eg", "", "..", "-mpeg", "m".repeat(65))) {
+            MediaRequest req = mediaRequest(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_MP3, format, anonymous());
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), format);
+        }
+        verify(lookup, Mockito.never()).find(anyString(), Mockito.any(), anyString(), anyBoolean());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies not reuse cached media type for other format
+     */
+    @Test
+    void resolve_shouldNotReuseCachedMediaTypeForOtherFormat() throws Exception {
+        AccessContext access = new AccessContext(new MockHttpSession(), null, IP_ADDRESS, Optional.empty());
+        MediaRequest ogg = mediaRequest(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_OGG, "ogg", access);
+        assertEquals("audio/ogg", resolver.resolve(ogg).mediaType());
+        // the second resolution of the same request comes from the session cache and keeps the media type
+        assertEquals("audio/ogg", resolver.resolve(ogg).mediaType());
+        verify(lookup, times(1)).find(eq(MediaTestRecords.AV_PI), eq(MediaFileKind.AUDIO), anyString(), anyBoolean());
+
+        MediaRequest mpeg = mediaRequest(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_OGG, "mpeg", access);
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(mpeg));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies confine external resource to task folder
+     */
+    @Test
+    void resolve_shouldConfineExternalResourceToTaskFolder() throws Exception {
+        Path recordFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI));
+        Path taskFolder = Files.createDirectories(recordFolder.resolve(TASK_ID));
+        Path otherTask = Files.createDirectories(recordFolder.resolve("task2"));
+        Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
+        Files.writeString(otherTask.resolve("fremd.txt"), "other task");
+        Files.createSymbolicLink(taskFolder.resolve("fremd.txt"), otherTask.resolve("fremd.txt"));
+        Files.createSymbolicLink(taskFolder.resolve("aufgabe2"), otherTask);
+        Files.createSymbolicLink(recordFolder.resolve("task3"), taskFolder);
+
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/" + RESOURCE_NAME)).granted());
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, "task2/fremd.txt")).granted());
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/fremd.txt"));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/aufgabe2/fremd.txt"));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, "task3/" + RESOURCE_NAME));
+        for (String raw : List.of(TASK_ID + "/..%2F" + RESOURCE_NAME, "%2E%2E/" + MediaTestRecords.OPEN_PI + "/" + RESOURCE_NAME,
+                TASK_ID + "/a%2F" + RESOURCE_NAME)) {
+            MediaRequest req = request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, raw);
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), raw);
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#locateModelCompanions(ResolvedMediaFile)
+     * @verifies list companion files of model only
+     */
+    @Test
+    void locateModelCompanions_shouldListCompanionFilesOfModelOnly() throws Exception {
+        ResolvedMediaFile model =
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.MEDIA_DOWNLOAD, encode(MediaTestRecords.NAME_OBJECT)));
+        Path folder = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder())
+                .resolve(MediaTestRecords.NAME_OBJECT_FOLDER);
+        assertEquals(List.of(folder.resolve(MediaTestRecords.NAME_OBJECT_MATERIAL), folder.resolve(MediaTestRecords.NAME_OBJECT_TEXTURE)),
+                resolver.locateModelCompanions(model));
+
+        // A companion that is listed as file of the record is left out
+        Mockito.doReturn(Optional.of(List.of(recordDocument("other-page", SolrConstants.FILENAME, MediaTestRecords.NAME_OBJECT_TEXTURE))))
+                .when(lookup)
+                .findRecordFileDocuments(MediaTestRecords.OBJECT_PI);
+        assertEquals(List.of(folder.resolve(MediaTestRecords.NAME_OBJECT_MATERIAL)), resolver.locateModelCompanions(model));
+    }
+
+    /**
+     * @see MediaFileResolver#locateModelCompanions(ResolvedMediaFile)
+     * @verifies return empty list for file other than model
+     */
+    @Test
+    void locateModelCompanions_shouldReturnEmptyListForFileOtherThanModel() throws Exception {
+        ResolvedMediaFile pdf =
+                resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.MEDIA_DOWNLOAD, MediaTestRecords.NAME_DOWNLOAD_RESOURCE));
+        assertTrue(resolver.locateModelCompanions(pdf).isEmpty());
+        ResolvedMediaFile object =
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT)));
+        assertTrue(resolver.locateModelCompanions(object).isEmpty());
+    }
+
+    /**
+     * @see MediaFileResolver#mediaType(MediaFileKind, IndexMatch, String)
+     * @verifies derive type from mimetype or format field
+     */
+    @Test
+    void mediaType_shouldDeriveTypeFromMimetypeOrFormatField() {
+        SolrDocument main = recordDocument("1", SolrConstants.FILENAME, "x.mp3");
+        main.setField(SolrConstants.MIMETYPE, "Audio/MPEG");
+        SolrDocument video = recordDocument("2", SolrConstants.FILENAME, "x.mp3");
+        video.setField(SolrConstants.MIMETYPE, "video/mp4");
+        SolrDocument format = recordDocument("3", SolrConstants.FILENAME_OGG, "x.mp3");
+        IndexMatch match = new IndexMatch("x.mp3", List.of(video, main, format));
+
+        assertEquals("audio/mpeg", MediaFileResolver.mediaType(MediaFileKind.AUDIO, match, null));
+        assertEquals("audio/mpeg", MediaFileResolver.mediaType(MediaFileKind.AUDIO, match, "mpeg3"));
+        assertEquals("audio/ogg", MediaFileResolver.mediaType(MediaFileKind.AUDIO, match, "ogg"));
+        assertEquals("video/mp4", MediaFileResolver.mediaType(MediaFileKind.VIDEO, match, "mp4"));
+        assertEquals("video/ogg", MediaFileResolver.mediaType(MediaFileKind.VIDEO, match, "ogg"));
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileResolver.mediaType(MediaFileKind.VIDEO, match, "mpeg"));
+        assertNull(MediaFileResolver.mediaType(MediaFileKind.AUDIO, new IndexMatch("y.mp3", List.of(main)), null));
     }
 
     /**
