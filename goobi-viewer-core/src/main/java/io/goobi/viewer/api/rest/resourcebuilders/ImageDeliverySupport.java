@@ -57,6 +57,7 @@ import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -219,20 +220,19 @@ public class ImageDeliverySupport {
      * Renders an image transformation of an external image like {@link #image(URI, IiifImageParameters)}, but answers a source that the content
      * server refuses or cannot reach with a not found error instead of a server error.
      *
-     * @param imageUri external image uri
-     * @param publicSourcesOnly true if the source and every redirect target may only be fetched from public addresses
+     * @param source checked external image source, fetched from public addresses only if it is public only
      * @param iiif IIIF path parameters
      * @return a 200 response streaming the image, or a 304 response
      * @throws ContentLibException if a parameter is invalid or the source does not exist or cannot be reached
      * @should answer remote source that cannot be reached with not found
      * @should fetch public only source only from public addresses
      */
-    public Response externalImage(URI imageUri, boolean publicSourcesOnly, IiifImageParameters iiif) throws ContentLibException {
+    public Response externalImage(ExternalImageSource source, IiifImageParameters iiif) throws ContentLibException {
         Response rendered;
         try {
-            rendered = delivery().image(imageUri, iiif, externalOptions(publicSourcesOnly));
+            rendered = delivery().image(source.uri(), iiif, externalOptions(source));
         } catch (ContentLibException e) {
-            throw refusedSourceToNotFound(imageUri, e);
+            throw refusedSourceToNotFound(source.uri(), e);
         }
         if (!(rendered.getEntity() instanceof StreamingOutput streaming)) {
             return rendered;
@@ -242,7 +242,7 @@ public class ImageDeliverySupport {
                 streaming.write(out);
             } catch (WebApplicationException e) {
                 if (e.getCause() instanceof ContentLibException cause) {
-                    throw new WebApplicationException(refusedSourceToNotFound(imageUri, cause));
+                    throw new WebApplicationException(refusedSourceToNotFound(source.uri(), cause));
                 }
                 throw e;
             }
@@ -254,19 +254,18 @@ public class ImageDeliverySupport {
      * Returns the image information of an external image like {@link #imageInformation(URI, URI)}, but answers a source that the content server
      * refuses or cannot reach with a not found error instead of a server error.
      *
-     * @param imageUri external image uri
-     * @param publicSourcesOnly true if the source and every redirect target may only be fetched from public addresses
+     * @param source checked external image source, fetched from public addresses only if it is public only
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if the source does not exist or cannot be read
      * @should answer remote source that cannot be reached with not found
      * @should fetch public only source only from public addresses
      */
-    public ImageInformation externalImageInformation(URI imageUri, boolean publicSourcesOnly, URI resourceUri) throws ContentLibException {
+    public ImageInformation externalImageInformation(ExternalImageSource source, URI resourceUri) throws ContentLibException {
         try {
-            return delivery().imageInformation(imageUri, resourceUri, externalOptions(publicSourcesOnly));
+            return delivery().imageInformation(source.uri(), resourceUri, externalOptions(source));
         } catch (ContentLibException e) {
-            throw refusedSourceToNotFound(imageUri, e);
+            throw refusedSourceToNotFound(source.uri(), e);
         }
     }
 
@@ -274,19 +273,18 @@ public class ImageDeliverySupport {
      * Returns the IIIF 2 image information of an external image like {@link #imageInformationForXml(URI, URI)}, but answers a source that the
      * content server refuses or cannot reach with a not found error instead of a server error.
      *
-     * @param imageUri external image uri
-     * @param publicSourcesOnly true if the source and every redirect target may only be fetched from public addresses
+     * @param source checked external image source, fetched from public addresses only if it is public only
      * @param resourceUri public uri of the image, used as id
      * @return the image information
      * @throws ContentLibException if the source does not exist or cannot be read
      * @should answer remote source that cannot be reached with not found
      * @should fetch public only source only from public addresses
      */
-    public ImageInformation externalImageInformationForXml(URI imageUri, boolean publicSourcesOnly, URI resourceUri) throws ContentLibException {
+    public ImageInformation externalImageInformationForXml(ExternalImageSource source, URI resourceUri) throws ContentLibException {
         try {
-            return delivery().imageInformationForXml(imageUri, resourceUri, externalOptions(publicSourcesOnly));
+            return delivery().imageInformationForXml(source.uri(), resourceUri, externalOptions(source));
         } catch (ContentLibException e) {
-            throw refusedSourceToNotFound(imageUri, e);
+            throw refusedSourceToNotFound(source.uri(), e);
         }
     }
 
@@ -533,8 +531,8 @@ public class ImageDeliverySupport {
         return new DeliveryOptions(isIiif3(), null, filterParameters()).withClientParameters(allowedParameters);
     }
 
-    private DeliveryOptions externalOptions(boolean publicSourcesOnly) {
-        return publicSourcesOnly ? options().withPublicSourcesOnly() : options();
+    private DeliveryOptions externalOptions(ExternalImageSource source) {
+        return source.publicOnly() ? options().withPublicSourcesOnly() : options();
     }
 
     private Map<String, String> filterParameters() {

@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -37,16 +36,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.http.config.RegistryBuilder;
-import org.apache.http.conn.DnsResolver;
-import org.apache.http.conn.socket.ConnectionSocketFactory;
-import org.apache.http.conn.socket.PlainConnectionSocketFactory;
-import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 
 import de.unigoettingen.sub.commons.util.PublicHostPolicy;
-import de.unigoettingen.sub.commons.util.StreamUtils;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.media.RecordImageApiChecks.Answer;
 import io.goobi.viewer.controller.Configuration;
@@ -186,17 +180,9 @@ public final class ExternalImageApiChecks {
      */
     public static void assertRefusedSourceAnswersNotFound(URI baseUri)
             throws IOException, InterruptedException, ReflectiveOperationException {
-        Field poolField = StreamUtils.class.getDeclaredField("connectionManager");
-        poolField.setAccessible(true);
-        Object original = poolField.get(null);
-        DnsResolver resolver = host -> PUBLIC_LITERAL.equals(host)
-                ? new InetAddress[] { InetAddress.getByAddress(host, new byte[] { 127, 0, 0, 1 }) }
-                : PublicHostPolicy.DNS_RESOLVER.resolve(host);
-        PoolingHttpClientConnectionManager pool = new PoolingHttpClientConnectionManager(
-                RegistryBuilder.<ConnectionSocketFactory> create().register("http", PlainConnectionSocketFactory.getSocketFactory()).build(), null,
-                resolver);
-        poolField.set(null, pool);
-        try (CountingHttpServer internal = CountingHttpServer.serving();
+        try (ContentServerConnectionPool pool = ContentServerConnectionPool
+                .install(ContentServerConnectionPool.simulatingPublicHosts(Set.of(PUBLIC_LITERAL), PublicHostPolicy.DNS_RESOLVER));
+                CountingHttpServer internal = CountingHttpServer.serving();
                 CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
             String name = escape("http://" + PUBLIC_LITERAL + ":" + allowed.port() + "/x.jpg");
             List<String> failures = new ArrayList<>();
@@ -221,9 +207,6 @@ public final class ExternalImageApiChecks {
                 check(baseUri, EXTERNAL + refused + operation, 404, failures);
             }
             assertTrue(failures.isEmpty(), String.join("\n", failures));
-        } finally {
-            poolField.set(null, original);
-            pool.close();
         }
     }
 

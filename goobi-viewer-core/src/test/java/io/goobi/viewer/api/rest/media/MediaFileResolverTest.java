@@ -1278,12 +1278,12 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         ResolvedMediaFile publicHost =
                 resolver.resolveExternalImage(request(null, MediaFileKind.EXTERNAL_IMAGE, "http:U002FU002F93.184.216.34U002Fx.jpg"));
         assertTrue(publicHost.granted());
-        assertTrue(publicHost.externalPublicOnly());
+        assertTrue(publicHost.externalSource().publicOnly());
         String cmsFile = cmsMediaFile("mediatest.jpg").toUri().toString().replace("/", "U002F");
         for (String escaped : List.of(cmsFile, "http:U002FU002FexteralU002FrestrictedU002Fx.jpg")) {
             ResolvedMediaFile resolved = resolver.resolveExternalImage(request(null, MediaFileKind.EXTERNAL_IMAGE, escaped));
             assertTrue(resolved.granted(), escaped);
-            assertFalse(resolved.externalPublicOnly(), escaped);
+            assertFalse(resolved.externalSource().publicOnly(), escaped);
         }
     }
 

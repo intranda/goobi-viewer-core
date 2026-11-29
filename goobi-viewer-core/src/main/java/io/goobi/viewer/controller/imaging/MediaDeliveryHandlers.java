@@ -251,20 +251,38 @@ public class MediaDeliveryHandlers {
     }
 
     /**
+     * Checks whether the external image endpoint may fetch and deliver the plain url of an external image; see
+     * {@link #checkExternalImageUrl(String, String, Configuration)}, which also returns the source to fetch.
+     *
+     * @param unescapedUrl the plain image url, decoded exactly once and with the escape sequences of the viewer resolved
+     * @param viewerBaseUrl configured base url of this viewer instance including scheme, host, port and context path
+     * @param config viewer configuration
+     * @return true if the url may be delivered via the external image endpoint
+     * @should return true exactly for urls that check external image url allows
+     */
+    public static boolean isAllowedExternalImageUrl(String unescapedUrl, String viewerBaseUrl, Configuration config) {
+        return checkExternalImageUrl(unescapedUrl, viewerBaseUrl, config).isPresent();
+    }
+
+    /**
      * Parses the plain url of an external image and checks whether the external image endpoint may fetch and deliver it without any record
      * access check. Allowed are
      * <ul>
      * <li>http(s) urls matching one of the configured restricted urls ({@code viewer.externalContent.restrictedUrls}), regardless of the host,</li>
      * <li>static theme images of this viewer instance,</li>
-     * <li>other http(s) urls of hosts which resolve exclusively to public addresses; these must be fetched within the public-only restriction
-     * of the content server (see {@link #checkExternalImageUrl(String, String, Configuration)}), so that the connection, which resolves the
-     * host again, and every redirect it follows only reach public addresses as well, and</li>
+     * <li>other http(s) urls of hosts which resolve exclusively to public addresses, and</li>
      * <li>file urls of a file directly in the cms media folder.</li>
      * </ul>
      * Everything else (loopback, private or link-local addresses, other urls of this viewer instance, other file urls, other schemes) is rejected, so
      * the endpoint cannot be used to bypass access conditions or to reach internal services. Http(s) urls with user info, dot segments, path
      * parameters (<code>;</code>) or backslashes are rejected before any other check, also configured ones, since the fetching client would
      * resolve them to another url than the one checked.
+     *
+     * <p>Urls of other hosts are only allowed because their host resolved to public addresses when checked. Their source is public only: it must
+     * be fetched within the public-only restriction of the content server ({@code DeliveryOptions#withPublicSourcesOnly()} or a
+     * {@link PublicHostPolicy#publicOnly()} scope), which checks the addresses again when connecting and keeps every redirect on public
+     * addresses. Configured restricted urls, static theme images of this instance and cms media files are fetched without that restriction: the
+     * first two may legitimately be served from internal addresses, the last is a local file.
      *
      * <p>The own instance is identified by the given base url, which must come from the configuration: a host taken from the request could be
      * chosen by the client.
@@ -280,7 +298,7 @@ public class MediaDeliveryHandlers {
      * @param unescapedUrl the plain image url
      * @param viewerBaseUrl configured base url of this viewer instance including scheme, host, port and context path
      * @param config viewer configuration
-     * @return the checked uri to fetch; empty if the url may not be delivered via the external image endpoint
+     * @return the checked source to fetch; empty if the url may not be delivered via the external image endpoint
      * @should allow http url of public host
      * @should not register any host with the content server
      * @should reject loopback and private addresses
@@ -296,25 +314,6 @@ public class MediaDeliveryHandlers {
      * @should reject addresses of special purpose ranges
      * @should reject documentation and teredo addresses
      * @should encode characters not allowed in a uri
-     */
-    public static Optional<URI> parseAllowedExternalImageUrl(String unescapedUrl, String viewerBaseUrl, Configuration config) {
-        return checkExternalImageUrl(unescapedUrl, viewerBaseUrl, config).map(ExternalImageSource::uri);
-    }
-
-    /**
-     * Checks the plain url of an external image like {@link #parseAllowedExternalImageUrl(String, String, Configuration)} and also tells whether
-     * the server may fetch it only from public addresses.
-     *
-     * <p>Urls of other hosts are only allowed because their host resolved to public addresses when checked. They must be fetched within the
-     * public-only restriction of the content server ({@code DeliveryOptions#withPublicSourcesOnly()} or a {@link PublicHostPolicy#publicOnly()}
-     * scope), which checks the addresses again when connecting and keeps every redirect on public addresses. Configured restricted urls, static
-     * theme images of this instance and cms media files are fetched without that restriction: the first two may legitimately be served from
-     * internal addresses, the last is a local file.
-     *
-     * @param unescapedUrl the plain image url
-     * @param viewerBaseUrl configured base url of this viewer instance including scheme, host, port and context path
-     * @param config viewer configuration
-     * @return the checked source to fetch; empty if the url may not be delivered via the external image endpoint
      * @should require public addresses only for url of other public host
      * @should not restrict configured url theme image and cms media file
      * @should keep redirects of public only sources off internal addresses

@@ -186,25 +186,41 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     private Optional<URI> parse(String unescapedUrl) {
-        return MediaDeliveryHandlers.parseAllowedExternalImageUrl(unescapedUrl, SERVLET_PATH, config);
+        return MediaDeliveryHandlers.checkExternalImageUrl(unescapedUrl, SERVLET_PATH, config).map(ExternalImageSource::uri);
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies allow http url of public host
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldAllowHttpUrlOfPublicHost() {
+    void checkExternalImageUrl_shouldAllowHttpUrlOfPublicHost() {
         assertEquals(Optional.of(URI.create("https://93.184.216.34/images/foo.jpg")), parse("https://93.184.216.34/images/foo.jpg"));
         assertEquals(Optional.of(URI.create("http://93.184.216.34:8080/images/foo.jpg")), parse("http://93.184.216.34:8080/images/foo.jpg"));
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#isAllowedExternalImageUrl(String, String, Configuration)
+     * @verifies return true exactly for urls that check external image url allows
+     */
+    @Test
+    void isAllowedExternalImageUrl_shouldReturnTrueExactlyForUrlsThatCheckExternalImageUrlAllows() {
+        Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("https?://10.0.0.6/restricted/.*"));
+        for (String url : List.of("https://93.184.216.34/images/foo.jpg", "http://10.0.0.6/restricted/foo.jpg",
+                SERVLET_PATH + "/resources/themes/mytheme/images/logo.png", "http://127.0.0.1/x.jpg", "http://10.0.0.6/other/foo.jpg",
+                SERVLET_PATH + "/api/v1/records/PPN123/files/images/00000001.tif/full/max/0/default.jpg", "ftp://93.184.216.34/x.jpg")) {
+            assertEquals(parse(url).isPresent(), MediaDeliveryHandlers.isAllowedExternalImageUrl(url, SERVLET_PATH, config), url);
+        }
+        assertTrue(MediaDeliveryHandlers.isAllowedExternalImageUrl("https://93.184.216.34/images/foo.jpg", SERVLET_PATH, config));
+        assertFalse(MediaDeliveryHandlers.isAllowedExternalImageUrl("http://127.0.0.1/x.jpg", SERVLET_PATH, config));
+    }
+
+    /**
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies not register any host with the content server
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldNotRegisterAnyHostWithTheContentServer() {
+    void checkExternalImageUrl_shouldNotRegisterAnyHostWithTheContentServer() {
         assertTrue(parse("https://93.184.216.35/images/foo.jpg").isPresent());
         assertFalse(PublicHostPolicy.isPublicAddressRequired("93.184.216.35"));
     }
@@ -240,11 +256,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject loopback and private addresses
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectLoopbackAndPrivateAddresses() {
+    void checkExternalImageUrl_shouldRejectLoopbackAndPrivateAddresses() {
         for (String url : List.of("http://localhost:8080/viewer/api/v1/records/PPN123/files/images/00000001.tif",
                 "http://127.0.0.1/foo.jpg", "http://127.1.2.3/foo.jpg", "http://2130706433/foo.jpg", "http://0.0.0.0/foo.jpg",
                 "http://[::1]/foo.jpg", "http://[::ffff:127.0.0.1]/foo.jpg", "http://10.0.0.5/foo.jpg", "http://192.168.1.1/foo.jpg",
@@ -256,11 +272,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject url of own host
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectUrlOfOwnHost() {
+    void checkExternalImageUrl_shouldRejectUrlOfOwnHost() {
         assertTrue(parse(SERVLET_PATH + "/api/v1/records/PPN123/files/images/00000001.tif").isEmpty());
         assertTrue(parse("http://VIEWER.example.org:8080/foo.jpg").isEmpty());
     }
@@ -268,21 +284,21 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     /**
      * The own host is the configured base url; the static image prefix includes scheme, port and context path.
      *
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies allow static theme image of own host
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldAllowStaticThemeImageOfOwnHost() {
+    void checkExternalImageUrl_shouldAllowStaticThemeImageOfOwnHost() {
         assertEquals(Optional.of(URI.create(SERVLET_PATH + "/resources/themes/mytheme/images/logo%20klein.png")),
                 parse(SERVLET_PATH + "/resources/themes/mytheme/images/logo klein.png"));
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject theme image path that leaves the theme image folder
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectThemeImagePathThatLeavesTheThemeImageFolder() {
+    void checkExternalImageUrl_shouldRejectThemeImagePathThatLeavesTheThemeImageFolder() {
         String images = SERVLET_PATH + "/resources/themes/mytheme/images/";
         for (String url : List.of(images + "../../../../api/v1/records/PPN123/files/images/00000001.tif", images + "./logo.png",
                 images + "..;/..;/..;/..;/api/v1/records/PPN123/files/images/00000001.tif", images + "..\\..\\api\\x.png",
@@ -293,11 +309,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies allow configured restricted url even on internal host
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldAllowConfiguredRestrictedUrlEvenOnInternalHost() {
+    void checkExternalImageUrl_shouldAllowConfiguredRestrictedUrlEvenOnInternalHost() {
         Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("https?://10.0.0.5/restricted/.*", "https?://images.internal/.*\\.tif"));
         assertEquals(Optional.of(URI.create("http://10.0.0.5/restricted/foo.jpg")), parse("http://10.0.0.5/restricted/foo.jpg"));
         assertTrue(parse(MediaFileName.canonicalizeUrl("http:U002FU002F10.0.0.5U002FrestrictedU002Ffoo.jpg")).isPresent());
@@ -307,22 +323,22 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject non http restricted url
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectNonHttpRestrictedUrl() {
+    void checkExternalImageUrl_shouldRejectNonHttpRestrictedUrl() {
         Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of(".*\\.tif"));
         assertTrue(parse("file:///opt/digiverso/viewer/data/1/media/PPN123/00000001.tif").isEmpty());
         assertTrue(parse("s3://bucket/00000001.tif").isEmpty());
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies allow file url only for files in the cms media folder
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldAllowFileUrlOnlyForFilesInTheCmsMediaFolder(@TempDir Path viewerHome) throws IOException {
+    void checkExternalImageUrl_shouldAllowFileUrlOnlyForFilesInTheCmsMediaFolder(@TempDir Path viewerHome) throws IOException {
         Mockito.when(config.getViewerHome()).thenReturn(viewerHome.toString());
         Path cms = Files.createDirectories(viewerHome.resolve("cms_media"));
         Path temp = Files.createDirectories(viewerHome.resolve("temp_media"));
@@ -346,11 +362,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject other schemes and malformed urls
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectOtherSchemesAndMalformedUrls() {
+    void checkExternalImageUrl_shouldRejectOtherSchemesAndMalformedUrls() {
         for (String url : Arrays.asList(null, "", " ", "s3://bucket/foo.jpg", "jar:file:///opt/foo.jar!/foo.jpg", "ftp://93.184.216.34/foo.jpg",
                 "http:///foo.jpg", "http://unresolvable-host.invalid/foo.jpg", "00000001.tif", "file:foo.jpg", "http:93.184.216.34/foo.jpg",
                 "http://my_host/foo.jpg", "gopher://93.184.216.34/x", "http://[93.184.216.34/foo.jpg")) {
@@ -359,11 +375,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject percent sign and user info
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectPercentSignAndUserInfo() {
+    void checkExternalImageUrl_shouldRejectPercentSignAndUserInfo() {
         for (String url : List.of("http://93.184.216.34/a%2Fb.jpg", "http://93.184.216.34/a%.jpg", "http://93.184.216.34%2F@127.0.0.1/a.jpg",
                 "http://user@93.184.216.34/a.jpg", "http://93.184.216.34\\@127.0.0.1/a.jpg")) {
             assertTrue(parse(url).isEmpty(), url);
@@ -371,21 +387,21 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies encode characters not allowed in a uri
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldEncodeCharactersNotAllowedInAUri() {
+    void checkExternalImageUrl_shouldEncodeCharactersNotAllowedInAUri() {
         assertEquals(Optional.of(URI.create("https://93.184.216.34/Bild%20%C3%A4%7B1%7D%5E.jpg?a=%7C")),
                 parse("https://93.184.216.34/Bild ä{1}^.jpg?a=|"));
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject dot segments path parameters and user info also in configured urls
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectDotSegmentsPathParametersAndUserInfoAlsoInConfiguredUrls() {
+    void checkExternalImageUrl_shouldRejectDotSegmentsPathParametersAndUserInfoAlsoInConfiguredUrls() {
         Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("https?://external/restricted/.*", "https?://external.org.*"));
         assertTrue(parse("http://external/restricted/foo.jpg").isPresent());
         for (String url : List.of("http://external/restricted/../admin/x.jpg", "http://external/restricted/./x.jpg",
@@ -396,11 +412,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject addresses of special purpose ranges
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectAddressesOfSpecialPurposeRanges() {
+    void checkExternalImageUrl_shouldRejectAddressesOfSpecialPurposeRanges() {
         for (String host : List.of("[64:ff9b::7f00:1]", "[64:ff9b::a00:1]", "[64:ff9b:1::a00:1]", "[2002:7f00:1::1]", "[2002:5db8:d822::1]",
                 "[::127.0.0.1]", "[::a00:1]", "198.18.0.1", "198.19.255.254", "192.0.0.1", "192.0.0.170", "240.0.0.1", "255.255.255.255",
                 "100.64.0.1", "100.127.255.254", "224.0.0.251", "239.255.255.250", "[ff02::1]", "[fc00::1]", "0.1.2.3")) {
@@ -414,11 +430,11 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
-     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @see MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)
      * @verifies reject documentation and teredo addresses
      */
     @Test
-    void parseAllowedExternalImageUrl_shouldRejectDocumentationAndTeredoAddresses() {
+    void checkExternalImageUrl_shouldRejectDocumentationAndTeredoAddresses() {
         for (String host : List.of("192.0.2.1", "192.0.2.255", "198.51.100.7", "203.0.113.9", "[2001:db8::1]", "[2001:db8:ffff::1]",
                 "[2001:0:4136:e378:8000:63bf:3fff:fdd2]", "[2001::1]")) {
             String url = "http://" + host + "/x.jpg";

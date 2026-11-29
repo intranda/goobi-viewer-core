@@ -1190,7 +1190,7 @@ public class MediaFileResolver {
      * then checked by {@link MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)} against the viewer base url of
      * the configuration, never against the host the request names. The checked uri is the
      * {@link ResolvedMediaFile#externalUrl()} of the result, the one url the content server may fetch, and
-     * {@link ResolvedMediaFile#externalPublicOnly()} tells whether it may only be fetched from public addresses. Access is granted for allowed
+     * {@link ResolvedMediaFile#externalSource()} tells whether it may only be fetched from public addresses. Access is granted for allowed
      * urls and denied for all others; zooming is allowed, since no record license applies to external images.
      *
      * @param req media request of kind {@link MediaFileKind#EXTERNAL_IMAGE}
@@ -1212,7 +1212,7 @@ public class MediaFileResolver {
         }
         URI uri = source.get().uri();
         return new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(uri.toString()), List.of(), uri, AccessPermission.granted(),
-                RequiredPrivileges.of(), true, null, source.get().publicOnly());
+                RequiredPrivileges.of(), true, null, !source.get().publicOnly());
     }
 
     /**

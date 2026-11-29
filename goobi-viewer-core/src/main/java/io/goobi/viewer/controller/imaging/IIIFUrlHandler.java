@@ -225,14 +225,13 @@ public class IIIFUrlHandler {
      * Tests whether the given url would be delivered by the external images endpoint, so no urls are generated which are rejected there.
      *
      * @param url the image url to deliver
-     * @return true if {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} allows the url in the form in which
+     * @return true if {@link MediaDeliveryHandlers#isAllowedExternalImageUrl(String, String, Configuration)} allows the url in the form in which
      *         the endpoint receives it
      */
     private static boolean isDeliverableExternalImageUrl(String url) {
         Configuration config = DataManager.getInstance().getConfiguration();
         try {
-            if (MediaDeliveryHandlers.parseAllowedExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config)
-                    .isPresent()) {
+            if (MediaDeliveryHandlers.isAllowedExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config)) {
                 return true;
             }
         } catch (InvalidMediaFileNameException e) {

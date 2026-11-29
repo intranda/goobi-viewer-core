@@ -25,6 +25,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 
@@ -41,11 +42,11 @@ import io.goobi.viewer.model.security.RequiredPrivileges;
  * @param zoomAllowed true if zooming is allowed for the file or no zoom restriction applies
  * @param mediaType MIME type of the file as listed in the index, for {@link MediaFileKind#AUDIO} and {@link MediaFileKind#VIDEO}; null for
  *            other kinds
- * @param externalPublicOnly true if the external url, and every redirect it follows, may only be fetched from public addresses; false for
- *            local files and for external urls that may be fetched from any address
+ * @param externalUnrestricted true if the external url may be fetched from any address; false if it, and every redirect it follows, may only
+ *            be fetched from public addresses, which is the default so that an external url is never fetched unrestricted by mistake
  */
 public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> indexedNames, List<Path> paths, URI externalUrl, AccessPermission access,
-        RequiredPrivileges requiredPrivileges, boolean zoomAllowed, String mediaType, boolean externalPublicOnly) {
+        RequiredPrivileges requiredPrivileges, boolean zoomAllowed, String mediaType, boolean externalUnrestricted) {
 
     /**
      * Creates a new ResolvedMediaFile instance with unmodifiable copies of the lists.
@@ -59,7 +60,7 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
      * @param requiredPrivileges privileges the decision was made for
      * @param zoomAllowed true if zooming is allowed
      * @param mediaType MIME type of an audio or video file as listed in the index
-     * @param externalPublicOnly true if the external url may only be fetched from public addresses
+     * @param externalUnrestricted true if the external url may be fetched from any address
      */
     public ResolvedMediaFile {
         indexedNames = List.copyOf(indexedNames);
@@ -67,7 +68,7 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
     }
 
     /**
-     * Creates a new ResolvedMediaFile instance whose external url, if any, may be fetched from any address.
+     * Creates a new ResolvedMediaFile instance whose external url, if any, may only be fetched from public addresses.
      *
      * @param pi record identifier
      * @param kind kind of the file
@@ -109,6 +110,16 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
      */
     public Path path() {
         return paths.isEmpty() ? null : paths.get(0);
+    }
+
+    /**
+     * Returns the external url as the source to fetch, together with the restriction it is fetched under.
+     *
+     * @return the source of the external image; null for local files
+     * @should keep sources public only unless they are explicitly unrestricted
+     */
+    public ExternalImageSource externalSource() {
+        return externalUrl == null ? null : new ExternalImageSource(externalUrl, !externalUnrestricted);
     }
 
     /**
