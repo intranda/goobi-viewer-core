@@ -67,6 +67,7 @@ import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.NetTools;
+import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -365,7 +366,12 @@ public class RecordFileResource {
         if (file == null) {
             return null;
         }
-        return builder.getContentAsText(file);
+        try {
+            return FileTools.getStringFromFile(file.toFile(), null);
+        } catch (IOException e) {
+            logger.error("MEI file of a record cannot be read: {}", e.getMessage());
+            throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
+        }
     }
 
     /**
@@ -581,7 +587,7 @@ public class RecordFileResource {
      * Returns the CMDI metadata document for a record file.
      *
      * <p>
-     * The requested language defaults to the language of the request locale if not given and must be a configured language code. The record's
+     * The requested language defaults to the language of the viewer session locale if not given and must be a configured language code. The record's
      * CMDI folder is searched for a file whose name ends with "{@code _<isoCode>.xml}" for that language's ISO-3 code, falling back to the ISO-2
      * code if no ISO-3 match exists. The requested file name must be the name of that file. Access requires the fulltext view permission for the
      * record.
@@ -598,7 +604,7 @@ public class RecordFileResource {
     @jakarta.ws.rs.Path(RECORDS_FILES_CMDI)
     @MediaFileBinding(kind = MediaFileKind.CMDI)
     @Operation(tags = { "records" }, summary = "Get cmdi for record file",
-            description = "The requested language defaults to the language of the request locale if not given and must be a configured"
+            description = "The requested language defaults to the language of the viewer session locale if not given and must be a configured"
                     + " language code. The record's CMDI folder is searched for a file whose name ends with `_<isoCode>.xml` for that"
                     + " language's ISO-3 code, falling back to the ISO-2 code if no ISO-3 match exists. The requested file name must be the"
                     + " name of that file. Access requires the fulltext view permission for the record.")

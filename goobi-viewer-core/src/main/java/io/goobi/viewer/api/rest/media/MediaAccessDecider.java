@@ -38,6 +38,7 @@ import org.apache.solr.common.SolrDocument;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
@@ -76,6 +77,9 @@ import jakarta.ws.rs.Path;
  * <tr><td>ALTO, PLAINTEXT, TRANSCRIPT_JSON, TRANSCRIPT_VTT</td><td>VIEW_FULLTEXT</td><td>every document listing the file</td></tr>
  * <tr><td>ALTO, PLAINTEXT: routes that name no file (whole record)</td><td>VIEW_FULLTEXT</td><td>record; the route checks each page in
  * addition</td></tr>
+ * <tr><td>PLAINTEXT: route that names no file and carries {@link IIIFPresentationBinding} (the plain text of the whole record as one
+ * text)</td><td>LIST</td><td>record; the route includes only pages that grant VIEW_FULLTEXT, so a record whose top document denies the full
+ * text still delivers the text of the pages that grant it</td></tr>
  * <tr><td>MEDIA_DOWNLOAD</td><td>DOWNLOAD_IMAGES* for image file names, otherwise DOWNLOAD_BORN_DIGITAL_FILES (see
  * {@link #mediaDownloadPrivileges(String)}; {@link #requiredPrivileges(MediaFileKind, Method, Map, Configuration)} returns the latter)</td>
  * <td>every document listing the file</td></tr>
@@ -187,10 +191,15 @@ public class MediaAccessDecider {
      * @should require image information privileges for image info request
      * @should require same privileges for image info request as for info routes of both api versions
      * @should keep privileges independent of the file extension
+     * @should require only list privilege for record plain text of iiif presentation route
      */
     public RequiredPrivileges requiredPrivileges(MediaRequest req, Configuration config) {
         if (req.kind() == MediaFileKind.PAGE_IMAGE && req.imageInfo()) {
             return imagePrivileges(true, req.resourceMethod(), req.decodedPathParams(), config);
+        }
+        if (req.kind() == MediaFileKind.PLAINTEXT && req.rawParam() == null && req.resourceMethod() != null
+                && req.resourceMethod().isAnnotationPresent(IIIFPresentationBinding.class)) {
+            return RequiredPrivileges.of(IPrivilegeHolder.PRIV_LIST);
         }
         return requiredPrivileges(req.kind(), req.resourceMethod(), req.decodedPathParams(), config);
     }

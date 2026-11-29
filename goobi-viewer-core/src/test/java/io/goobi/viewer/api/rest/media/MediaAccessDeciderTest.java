@@ -52,6 +52,7 @@ import org.springframework.mock.web.MockHttpSession;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.media.MediaAccessDecider.CachedResolution;
+import io.goobi.viewer.api.rest.v1.records.RecordResource;
 import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
@@ -624,5 +625,25 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(resolution.folders(), copy.folders());
         assertFalse(copy.access().isGranted());
         assertFalse(copy.zoomAllowed());
+    }
+
+    /**
+     * @see MediaAccessDecider#requiredPrivileges(MediaRequest, Configuration)
+     * @verifies require only list privilege for record plain text of iiif presentation route
+     */
+    @Test
+    void requiredPrivileges_shouldRequireOnlyListPrivilegeForRecordPlainTextOfIiifPresentationRoute() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        Method plaintext = RecordResource.class.getMethod("getPlaintext");
+        Method plaintextZip = RecordResource.class.getMethod("getPlaintextAsZip");
+        RequiredPrivileges list = decider.requiredPrivileges(
+                new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, null, null, plaintext, anonymous(null)), config);
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_LIST }, list.getPrivileges(null));
+        RequiredPrivileges zip = decider.requiredPrivileges(
+                new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, null, null, plaintextZip, anonymous(null)), config);
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }, zip.getPrivileges(null));
+        RequiredPrivileges page = decider.requiredPrivileges(
+                new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "x.txt", null, plaintext, anonymous(null)), config);
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_FULLTEXT }, page.getPrivileges(null));
     }
 }

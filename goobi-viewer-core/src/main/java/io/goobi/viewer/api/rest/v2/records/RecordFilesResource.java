@@ -280,7 +280,7 @@ public class RecordFilesResource {
      * Returns the CMDI metadata document for a record file.
      *
      * <p>
-     * The requested language defaults to the language of the request locale if not given and must be a configured language code. The record's
+     * The requested language defaults to the language of the viewer session locale if not given and must be a configured language code. The record's
      * CMDI folder is searched for a file whose name ends with "{@code _<isoCode>.xml}" for that language's ISO-3 code, falling back to the ISO-2
      * code if no ISO-3 match exists. The requested file name must be the name of that file. Access requires the fulltext view permission for the
      * record.
@@ -297,7 +297,7 @@ public class RecordFilesResource {
     @jakarta.ws.rs.Path(RECORDS_FILES_CMDI)
     @MediaFileBinding(kind = MediaFileKind.CMDI)
     @Operation(tags = { "records" }, summary = "Get cmdi for record file",
-            description = "The requested language defaults to the language of the request locale if not given and must be a configured"
+            description = "The requested language defaults to the language of the viewer session locale if not given and must be a configured"
                     + " language code. The record's CMDI folder is searched for a file whose name ends with `_<isoCode>.xml` for that"
                     + " language's ISO-3 code, falling back to the ISO-2 code if no ISO-3 match exists. The requested file name must be the"
                     + " name of that file. Access requires the fulltext view permission for the record.")

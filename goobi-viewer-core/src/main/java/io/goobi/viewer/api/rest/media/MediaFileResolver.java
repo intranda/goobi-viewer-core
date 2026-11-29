@@ -223,6 +223,7 @@ public class MediaFileResolver {
      * @should throw not found if record has no cmdi in language
      * @should deny language file of restricted record before looking for it
      * @should resolve mei named in index
+     * @should decide plain text requested by alto name also by documents of the text file
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -361,6 +362,28 @@ public class MediaFileResolver {
         return ret;
     }
 
+    /**
+     * Returns the file of a record in the given language for {@link MediaFileKind#TEI} or {@link MediaFileKind#CMDI}, selected and confined as
+     * described in {@link #resolve(MediaRequest)}. Access is not decided here.
+     *
+     * @param pi record identifier
+     * @param kind {@link MediaFileKind#TEI} or {@link MediaFileKind#CMDI}
+     * @param languageCode language code; compared ignoring case
+     * @return the confined file; empty if the record has none in that language
+     * @throws InvalidMediaFileNameException if the code is no language code of the language configuration
+     * @throws IOException on file system errors other than a missing file; the message may contain a path and must not be exposed
+     * @throws PresentationException if the data folder of the record cannot be determined
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should select confined language file
+     */
+    public static Optional<Path> locateLanguageFile(String pi, MediaFileKind kind, String languageCode)
+            throws IOException, PresentationException, IndexUnreachableException {
+        if (!LANGUAGE_KINDS.contains(kind)) {
+            throw new IllegalArgumentException("Files of kind " + kind + " are not selected by language");
+        }
+        return locateLanguageFile(pi, kind, language(languageCode), DataManager.getInstance().getConfiguration());
+    }
+
     private static Optional<Path> locateLanguageFile(String pi, MediaFileKind kind, Language language, Configuration config)
             throws IOException, PresentationException, IndexUnreachableException {
         List<String> suffixes = new ArrayList<>(2);
@@ -451,6 +474,9 @@ public class MediaFileResolver {
             }
             Located located = locateIndexedFile(req.pi(), kind, match, config, recordFiles)
                     .orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
+            if (kind == MediaFileKind.PLAINTEXT) {
+                match = withDocumentsOfReadFile(req.pi(), match, located.path());
+            }
             if (kind.multiFile() && StringUtils.containsAny(located.path().toString(), PAGE_PDF_UNSAFE_CHARS)) {
                 // The content server receives the pages of a pdf joined by "$" and could not tell the parts apart; its image reader decodes
                 // a "+" of the path to a space and would open another file
@@ -554,6 +580,36 @@ public class MediaFileResolver {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Adds the documents that list the plain text file actually read to a plain text match requested by ALTO name, so that access is decided by
+     * the documents of both names.
+     *
+     * @param pi record identifier
+     * @param match match of the requested name
+     * @param read path of the file that is read
+     * @return the match with the documents of the read file added; the match itself if the requested file is read
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects the query
+     */
+    private IndexMatch withDocumentsOfReadFile(String pi, IndexMatch match, Path read) throws IndexUnreachableException, PresentationException {
+        String readName = read.getFileName().toString();
+        if (readName.equals(match.indexedName()) || !readName.endsWith(PLAINTEXT_EXTENSION)) {
+            return match;
+        }
+        Optional<IndexMatch> textMatch = lookup.find(pi, MediaFileKind.PLAINTEXT, readName, false);
+        if (textMatch.isEmpty()) {
+            return match;
+        }
+        Set<Object> iddocs = iddocs(match.documents());
+        List<SolrDocument> documents = new ArrayList<>(match.documents());
+        for (SolrDocument doc : textMatch.get().documents()) {
+            if (iddocs.add(doc.getFirstValue(SolrConstants.IDDOC))) {
+                documents.add(doc);
+            }
+        }
+        return new IndexMatch(match.indexedName(), documents);
     }
 
     /**

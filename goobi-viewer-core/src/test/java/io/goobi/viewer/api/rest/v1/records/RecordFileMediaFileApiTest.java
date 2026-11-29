@@ -38,6 +38,10 @@ import io.goobi.viewer.api.rest.media.RecordTextApiChecks;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
 
 /**
  * Checks the v1 full-text file routes of {@link RecordFileResource} and the record level text routes of {@link RecordResource} against the
@@ -263,5 +267,40 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
             assertEquals(400, RecordImageApiChecks.get(getBaseUri(), path).status(), language);
         }
         assertEquals(404, RecordImageApiChecks.get(getBaseUri(), "/records/" + MediaTestRecords.OPEN_PI + "/cmdi/en").status());
+    }
+
+    /**
+     * @see RecordResource#getPlaintext()
+     * @verifies deliver text of pages that grant the full text when the record denies it
+     */
+    @Test
+    void getPlaintext_shouldDeliverTextOfPagesThatGrantTheFullTextWhenTheRecordDeniesIt() throws Exception {
+        String plaintext = "/records/" + MediaTestRecords.RESTRICTED_PI + "/plaintext";
+        // The page access check of the record level texts evaluates every page with this query; granting it grants the pages, not the record
+        String pageQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + MediaTestRecords.RESTRICTED_PI + " +" + SolrConstants.DOCTYPE + ":"
+                + DocType.PAGE;
+        LicenseType licenseType = DataManager.getInstance().getDao().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+        licenseType.getPrivileges().add(IPrivilegeHolder.PRIV_LIST);
+        DataManager.getInstance().getDao().updateLicenseType(licenseType);
+        try {
+            Answer nothingGranted = RecordImageApiChecks.get(getBaseUri(), plaintext);
+            assertEquals(200, nothingGranted.status());
+            assertEquals("", nothingGranted.text());
+
+            LicenseType cached = DataManager.getInstance().getLicenseTypeCache().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+            cached.getRestrictionsExpired().put(pageQuery, true);
+            try {
+                Answer pagesGranted = RecordImageApiChecks.get(getBaseUri(), plaintext);
+                assertEquals(200, pagesGranted.status());
+                assertTrue(pagesGranted.text().contains("mediatestalto3"), pagesGranted.text());
+                assertEquals(403, RecordImageApiChecks.get(getBaseUri(), "/records/" + MediaTestRecords.RESTRICTED_PI + "/plaintext.zip").status());
+            } finally {
+                cached.getRestrictionsExpired().remove(pageQuery);
+            }
+        } finally {
+            licenseType = DataManager.getInstance().getDao().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION);
+            licenseType.getPrivileges().remove(IPrivilegeHolder.PRIV_LIST);
+            DataManager.getInstance().getDao().updateLicenseType(licenseType);
+        }
     }
 }

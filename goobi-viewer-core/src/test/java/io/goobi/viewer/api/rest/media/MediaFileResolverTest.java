@@ -803,4 +803,34 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
             assertEquals(Optional.empty(), MediaFileResolver.locateRecordFile(MediaTestRecords.OPEN_PI, List.of(altoFolder), name), name);
         }
     }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies decide plain text requested by alto name also by documents of the text file
+     */
+    @Test
+    void resolve_shouldDecidePlainTextRequestedByAltoNameAlsoByDocumentsOfTheTextFile() throws Exception {
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, encode("seite 01.xml"))).granted());
+        // A restricted document that lists the stored text file must deny it, although the page listing the ALTO name grants it
+        List<SolrDocument> restricted =
+                lookup.find(MediaTestRecords.RESTRICTED_PI, MediaFileKind.ALTO, "seite 01.xml", false).orElseThrow().documents();
+        Mockito.doReturn(Optional.of(new IndexMatch("seite 01.txt", restricted))).when(lookup)
+                .find(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, "seite 01.txt", false);
+        assertFalse(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.PLAINTEXT, encode("seite 01.xml"))).granted());
+    }
+
+    /**
+     * @see MediaFileResolver#locateLanguageFile(String, MediaFileKind, String)
+     * @verifies select confined language file
+     */
+    @Test
+    void locateLanguageFile_shouldSelectConfinedLanguageFile() throws Exception {
+        Path teiFolder = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getTeiFolder());
+        assertEquals(Optional.of(teiFolder.resolve("mediatest_open_de.xml")),
+                MediaFileResolver.locateLanguageFile(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "ger"));
+        assertEquals(Optional.empty(), MediaFileResolver.locateLanguageFile(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "fr"));
+        assertThrows(InvalidMediaFileNameException.class,
+                () -> MediaFileResolver.locateLanguageFile(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "de\"]"));
+        assertThrows(IllegalArgumentException.class, () -> MediaFileResolver.locateLanguageFile(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "de"));
+    }
 }

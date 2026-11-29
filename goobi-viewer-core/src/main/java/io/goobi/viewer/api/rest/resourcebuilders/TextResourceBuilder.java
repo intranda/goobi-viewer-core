@@ -66,6 +66,8 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.Configuration;
@@ -397,7 +399,7 @@ public class TextResourceBuilder {
      * @throws PresentationException if the index rejects a query or the access cannot be checked
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws IOException if the TEI folder cannot be read
-     * @throws ContentLibException if access is denied, the record does not exist or no text is found
+     * @throws ContentLibException if access is denied, the record does not exist, the language is unknown or no text is found
      * @should deny tei of restricted record
      */
     public String getTeiDocument(String pi, String langCode, HttpServletRequest request)
@@ -412,10 +414,13 @@ public class TextResourceBuilder {
         } catch (DAOException e) {
             throw new PresentationException("Access to fulltext cannot be checked: " + e.getMessage());
         }
-        final Language language = DataManager.getInstance().getLanguageHelper().getLanguage(langCode);
-        java.nio.file.Path teiPath = DataFileTools.getDataFilePath(pi, DataManager.getInstance().getConfiguration().getTeiFolder(), null, null);
-        java.nio.file.Path filePath = getDocumentLanguageVersion(teiPath, language);
-        return getTeiDocument(pi, filePath != null && Files.isRegularFile(filePath) ? filePath : null, request);
+        Optional<Path> teiFile;
+        try {
+            teiFile = MediaFileResolver.locateLanguageFile(pi, MediaFileKind.TEI, langCode);
+        } catch (InvalidMediaFileNameException e) {
+            throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
+        }
+        return getTeiDocument(pi, teiFile.orElse(null), request);
     }
 
     /**
@@ -853,40 +858,6 @@ public class TextResourceBuilder {
                 .map(Identifier::new)
                 .ifPresent(header::addIdentifier);
         return header;
-    }
-
-    /**
-     * Returns the first file on the given folder path that contains the requested language code in its name. ISO-3 files are preferred, with a
-     * fallback to ISO-2.
-     *
-     * @param folder directory path to search for language-specific files
-     * @param language the requested document language
-     * @return Path of the requested file; null if not found
-     * @throws IOException
-     */
-    private static java.nio.file.Path getDocumentLanguageVersion(java.nio.file.Path folder, Language language) throws IOException {
-        if (language == null) {
-            throw new IllegalArgumentException("language may not be null");
-        }
-        if (folder == null || !Files.isDirectory(folder)) {
-            return null;
-        }
-
-        java.nio.file.Path ret;
-        // This will return the file with the requested language or alternatively the first file in the TEI folder
-        try (Stream<java.nio.file.Path> teiFiles = Files.list(folder)) {
-            ret = teiFiles.filter(path -> path.getFileName().toString().endsWith("_" + language.getIsoCode() + ".xml")).findFirst().orElse(null);
-        }
-        // Fallback to ISO-2
-        if (ret == null) {
-            try (Stream<java.nio.file.Path> teiFiles = Files.list(folder)) {
-                ret = teiFiles.filter(path -> path.getFileName().toString().endsWith("_" + language.getIsoCodeOld() + ".xml"))
-                        .findFirst()
-                        .orElse(null);
-            }
-        }
-
-        return ret;
     }
 
     /**

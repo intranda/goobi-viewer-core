@@ -679,13 +679,14 @@ public class RecordResource {
      *
      * <p>Text is assembled from plaintext files where available, falling back to text extracted from ALTO for pages
      * without one. The aggregate size is capped by a configured maximum; a request whose combined text would exceed it is
-     * rejected in favor of {@link #getPlaintextAsZip()}. Access requires the fulltext view permission for the record; only pages whose own
-     * fulltext view permission is granted are included.
+     * rejected in favor of {@link #getPlaintextAsZip()}. Access requires the list permission for the record; only pages whose own fulltext
+     * view permission is granted are included.
      *
      * @return the concatenated plaintext of the record
      * @throws ContentLibException if the aggregate plaintext size exceeds the configured limit
      * @should deliver text of pages with at sign in file name
      * @should return 403 for restricted record
+     * @should deliver text of pages that grant the full text when the record denies it
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_PLAINTEXT)
