@@ -75,10 +75,13 @@ class MediaFileLinkEncodingApiTest extends AbstractRestApiTest {
     }
 
     /**
-     * Links to CMS media files from the CMS media content, the CMS thumbnail handler and raw path parameters.
+     * Checks links to CMS media files from the CMS media content, the CMS thumbnail handler and raw path parameters.
+     *
+     * @see CMSMediaContent#getUrl(String, String)
+     * @verifies build link that resolves through the cms media route
      */
     @Test
-    void cmsMediaLinks_shouldResolveThroughTheRoute() throws Exception {
+    void getUrl_shouldBuildLinkThatResolvesThroughTheCmsMediaRoute() throws Exception {
         Path folder = CmsMediaApiChecks.cmsMediaFolder();
         List<Path> created = new ArrayList<>();
         List<String> failures = new ArrayList<>();
@@ -105,10 +108,13 @@ class MediaFileLinkEncodingApiTest extends AbstractRestApiTest {
     }
 
     /**
-     * Links to record images and texts from raw path parameters, the image handler and URL-encoded path parameters.
+     * Checks links to record images and texts from raw path parameters, the image handler and URL-encoded path parameters.
+     *
+     * @see io.goobi.viewer.api.rest.AbstractApiUrlManager#encodePathSegment(String)
+     * @verifies produce links that the media file routes resolve
      */
     @Test
-    void recordLinks_shouldResolveThroughTheRoute() throws Exception {
+    void encodePathSegment_shouldProduceLinksThatTheMediaFileRoutesResolve() throws Exception {
         List<String> failures = new ArrayList<>();
         String pi = MediaTestRecords.OPEN_PI;
         ApiUrls urls = new ApiUrls("");

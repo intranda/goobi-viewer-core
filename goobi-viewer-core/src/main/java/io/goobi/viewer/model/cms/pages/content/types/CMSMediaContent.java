@@ -135,6 +135,15 @@ public class CMSMediaContent extends CMSContent implements CMSMediaHolder, Compa
         return getMediaItem() != null ? getMediaItem().getContentType() : "";
     }
 
+    /**
+     * Returns the url of the media item: its text for xml items, the media file route for pdf, video and audio items, otherwise an image url.
+     *
+     * @param width requested image width; null for the default
+     * @param height requested image height; null for the default
+     * @return the url or the text of the media item
+     * @throws UnsupportedEncodingException if an image url cannot be encoded
+     * @should build link that resolves through the cms media route
+     */
     public String getUrl(String width, String height) throws UnsupportedEncodingException {
 
         String contentString = "";

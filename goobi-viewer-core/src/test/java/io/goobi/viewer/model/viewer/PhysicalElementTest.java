@@ -27,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -379,4 +381,28 @@ class PhysicalElementTest extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.verify(spy, Mockito.never()).search(Mockito.anyString());
     }
 
+    /**
+     * @see PhysicalElement#getDownloadUrlForType(String)
+     * @verifies encode file name exactly once
+     */
+    @Test
+    void getDownloadUrlForType_shouldEncodeFileNameExactlyOnce() {
+        PhysicalElement page =
+                new PhysicalElement("PHYS_0001", "Ton (1)+a b.mp3", 1, "Seite 1", "urn:234235:3423", "http://purl", "1234", "audio/mpeg", null);
+        String url = page.getDownloadUrlForType("AUDIO");
+        Assertions.assertTrue(url.endsWith("/records/1234/files/media/Ton%20(1)%2Ba%20b.mp3"), url);
+        String segment = url.substring(url.lastIndexOf('/') + 1);
+        Assertions.assertEquals("Ton (1)+a b.mp3", URLDecoder.decode(segment, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * @see PhysicalElement#getDownloadUrlForType(String)
+     * @verifies return empty string if page has no file of the type
+     */
+    @Test
+    void getDownloadUrlForType_shouldReturnEmptyStringIfPageHasNoFileOfTheType() {
+        PhysicalElement page =
+                new PhysicalElement("PHYS_0001", "00000001.tif", 1, "Seite 1", "urn:234235:3423", "http://purl", "1234", "image/tiff", null);
+        Assertions.assertEquals("", page.getDownloadUrlForType("VIDEO"));
+    }
 }

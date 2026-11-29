@@ -80,7 +80,6 @@ class ImageResourceUriPinTest extends AbstractTest {
     private final ContentServerCacheManager cacheManager = new ContentServerCacheManager(new NoCacheConfiguration());
     private final ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
     private final ContainerRequestContext cmsContext = unscopedContext(MediaFileKind.CMS_MEDIA);
-    private final ContainerRequestContext tempContext = unscopedContext(MediaFileKind.TEMP_MEDIA);
     private final ContainerRequestContext avatarContext = unscopedContext(MediaFileKind.AVATAR);
     private final HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
     private final ApiUrls urls = new ApiUrls("");
@@ -243,7 +242,8 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void tempMediaImageResource_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        TempMediaImageResource resource = new TempMediaImageResource(tempContext, request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
+        TempMediaImageResource resource = new TempMediaImageResource(tempContext(SIMPLE_FILE),
+                request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
                 "folder1", SIMPLE_FILE, cacheManager);
         assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif",
@@ -251,12 +251,17 @@ class ImageResourceUriPinTest extends AbstractTest {
     }
 
     /**
-     * Pins the URIs of the temp media image resource for a filename with a plus sign and a space. The filename is encoded as a path segment
-     * in the resource URI, so the space becomes %20 and the plus sign %2B, which the media file resolution decodes back to the name.
+     * Pins the URIs of the temp media image resource for a filename with a plus sign and a space. The resource URI is built from the resolved
+     * file name, encoded as a path segment: the space becomes %20 and the plus sign %2B, which the media file resolution decodes back to the
+     * name.
+     *
+     * @see TempMediaImageResource#getResourceURI()
+     * @verifies build uri from resolved folder and file name
      */
     @Test
-    void tempMediaImageResource_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        TempMediaImageResource resource = new TempMediaImageResource(tempContext, request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg"),
+    void getResourceURI_shouldBuildUriFromResolvedFolderAndFileName() throws ContentLibException {
+        TempMediaImageResource resource = new TempMediaImageResource(tempContext(SPECIAL_FILE),
+                request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg"),
                 response, "folder1", SPECIAL_FILE, cacheManager);
         assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG%2B2020%2003.jpg",
@@ -302,6 +307,17 @@ class ImageResourceUriPinTest extends AbstractTest {
         ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
         Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, kind, List.of(SIMPLE_FILE),
                 List.of(Path.of("/data", SIMPLE_FILE)), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        return ret;
+    }
+
+    /**
+     * Returns a request context carrying the resolution of a temp media file in the folder <code>folder1</code>.
+     */
+    private static ContainerRequestContext tempContext(String fileName) {
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, MediaFileKind.TEMP_MEDIA,
+                List.of("folder1/" + fileName), List.of(Path.of("/data/folder1", fileName)), null, AccessPermission.granted(),
+                RequiredPrivileges.of(), true));
         return ret;
     }
 

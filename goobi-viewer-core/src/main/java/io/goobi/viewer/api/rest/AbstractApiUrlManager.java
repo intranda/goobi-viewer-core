@@ -267,6 +267,7 @@ public abstract class AbstractApiUrlManager {
      * @should encode query fragment and path delimiters
      * @should keep iiif parameter syntax
      * @should encode plus sign
+     * @should produce links that the media file routes resolve
      */
     public static String encodePathSegment(String value) {
         return UriComponent.encode(value, UriComponent.Type.PATH_SEGMENT).replace("+", "%2B");

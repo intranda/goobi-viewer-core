@@ -108,8 +108,7 @@ public class TempMediaImageResource {
 
     private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
-
-    private URI resourceURI;
+    private final AbstractApiUrlManager urls;
 
     /**
      * Creates a new TempMediaImageResource instance.
@@ -131,7 +130,7 @@ public class TempMediaImageResource {
             @Context ContentServerCacheManager cacheManager) {
         this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
-        AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
+        this.urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
         // The image request filter runs before the media file resolution and exempts the public temp media folder from the size limits
         Path tempMediaFolder = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
                 DataManager.getInstance().getConfiguration().getTempMediaFolder());
@@ -139,7 +138,6 @@ public class TempMediaImageResource {
         String requestUrl = request.getRequestURI();
         String baseImageUrl = urls != null ? urls.path(ApiUrls.TEMP_MEDIA_FILES, ApiUrls.TEMP_MEDIA_FILES_FILE).params(folder, filename).build() : "";
         String imageRequestPath = requestUrl.replace(baseImageUrl, "");
-        this.resourceURI = URI.create(baseImageUrl);
 
         List<String> parts = Arrays.stream(imageRequestPath.split("/")).filter(StringUtils::isNotBlank).collect(Collectors.toList());
         if (parts.size() == 4) {
@@ -177,7 +175,7 @@ public class TempMediaImageResource {
             + " missing temporary image")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
         MediaFiles.requireForInfo(context);
-        return support.redirectToInfo(resourceURI);
+        return support.redirectToInfo(getResourceURI());
     }
 
     /**
@@ -294,7 +292,7 @@ public class TempMediaImageResource {
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
         ResolvedMediaFile resolved = MediaFiles.requireForInfo(context);
-        return support.imageInformation(ImageDeliverySupport.imageSourceURI(resolved), resourceURI);
+        return support.imageInformation(ImageDeliverySupport.imageSourceURI(resolved), getResourceURI());
     }
 
     /**
@@ -318,16 +316,22 @@ public class TempMediaImageResource {
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
         ResolvedMediaFile resolved = MediaFiles.require(context);
-        return support.imageInformationForXml(ImageDeliverySupport.imageSourceURI(resolved), resourceURI);
+        return support.imageInformationForXml(ImageDeliverySupport.imageSourceURI(resolved), getResourceURI());
     }
 
     /**
-     * Returns the public uri of this image resource.
+     * Returns the public uri of this image resource, built from the folder and file name the media file resolution resolved for the request.
      *
-     * @return the resource uri
+     * @return the resource uri; empty if no API url is configured
+     * @should build uri from resolved folder and file name
      */
     public URI getResourceURI() {
-        return resourceURI;
+        if (urls == null) {
+            return URI.create("");
+        }
+        // The resolved name of a temp file is "<folder>/<file name>"
+        String[] names = MediaFiles.requireForInfo(context).indexedNames().get(0).split("/", 2);
+        return URI.create(urls.path(ApiUrls.TEMP_MEDIA_FILES, ApiUrls.TEMP_MEDIA_FILES_FILE).params(names[0], names[1]).build());
     }
 
     /**

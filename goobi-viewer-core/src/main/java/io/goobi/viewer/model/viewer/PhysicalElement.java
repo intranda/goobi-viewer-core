@@ -58,6 +58,7 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -341,6 +342,26 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
     public String getFileForType(String type) {
         return getFileTypes().get(FileType.valueOf(type.toUpperCase()));
+    }
+
+    /**
+     * Returns the download url of the file of this page that has the given file type, with the file name encoded once as path segment.
+     *
+     * @param type file type name, e.g. AUDIO, VIDEO or MODEL
+     * @return the url of the media download route; empty if the page has no such file or no API url is configured
+     * @should encode file name exactly once
+     * @should return empty string if page has no file of the type
+     */
+    public String getDownloadUrlForType(String type) {
+        String filename = getFileForType(type);
+        if (StringUtils.isBlank(filename)) {
+            return "";
+        }
+        return DataManager.getInstance()
+                .getRestApiManager()
+                .getDataApiManager()
+                .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_MEDIA).params(pi, filename).build())
+                .orElse("");
     }
 
     /**
