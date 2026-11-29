@@ -16,7 +16,9 @@
 package io.goobi.viewer.api.rest.model;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -103,5 +105,17 @@ class MediaResourceHelperTest extends AbstractTest {
     void setContentHeaders_shouldSetConfiguredDispositionForRegularRequest() throws IOException {
         helper.setContentHeaders(mock(HttpServletRequest.class), response, "file.pdf", pdfFile, true);
         verify(response).setHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, NetTools.buildAttachmentContentDisposition("file.pdf"));
+    }
+
+    /**
+     * @see MediaResourceHelper#setGeneratedContentHeaders(HttpServletResponse, String, String)
+     * @verifies set configured disposition without content length
+     */
+    @Test
+    void setGeneratedContentHeaders_shouldSetConfiguredDispositionWithoutContentLength() {
+        helper.setGeneratedContentHeaders(response, "modell.zip", "application/zip");
+        verify(response).setContentType("application/zip");
+        verify(response).setHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, NetTools.buildAttachmentContentDisposition("modell.zip"));
+        verify(response, never()).setHeader(eq(NetTools.HTTP_HEADER_CONTENT_LENGTH), any());
     }
 }

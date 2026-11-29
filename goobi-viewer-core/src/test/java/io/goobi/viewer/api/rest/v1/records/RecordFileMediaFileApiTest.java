@@ -26,13 +26,24 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import org.glassfish.jersey.internal.inject.AbstractBinder;
+import org.glassfish.jersey.server.ResourceConfig;
+import org.glassfish.jersey.servlet.ServletContainer;
+import org.glassfish.jersey.test.DeploymentContext;
+import org.glassfish.jersey.test.ServletDeploymentContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,13 +53,24 @@ import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.api.rest.media.RecordImageApiChecks;
 import io.goobi.viewer.api.rest.media.RecordImageApiChecks.Answer;
 import io.goobi.viewer.api.rest.media.RecordTextApiChecks;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+import io.goobi.viewer.api.rest.v1.Application;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.License;
+import io.goobi.viewer.model.security.LicenseRightsHolder;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import jakarta.annotation.Priority;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.Priorities;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.core.Context;
 
 /**
  * Checks the v1 full-text file routes of {@link RecordFileResource} and the record level text routes of {@link RecordResource} against the
@@ -61,6 +83,8 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
 
     private static final String TASK_ID = "task1";
     private static final String RESOURCE_NAME = "datei.txt";
+    /** IP range of the test database that contains the local address. */
+    private static final long LOCAL_IP_RANGE_ID = 2;
 
     @TempDir
     private Path sourceFolder;
@@ -68,6 +92,8 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
     private Path downloadFolder;
     @TempDir
     private Path outsideFolder;
+    @TempDir
+    private Path textFolder;
 
     @BeforeEach
     @Override
@@ -132,7 +158,7 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
      */
     @Test
     void getPlaintext_shouldPreferStoredTextFileOverAlto() throws Exception {
-        RecordTextApiChecks.assertStoredTextPreferred(getBaseUri());
+        RecordTextApiChecks.assertStoredTextPreferred(getBaseUri(), textFolder);
     }
 
     /**
@@ -391,7 +417,7 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
         Mockito.doReturn(downloadFolder.toString()).when(DataManager.getInstance().getConfiguration()).getDownloadFolder("resource");
         assertEquals(200, RecordImageApiChecks.get(getBaseUri(), resource(TASK_ID + "/" + RESOURCE_NAME)).status());
         for (String path : List.of(TASK_ID + "/..%2F..%2F" + MediaTestRecords.RESTRICTED_PI + "%2F" + TASK_ID + "%2F" + RESOURCE_NAME,
-                TASK_ID + "/a%2F" + RESOURCE_NAME, "%2E%2E/" + RESOURCE_NAME, TASK_ID + "/%2E%2E/" + RESOURCE_NAME, TASK_ID + "/x:" + RESOURCE_NAME,
+                TASK_ID + "/a%2F" + RESOURCE_NAME, "%2E%2E/" + RESOURCE_NAME, TASK_ID + "/%2E%2E/" + RESOURCE_NAME, TASK_ID + "/a%5C" + RESOURCE_NAME,
                 TASK_ID + "%2F" + RESOURCE_NAME + "/x")) {
             assertEquals(400, RecordImageApiChecks.get(getBaseUri(), resource(path)).status(), path);
         }
@@ -432,5 +458,137 @@ class RecordFileMediaFileApiTest extends AbstractRestApiTest {
      */
     private void deliverFilesOutsideViewerHome() {
         Mockito.doReturn(sourceFolder.getRoot().toString()).when(DataManager.getInstance().getConfiguration()).getViewerHome();
+    }
+
+    /**
+     * @see RecordFileResource#getSourceFile(String)
+     * @verifies deliver customer file names
+     */
+    @Test
+    void getSourceFile_shouldDeliverCustomerFileNames() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        RecordTextApiChecks.assertCustomerNamedSourceFilesDelivered(getBaseUri(), sourceFolder);
+        // Routes whose files are handed to the content server keep rejecting these characters
+        for (String name : List.of("50%25.jpg", "x:y.jpg", "a$b.jpg")) {
+            assertEquals(400, RecordImageApiChecks.get(getBaseUri(),
+                    RecordImageApiChecks.path(MediaTestRecords.OPEN_PI, name, RecordImageApiChecks.INFO_JSON)).status(), name);
+        }
+    }
+
+    /**
+     * @see RecordFileResource#getDownloadedResource(String, String)
+     * @verifies deliver customer file names
+     */
+    @Test
+    void getDownloadedResource_shouldDeliverCustomerFileNames() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Path taskFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI).resolve(TASK_ID));
+        Mockito.doReturn(downloadFolder.toString()).when(DataManager.getInstance().getConfiguration()).getDownloadFolder("resource");
+        for (String[] name : RecordTextApiChecks.CUSTOMER_NAMES) {
+            Files.writeString(taskFolder.resolve(name[1]), name[1]);
+            Answer answer = RecordImageApiChecks.get(getBaseUri(), resource(TASK_ID + "/" + name[0]));
+            assertEquals(200, answer.status(), name[1]);
+            assertEquals(name[1], answer.text(), name[1]);
+        }
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies deliver audio and video derivatives
+     */
+    @Test
+    void getMediaFile_shouldDeliverAudioAndVideoDerivatives() throws Exception {
+        deliverFilesOutsideViewerHome();
+        for (String name : List.of(MediaTestRecords.NAME_VIDEO_WEBM, MediaTestRecords.NAME_AUDIO_OGG)) {
+            Answer answer = RecordImageApiChecks.get(getBaseUri(), RecordTextApiChecks.files(MediaTestRecords.AV_PI, "media", name));
+            assertEquals(200, answer.status(), name);
+            assertTrue(answer.body().length > 100, name);
+        }
+    }
+
+    /**
+     * @see RecordFileResource#getMediaFile(String)
+     * @verifies return 403 without required download ticket
+     */
+    @Test
+    void getMediaFile_shouldReturn403WithoutRequiredDownloadTicket() throws Exception {
+        assertDownloadTicketRequired(RecordTextApiChecks.files(MediaTestRecords.RESTRICTED_PI, "media", MediaTestRecords.NAME_DOWNLOAD_RESOURCE));
+    }
+
+    /**
+     * @see RecordFileResource#getSourceFile(String)
+     * @verifies return 403 without required download ticket
+     */
+    @Test
+    void getSourceFile_shouldReturn403WithoutRequiredDownloadTicket() throws Exception {
+        assertDownloadTicketRequired(RecordTextApiChecks.files(MediaTestRecords.RESTRICTED_PI, "source", MediaTestRecords.NAME_SOURCE_FILE));
+    }
+
+    /**
+     * Grants the download privileges of the restricted record to the local IP range with a licence that requires a download ticket, and checks
+     * that the url is denied without ticket and delivered with one.
+     */
+    private void assertDownloadTicketRequired(String url) throws Exception {
+        deliverFilesOutsideViewerHome();
+        assertEquals(403, RecordImageApiChecks.get(getBaseUri(), url).status());
+        License license = new License();
+        license.setLicenseType(DataManager.getInstance().getDao().getLicenseType(MediaTestRecords.RESTRICTED_ACCESS_CONDITION));
+        license.setPrivileges(
+                new HashSet<>(Set.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES, IPrivilegeHolder.PRIV_DOWNLOAD_ORIGINAL_CONTENT)));
+        license.setTicketRequired(true);
+        LicenseRightsHolder holder = new LicenseRightsHolder(license);
+        holder.setType(License.AccessType.IP_RANGE);
+        holder.setIpRange(DataManager.getInstance().getDao().getIpRange(LOCAL_IP_RANGE_ID));
+        license.getLicensees().add(holder);
+        license = DataManager.getInstance().getDao().addLicense(license);
+        try {
+            Answer withoutTicket = RecordImageApiChecks.get(getBaseUri(), url);
+            assertEquals(403, withoutTicket.status());
+            HttpResponse<byte[]> withTicket = HttpClient.newHttpClient()
+                    .send(HttpRequest.newBuilder(URI.create(getBaseUri().toString().replaceAll("/+$", "") + url))
+                            .header(TicketFilter.HEADER, MediaTestRecords.RESTRICTED_PI)
+                            .GET()
+                            .build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, withTicket.statusCode());
+            assertTrue(withTicket.body().length > 0);
+        } finally {
+            DataManager.getInstance().getDao().deleteLicense(license);
+        }
+    }
+
+    /**
+     * Puts a download ticket for the record named in a request header into the session of the request, as the ticket dialog does, before the
+     * media file resolution decides access.
+     */
+    @Priority(Priorities.AUTHENTICATION)
+    public static class TicketFilter implements ContainerRequestFilter {
+
+        static final String HEADER = "X-Test-Download-Ticket";
+
+        @Context
+        private HttpServletRequest servletRequest;
+
+        @Override
+        public void filter(ContainerRequestContext requestContext) {
+            String pi = requestContext.getHeaderString(HEADER);
+            if (pi != null) {
+                AccessConditionUtils.addDownloadTicketToSession(pi, servletRequest.getSession(true));
+            }
+        }
+    }
+
+    @Override
+    protected DeploymentContext configureDeployment() {
+        AbstractBinder binder = new AbstractBinder() {
+
+            @Override
+            protected void configure() {
+                bind(urls).to(AbstractApiUrlManager.class);
+                bind(DataManager.getInstance().getConfiguration()).to(Configuration.class);
+            }
+        };
+        ResourceConfig config = new Application(binder).register(TicketFilter.class);
+        return ServletDeploymentContext.forServlet(new ServletContainer(config)).build();
     }
 }

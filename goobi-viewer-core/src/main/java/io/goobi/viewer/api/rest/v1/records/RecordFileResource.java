@@ -33,15 +33,15 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_TEI;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_TRANSCRIPT;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_TRANSCRIPT_VTT;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.Deflater;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -62,7 +62,6 @@ import io.goobi.viewer.api.rest.model.MediaDeliveryService;
 import io.goobi.viewer.api.rest.model.MediaResourceHelper;
 import io.goobi.viewer.api.rest.resourcebuilders.TextResourceBuilder;
 import io.goobi.viewer.controller.Configuration;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
@@ -97,6 +96,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 public class RecordFileResource {
 
     private static final Logger logger = LogManager.getLogger(RecordFileResource.class);
+    private static final String MIME_TYPE_ZIP = "application/zip";
     private HttpServletRequest servletRequest;
     private HttpServletResponse servletResponse;
     @Context
@@ -377,6 +377,8 @@ public class RecordFileResource {
      * @return the source file content as a binary stream
      * @should return 400 for invalid name
      * @should return 404 for symlink leaving the source folder
+     * @should deliver customer file names
+     * @should return 403 without required download ticket
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_SOURCE)
@@ -426,6 +428,8 @@ public class RecordFileResource {
      * @throws io.goobi.viewer.exceptions.PresentationException if the index rejects a query
      * @should return 404 for name not listed in index
      * @should pack model and its companion files into zip
+     * @should deliver audio and video derivatives
+     * @should return 403 without required download ticket
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_MEDIA)
@@ -476,45 +480,42 @@ public class RecordFileResource {
     }
 
     /**
-     * Returns the zip archive of a 3D model and its companion files.
+     * Returns the zip archive of a 3D model and its companion files. The archive is written directly into the response, so that no temporary
+     * file remains if the body is never written.
      *
      * @param model resolved media download
-     * @return the response with the archive; null if the file is no 3D model with companion files or the archive cannot be created
+     * @return the response with the archive; null if the file is no 3D model with companion files or they cannot be listed
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects a query
      */
     private Response getModelArchive(ResolvedMediaFile model) throws IndexUnreachableException, PresentationException {
-        Path path = model.path();
-        Path tempFolder = null;
+        List<Path> files = new ArrayList<>();
         try {
             List<Path> companions = new MediaFileResolver().locateModelCompanions(model);
             if (companions.isEmpty()) {
                 return null;
             }
-            tempFolder = Path.of(DataManager.getInstance().getConfiguration().getTempFolder(), pi + "_3d_" + System.currentTimeMillis());
-            Files.createDirectories(tempFolder);
-            List<File> fileList = new ArrayList<>();
-            fileList.add(path.toFile());
-            companions.forEach(p -> fileList.add(p.toFile()));
-            Path zipFile = tempFolder.resolve(FileTools.replaceExtension(path.getFileName(), "zip").toString());
-            FileTools.compressZipFile(fileList, zipFile.toFile(), 9);
-            String mimeType = new MediaResourceHelper(config).setContentHeaders(servletResponse, zipFile.getFileName().toString(), zipFile);
-            Path deleteFolder = tempFolder;
-            StreamingOutput so = out -> {
-                try (InputStream in = FileTools.openRejectingSymlinks(zipFile)) {
-                    IOUtils.copy(in, out);
-                } finally {
-                    FileUtils.deleteQuietly(deleteFolder.toFile());
-                }
-            };
-            return Response.ok(so, mimeType).build();
+            files.add(model.path());
+            files.addAll(companions);
         } catch (IOException e) {
-            logger.error("Error creating zip archive for a 3d file of record {}: {}", pi, e.getMessage());
-            if (tempFolder != null) {
-                FileUtils.deleteQuietly(tempFolder.toFile());
-            }
+            logger.error("Companion files of a 3d file of record {} cannot be listed: {}", pi, e.getMessage());
             return null;
         }
+        String zipName = FileTools.replaceExtension(model.path().getFileName(), "zip").toString();
+        new MediaResourceHelper(config).setGeneratedContentHeaders(servletResponse, zipName, MIME_TYPE_ZIP);
+        StreamingOutput so = out -> {
+            ZipOutputStream zip = new ZipOutputStream(out);
+            zip.setLevel(Deflater.BEST_COMPRESSION);
+            for (Path file : files) {
+                zip.putNextEntry(new ZipEntry(file.getFileName().toString()));
+                try (InputStream in = FileTools.openRejectingSymlinks(file)) {
+                    IOUtils.copy(in, zip);
+                }
+                zip.closeEntry();
+            }
+            zip.finish();
+        };
+        return Response.ok(so, MIME_TYPE_ZIP).build();
     }
 
     private static StreamingOutput streamRejectingSymlinks(Path path) {
@@ -576,6 +577,7 @@ public class RecordFileResource {
      * @return the downloaded resource file content as a binary stream
      * @should return 400 for traversal and encoded slash
      * @should return 404 for symlink leaving the task folder
+     * @should deliver customer file names
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_EXTERNAL_RESOURCE_DOWNLOAD)

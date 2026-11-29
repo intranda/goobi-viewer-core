@@ -29,8 +29,27 @@ import java.util.regex.Pattern;
 
 /**
  * Canonicalizes client-supplied media file names in a single decoding pass.
+ *
+ * <p>Two profiles apply, depending on who reads the file (see {@link MediaFileKind#canonicalizationProfile()}):
+ * <ul>
+ * <li>{@link Profile#STRICT} for files handed to the content server, which decodes paths again and splits page lists at <code>$</code>: the
+ * characters <code>%</code>, <code>:</code> and <code>$</code> and the escape notations <code>U002F</code> etc. are rejected as well.</li>
+ * <li>{@link Profile#FILE} for files the viewer reads itself, whose names come from customers and may contain these characters.</li>
+ * </ul>
+ * Both reject empty names, <code>.</code> and <code>..</code>, slashes, backslashes, control characters, invalid UTF-8 and segments longer than
+ * {@link #MAX_SEGMENT_BYTES}.
  */
 public final class MediaFileName {
+
+    /**
+     * Rule set for client-supplied file names.
+     */
+    public enum Profile {
+        /** Rules for files handed to the content server. */
+        STRICT,
+        /** Rules for files the viewer reads and delivers itself. */
+        FILE
+    }
 
     /** Maximum length of a single file name segment in UTF-8 bytes. */
     public static final int MAX_SEGMENT_BYTES = 255;
@@ -64,11 +83,26 @@ public final class MediaFileName {
      * @should accept segment of max bytes
      */
     public static String canonicalize(String rawEncodedSegment) {
+        return canonicalize(rawEncodedSegment, Profile.STRICT);
+    }
+
+    /**
+     * Decodes a raw percent-encoded path segment exactly once and validates the result with the rules of the given profile.
+     *
+     * @param rawEncodedSegment raw, still percent-encoded segment
+     * @param profile rule set
+     * @return decoded file name
+     * @throws InvalidMediaFileNameException if the name violates the rules
+     * @should accept percent colon and dollar in file profile only
+     * @should reject forbidden input in both profiles
+     * @should decode file profile exactly once
+     */
+    public static String canonicalize(String rawEncodedSegment, Profile profile) {
         String name = decode(rawEncodedSegment);
-        if (name.indexOf('$') >= 0) {
+        if (profile == Profile.STRICT && name.indexOf('$') >= 0) {
             throw new InvalidMediaFileNameException("File name contains a forbidden character");
         }
-        validate(name);
+        validate(name, profile);
         return name;
     }
 
@@ -84,7 +118,7 @@ public final class MediaFileName {
         String decoded = decode(rawEncodedSegment);
         List<String> ret = new ArrayList<>();
         for (String part : decoded.split("\\$", -1)) {
-            validate(part);
+            validate(part, Profile.STRICT);
             ret.add(part);
         }
         return ret;
@@ -99,12 +133,25 @@ public final class MediaFileName {
      * @should check each segment
      */
     public static List<String> canonicalizePath(String rawEncodedPath) {
+        return canonicalizePath(rawEncodedPath, Profile.STRICT);
+    }
+
+    /**
+     * Splits a raw path at the slash before decoding and canonicalizes each segment with the rules of the given profile.
+     *
+     * @param rawEncodedPath raw, still percent-encoded path
+     * @param profile rule set
+     * @return decoded segments in order
+     * @throws InvalidMediaFileNameException if one of the segments violates the rules
+     * @should check each segment with the rules of the profile
+     */
+    public static List<String> canonicalizePath(String rawEncodedPath, Profile profile) {
         if (rawEncodedPath == null) {
             throw new InvalidMediaFileNameException("File name is missing");
         }
         List<String> ret = new ArrayList<>();
         for (String segment : rawEncodedPath.split("/", -1)) {
-            ret.add(canonicalize(segment));
+            ret.add(canonicalize(segment, profile));
         }
         return ret;
     }
@@ -126,17 +173,18 @@ public final class MediaFileName {
         return decoded;
     }
 
-    private static void validate(String name) {
+    private static void validate(String name, Profile profile) {
         if (name.isEmpty() || ".".equals(name) || "..".equals(name)) {
             throw new InvalidMediaFileNameException("File name is empty or a relative path reference");
         }
+        boolean strict = profile == Profile.STRICT;
         for (int i = 0; i < name.length(); ++i) {
             char c = name.charAt(i);
-            if (c == '/' || c == '\\' || c == ':' || c == '%' || c <= 0x1F || c == 0x7F) {
+            if (c == '/' || c == '\\' || c <= 0x1F || c == 0x7F || strict && (c == ':' || c == '%')) {
                 throw new InvalidMediaFileNameException("File name contains a forbidden character");
             }
         }
-        if (FORBIDDEN_ESCAPE.matcher(name).find()) {
+        if (strict && FORBIDDEN_ESCAPE.matcher(name).find()) {
             throw new InvalidMediaFileNameException("File name contains a forbidden escape sequence");
         }
         if (name.getBytes(StandardCharsets.UTF_8).length > MAX_SEGMENT_BYTES) {

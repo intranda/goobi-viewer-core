@@ -160,4 +160,58 @@ class MediaFileNameTest {
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("modell/../x"));
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("modell%2F..%2Fx"));
     }
+
+    /**
+     * @see MediaFileName#canonicalize(String, MediaFileName.Profile)
+     * @verifies accept percent colon and dollar in file profile only
+     */
+    @Test
+    void canonicalize_shouldAcceptPercentColonAndDollarInFileProfileOnly() {
+        for (String[] name : List.of(new String[] { "50%25.pdf", "50%.pdf" }, new String[] { "x:y.pdf", "x:y.pdf" },
+                new String[] { "a$b.pdf", "a$b.pdf" }, new String[] { "a%2Bb.pdf", "a+b.pdf" }, new String[] { "aU002Fb.pdf", "aU002Fb.pdf" })) {
+            assertEquals(name[1], MediaFileName.canonicalize(name[0], MediaFileName.Profile.FILE), name[0]);
+            if (!name[1].equals("a+b.pdf")) {
+                assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize(name[0], MediaFileName.Profile.STRICT), name[0]);
+            }
+        }
+        assertEquals("a+b.pdf", MediaFileName.canonicalize("a%2Bb.pdf", MediaFileName.Profile.STRICT));
+    }
+
+    /**
+     * @see MediaFileName#canonicalize(String, MediaFileName.Profile)
+     * @verifies reject forbidden input in both profiles
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "%2F", "a%2Fb", "a%5Cb", "..%2Fx", "a%00b", "a%1Fb", "a%7Fb", "%C3%28", "%", "a%2", "%G1", "%C0%AF", ".", "..",
+            "%2E%2E", "a%EF%BF%BDb.pdf" })
+    void canonicalize_shouldRejectForbiddenInputInBothProfiles(String raw) {
+        for (MediaFileName.Profile profile : MediaFileName.Profile.values()) {
+            assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalize(raw, profile), profile + " " + raw);
+        }
+        assertThrows(InvalidMediaFileNameException.class,
+                () -> MediaFileName.canonicalize("a".repeat(MediaFileName.MAX_SEGMENT_BYTES + 1), MediaFileName.Profile.FILE));
+    }
+
+    /**
+     * @see MediaFileName#canonicalize(String, MediaFileName.Profile)
+     * @verifies decode file profile exactly once
+     */
+    @Test
+    void canonicalize_shouldDecodeFileProfileExactlyOnce() {
+        assertEquals("%2F.pdf", MediaFileName.canonicalize("%252F.pdf", MediaFileName.Profile.FILE));
+        assertEquals("a b.pdf", MediaFileName.canonicalize("a+b.pdf", MediaFileName.Profile.FILE));
+        assertEquals("%25", MediaFileName.canonicalize("%2525", MediaFileName.Profile.FILE));
+    }
+
+    /**
+     * @see MediaFileName#canonicalizePath(String, MediaFileName.Profile)
+     * @verifies check each segment with the rules of the profile
+     */
+    @Test
+    void canonicalizePath_shouldCheckEachSegmentWithTheRulesOfTheProfile() {
+        assertEquals(List.of("task1", "50%.pdf"), MediaFileName.canonicalizePath("task1/50%25.pdf", MediaFileName.Profile.FILE));
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("task1/50%25.pdf", MediaFileName.Profile.STRICT));
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("task1/../x", MediaFileName.Profile.FILE));
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("task1/a%2Fb", MediaFileName.Profile.FILE));
+    }
 }

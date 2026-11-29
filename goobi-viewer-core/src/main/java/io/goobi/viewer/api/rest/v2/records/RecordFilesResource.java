@@ -225,6 +225,7 @@ public class RecordFilesResource {
      * @return the source file content as a binary stream
      * @should return 400 for invalid name
      * @should return 404 for symlink leaving the source folder
+     * @should deliver customer file names
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_FILES_SOURCE)

@@ -900,6 +900,20 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see ViewManager#getLinkToDownloadFile(String)
+     * @verifies encode file name as single path segment
+     */
+    @Test
+    void getLinkToDownloadFile_shouldEncodeFileNameAsSinglePathSegment() throws IndexUnreachableException, PresentationException, DAOException {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, new ImageDeliveryBean());
+
+        LabeledLink link = viewManager.getLinkToDownloadFile("a+b 50%/ü.pdf");
+        assertTrue(link.getUrl().endsWith("/source/a%2Bb%2050%25%2F%C3%BC.pdf"), link.getUrl());
+        assertEquals("a+b 50%/ü.pdf", link.getName());
+    }
+
+    /**
      * @verifies return empty JSON if current page is null
      */
     @Test

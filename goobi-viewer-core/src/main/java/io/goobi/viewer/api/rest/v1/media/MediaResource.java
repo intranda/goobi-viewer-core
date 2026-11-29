@@ -86,6 +86,7 @@ public class MediaResource {
      * @should return 404 for name not listed in index
      * @should return 400 for format other than listed type
      * @should answer range requests with partial content
+     * @should return audio and 206 with content range for range request
      */
     // MediaDeliveryService streams the media payload directly to the injected HttpServletResponse,
     // so this method returns void: Jersey must not write an additional (empty) String body on top
@@ -115,6 +116,9 @@ public class MediaResource {
      * @param filename name of the video resource file
      * @throws io.goobi.viewer.exceptions.PresentationException if the file cannot be read
      * @should return 404 for audio file
+     * @should return whole video with inline disposition
+     * @should return 206 with content range for range request
+     * @should return 404 for files the restricted record does not list as audio or video
      */
     @Hidden
     @GET

@@ -546,6 +546,103 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         }
     }
 
+    private Path useSourceFolder(Path folder) throws Exception {
+        Mockito.doReturn(folder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        return Files.createDirectories(folder.resolve(MediaTestRecords.OPEN_PI));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies deny source and external resource before looking for the file
+     */
+    @Test
+    void resolve_shouldDenySourceAndExternalResourceBeforeLookingForTheFile() throws Exception {
+        for (MediaRequest req : List.of(request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.SOURCE, "fehlt.pdf"),
+                request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.SOURCE, MediaTestRecords.NAME_SOURCE_FILE),
+                request(MediaTestRecords.RESTRICTED_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/fehlt.txt"))) {
+            ResolvedMediaFile resolved = resolver.resolve(req);
+            assertFalse(resolved.granted(), req.rawParam());
+            assertTrue(resolved.paths().isEmpty(), req.rawParam());
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found for symlinked file of streamed kind
+     */
+    @Test
+    void resolve_shouldThrowNotFoundForSymlinkedFileOfStreamedKind() throws Exception {
+        Path sourceFolder = useSourceFolder(outsideFolder.resolve("source"));
+        Files.writeString(sourceFolder.resolve("mets.xml"), "<mets/>");
+        Files.createSymbolicLink(sourceFolder.resolve("link.xml"), sourceFolder.resolve("mets.xml"));
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, "mets.xml")).granted());
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, "link.xml"));
+
+        Path taskFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI).resolve(TASK_ID));
+        Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
+        Files.createSymbolicLink(taskFolder.resolve("link.txt"), taskFolder.resolve(RESOURCE_NAME));
+        Files.createDirectories(taskFolder.resolve("sub"));
+        Files.createSymbolicLink(taskFolder.resolve("sublink"), taskFolder.resolve("sub"));
+        Files.writeString(taskFolder.resolve("sub").resolve(RESOURCE_NAME), "content");
+        assertTrue(resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/sub/" + RESOURCE_NAME))
+                .granted());
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/link.txt"));
+        assertNotFound(request(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/sublink/" + RESOURCE_NAME));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies not cache external resources
+     */
+    @Test
+    void resolve_shouldNotCacheExternalResources() throws Exception {
+        Path recordFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI));
+        Path taskFolder = Files.createDirectories(recordFolder.resolve(TASK_ID));
+        Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
+        MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/" + RESOURCE_NAME, Map.of(),
+                null, new AccessContext(new MockHttpSession(), null, IP_ADDRESS, Optional.empty()));
+        assertTrue(resolver.resolve(req).granted());
+
+        // A task folder replaced by a symbolic link still contains the file, but must not be used any more
+        Path moved = Files.move(taskFolder, recordFolder.resolve("task1-moved"));
+        Files.createSymbolicLink(taskFolder, moved);
+        assertNotFound(req);
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve media download of audio and video derivatives
+     */
+    @Test
+    void resolve_shouldResolveMediaDownloadOfAudioAndVideoDerivatives() throws Exception {
+        for (String name : List.of(MediaTestRecords.NAME_VIDEO_WEBM, MediaTestRecords.NAME_AUDIO_OGG, MediaTestRecords.NAME_VIDEO_MP4)) {
+            ResolvedMediaFile resolved = resolver.resolve(request(MediaTestRecords.AV_PI, MediaFileKind.MEDIA_DOWNLOAD, encode(name)));
+            assertTrue(resolved.granted(), name);
+            assertEquals(name, resolved.path().getFileName().toString());
+            assertTrue(resolved.requiredPrivileges().contains(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), name);
+        }
+        assertNotFound(request(MediaTestRecords.AV_PI, MediaFileKind.MEDIA_DOWNLOAD, "ton.wav"));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies accept customer file names in file profile only
+     */
+    @Test
+    void resolve_shouldAcceptCustomerFileNamesInFileProfileOnly() throws Exception {
+        Path sourceFolder = useSourceFolder(outsideFolder.resolve("source"));
+        for (String[] name : List.of(new String[] { "a+b.pdf", "a%2Bb.pdf" }, new String[] { "50%.pdf", "50%25.pdf" },
+                new String[] { "x:y.pdf", "x:y.pdf" }, new String[] { "a$b.pdf", "a$b.pdf" })) {
+            Files.writeString(sourceFolder.resolve(name[0]), name[0]);
+            ResolvedMediaFile resolved = resolver.resolve(request(MediaTestRecords.OPEN_PI, MediaFileKind.SOURCE, name[1]));
+            assertEquals(sourceFolder.resolve(name[0]), resolved.path(), name[0]);
+        }
+        for (String raw : List.of("50%25.jpg", "x:y.jpg", "a$b.jpg")) {
+            MediaRequest req = request(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, raw);
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), raw);
+        }
+    }
+
     /**
      * @see MediaFileResolver#locateModelCompanions(ResolvedMediaFile)
      * @verifies list companion files of model only

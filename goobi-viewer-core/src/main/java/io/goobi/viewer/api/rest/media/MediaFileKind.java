@@ -44,7 +44,9 @@ public enum MediaFileKind {
     TRANSCRIPT_JSON(List.of(SolrConstants.FILENAME_JSON), single(Configuration::getTranscriptFolder), true, false, false, true),
     TRANSCRIPT_VTT(List.of(SolrConstants.FILENAME_VTT), single(Configuration::getVttFolder), true, false, false, true),
     SOURCE(List.of(), single(Configuration::getOrigContentFolder), false, false, false, true),
-    MEDIA_DOWNLOAD(List.of(SolrConstants.FILENAME), single(Configuration::getMediaFolder), true, false, false, true),
+    /** Media file offered for download: the main file of a document or one of its audio and video derivatives. */
+    MEDIA_DOWNLOAD(List.of(SolrConstants.FILENAME, SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3, SolrConstants.FILENAME_OGG,
+            SolrConstants.FILENAME_MP4, SolrConstants.FILENAME_WEBM), single(Configuration::getMediaFolder), true, false, false, true),
     AUDIO(List.of(SolrConstants.FILENAME, SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3,
             SolrConstants.FILENAME_OGG), single(Configuration::getMediaFolder),
             true, false, false, true),
@@ -132,6 +134,20 @@ public enum MediaFileKind {
      */
     public List<String> folderNames(Configuration config) {
         return folders.apply(config);
+    }
+
+    /**
+     * Returns the rules client-supplied names of this kind are canonicalized with.
+     *
+     * @return {@link MediaFileName.Profile#STRICT} for kinds whose files are handed to the content server (images and page pdfs);
+     *         {@link MediaFileName.Profile#FILE} for kinds whose files the viewer reads and delivers itself
+     * @should be strict only for kinds delivered through the content server
+     */
+    public MediaFileName.Profile canonicalizationProfile() {
+        return switch (this) {
+            case PAGE_IMAGE, PAGE_PDF, CMS_MEDIA, TEMP_MEDIA, AVATAR, EXTERNAL_IMAGE -> MediaFileName.Profile.STRICT;
+            default -> MediaFileName.Profile.FILE;
+        };
     }
 
     /**

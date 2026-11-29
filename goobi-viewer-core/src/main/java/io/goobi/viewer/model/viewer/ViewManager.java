@@ -42,6 +42,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLConnection;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -86,7 +87,6 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
-import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
@@ -3256,10 +3256,18 @@ public class ViewManager implements Serializable {
 
     }
 
+    /**
+     * Returns the download link of an original content file of the record.
+     *
+     * @param filename name of the file in the source folder
+     * @return the labeled link; {@link LabeledLink#EMPTY} if no link can be built
+     * @should encode file name as single path segment
+     */
     protected LabeledLink getLinkToDownloadFile(String filename) {
         try {
             String localPi = getPi();
-            String filenameEncoded = PathConverter.toURI(filename).toString();
+            // URLEncoder writes a space as '+', which a path segment would decode as a literal plus sign
+            String filenameEncoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
 
             return DataManager.getInstance()
                     .getRestApiManager()
@@ -3267,7 +3275,7 @@ public class ViewManager implements Serializable {
                     .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).paramsEncoded(localPi, filenameEncoded).build())
                     .map(url -> new LabeledLink(filename, url, 0))
                     .orElse(LabeledLink.EMPTY);
-        } catch (IndexUnreachableException | URISyntaxException e) {
+        } catch (IndexUnreachableException e) {
             logger.error("Failed to create download link to {}", filename, e);
             return LabeledLink.EMPTY;
         }

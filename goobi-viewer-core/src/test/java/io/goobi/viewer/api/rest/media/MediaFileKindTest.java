@@ -52,7 +52,8 @@ class MediaFileKindTest extends AbstractTest {
         assertEquals(List.of("FILENAME_FULLTEXT_SHORT", "FILENAME_FULLTEXT"), MediaFileKind.PLAINTEXT.indexFields());
         assertEquals(List.of("FILENAME_JSON"), MediaFileKind.TRANSCRIPT_JSON.indexFields());
         assertEquals(List.of("FILENAME_VTT"), MediaFileKind.TRANSCRIPT_VTT.indexFields());
-        assertEquals(List.of("FILENAME"), MediaFileKind.MEDIA_DOWNLOAD.indexFields());
+        assertEquals(List.of("FILENAME", "FILENAME_MPEG", "FILENAME_MPEG3", "FILENAME_OGG", "FILENAME_MP4", "FILENAME_WEBM"),
+                MediaFileKind.MEDIA_DOWNLOAD.indexFields());
         assertEquals(List.of("FILENAME", "FILENAME_MPEG", "FILENAME_MPEG3", "FILENAME_OGG"), MediaFileKind.AUDIO.indexFields());
         assertEquals(List.of("FILENAME", "FILENAME_MP4", "FILENAME_WEBM", "FILENAME_OGG"), MediaFileKind.VIDEO.indexFields());
         assertEquals(List.of("FILENAME"), MediaFileKind.OBJECT_3D.indexFields());
@@ -114,5 +115,19 @@ class MediaFileKindTest extends AbstractTest {
         assertEquals(List.of(config.getUserAvatarFolder()), MediaFileKind.AVATAR.folderNames(config));
         assertTrue(MediaFileKind.EXTERNAL_IMAGE.folderNames(config).isEmpty());
         assertFalse(MediaFileKind.AUDIO.folderNames(config).isEmpty());
+    }
+
+    /**
+     * @see MediaFileKind#canonicalizationProfile()
+     * @verifies be strict only for kinds delivered through the content server
+     */
+    @Test
+    void canonicalizationProfile_shouldBeStrictOnlyForKindsDeliveredThroughTheContentServer() {
+        Set<MediaFileKind> strict = Set.of(MediaFileKind.PAGE_IMAGE, MediaFileKind.PAGE_PDF, MediaFileKind.CMS_MEDIA, MediaFileKind.TEMP_MEDIA,
+                MediaFileKind.AVATAR, MediaFileKind.EXTERNAL_IMAGE);
+        for (MediaFileKind kind : MediaFileKind.values()) {
+            assertEquals(strict.contains(kind) ? MediaFileName.Profile.STRICT : MediaFileName.Profile.FILE, kind.canonicalizationProfile(),
+                    kind.name());
+        }
     }
 }

@@ -24,7 +24,6 @@ package io.goobi.viewer.api.rest.media;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.net.URI;
@@ -33,12 +32,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.mockito.Mockito;
+
 import io.goobi.viewer.api.rest.media.RecordImageApiChecks.Answer;
-import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
 
@@ -75,7 +73,7 @@ public final class RecordTextApiChecks {
 
     /** Raw file name segments that the source file route must reject with 400. */
     public static final List<String> INVALID_SOURCE_NAMES = List.of("%2E%2E", "%2E", "..%2Fmedia%2Fmediatest_open%2Fseite%2001.jpg",
-            "..U002Fmedia", "sub%5Coriginal.pdf", "x:original.pdf", "orig%00inal.pdf", "orig%0Ainal.pdf", "%25", "orig%C3inal.pdf");
+            "sub%5Coriginal.pdf", "orig%00inal.pdf", "orig%0Ainal.pdf", "orig%C3inal.pdf", "orig%EF%BF%BDinal.pdf");
 
     private static final String DATA_REPOSITORY_MARKER = "/viewer/data/";
 
@@ -172,33 +170,24 @@ public final class RecordTextApiChecks {
 
     /**
      * Checks that the plain text route delivers the stored text file of a page named by its ALTO or plain text name, and converts the ALTO
-     * file only if no stored text file exists.
+     * file only if no stored text file exists. The missing text file is simulated by pointing the plain text folder of the configuration, which
+     * must be a Mockito spy, to an empty folder, so that the shared test data stay untouched for tests running in parallel.
      *
      * @param baseUri base uri of the test container
-     * @throws IOException if a request or moving the text file fails
+     * @param emptyFolder empty folder that stands in for the plain text folder
+     * @throws IOException if a request fails
      * @throws InterruptedException if interrupted
-     * @throws PresentationException if the data folder cannot be determined
-     * @throws IndexUnreachableException if the index cannot be reached
      */
-    public static void assertStoredTextPreferred(URI baseUri)
-            throws IOException, InterruptedException, PresentationException, IndexUnreachableException {
+    public static void assertStoredTextPreferred(URI baseUri, Path emptyFolder) throws IOException, InterruptedException {
         for (String name : List.of("00000015.xml", "00000015.txt")) {
             Answer answer = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "plaintext", name));
             assertEquals(200, answer.status(), name);
             assertEquals("mediatestfulltext15", answer.text().trim(), name);
         }
-        Path text = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getFulltextFolder())
-                .resolve("00000015.txt");
-        assumeTrue(Files.isWritable(text.getParent()), "the plain text folder of the test record is not writable");
-        Path moved = text.resolveSibling("00000015.txt.moved");
-        Files.move(text, moved);
-        try {
-            Answer answer = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "plaintext", "00000015.txt"));
-            assertEquals(200, answer.status());
-            assertEquals("mediatestalto15", answer.text().trim());
-        } finally {
-            Files.move(moved, text);
-        }
+        Mockito.doReturn(emptyFolder.toString()).when(DataManager.getInstance().getConfiguration()).getFulltextFolder();
+        Answer answer = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "plaintext", "00000015.txt"));
+        assertEquals(200, answer.status());
+        assertEquals("mediatestalto15", answer.text().trim());
     }
 
     /**
@@ -307,5 +296,31 @@ public final class RecordTextApiChecks {
         assertEquals(404, link.status());
         assertFalse(link.text().contains("secret"));
         assertEquals(404, RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", "fehlt.xml")).status());
+    }
+
+    /**
+     * Raw and stored names of customer-named files that the routes reading files directly must deliver: a plus sign, a percent sign, a colon
+     * and a dollar sign in the name.
+     */
+    public static final List<String[]> CUSTOMER_NAMES = List.of(new String[] { "a%2Bb.pdf", "a+b.pdf" }, new String[] { "50%25.pdf", "50%.pdf" },
+            new String[] { "x:y.pdf", "x:y.pdf" }, new String[] { "a$b.pdf", "a$b.pdf" });
+
+    /**
+     * Checks that the source file route delivers customer-named files (see {@link #CUSTOMER_NAMES}). The configuration must name
+     * <code>sourceFolder</code> as source folder.
+     *
+     * @param baseUri base uri of the test container
+     * @param sourceFolder source folder of the configuration
+     * @throws IOException if a request or a file operation fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertCustomerNamedSourceFilesDelivered(URI baseUri, Path sourceFolder) throws IOException, InterruptedException {
+        Path recordFolder = Files.createDirectories(sourceFolder.resolve(MediaTestRecords.OPEN_PI));
+        for (String[] name : CUSTOMER_NAMES) {
+            Files.writeString(recordFolder.resolve(name[1]), name[1]);
+            Answer answer = RecordImageApiChecks.get(baseUri, files(MediaTestRecords.OPEN_PI, "source", name[0]));
+            assertEquals(200, answer.status(), name[1]);
+            assertEquals(name[1], answer.text(), name[1]);
+        }
     }
 }

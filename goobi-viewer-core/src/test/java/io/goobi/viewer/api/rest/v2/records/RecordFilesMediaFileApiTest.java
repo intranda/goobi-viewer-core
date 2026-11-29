@@ -47,6 +47,8 @@ class RecordFilesMediaFileApiTest extends AbstractRestApiTest {
     private Path sourceFolder;
     @TempDir
     private Path outsideFolder;
+    @TempDir
+    private Path textFolder;
 
     @BeforeEach
     @Override
@@ -111,7 +113,7 @@ class RecordFilesMediaFileApiTest extends AbstractRestApiTest {
      */
     @Test
     void getPlaintext_shouldPreferStoredTextFileOverAlto() throws Exception {
-        RecordTextApiChecks.assertStoredTextPreferred(getBaseUri());
+        RecordTextApiChecks.assertStoredTextPreferred(getBaseUri(), textFolder);
     }
 
     /**
@@ -187,6 +189,17 @@ class RecordFilesMediaFileApiTest extends AbstractRestApiTest {
         deliverFilesOutsideViewerHome();
         Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
         RecordTextApiChecks.assertSourceSymlinkNotFollowed(getBaseUri(), sourceFolder, outsideFolder);
+    }
+
+    /**
+     * @see RecordFilesResource#getSourceFile(String)
+     * @verifies deliver customer file names
+     */
+    @Test
+    void getSourceFile_shouldDeliverCustomerFileNames() throws Exception {
+        deliverFilesOutsideViewerHome();
+        Mockito.doReturn(sourceFolder.toString()).when(DataManager.getInstance().getConfiguration()).getOrigContentFolder();
+        RecordTextApiChecks.assertCustomerNamedSourceFilesDelivered(getBaseUri(), sourceFolder);
     }
 
     /**

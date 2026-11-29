@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -92,6 +93,14 @@ public class MediaFileResolver {
     private static final Set<String> MPEG_AUDIO_ALIASES = Set.of("mp3", "mpeg3");
     private static final String MPEG_SUBTYPE = "mpeg";
     private static final String FILENAME_FIELD_PREFIX = SolrConstants.FILENAME + "_";
+    /** Kinds whose files are streamed without following symbolic links. */
+    private static final Set<MediaFileKind> STREAMED_WITHOUT_SYMLINKS =
+            Set.of(MediaFileKind.SOURCE, MediaFileKind.MEDIA_DOWNLOAD, MediaFileKind.EXTERNAL_RESOURCE);
+    /** MIME subtypes of audio and video files by extension, for documents that name no MIME type. */
+    private static final Map<String, String> MEDIA_SUBTYPES_BY_EXTENSION = Map.ofEntries(Map.entry("mp3", "mpeg"), Map.entry("mpga", "mpeg"),
+            Map.entry("ogg", "ogg"), Map.entry("oga", "ogg"), Map.entry("opus", "ogg"), Map.entry("ogv", "ogg"), Map.entry("wav", "wav"),
+            Map.entry("m4a", "mp4"), Map.entry("aac", "aac"), Map.entry("flac", "flac"), Map.entry("mp4", "mp4"), Map.entry("m4v", "mp4"),
+            Map.entry("webm", "webm"), Map.entry("mov", "quicktime"), Map.entry("mkv", "x-matroska"));
     /** Kinds whose routes may name no file; see {@link #resolve(MediaRequest)}. */
     private static final Set<MediaFileKind> RECORD_LEVEL_KINDS =
             Set.of(MediaFileKind.ALTO, MediaFileKind.PLAINTEXT, MediaFileKind.TEI, MediaFileKind.CMDI, MediaFileKind.MEI);
@@ -243,6 +252,11 @@ public class MediaFileResolver {
      * @should throw invalid name for malformed media format
      * @should not reuse cached media type for other format
      * @should confine external resource to task folder
+     * @should deny source and external resource before looking for the file
+     * @should throw not found for symlinked file of streamed kind
+     * @should not cache external resources
+     * @should resolve media download of audio and video derivatives
+     * @should accept customer file names in file profile only
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -274,11 +288,14 @@ public class MediaFileResolver {
             cacheName += NAME_SEPARATOR_PATH + mediaFormat;
         }
         String key = MediaAccessDecider.cacheKey(kind, privileges, req.pi(), cacheName);
-        Optional<CachedResolution> cached = decider.getCachedResolution(req.access().session(), req.pi(), key);
+        // The confinement check of a cached resolution would not notice a task folder that became a symbolic link
+        boolean cacheable = kind != MediaFileKind.EXTERNAL_RESOURCE;
+        Optional<CachedResolution> cached =
+                cacheable ? decider.getCachedResolution(req.access().session(), req.pi(), key) : Optional.empty();
         if (cached.isPresent() && isStillConfined(cached.get())) {
             CachedResolution c = cached.get();
-            return new ResolvedMediaFile(req.pi(), kind, c.indexedNames(), c.paths().stream().map(Paths::get).toList(), null, c.access(),
-                    privileges, c.zoomAllowed(), c.mediaType());
+            return requireNoSymlink(new ResolvedMediaFile(req.pi(), kind, c.indexedNames(), c.paths().stream().map(Paths::get).toList(), null,
+                    c.access(), privileges, c.zoomAllowed(), c.mediaType()));
         }
 
         RecordFiles recordFiles = new RecordFiles(req.pi());
@@ -292,10 +309,32 @@ public class MediaFileResolver {
         } else {
             resolution = resolveInRecordFolder(req, names, privileges, config);
         }
-        ResolvedMediaFile ret = resolution.file();
-        decider.cacheResolution(req.access().session(), key, new CachedResolution(ret.indexedNames(), toStrings(ret.paths()),
-                toStrings(resolution.folders()), ret.access(), ret.zoomAllowed(), ret.mediaType()));
+        ResolvedMediaFile ret = requireNoSymlink(resolution.file());
+        if (cacheable) {
+            decider.cacheResolution(req.access().session(), key, new CachedResolution(ret.indexedNames(), toStrings(ret.paths()),
+                    toStrings(resolution.folders()), ret.access(), ret.zoomAllowed(), ret.mediaType()));
+        }
         return ret;
+    }
+
+    /**
+     * Checks that the files of kinds that are streamed with {@link io.goobi.viewer.controller.FileTools#openRejectingSymlinks(Path)} can be
+     * opened that way, so that such a file is not found instead of failing while the response is written.
+     *
+     * @param resolved resolved file
+     * @return the resolved file
+     * @throws MediaFileNotFoundException if a file of such a kind or its folder is a symbolic link
+     */
+    private static ResolvedMediaFile requireNoSymlink(ResolvedMediaFile resolved) {
+        if (!STREAMED_WITHOUT_SYMLINKS.contains(resolved.kind())) {
+            return resolved;
+        }
+        for (Path path : resolved.paths()) {
+            if (Files.isSymbolicLink(path) || path.getParent() != null && Files.isSymbolicLink(path.getParent())) {
+                throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+            }
+        }
+        return resolved;
     }
 
     private static List<String> canonicalNames(MediaFileKind kind, String rawParam) {
@@ -307,14 +346,14 @@ public class MediaFileResolver {
             return List.copyOf(new LinkedHashSet<>(parts));
         }
         if (kind.multiSegment() || kind == MediaFileKind.TEMP_MEDIA) {
-            List<String> segments = MediaFileName.canonicalizePath(rawParam);
+            List<String> segments = MediaFileName.canonicalizePath(rawParam, kind.canonicalizationProfile());
             int minSegments = kind == MediaFileKind.OBJECT_3D_AUX || kind == MediaFileKind.EXTERNAL_RESOURCE ? 2 : 1;
             if (segments.size() < minSegments || kind == MediaFileKind.TEMP_MEDIA && segments.size() != 2) {
                 throw new MediaFileNotFoundException(MSG_NOT_FOUND);
             }
             return segments;
         }
-        return List.of(MediaFileName.canonicalize(rawParam));
+        return List.of(MediaFileName.canonicalize(rawParam, kind.canonicalizationProfile()));
     }
 
     /**
@@ -343,7 +382,8 @@ public class MediaFileResolver {
      * Returns the MIME type of an audio or video file as listed in the index.
      *
      * <p>Each document of the match contributes one MIME type for every file name field of the kind that lists the file: for
-     * {@link SolrConstants#FILENAME} its {@link SolrConstants#MIMETYPE}, for a format field <code>FILENAME_&lt;FORMAT&gt;</code> the main type
+     * {@link SolrConstants#FILENAME} its {@link SolrConstants#MIMETYPE} (or, if it names none, the type the extension of the file stands for),
+     * for a format field <code>FILENAME_&lt;FORMAT&gt;</code> the main type
      * of the kind with the format as subtype. Only types of the main type of the kind count. The subtypes <code>mp3</code> and
      * <code>mpeg3</code> stand for <code>mpeg</code>, as the viewer builds audio urls with them.
      *
@@ -367,6 +407,8 @@ public class MediaFileResolver {
                 if (SolrConstants.FILENAME.equals(field)) {
                     if (doc.getFirstValue(SolrConstants.MIMETYPE) instanceof String mimeType) {
                         type = mimeType.trim().toLowerCase(Locale.ROOT);
+                    } else {
+                        type = typeByExtension(kind, prefix, match.indexedName());
                     }
                 } else if (field.startsWith(FILENAME_FIELD_PREFIX)) {
                     type = prefix + normalizedSubtype(field.substring(FILENAME_FIELD_PREFIX.length()).toLowerCase(Locale.ROOT));
@@ -384,6 +426,17 @@ public class MediaFileResolver {
                 .filter(type -> normalizedSubtype(type.substring(prefix.length())).equals(requested))
                 .findFirst()
                 .orElseThrow(() -> new InvalidMediaFileNameException("Media format does not fit the requested file"));
+    }
+
+    /**
+     * Returns the MIME type of an audio or video file by its extension, for documents that name no MIME type; the same extensions decide
+     * whether such a file fits the kind (see {@link #fitsKind(MediaFileKind, IndexMatch)}).
+     */
+    private static String typeByExtension(MediaFileKind kind, String prefix, String fileName) {
+        String extension = extension(fileName);
+        Set<String> extensions = kind == MediaFileKind.AUDIO ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
+        String subtype = MEDIA_SUBTYPES_BY_EXTENSION.get(extension);
+        return extensions.contains(extension) && subtype != null ? prefix + subtype : null;
     }
 
     private static String normalizedSubtype(String subtype) {
@@ -412,7 +465,7 @@ public class MediaFileResolver {
             throw new MediaFileNotFoundException(MSG_NOT_FOUND);
         }
         Language language = LANGUAGE_KINDS.contains(kind) ? language(req.language()) : null;
-        String requestedName = req.rawParam() != null ? MediaFileName.canonicalize(req.rawParam()) : null;
+        String requestedName = req.rawParam() != null ? MediaFileName.canonicalize(req.rawParam(), kind.canonicalizationProfile()) : null;
         Configuration config = DataManager.getInstance().getConfiguration();
         RequiredPrivileges privileges = decider.requiredPrivileges(req, config);
         AccessPermission access = decider.decideRecord(req, privileges);
@@ -877,11 +930,14 @@ public class MediaFileResolver {
     /**
      * Resolves a file of an external resource download task: the first segment names the task, the others the path below its folder
      * <code>&lt;download folder&gt;/&lt;pi&gt;/&lt;task&gt;/</code>. The file must lie in the real task folder, and the task folder must not be a
-     * symbolic link, so that no task can deliver files of another task or of another record.
+     * symbolic link, so that no task can deliver files of another task or of another record. Access is decided before the file is looked up.
      */
     private Resolution resolveExternalResource(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
         AccessPermission access = decider.decide(req, null, privileges);
+        if (!access.isGranted()) {
+            return deniedWithoutFile(req, segments, access, privileges);
+        }
         for (String folderName : req.kind().folderNames(config)) {
             Path taskFolder = DataFileTools.getDataFolder(req.pi(), folderName).resolve(segments.get(0));
             if (Files.isSymbolicLink(taskFolder)) {
@@ -939,9 +995,21 @@ public class MediaFileResolver {
         return ret;
     }
 
+    /**
+     * Returns a denied resolution of a file that is decided on record level, without looking for the file, so that a denied request cannot tell
+     * existing from missing files.
+     */
+    private static Resolution deniedWithoutFile(MediaRequest req, List<String> segments, AccessPermission access, RequiredPrivileges privileges) {
+        return new Resolution(new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, segments)), List.of(), null,
+                access, privileges, true), List.of());
+    }
+
     private Resolution resolveInRecordFolder(MediaRequest req, List<String> segments, RequiredPrivileges privileges, Configuration config)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
         AccessPermission access = decider.decide(req, null, privileges);
+        if (!access.isGranted()) {
+            return deniedWithoutFile(req, segments, access, privileges);
+        }
         for (String folderName : req.kind().folderNames(config)) {
             Path folder = DataFileTools.getDataFolder(req.pi(), folderName);
             Optional<Path> path = MediaPaths.confine(folder, segments);
