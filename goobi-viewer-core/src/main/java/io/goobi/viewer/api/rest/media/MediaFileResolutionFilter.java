@@ -262,6 +262,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should reject unresolvable name
      * @should be listed when delivering files
      * @should not decode or resolve client names outside media package
+     * @should only find resources in api version packages
      * @should pass no file name for routes that name no file
      * @should abort 400 if file name parameter is missing
      * @should take language from path then query then locale

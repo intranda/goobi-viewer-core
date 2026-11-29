@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.api.rest.media;
 
+import static java.util.Map.entry;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -49,28 +50,55 @@ class MediaFileDecodeUsageArchitectureTest {
 
     private static final List<String> DELIVERY_PACKAGES = List.of("io/goobi/viewer/api/rest", "io/goobi/viewer/servlets");
     private static final Path MEDIA_PACKAGE = Path.of("io/goobi/viewer/api/rest/media");
-    private static final Pattern CALL = Pattern.compile(
-            "\\b(ImageLocator\\.decode|ImageLocator\\.resolveImageUri|StringTools\\.decodeUrl|URLDecoder\\.decode|FileTools\\.sanitizeFileName)\\b");
-    private static final Pattern STATIC_IMPORT = Pattern.compile(
-            "import\\s+static\\s+[\\w.]*(ImageLocator|StringTools|URLDecoder|FileTools)\\.(\\*|decode\\w*|resolveImageUri|sanitize\\w*)\\s*;");
+    private static final Pattern CALL = Pattern.compile("\\b(ImageLocator\\.decode|ImageLocator\\.resolveImageUri|StringTools\\.decodeUrl"
+            + "|URLDecoder\\.decode|FileTools\\.sanitizeFileName|PathConverter\\.toURI|PathConverter\\.getPath|UriComponent\\.decode"
+            + "|StringTools\\.unescapeCriticalUrlChracters)\\b");
+    private static final Pattern STATIC_IMPORT = Pattern.compile("import\\s+static\\s+[\\w.]*(ImageLocator|StringTools|URLDecoder|FileTools"
+            + "|PathConverter|UriComponent)\\.(\\*|decode\\w*|resolveImageUri|sanitize\\w*|toURI|getPath|unescape\\w*)\\s*;");
 
-    private static final Map<String, String> ALLOWED = Map.of(
-            "io/goobi/viewer/api/rest/resourcebuilders/IcsParameterAllowlistRequest.java#decode URLDecoder.decode",
-            "decodes query parameter names for the content server parameter allowlist, no file name",
-            "io/goobi/viewer/api/rest/v1/collections/CollectionsResource.java#getCollection StringTools.decodeUrl",
-            "decodes a collection name for the index query, no file name",
-            "io/goobi/viewer/api/rest/v1/cms/CMSMediaResource.java#validateUploadMediaFiles StringTools.decodeUrl",
-            "looks up the cms media item of an upload name in the database, delivers no file",
-            "io/goobi/viewer/api/rest/v2/cms/CMSMediaResource.java#validateUploadMediaFiles StringTools.decodeUrl",
-            "looks up the cms media item of an upload name in the database, delivers no file",
-            "io/goobi/viewer/api/rest/v1/cms/CMSMediaResource.java#uploadMediaFiles StringTools.decodeUrl",
-            "write route: decodes the name an upload is stored under, which is then checked with the strict media file name rules",
-            "io/goobi/viewer/api/rest/v2/cms/CMSMediaResource.java#uploadMediaFiles StringTools.decodeUrl",
-            "write route: decodes the name an upload is stored under, which is then checked with the strict media file name rules",
-            "io/goobi/viewer/api/rest/v1/media/TempMediaFileResource.java#uploadMediaFiles FileTools.sanitizeFileName",
-            "write route: reduces the name an upload is stored under, which is then checked with the strict media file name rules",
-            "io/goobi/viewer/servlets/IdentifierResolver.java#doGet URLDecoder.decode",
-            "decodes an identifier value for the index query, no file name");
+    private static final Map<String, String> ALLOWED = Map.ofEntries(
+            entry("io/goobi/viewer/api/rest/resourcebuilders/IcsParameterAllowlistRequest.java#decode URLDecoder.decode",
+                    "decodes query parameter names for the content server parameter allowlist, no file name"),
+            entry("io/goobi/viewer/api/rest/v1/collections/CollectionsResource.java#getCollection StringTools.decodeUrl",
+                    "decodes a collection name for the index query, no file name"),
+            entry("io/goobi/viewer/api/rest/v1/cms/CMSMediaResource.java#validateUploadMediaFiles StringTools.decodeUrl",
+                    "looks up the cms media item of an upload name in the database, delivers no file"),
+            entry("io/goobi/viewer/api/rest/v2/cms/CMSMediaResource.java#validateUploadMediaFiles StringTools.decodeUrl",
+                    "looks up the cms media item of an upload name in the database, delivers no file"),
+            entry("io/goobi/viewer/api/rest/v1/cms/CMSMediaResource.java#uploadMediaFiles StringTools.decodeUrl",
+                    "write route: decodes the name an upload is stored under, which is then checked with the strict media file name rules"),
+            entry("io/goobi/viewer/api/rest/v2/cms/CMSMediaResource.java#uploadMediaFiles StringTools.decodeUrl",
+                    "write route: decodes the name an upload is stored under, which is then checked with the strict media file name rules"),
+            entry("io/goobi/viewer/api/rest/v1/media/TempMediaFileResource.java#uploadMediaFiles FileTools.sanitizeFileName",
+                    "write route: reduces the name an upload is stored under, which is then checked with the strict media file name rules"),
+            entry("io/goobi/viewer/servlets/IdentifierResolver.java#doGet URLDecoder.decode",
+                    "decodes an identifier value for the index query, no file name"),
+            entry("io/goobi/viewer/api/rest/v1/authorities/AuthorityResource.java#getIdentity StringTools.unescapeCriticalUrlChracters",
+                    "unescapes the url of an authority record, no file name"),
+            entry("io/goobi/viewer/api/rest/v1/cms/CMSMediaImageResource.java#cmsMediaFolderUri PathConverter.toURI",
+                    "uri of the configured cms media folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v2/cms/CMSMediaImageResource3.java#cmsMediaFolderUri PathConverter.toURI",
+                    "uri of the configured cms media folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v1/index/IndexResource.java#getGeoJsonResuls StringTools.unescapeCriticalUrlChracters",
+                    "unescapes a filter query for the index, no file name"),
+            entry("io/goobi/viewer/api/rest/v1/index/IndexResource.java#getHeatmap StringTools.unescapeCriticalUrlChracters",
+                    "unescapes a filter query for the index, no file name"),
+            entry("io/goobi/viewer/api/rest/v1/media/TempMediaImageResource.java#TempMediaImageResource PathConverter.toURI",
+                    "uri of the configured temp media folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v1/records/media/RecordsFilesImageResource.java#getPdf PathConverter.getPath",
+                    "path of the configured METS source folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v1/records/media/RecordsFilesImageResource.java#getPdf PathConverter.toURI",
+                    "uri of the configured METS source folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v2/records/media/RecordsFilesImageResource.java#getPdf PathConverter.getPath",
+                    "path of the configured METS source folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v2/records/media/RecordsFilesImageResource.java#getPdf PathConverter.toURI",
+                    "uri of the configured METS source folder, no client name"),
+            entry("io/goobi/viewer/api/rest/v1/records/media/RecordsImageResource.java#getImageBase PathConverter.toURI",
+                    "redirect uri built from the api url of the record, no file name"),
+            entry("io/goobi/viewer/api/rest/v2/records/media/RecordsImageResource.java#getImageBase PathConverter.toURI",
+                    "redirect uri built from the api url of the record, no file name"),
+            entry("io/goobi/viewer/servlets/oembed/OEmbedRecord.java#OEmbedRecord PathConverter.toURI",
+                    "parses the record url of an oEmbed request to find the record, delivers no file"));
 
     /**
      * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)

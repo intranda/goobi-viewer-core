@@ -71,6 +71,8 @@ v1 GET /timing # timing statistics of the application as text, delivers no store
 v1 POST /auth/oauth # login endpoint, no file delivery (AuthenticationEndpoint#openIdLoginPOST)
 v1 POST /cms/media/files # write route: stores an uploaded file, delivers none; CMS users only, the stored name is checked with the strict media file name rules, since images are later delivered through the content server (CMSMediaResource#uploadMediaFiles)
 v1 POST /temp/files/{folder} # write route: stores an uploaded file, delivers none; administrators only, folder and file name are checked with the strict media file name rules, since the images are later delivered through the content server (TempMediaFileResource#uploadMediaFiles)
+v1 PUT /crowdsourcing/campaigns/{campaignId}/{pi}/annotations # write route: stores crowdsourcing annotations in the database, answers without body, delivers no file (CampaignItemResource#setAnnotationsForManifest)
+v1 PUT /crowdsourcing/campaigns/{campaignId}/{pi}/{page} # write route: stores the crowdsourcing status of a page in the database, answers without body, delivers no file (CampaignItemResource#setItemForManifest)
 v1 PUT /records/{pi}/files/3d/{filename}/scene.svx.json # write route: stores or deletes files, delivers none; its file names are to be checked with the media file name canonicalizer (ObjectResource#setScene)
 v2 DELETE /cms/media/files # write route that rejects every request, deletes and delivers no file (CMSMediaResource#deleteAllFiles)
 v2 DELETE /cms/media/files/{filename} # write route that rejects every request, deletes and delivers no file (CMSMediaResource#deleteFile)

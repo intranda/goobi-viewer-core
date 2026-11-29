@@ -49,7 +49,7 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 
 class MediaFilesTest {
 
-    private static final Pattern REQUIRE_FOR_INFO_CALL = Pattern.compile("\\brequireForInfo\\s*\\(");
+    private static final Pattern REQUIRE_FOR_INFO_CALL = Pattern.compile("\\brequireForInfo\\s*\\(|::\\s*requireForInfo\\b");
     private static final Set<RouteRole> INFO_ROLES = Set.of(RouteRole.INFO_JSON, RouteRole.ROOT_REDIRECT);
     /** Methods other than image information routes that may call {@link MediaFiles#requireForInfo(ContainerRequestContext)}, with reason. */
     private static final Map<String, String> REQUIRE_FOR_INFO_CALLERS = Map.of(

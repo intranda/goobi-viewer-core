@@ -55,6 +55,8 @@ public final class MediaFileRoutes {
 
     public static final String V1_PACKAGE = "io.goobi.viewer.api.rest.v1";
     public static final String V2_PACKAGE = "io.goobi.viewer.api.rest.v2";
+    /** HTTP method under which sub-resource locators are listed; Jersey matches their sub-resources at runtime only. */
+    public static final String LOCATOR = "LOCATOR";
 
     /** File name that no test record and no media folder has. */
     public static final String UNRESOLVABLE_NAME = "nicht_vorhanden_0.jpg";
@@ -268,6 +270,9 @@ public final class MediaFileRoutes {
         String path = join(prefix, resource.getPath());
         for (ResourceMethod m : resource.getResourceMethods()) {
             out.add(new Route(api, m.getHttpMethod(), path, m, cls));
+        }
+        if (resource.getResourceLocator() != null) {
+            out.add(new Route(api, LOCATOR, path, resource.getResourceLocator(), cls));
         }
         resource.getChildResources().forEach(child -> collect(api, cls, child, path, out));
     }

@@ -52,7 +52,8 @@ import io.goobi.viewer.api.rest.media.JavaSourceScan.SourceFile;
  * covers the REST APIs.
  *
  * <p>Servlets are the <code>&lt;servlet-class&gt;</code> entries of <code>META-INF/web-fragment.xml</code> and the classes annotated with
- * <code>@WebServlet</code>; JSF actions are the methods that call <code>getResponseOutputStream()</code>. Each must be listed in
+ * <code>@WebServlet</code>; JSF actions are the methods outside of the REST APIs and the servlets that write a response body (see
+ * {@link #RESPONSE_BODY}). Each must be listed in
  * <code>media/media-file-servlet-exceptions.txt</code> as <code>servlet &lt;class name&gt; # reason</code> or
  * <code>faces &lt;Class#method&gt; # reason</code>; the reason says why the delivery needs no resolution through the filter, or how it was
  * converted to it.
@@ -61,10 +62,17 @@ class MediaFileServletCompletenessTest {
 
     private static final Path WEB_FRAGMENT = Path.of("src/main/resources/META-INF/web-fragment.xml");
     private static final Path EXCEPTIONS = Path.of("src/test/resources/media/media-file-servlet-exceptions.txt");
+    private static final Path REST_PACKAGE = Path.of("io/goobi/viewer/api/rest");
     private static final String SERVLET = "servlet";
     private static final String FACES = "faces";
     private static final Pattern WEB_SERVLET = Pattern.compile("@WebServlet\\b");
-    private static final Pattern RESPONSE_OUTPUT_STREAM = Pattern.compile("\\bgetResponseOutputStream\\s*\\(");
+    /**
+     * Calls that write a response body: the response streams and writers of JSF, {@code Faces.sendFile} of OmniFaces, and the output stream or
+     * writer of any receiver other than a process.
+     */
+    private static final Pattern RESPONSE_BODY = Pattern.compile("\\b(?:getResponseOutputStream|getResponseOutputWriter)\\s*\\("
+            + "|\\bFaces\\s*\\.\\s*sendFile\\s*\\("
+            + "|\\b(?!process\\b)\\w+(?:\\s*\\(\\s*\\))?\\s*\\.\\s*(?:getOutputStream|getWriter)\\s*\\(\\s*\\)");
 
     /**
      * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
@@ -72,6 +80,36 @@ class MediaFileServletCompletenessTest {
      */
     @Test
     void servlets_shouldBeListedWhenDeliveringFiles() throws IOException, ParserConfigurationException, SAXException {
+        assertListed(SERVLET, servletClasses());
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
+     * @verifies be listed when delivering files
+     */
+    @Test
+    void facesActions_shouldBeListedWhenDeliveringFiles() throws IOException, ParserConfigurationException, SAXException {
+        Set<String> servlets = servletClasses();
+        Set<String> actions = new TreeSet<>();
+        for (SourceFile source : JavaSourceScan.read("")) {
+            if (source.file().startsWith(REST_PACKAGE) || servlets.contains(source.qualifiedClassName())) {
+                continue;
+            }
+            Matcher matcher = RESPONSE_BODY.matcher(source.code());
+            while (matcher.find()) {
+                MethodSpan span = source.enclosingMethod(matcher.start()).orElse(null);
+                assertTrue(span != null, "Call outside of a method: " + source.file() + ":" + source.line(matcher.start()));
+                actions.add(source.className() + "#" + span.name());
+            }
+        }
+        assertTrue(!actions.isEmpty(), "No JSF actions found");
+        assertListed(FACES, actions);
+    }
+
+    /**
+     * Returns the servlet classes of <code>web-fragment.xml</code> and the classes annotated with <code>@WebServlet</code>.
+     */
+    private static Set<String> servletClasses() throws IOException, ParserConfigurationException, SAXException {
         Set<String> servlets = new TreeSet<>();
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -86,26 +124,7 @@ class MediaFileServletCompletenessTest {
                 servlets.add(source.qualifiedClassName());
             }
         }
-        assertListed(SERVLET, servlets);
-    }
-
-    /**
-     * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
-     * @verifies be listed when delivering files
-     */
-    @Test
-    void facesActions_shouldBeListedWhenDeliveringFiles() throws IOException {
-        Set<String> actions = new TreeSet<>();
-        for (SourceFile source : JavaSourceScan.read("")) {
-            Matcher matcher = RESPONSE_OUTPUT_STREAM.matcher(source.code());
-            while (matcher.find()) {
-                MethodSpan span = source.enclosingMethod(matcher.start()).orElse(null);
-                assertTrue(span != null, "Call outside of a method: " + source.file() + ":" + source.line(matcher.start()));
-                actions.add(source.className() + "#" + span.name());
-            }
-        }
-        assertTrue(!actions.isEmpty(), "No JSF actions found");
-        assertListed(FACES, actions);
+        return servlets;
     }
 
     private static void assertListed(String type, Set<String> found) throws IOException {

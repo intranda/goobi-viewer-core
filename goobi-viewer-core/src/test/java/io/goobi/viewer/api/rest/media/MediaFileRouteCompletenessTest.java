@@ -23,10 +23,14 @@ package io.goobi.viewer.api.rest.media;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Image;
+import java.awt.image.RenderedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,12 +40,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import org.glassfish.jersey.server.ChunkedOutput;
+import org.glassfish.jersey.server.ResourceConfig;
+import org.glassfish.jersey.server.model.Resource;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.media.MediaFileRoutes.Route;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -51,18 +62,19 @@ import jakarta.ws.rs.core.StreamingOutput;
  *
  * <p>A route counts as file delivering if any of these holds:
  * <ul>
- * <li>its path template has a path parameter whose name contains one of {@link #FILE_PATH_PARAMETER_PARTS} (ignoring case), or a segment
- * <code>files</code></li>
+ * <li>its path template has a path parameter, or its method a query parameter, whose name contains one of {@link #FILE_PATH_PARAMETER_PARTS}
+ * (ignoring case), or its path has a segment <code>files</code></li>
  * <li>its resource class lies in a package named <code>media</code></li>
  * <li>it produces a media type in {@link #FILE_MEDIA_TYPES} (also as wildcard subtype of image, audio, video or model)</li>
- * <li>it returns {@link StreamingOutput}, {@link File}, {@link Path}, {@link InputStream} or <code>byte[]</code>, or returns {@link Response} and
- * produces <code>*&#47;*</code> or declares no media type</li>
+ * <li>it returns a subtype of one of {@link #FILE_RETURN_TYPES}, or returns {@link Response} or nothing (writing to the servlet response
+ * itself) and produces <code>*&#47;*</code> or declares no media type</li>
  * <li>its path starts with <code>/records/</code> and it produces a text or XML media type (other than HTML), whatever it returns</li>
  * <li>its path starts with one of {@link #FILE_PATH_PREFIXES} and it produces a JSON media type (<code>application/json</code>,
  * <code>application/ld+json</code> or another <code>+json</code> type), whatever it returns</li>
  * </ul>
  * Each such route must be bound with {@link MediaFileBinding}, or be listed in <code>media/media-file-route-exceptions.txt</code> (routes that
- * do not deliver files of a record or the media folders, each with a reason after <code>#</code>).
+ * do not deliver files of a record or the media folders, each with a reason after <code>#</code>). Sub-resource locators are listed with the
+ * method <code>LOCATOR</code> and must always be bound or listed, since the scan cannot see the routes of their sub-resources.
  *
  * <p>Routes are written as <code>&lt;api&gt; &lt;HTTP method&gt; &lt;path template&gt;</code>, e.g.
  * <code>v1 GET /records/{pi}/files/images/{filename}/info.json</code>. Routes that share method and path and differ only in the produced media
@@ -75,7 +87,8 @@ class MediaFileRouteCompletenessTest {
     private static final Set<String> FILE_MEDIA_TYPES = Set.of("application/pdf", "application/octet-stream", "application/zip",
             "application/epub+zip", "text/xml", "application/xml", "text/plain", "text/vtt", "image/*", "audio/*", "video/*", "model/*");
     private static final Set<String> FILE_MEDIA_TYPE_PREFIXES = Set.of("image/", "audio/", "video/", "model/");
-    private static final Set<Class<?>> FILE_RETURN_TYPES = Set.of(StreamingOutput.class, File.class, Path.class, InputStream.class, byte[].class);
+    private static final Set<Class<?>> FILE_RETURN_TYPES = Set.of(StreamingOutput.class, File.class, Path.class, InputStream.class,
+            OutputStream.class, byte[].class, Image.class, RenderedImage.class, ChunkedOutput.class);
 
     private static final String FILES_SEGMENT = "files";
     private static final String MEDIA_PACKAGE = "media";
@@ -85,6 +98,12 @@ class MediaFileRouteCompletenessTest {
 
     private static final String EXCEPTIONS = "src/test/resources/media/media-file-route-exceptions.txt";
     private static final String REDIRECT_CALL = ".redirectToInfo(";
+    private static final Pattern APPLICATION_PACKAGES = Pattern.compile("packages\\(\\s*true\\s*,\\s*\"([\\w.]+)\"\\s*\\)");
+    /** Resource classes that the applications register from packages other than the api version packages, with reason. */
+    private static final Map<String, String> RESOURCES_OUTSIDE_VERSION_PACKAGES = Map.of(
+            "io.swagger.v3.jaxrs2.integration.resources.OpenApiResource", "OpenAPI description generated from the resource classes, no stored file",
+            "io.swagger.v3.jaxrs2.integration.resources.AcceptHeaderOpenApiResource",
+            "OpenAPI description generated from the resource classes, no stored file");
 
     /**
      * Holds a route with its key.
@@ -96,6 +115,10 @@ class MediaFileRouteCompletenessTest {
 
         boolean fileDelivering() {
             return isFileDelivering(route);
+        }
+
+        boolean locator() {
+            return MediaFileRoutes.LOCATOR.equals(route.httpMethod());
         }
     }
 
@@ -120,7 +143,7 @@ class MediaFileRouteCompletenessTest {
 
         List<String> problems = new ArrayList<>();
         routes.forEach((key, route) -> {
-            if (route.fileDelivering() && !route.route().bound() && !exceptions.containsKey(key)) {
+            if ((route.fileDelivering() || route.locator()) && !route.route().bound() && !exceptions.containsKey(key)) {
                 problems.add("Unaccounted file route (bind it, or list it as exception with a reason): " + key + " # ("
                         + route.route().methodName() + ")");
             }
@@ -150,7 +173,7 @@ class MediaFileRouteCompletenessTest {
             }
             if (route.route().bound()) {
                 problems.add("Bound route listed as exception: " + entry.route());
-            } else if (!route.fileDelivering()) {
+            } else if (!route.fileDelivering() && !route.locator()) {
                 problems.add("Exception route does not count as file delivering, remove it: " + entry.route());
             }
         }
@@ -217,6 +240,51 @@ class MediaFileRouteCompletenessTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
+    /**
+     * @see MediaFileResolutionFilter#filter(jakarta.ws.rs.container.ContainerRequestContext)
+     * @verifies only find resources in api version packages
+     */
+    @Test
+    void resourceClasses_shouldOnlyFindResourcesInApiVersionPackages() throws IOException {
+        Set<String> packages = new TreeSet<>();
+        for (Class<?> application : List.of(io.goobi.viewer.api.rest.v1.Application.class, io.goobi.viewer.api.rest.v2.Application.class)) {
+            String source = Files.readString(JavaSourceScan.MAIN_SOURCES.resolve(application.getName().replace('.', '/') + ".java"),
+                    StandardCharsets.UTF_8);
+            Matcher matcher = APPLICATION_PACKAGES.matcher(source);
+            while (matcher.find()) {
+                packages.add(matcher.group(1));
+            }
+        }
+        assertTrue(packages.containsAll(Set.of(MediaFileRoutes.V1_PACKAGE, MediaFileRoutes.V2_PACKAGE)), "Packages not found: " + packages);
+        List<String> problems = new ArrayList<>();
+        for (String packageName : packages) {
+            if (packageName.equals(MediaFileRoutes.V1_PACKAGE) || packageName.equals(MediaFileRoutes.V2_PACKAGE)) {
+                continue;
+            }
+            for (Class<?> cls : new ResourceConfig().packages(true, packageName).getClasses()) {
+                if (isTestClass(cls)) {
+                    continue;
+                }
+                if (Resource.isAcceptable(cls) && Resource.from(cls) != null && !RESOURCES_OUTSIDE_VERSION_PACKAGES.containsKey(cls.getName())) {
+                    problems.add("Resource class outside of the api version packages, which the completeness tests do not scan: " + cls.getName());
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * Checks whether a class of the viewer comes from the test sources, which the package scan also sees.
+     */
+    private static boolean isTestClass(Class<?> cls) {
+        Class<?> top = cls;
+        while (top.getEnclosingClass() != null) {
+            top = top.getEnclosingClass();
+        }
+        return top.getName().startsWith("io.goobi.viewer.")
+                && !Files.exists(JavaSourceScan.MAIN_SOURCES.resolve(top.getName().replace('.', '/') + ".java"));
+    }
+
     private static List<Route> allRoutes() {
         List<Route> ret = new ArrayList<>(MediaFileRoutes.collect("v1", MediaFileRoutes.V1_PACKAGE));
         ret.addAll(MediaFileRoutes.collect("v2", MediaFileRoutes.V2_PACKAGE));
@@ -251,7 +319,14 @@ class MediaFileRouteCompletenessTest {
                 || method.getDeclaringClass().getPackageName().endsWith("." + MEDIA_PACKAGE)) {
             return true;
         }
-        for (String parameter : route.pathParameters()) {
+        List<String> parameters = new ArrayList<>(route.pathParameters());
+        for (Parameter parameter : method.getParameters()) {
+            QueryParam query = parameter.getAnnotation(QueryParam.class);
+            if (query != null) {
+                parameters.add(query.value());
+            }
+        }
+        for (String parameter : parameters) {
             String name = parameter.toLowerCase(Locale.ROOT);
             if (FILE_PATH_PARAMETER_PARTS.stream().anyMatch(name::contains)) {
                 return true;
@@ -271,10 +346,12 @@ class MediaFileRouteCompletenessTest {
             return true;
         }
         Class<?> returnType = method.getReturnType();
-        if (FILE_RETURN_TYPES.contains(returnType)) {
+        if (FILE_RETURN_TYPES.stream().anyMatch(type -> type.isAssignableFrom(returnType))) {
             return true;
         }
-        return Response.class.equals(returnType) && (produced.isEmpty() || produced.stream().anyMatch(MediaType::isWildcardType));
+        // Void methods write the body to the servlet response themselves
+        boolean responseLike = Response.class.isAssignableFrom(returnType) || void.class.equals(returnType);
+        return responseLike && (produced.isEmpty() || produced.stream().anyMatch(MediaType::isWildcardType));
     }
 
     private static boolean isJson(MediaType type) {
