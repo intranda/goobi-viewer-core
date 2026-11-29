@@ -3897,8 +3897,9 @@ public class ViewManager implements Serializable {
             Messages.error(MSG_PAGE_RANGE_PDF_DENIED);
             return;
         }
-        try (PipedInputStream in = new PipedInputStream(); OutputStream out = new PipedOutputStream(in);
-                ExecutorService executor = Executors.newFixedThreadPool(1)) {
+        // The executor is closed last: closing the pipe first ends a writer whose reader has stopped, before close() waits for the writer
+        try (ExecutorService executor = Executors.newFixedThreadPool(1); PipedInputStream in = new PipedInputStream();
+                OutputStream out = new PipedOutputStream(in)) {
 
             Map<String, String> folders = new HashMap<>();
             folders.put("imageSource", DataFileTools.getMediaFolder(this.pi).toAbsolutePath().toString());
