@@ -248,7 +248,7 @@ public class IIIFUrlHandler {
      *
      * @param pi record identifier
      * @param filename name of the image file within the record media folder
-     * @return true if the pi is valid and the filename contains no path separators or dot segments
+     * @return true if the pi and the filename are valid
      */
     private static boolean isValidRecordFile(String pi, String filename) {
         if (!PIValidator.validatePi(pi)) {
@@ -263,11 +263,11 @@ public class IIIFUrlHandler {
     }
 
     /**
-     * Checks whether a file name can name a file inside the record's media folder. The escape sequences {@code U002F}, {@code U005C},
-     * {@code U003F} and {@code U0025} count as the characters they stand for.
+     * Checks whether a file name can name a file inside the record's media folder that the image routes deliver, by the rules of
+     * {@link MediaFileName.Profile#STRICT}. The escape sequences such as {@code U002F} are rejected as well.
      *
      * @param filename name of the image file
-     * @return false if the filename is blank, contains path separators or percent signs (also escaped) or is a dot segment
+     * @return false if the filename is blank or violates the rules of {@link MediaFileName.Profile#STRICT}
      * @should reject path separators and dot segments
      * @should accept regular filenames
      */
@@ -275,10 +275,12 @@ public class IIIFUrlHandler {
         if (StringUtils.isBlank(filename)) {
             return false;
         }
-        String unescaped = filename.replace("U002F", "/").replace("U005C", "\\").replace("U003F", "?").replace("U0025", "%");
-        String trimmed = unescaped.trim();
-        return !(unescaped.contains("/") || unescaped.contains("\\") || unescaped.contains("%") || unescaped.indexOf('\0') >= 0
-                || ".".equals(trimmed) || "..".equals(trimmed));
+        try {
+            MediaFileName.requireValid(filename, MediaFileName.Profile.STRICT);
+            return true;
+        } catch (InvalidMediaFileNameException e) {
+            return false;
+        }
     }
 
     /**

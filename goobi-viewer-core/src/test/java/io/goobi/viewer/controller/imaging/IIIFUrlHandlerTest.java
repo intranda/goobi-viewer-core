@@ -294,7 +294,7 @@ class IIIFUrlHandlerTest extends AbstractTest {
     void isValidRecordFileName_shouldRejectPathSeparatorsAndDotSegments() {
         for (String filename : new String[] { "..U002FPPN_CLOSEDU002F00000001.tif", "..U002F..U002FetcU002Fx.jpg", "U002FetcU002Fx.jpg",
                 "..U005Cx.jpg", "../x.jpg", "a/b.jpg", "a\\b.jpg", "..", ".", "http:U002FU002F127.0.0.1U002Fx.jpg",
-                "U0025U0032eU0025U0032eU002Fx.jpg", "%2e%2e%2fx.jpg", "", " ", null }) {
+                "U0025U0032eU0025U0032eU002Fx.jpg", "%2e%2e%2fx.jpg", "a:b.jpg", "a$b.jpg", "aU007Cb.jpg", "", " ", null }) {
             Assertions.assertFalse(IIIFUrlHandler.isValidRecordFileName(filename), String.valueOf(filename));
         }
     }
