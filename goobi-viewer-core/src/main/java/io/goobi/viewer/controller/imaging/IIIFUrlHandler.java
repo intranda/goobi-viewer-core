@@ -97,6 +97,8 @@ public class IIIFUrlHandler {
      * @should url from local file url
      * @should url from local file url with space
      * @should url from windows file url
+     * @should pass direct image url unchanged
+     * @should reject invalid url delivered through the external image endpoint
      */
     public String getIIIFImageUrl(String fileUrl, String docStructIdentifier, String region, String size, String rotation, String quality,
             String format) {
@@ -153,11 +155,8 @@ public class IIIFUrlHandler {
                 if (IIIFUrlResolver.isIIIFImageUrl(fileUrl)) {
                     return IIIFUrlResolver.getModifiedIIIFFUrl(fileUrl, region, size, rotation, quality, format);
                 } else if (ImageHandler.isImageUrl(fileUrl, false)) {
-                    if (!isDeliverableExternalImageUrl(fileUrl)) {
-                        return "";
-                    } else {
-                        return fileUrl;
-                    }
+                    // The browser loads the image directly; the server never fetches this url
+                    return fileUrl;
                 } else {
                     //assume its a iiif id
                     if (fileUrl.endsWith("info.json")) {

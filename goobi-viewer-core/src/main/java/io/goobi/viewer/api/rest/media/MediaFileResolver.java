@@ -549,17 +549,21 @@ public class MediaFileResolver {
      * @param pi record identifier
      * @param kind {@link MediaFileKind#TEI} or {@link MediaFileKind#CMDI}
      * @param languageCode language code; compared ignoring case
-     * @return the confined file; empty if the record has none in that language
+     * @return the confined file; empty if the record has none in that language or the identifier is no valid record identifier
      * @throws InvalidMediaFileNameException if the code is no language code of the language configuration
      * @throws IOException on file system errors other than a missing file; the message may contain a path and must not be exposed
      * @throws PresentationException if the data folder of the record cannot be determined
      * @throws IndexUnreachableException if the index cannot be reached
      * @should select confined language file
+     * @should return empty for invalid pi
      */
     public static Optional<Path> locateLanguageFile(String pi, MediaFileKind kind, String languageCode)
             throws IOException, PresentationException, IndexUnreachableException {
         if (!LANGUAGE_KINDS.contains(kind)) {
             throw new IllegalArgumentException("Files of kind " + kind + " are not selected by language");
+        }
+        if (!isValidPi(pi)) {
+            return Optional.empty();
         }
         return locateLanguageFile(pi, kind, language(languageCode), DataManager.getInstance().getConfiguration());
     }

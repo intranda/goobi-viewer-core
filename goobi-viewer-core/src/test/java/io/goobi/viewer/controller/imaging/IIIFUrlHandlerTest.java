@@ -79,13 +79,26 @@ class IIIFUrlHandlerTest extends AbstractTest {
 
     /**
      * @see IIIFUrlHandler#getIIIFImageUrl(String, String, String, String, String, String, String)
-     * @verifies return empty string for local url
+     * @verifies pass direct image url unchanged
      */
     @Test
-    void getIIIFImageUrl_shouldReturnEmptyStringForLocalUrl() {
+    void getIIIFImageUrl_shouldPassDirectImageUrlUnchanged() {
         for (String url : Arrays.asList("http://localhost/image/filename.tif", "http://127.0.0.1/image/filename.jpg",
-                "http://10.0.0.5/image/filename.jpg", "http://169.254.169.254/latest/meta-data/x.jpg", "http://[::1]/image/filename.jpg",
-                "https://viewer.goobi.io/viewer/api/v1/records/PPN123/files/source/00000001.tif")) {
+                "http://10.0.0.5/image/filename.jpg", "http://[::1]/image/filename.jpg",
+                "https://viewer.goobi.io/viewer/api/v1/records/PPN123/files/source/00000001.tif",
+                "https://example.com/images/100%25_scan.jpg", "https://example.com/images/a%C3%28b.jpg")) {
+            Assertions.assertEquals(url, handler.getIIIFImageUrl(url, pi, region, size, rotation, quality, format), url);
+        }
+    }
+
+    /**
+     * @see IIIFUrlHandler#getIIIFImageUrl(String, String, String, String, String, String, String)
+     * @verifies reject invalid url delivered through the external image endpoint
+     */
+    @Test
+    void getIIIFImageUrl_shouldRejectInvalidUrlDeliveredThroughTheExternalImageEndpoint() {
+        for (String url : Arrays.asList("http://exteral/restricted/100%25_scan.tif", "http://exteral/restricted/a%C3%28b.tif",
+                "http://exteral/restricted/../secret.tif", "file:///etc/filename.tif")) {
             Assertions.assertEquals("", handler.getIIIFImageUrl(url, pi, region, size, rotation, quality, format), url);
         }
     }
@@ -214,7 +227,8 @@ class IIIFUrlHandlerTest extends AbstractTest {
         Assertions.assertEquals("https://viewer.goobi.io/viewer/rest/image/1234/filename.tif/full/max/0/default.jpg",
                 plain.getIIIFImageUrl(api, fileUrl, pi, region, size, rotation, quality, format));
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, fileUrl, "-", region, size, rotation, quality, format));
-        Assertions.assertEquals("", plain.getIIIFImageUrl(api, "http://127.0.0.1/filename.jpg", pi, region, size, rotation, quality, format));
+        Assertions.assertEquals("http://127.0.0.1/filename.jpg",
+                plain.getIIIFImageUrl(api, "http://127.0.0.1/filename.jpg", pi, region, size, rotation, quality, format));
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, "file:///etc/filename.tif", pi, region, size, rotation, quality, format));
     }
 

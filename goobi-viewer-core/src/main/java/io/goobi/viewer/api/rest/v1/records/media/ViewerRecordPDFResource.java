@@ -147,6 +147,7 @@ public class ViewerRecordPDFResource {
             } catch (RecordNotFoundException e) {
                 throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
             } catch (PresentationException | IndexUnreachableException | ContentLibException | IOException | URISyntaxException e) {
+                logger.error("Could not create pdf of record {}: {}", pi, e.getMessage(), e);
                 throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
             }
 

@@ -23,6 +23,7 @@ package io.goobi.viewer.servlets;
 
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.servlet.ServletException;
@@ -205,6 +206,25 @@ class DFGViewerImageTest extends AbstractTest {
         servlet.doGet(request, response);
 
         Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image path format");
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 400 for unsupported image format
+     */
+    @Test
+    void doGet_shouldReturn400ForUnsupportedImageFormat() throws ServletException, IOException {
+        for (String pathInfo : List.of("/" + PI + "/800/0/1575272395963.xyz", "/" + PI + "/800/0/1575272395963")) {
+            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+            Mockito.when(request.getPathInfo()).thenReturn(pathInfo);
+
+            servlet.doGet(request, response);
+
+            Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported image format");
+            Mockito.verify(response, Mockito.never()).sendRedirect(Mockito.anyString());
+        }
+        Mockito.verifyNoInteractions(lookup);
     }
 
     /**

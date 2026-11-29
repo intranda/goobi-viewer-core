@@ -35,8 +35,15 @@ import jakarta.ws.rs.container.ResourceInfo;
 /**
  * Finds the {@link MediaFileBinding} of a matched resource method.
  *
- * <p>Jersey binds name bound filters also by annotations of overridden methods and of super types, so the binding is searched the same way:
- * first on the method and every method it overrides or implements, then on the resource class and its super types.
+ * <p>The binding is searched first on the method and every method it overrides or implements, then on the resource class and all its super
+ * classes and interfaces; the first binding found wins.
+ *
+ * <p>This search is wider than the one Jersey uses to decide whether the name bound filter runs at all: Jersey merges the annotations of the
+ * resource method with those of the overridden method that carries the JAX-RS annotations, and takes class annotations only from the class
+ * that carries {@code @Path} (the resource class, or else the super type carrying it) via {@link Class#getAnnotations()}.
+ * {@link MediaFileBinding} is not {@link java.lang.annotation.Inherited @Inherited}, so for Jersey a binding on any other super class or
+ * interface does not count. The wider search only selects the configuration of a filter that runs; a binding must sit on the resource method
+ * or on the class carrying {@code @Path} for the filter to run.
  */
 public final class MediaFileBindings {
 

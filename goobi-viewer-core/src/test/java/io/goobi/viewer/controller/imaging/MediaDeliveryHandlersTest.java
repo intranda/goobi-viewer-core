@@ -388,4 +388,35 @@ class MediaDeliveryHandlersTest extends AbstractTest {
             assertTrue(parse("http://" + host + "/x.jpg").isPresent(), host);
         }
     }
+
+    /**
+     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @verifies reject documentation and teredo addresses
+     */
+    @Test
+    void parseAllowedExternalImageUrl_shouldRejectDocumentationAndTeredoAddresses() {
+        for (String host : List.of("192.0.2.1", "192.0.2.255", "198.51.100.7", "203.0.113.9", "[2001:db8::1]", "[2001:db8:ffff::1]",
+                "[2001:0:4136:e378:8000:63bf:3fff:fdd2]", "[2001::1]")) {
+            String url = "http://" + host + "/x.jpg";
+            assertTrue(parse(url).isEmpty(), url);
+            assertFalse(PublicHostPolicy.isPublicAddressRequired(host), url);
+        }
+        // Neighbours of the ranges stay public
+        for (String host : List.of("192.0.3.1", "198.51.101.1", "198.52.100.1", "203.0.114.1", "[2001:db7::1]", "[2001:4860::1]")) {
+            assertTrue(parse("http://" + host + "/x.jpg").isPresent(), host);
+        }
+    }
+
+    /**
+     * @see MediaDeliveryHandlers#isOwnHost(String, String)
+     * @verifies ignore one trailing dot of the host
+     */
+    @Test
+    void isOwnHost_shouldIgnoreOneTrailingDotOfTheHost() {
+        assertTrue(MediaDeliveryHandlers.isOwnHost("viewer.example.org.", "https://viewer.example.org/viewer"));
+        assertTrue(MediaDeliveryHandlers.isOwnHost("VIEWER.example.org", "https://viewer.example.org./viewer"));
+        assertFalse(MediaDeliveryHandlers.isOwnHost("viewer.example.org..", "https://viewer.example.org/viewer"));
+        assertFalse(MediaDeliveryHandlers.isOwnHost("other.example.org.", "https://viewer.example.org/viewer"));
+        assertFalse(MediaDeliveryHandlers.isOwnHost(null, "https://viewer.example.org/viewer"));
+    }
 }

@@ -112,6 +112,7 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      * @should return 400 for invalid pi
      * @should return 400 when path info is blank
      * @should return 400 when path has wrong segment count
+     * @should return 400 for unsupported image format
      * @should normalize traversal segments before processing
      */
     @Override
@@ -139,6 +140,11 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
             sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid record identifier");
             return;
         }
+        ImageFileFormat format = ImageFileFormat.getImageFileFormatFromFileExtension(FilenameUtils.getExtension(fileName));
+        if (format == null) {
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported image format");
+            return;
+        }
 
         try {
             Scale scale = parseScale(widthString);
@@ -155,11 +161,9 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
                     .map(urls -> urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(pi, nameUrl).build())
                     .orElse(DataManager.getInstance().getConfiguration().getRestApiUrl() + "image/" + pi + "/" + nameUrl);
 
-            String format = FilenameUtils.getExtension(fileName);
             String uri = BeanUtils.getImageDeliveryBean()
                     .getIiif()
-                    .getIIIFImageUrl(baseUri, RegionRequest.FULL, scale, new Rotation(rotation), Colortype.DEFAULT,
-                            ImageFileFormat.getImageFileFormatFromFileExtension(format));
+                    .getIIIFImageUrl(baseUri, RegionRequest.FULL, scale, new Rotation(rotation), Colortype.DEFAULT, format);
             response.sendRedirect(uri);
         } catch (IllegalRequestException e) {
             sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Size parameter must be a number, but is: " + widthString);

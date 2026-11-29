@@ -1470,4 +1470,15 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
                 () -> MediaFileResolver.locateLanguageFile(MediaTestRecords.OPEN_PI, MediaFileKind.TEI, "de\"]"));
         assertThrows(IllegalArgumentException.class, () -> MediaFileResolver.locateLanguageFile(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "de"));
     }
+
+    /**
+     * @see MediaFileResolver#locateLanguageFile(String, MediaFileKind, String)
+     * @verifies return empty for invalid pi
+     */
+    @Test
+    void locateLanguageFile_shouldReturnEmptyForInvalidPi() throws Exception {
+        for (String pi : new String[] { "..", "../" + MediaTestRecords.OPEN_PI, MediaTestRecords.OPEN_PI + "/..", "a\\b", "", null }) {
+            assertEquals(Optional.empty(), MediaFileResolver.locateLanguageFile(pi, MediaFileKind.TEI, "ger"), String.valueOf(pi));
+        }
+    }
 }

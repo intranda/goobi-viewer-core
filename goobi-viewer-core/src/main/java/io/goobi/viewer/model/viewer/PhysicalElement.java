@@ -57,6 +57,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.ALTOTools;
@@ -347,10 +348,14 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      * Returns the download url of the file of this page that has the given file type, with the file name encoded once as path segment.
      *
+     * <p>If the configured API url is not a versioned API url, the path of the media download route relative to the context path of the current
+     * request is returned.
+     *
      * @param type file type name, e.g. AUDIO, VIDEO or MODEL
-     * @return the url of the media download route; empty if the page has no such file or no API url is configured
+     * @return the url of the media download route; empty if the page has no such file
      * @should encode file name exactly once
      * @should return empty string if page has no file of the type
+     * @should return context relative path if no data api url is configured
      */
     public String getDownloadUrlForType(String type) {
         String filename = getFileForType(type);
@@ -361,7 +366,14 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
                 .getRestApiManager()
                 .getDataApiManager()
                 .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_MEDIA).params(pi, filename).build())
-                .orElse("");
+                .orElseGet(() -> getContextPath() + ApiUrls.API
+                        + ApiUrls.RECORDS_FILES.replace("{pi}", AbstractApiUrlManager.encodePathSegment(pi))
+                        + ApiUrls.RECORDS_FILES_MEDIA.replace("{filename}", AbstractApiUrlManager.encodePathSegment(filename)));
+    }
+
+    private static String getContextPath() {
+        HttpServletRequest request = BeanUtils.getRequest();
+        return request != null ? request.getContextPath() : "";
     }
 
     /**
