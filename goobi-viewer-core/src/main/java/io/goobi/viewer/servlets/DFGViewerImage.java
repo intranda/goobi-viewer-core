@@ -27,6 +27,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Map;
 import java.util.Optional;
 
 import jakarta.servlet.ServletException;
@@ -74,6 +75,10 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
     
     private static final long serialVersionUID = 683037127834153441L;
 
+    /** Path parameters of the IIIF image route that the access decision reads. */
+    private static final String PARAM_REGION = "region";
+    private static final String PARAM_SIZE = "size";
+
     /** Index lookup for tests; null in production, where the search index of the application is used at the time of each request. */
     private final transient MediaIndexLookup lookup;
     /** Resolver for tests; null in production, where a resolver on the search index of the application is used. */
@@ -120,6 +125,7 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      * @should return 403 without location for restricted record
      * @should redirect once to indexed name for comma in file name
      * @should return 403 when access to indexed file is denied
+     * @should decide access for region and size of the redirect target
      * @should return 500 without exception message
      * @should not match wildcard names
      * @should return 404 for unknown file
@@ -168,8 +174,10 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
                 return;
             }
             String nameUrl = URLEncoder.encode(indexedName.get(), StandardCharsets.UTF_8);
+            // Access is decided for the region and size the redirect target requests, so that thumbnails and unzoomed images stay allowed
+            Map<String, String> params = Map.of(PARAM_REGION, RegionRequest.FULL.toString(), PARAM_SIZE, scale.toString());
             MediaFileResolver fileResolver = resolver != null ? resolver : new MediaFileResolver();
-            if (!fileResolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_IMAGE, nameUrl, null, null, AccessContext.of(request))).granted()) {
+            if (!fileResolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_IMAGE, nameUrl, params, null, AccessContext.of(request))).granted()) {
                 sendError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
                 return;
             }

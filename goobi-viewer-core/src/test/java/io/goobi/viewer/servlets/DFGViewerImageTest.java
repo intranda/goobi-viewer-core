@@ -22,11 +22,13 @@
 package io.goobi.viewer.servlets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import jakarta.servlet.ServletException;
@@ -39,13 +41,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.media.MediaAccessDecider;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaIndexLookup;
 import io.goobi.viewer.api.rest.media.MediaRequest;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 
 /**
@@ -179,6 +184,32 @@ class DFGViewerImageTest extends AbstractTest {
         Mockito.verify(resolver).resolve(captor.capture());
         assertEquals(MediaFileKind.PAGE_IMAGE, captor.getValue().kind());
         assertEquals("1575272395963.tif", captor.getValue().rawParam());
+    }
+
+    /**
+     * @see DFGViewerImage#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies decide access for region and size of the redirect target
+     */
+    @Test
+    void doGet_shouldDecideAccessForRegionAndSizeOfTheRedirectTarget() throws Exception {
+        // The test configuration regards widths up to 1 as thumbnails and up to 2 as unzoomed
+        MediaAccessDecider decider = new MediaAccessDecider();
+        Configuration config = DataManager.getInstance().getConfiguration();
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        for (String width : List.of("1", "800", "max")) {
+            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+            Mockito.when(request.getPathInfo()).thenReturn("/" + PI + "/" + width + "/0/1575272395963.jpg");
+            servlet.doGet(request, response);
+            Mockito.verify(response).sendRedirect(Mockito.contains("/full/" + ("max".equals(width) ? "max" : width + ",") + "/0/"));
+        }
+        Mockito.verify(resolver, Mockito.times(3)).resolve(captor.capture());
+        List<MediaRequest> requests = captor.getAllValues();
+        assertEquals(Map.of("region", "full", "size", "1,"), requests.get(0).decodedPathParams());
+        assertTrue(decider.requiredPrivileges(requests.get(0), config).contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+        assertEquals(Map.of("region", "full", "size", "800,"), requests.get(1).decodedPathParams());
+        assertTrue(decider.requiredPrivileges(requests.get(1), config).contains(IPrivilegeHolder.PRIV_ZOOM_IMAGES));
+        assertEquals(Map.of("region", "full", "size", "max"), requests.get(2).decodedPathParams());
     }
 
     /**
