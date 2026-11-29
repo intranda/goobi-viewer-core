@@ -328,6 +328,24 @@ public final class RecordImageApiChecks {
     }
 
     /**
+     * Checks that the page order 1 of {@link MediaTestRecords#RESTRICTED_PI} is rejected with 403 and without the indexed name in a Location
+     * header on the image, image information and pdf operations.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void assertPageOrderOfDeniedRecordRejected(URI baseUri) throws IOException, InterruptedException {
+        for (String operation : List.of(IMAGE, INFO_JSON, PDF)) {
+            Answer answer = get(baseUri, path(MediaTestRecords.RESTRICTED_PI, "1", operation));
+            assertEquals(403, answer.status(), operation);
+            assertNull(answer.header("Location"), operation);
+            assertEquals("403 Access denied", errorOf(answer), operation);
+            assertFalse(answer.text().contains(MediaTestRecords.RESTRICTED_PAGE_NAMES.get(0)), operation);
+        }
+    }
+
+    /**
      * Checks that a request is rejected with 400 or 404 without disclosing paths, and records a failure otherwise.
      *
      * @param baseUri base uri of the test container

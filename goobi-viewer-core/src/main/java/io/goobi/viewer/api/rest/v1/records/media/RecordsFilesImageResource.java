@@ -95,9 +95,11 @@ public class RecordsFilesImageResource {
     private static final Logger logger = LogManager.getLogger(RecordsFilesImageResource.class);
 
     private static final String DESCRIPTION_302 = "Redirect to the same operation with the page order number in the filename segment replaced by"
-            + " the file name";
+            + " the file name; sent only if access to the file of that name is granted, otherwise 403";
     private static final String DESCRIPTION_400 = "Invalid record identifier, file name or IIIF parameter";
     private static final String DESCRIPTION_403 = "Access to the image is denied";
+    private static final String DESCRIPTION_403_PAGE_ORDER = "The filename segment is a page order number and access to the image of that page is"
+            + " denied";
     private static final String DESCRIPTION_404 = "Record not found, or the image is not listed in the record's index";
 
     private final ContainerRequestContext context;
@@ -212,10 +214,12 @@ public class RecordsFilesImageResource {
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for the image file of the"
                     + " record; the target URL is the resource's base URL with the indexed file name and \"/info.json\" appended. A filename"
                     + " segment that is a page order number instead of a file name is redirected (HTTP 302) to the same operation with the"
-                    + " file name resolved from the index. The redirect itself is not access-checked; the record's access conditions are"
-                    + " enforced on the information document the caller is redirected to.")
+                    + " file name resolved from the index, if the caller may access the image of that file name; otherwise the request is"
+                    + " answered with HTTP 403 and no redirect. The record's access conditions are enforced on the information document the"
+                    + " caller is redirected to.")
     @ApiResponse(responseCode = "302", description = "Redirect to the same operation with the page order number replaced by the file name")
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403_PAGE_ORDER)
     // Requests with special characters in the PI may be rejected by the reverse proxy before
     // reaching the application, resulting in an HTML error page rather than JSON.
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name (may be returned as text/html by the reverse proxy)")
@@ -274,6 +278,7 @@ public class RecordsFilesImageResource {
      * @should reject attack names with 400 or 404 on every operation
      * @should answer names without extension that look like queries with 404
      * @should redirect page order to the encoded indexed name and answer unknown page order with 404
+     * @should answer page order of denied record with 403 without location
      * @should deliver every legitimate name through the viewer url and its percent form
      * @should ignore content server query parameters
      * @should draw the footer only when requested
@@ -332,6 +337,7 @@ public class RecordsFilesImageResource {
                     @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageInformation.class)) })
     @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403_PAGE_ORDER)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public ImageInformation getInfoAsJson() throws ContentLibException {

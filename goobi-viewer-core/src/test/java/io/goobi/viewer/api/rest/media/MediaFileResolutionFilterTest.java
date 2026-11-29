@@ -589,7 +589,8 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     @Test
     void filter_shouldRedirectPageOrderToEncodedIndexedName() throws Exception {
         imageRequest("1", "1", "full", "max");
-        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"))
+                .thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "seite 01.jpg", AccessPermission.granted()));
         when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("seite 01.jpg"));
         filter.filter(ctx);
         Response response = abortResponse();
@@ -606,7 +607,8 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     @Test
     void filter_shouldRedirectBaseNameToIndexedName() throws Exception {
         imageRequest("seite+01", "seite+01", "full", "max");
-        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"))
+                .thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "seite 01.jpg", AccessPermission.granted()));
         when(lookup.findFileNameByBaseName(PI, "seite 01")).thenReturn(Optional.of("seite 01.jpg"));
         filter.filter(ctx);
         Response response = abortResponse();
@@ -625,6 +627,56 @@ class MediaFileResolutionFilterTest extends AbstractTest {
         when(lookup.findFileNameByOrder(PI, 99)).thenReturn(Optional.empty());
         filter.filter(ctx);
         assertGenericError(abortResponse(), 404);
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 403 without location for page order of denied page
+     */
+    @Test
+    void filter_shouldAbort403WithoutLocationForPageOrderOfDeniedPage() throws Exception {
+        for (String route : List.of("image", "info", "root", "pdf")) {
+            setUp();
+            route(route);
+            param("pi", PI, PI);
+            param("filename", "1", "1");
+            param("region", "full", "full");
+            param("size", "max", "max");
+            param("rotation", "0", "0");
+            param("quality", "default", "default");
+            param("format", "jpg", "jpg");
+            when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"))
+                    .thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "seite 01.jpg", AccessPermission.denied()));
+            when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("seite 01.jpg"));
+            filter.filter(ctx);
+            Response response = abortResponse();
+            assertGenericError(response, 403);
+            assertNull(response.getLocation(), route);
+            assertNull(response.getHeaderString(HttpHeaders.LOCATION), route);
+        }
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies resolve redirect target with indexed name and same request
+     */
+    @Test
+    void filter_shouldResolveRedirectTargetWithIndexedNameAndSameRequest() throws Exception {
+        imageRequest("1", "1", "full", "max");
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"))
+                .thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "seite 01.jpg", AccessPermission.granted()));
+        when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("seite 01.jpg"));
+        filter.filter(ctx);
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        verify(resolver, times(2)).resolve(captor.capture());
+        MediaRequest requested = captor.getAllValues().get(0);
+        MediaRequest target = captor.getAllValues().get(1);
+        assertEquals("seite+01.jpg", target.rawParam());
+        assertEquals(requested.pi(), target.pi());
+        assertEquals(requested.kind(), target.kind());
+        assertEquals(requested.decodedPathParams(), target.decodedPathParams());
+        assertEquals(requested.resourceMethod(), target.resourceMethod());
+        assertSame(requested.access(), target.access());
     }
 
     /**
@@ -648,7 +700,8 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     void filter_shouldAbort404IfRedirectUriCannotBeBuilt() throws Exception {
         imageRequest("1", "1", "full", "max");
         rawParams.remove("quality");
-        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"))
+                .thenReturn(resolved(MediaFileKind.PAGE_IMAGE, "seite 01.jpg", AccessPermission.granted()));
         when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("seite 01.jpg"));
         filter.filter(ctx);
         assertGenericError(abortResponse(), 404);

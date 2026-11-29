@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.net.URI;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -278,24 +277,26 @@ class MediaFileResolutionFilterJerseyTest extends AbstractRestApiTest {
     }
 
     /**
-     * Requests a base name whose indexed file is missing on disk: the redirect target must answer 404 instead of redirecting again.
+     * Requests a base name of an existing page, and a base name whose indexed file is missing on disk: the redirect is only sent if the file of
+     * the indexed name can be resolved, so the missing file is answered with 404 without redirect.
      *
      * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
      * @verifies redirect base name to indexed name
      */
     @Test
     void filter_shouldRedirectBaseNameToIndexedName() {
-        String location;
-        try (Response response = target(imagePath("fehlt_99", "/full/!6,6/0/default.jpg")).property(ClientProperties.FOLLOW_REDIRECTS, false)
+        try (Response response = target(imagePath("a%2Cb_03", "/full/!6,6/0/default.jpg")).property(ClientProperties.FOLLOW_REDIRECTS, false)
                 .request()
                 .get()) {
             assertEquals(302, response.getStatus());
-            location = response.getHeaderString(HttpHeaders.LOCATION);
-            assertTrue(location.endsWith(imagePath(MediaTestRecords.NAME_MISSING_ON_DISK, "/full/!6,6/0/default.jpg")), location);
+            String location = response.getHeaderString(HttpHeaders.LOCATION);
+            assertTrue(location.endsWith(imagePath("a%2Cb_03.jpg", "/full/!6,6/0/default.jpg")), location);
         }
-        String path = URI.create(location).getRawPath();
-        try (Response response = target(path).property(ClientProperties.FOLLOW_REDIRECTS, false).request().get()) {
+        try (Response response = target(imagePath("fehlt_99", "/full/!6,6/0/default.jpg")).property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .get()) {
             assertEquals(404, response.getStatus());
+            assertNull(response.getHeaderString(HttpHeaders.LOCATION));
         }
     }
 

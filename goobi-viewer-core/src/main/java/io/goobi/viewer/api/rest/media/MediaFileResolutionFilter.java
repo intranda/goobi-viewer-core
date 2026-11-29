@@ -103,7 +103,8 @@ import jakarta.ws.rs.ext.Provider;
  * the IIIF authentication services (see {@link MediaFiles#requireForInfo(ContainerRequestContext)}), with status 200. A denied external image
  * has no authentication services and is rejected with 403.</li>
  * <li>other image information (info.xml): a denied request is rejected with 403.</li>
- * <li>the redirect from the image root (method without own path) to its info.json delivers no data and is not access checked.</li>
+ * <li>the redirect from the image root (method without own path) to its info.json delivers no data and is not access checked (except the
+ * redirect of a page order or base name, see below).</li>
  * </ul>
  * The concurrent view limit is only applied to data routes, never to image information routes.
  *
@@ -118,7 +119,9 @@ import jakarta.ws.rs.ext.Provider;
  * privilege it grants, also the viewing ones.
  *
  * <p>For page images and page pdfs, a name without extension that is not an indexed file name is taken as page order (if numeric) or base name
- * and redirected (302) to the same url with the indexed name of that page.
+ * and redirected (302) to the same url with the indexed name of that page. The redirect is only sent if access to the file of the indexed name is
+ * granted to the same request; otherwise the request is rejected with 403 for every route role, so that the indexed names of denied pages are not
+ * disclosed.
  */
 @Provider
 @MediaFileBinding(kind = MediaFileKind.PAGE_IMAGE)
@@ -243,6 +246,8 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should redirect page order to encoded indexed name
      * @should redirect base name to indexed name
      * @should abort 404 if page order is unknown
+     * @should abort 403 without location for page order of denied page
+     * @should resolve redirect target with indexed name and same request
      * @should serve indexed name without extension without redirect
      * @should not redirect kinds other than page image and pdf
      * @should store resolved file as property
@@ -309,12 +314,12 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
                 resolved = kind == MediaFileKind.EXTERNAL_IMAGE ? resolver.get().resolveExternalImage(mediaRequest)
                         : resolver.get().resolve(mediaRequest);
             } catch (MediaFileNotFoundException e) {
-                Optional<URI> redirect = pageRedirect(uriInfo, kind, pi, binding.param(), rawParam);
-                if (redirect.isPresent()) {
-                    request.abortWith(Response.status(Status.FOUND).location(redirect.get()).build());
-                    return;
+                Optional<String> indexedName = pageTarget(kind, pi, rawParam);
+                if (indexedName.isEmpty()) {
+                    throw e;
                 }
-                throw e;
+                redirectToPage(request, uriInfo, binding.param(), indexedName.get(), mediaRequest);
+                return;
             }
             accept(request, kind, method, resolved);
         } catch (InvalidMediaFileNameException e) {
@@ -472,14 +477,13 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
     }
 
     /**
-     * Returns the redirect to the indexed name of a page requested by page order or base name.
+     * Returns the indexed name of a page requested by page order or base name.
      *
-     * @return the redirect uri; empty if the request does not name a page that way
+     * @return the indexed name; empty if the request does not name a page that way
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects a query
      */
-    private Optional<URI> pageRedirect(UriInfo uriInfo, MediaFileKind kind, String pi, String param, String rawParam)
-            throws IndexUnreachableException, PresentationException {
+    private Optional<String> pageTarget(MediaFileKind kind, String pi, String rawParam) throws IndexUnreachableException, PresentationException {
         if (kind != MediaFileKind.PAGE_IMAGE && kind != MediaFileKind.PAGE_PDF || rawParam == null) {
             return Optional.empty();
         }
@@ -502,16 +506,40 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         } else {
             indexedName = lookup.get().findFileNameByBaseName(pi, name);
         }
-        if (indexedName.isEmpty() || indexedName.get().equals(name)) {
+        if (indexedName.isPresent() && indexedName.get().equals(name)) {
             // the exact lookup did not deliver this name, so redirecting to it would loop
             return Optional.empty();
         }
+        return indexedName;
+    }
+
+    /**
+     * Redirects a page requested by page order or base name to its indexed name if access to the file of that name is granted to the same
+     * request, and rejects it with 403 otherwise, so that the indexed names of denied pages are not disclosed.
+     *
+     * @throws MediaFileNotFoundException if the file of the indexed name is not found or the redirect cannot be built
+     * @throws DAOException if access cannot be decided
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @throws IOException if the file cannot be resolved
+     */
+    private void redirectToPage(ContainerRequestContext request, UriInfo uriInfo, String param, String indexedName, MediaRequest mediaRequest)
+            throws DAOException, IndexUnreachableException, PresentationException, IOException {
+        MediaRequest target = new MediaRequest(mediaRequest.pi(), mediaRequest.kind(), URLEncoder.encode(indexedName, StandardCharsets.UTF_8),
+                mediaRequest.decodedPathParams(), mediaRequest.resourceMethod(), mediaRequest.access(), mediaRequest.imageInfo(),
+                mediaRequest.language());
+        if (!resolver.get().resolve(target).granted()) {
+            abort(request, Status.FORBIDDEN);
+            return;
+        }
+        URI location;
         try {
-            return Optional.of(redirectUri(uriInfo, param, indexedName.get()));
+            location = redirectUri(uriInfo, param, indexedName);
         } catch (IllegalArgumentException e) {
             logger.warn("Redirect to the indexed file name cannot be built: {}", e.getMessage());
-            return Optional.empty();
+            throw new MediaFileNotFoundException("redirect cannot be built");
         }
+        request.abortWith(Response.status(Status.FOUND).location(location).build());
     }
 
     /**

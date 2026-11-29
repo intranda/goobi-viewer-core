@@ -97,6 +97,15 @@ class RecordsFilesImageMediaFileApiTest extends AbstractRestApiTest {
 
     /**
      * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
+     * @verifies answer page order of denied record with 403 without location
+     */
+    @Test
+    void getImage_shouldAnswerPageOrderOfDeniedRecordWith403WithoutLocation() throws Exception {
+        RecordImageApiChecks.assertPageOrderOfDeniedRecordRejected(getBaseUri());
+    }
+
+    /**
+     * @see RecordsFilesImageResource#getImage(String, String, String, String, String)
      * @verifies deliver every legitimate name through the viewer url and its percent form
      */
     @Test
