@@ -231,6 +231,7 @@ public final class AccessConditionUtils {
      * @should use correct field names for json files
      * @should use correct field names for vtt files
      * @should escape file name
+     * @should build exactly escaped query for injection forms
      */
     static String generateAccessCheckQuery(String identifier, String fileName) {
         if (StringUtils.isEmpty(fileName)) {

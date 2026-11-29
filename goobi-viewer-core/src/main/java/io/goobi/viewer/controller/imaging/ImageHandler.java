@@ -30,6 +30,7 @@ import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -50,8 +51,11 @@ import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.ApiPath;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.api.rest.v2.auth.AuthorizationFlowTools;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.RestApiManager;
@@ -73,6 +77,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 public class ImageHandler {
 
     private static final Logger logger = LogManager.getLogger(ImageHandler.class);
+
+    private static final Pattern HTTP_URL = Pattern.compile("(?is)https?:.*");
 
     private final AbstractApiUrlManager urls;
 
@@ -322,20 +328,52 @@ public class ImageHandler {
     }
 
     /**
-     * getImageInformation.
+     * Reads the image information of an image file or url.
+     *
+     * <p>An http(s) url is only fetched if {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} allows it
+     * (configured restricted urls, static theme images of this instance, hosts with public addresses only); the uri that check returns is
+     * fetched. Index or cms values could otherwise make the server request internal addresses.
      *
      * @param url IIIF image or info.json URL to retrieve image information from
      * @return the IIIF ImageInformation for the resolved image URL
      * @throws java.net.URISyntaxException if any.
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException if any.
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException if the image cannot be read or the url may not be fetched
+     * @should not fetch url of internal host
+     * @should fetch configured external url
      */
     public ImageInformation getImageInformation(final String url) throws URISyntaxException, ContentLibException {
-        PageSource imageSource = new PageSource(0, url.replace("info.json", "full/max/0/default.jpg"), Collections.emptyMap());
-        try (ImageManager manager = new ImageManager(imageSource.getImageUri())) {
+        String imageUrl = url.replace("info.json", "full/max/0/default.jpg");
+        // Scheme compared ignoring case, as the content server does when it opens the uri
+        URI imageUri = HTTP_URL.matcher(imageUrl).matches() ? getFetchableExternalUri(imageUrl)
+                : new PageSource(0, imageUrl, Collections.emptyMap()).getImageUri();
+        try (ImageManager manager = new ImageManager(imageUri)) {
             return manager.getImageInformation(new URI(""));
         } catch (FileNotFoundException e) {
-            throw new ContentLibException("Cannot resolve url " + url.replace("info.json", "full/max/0/default.jpg") + " to existing resource");
+            throw new ContentLibException("Cannot resolve url " + imageUrl + " to existing resource");
         }
+    }
+
+    /**
+     * Returns the uri under which the server may fetch an external image url.
+     *
+     * @param url http(s) url as stored in the index or configuration
+     * @return the checked uri
+     * @throws ContentLibException if the url may not be fetched by the server
+     */
+    private static URI getFetchableExternalUri(String url) throws ContentLibException {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        try {
+            Optional<URI> uri =
+                    MediaDeliveryHandlers.parseAllowedExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config);
+            if (uri.isPresent()) {
+                return uri.get();
+            }
+        } catch (InvalidMediaFileNameException e) {
+            logger.debug("Malformed external image url: {}", e.getMessage());
+        }
+        // The url itself is not logged, since it may carry credentials or tokens
+        logger.warn("Image information of an external image is not read: its url may not be fetched by the server");
+        throw new ContentLibException("External image url may not be fetched");
     }
 
     /**

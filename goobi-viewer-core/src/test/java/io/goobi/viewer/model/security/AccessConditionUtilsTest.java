@@ -678,6 +678,20 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
+     * @verifies build exactly escaped query for injection forms
+     */
+    @Test
+    void generateAccessCheckQuery_shouldBuildExactlyEscapedQueryForInjectionForms() {
+        String prefix = "+" + SolrConstants.PI_TOPSTRUCT + ":PPN\\-1 +";
+        String quoted = "\"a\\\" ORDER:1 FILENAME:\\\"\\\\x.tif\"";
+        assertEquals(prefix + "(" + SolrConstants.FILENAME + ":" + quoted + " " + SolrConstants.FILENAME + "_TIFF:" + quoted + ")",
+                AccessConditionUtils.generateAccessCheckQuery("PPN-1", "a\" ORDER:1 FILENAME:\"\\x.tif"));
+        assertEquals(prefix + SolrConstants.FILENAME + ":\"\\${fn}.pdf\"", AccessConditionUtils.generateAccessCheckQuery("PPN-1", "${fn}.pdf"));
+        assertEquals(prefix + SolrConstants.FILENAME + ":seite\\*.*", AccessConditionUtils.generateAccessCheckQuery("PPN-1", "seite*"));
+    }
+
+    /**
      * @see AccessConditionUtils#generateThumbnailAccessCheckQuery(String,String)
      * @verifies escape file name
      */
