@@ -114,35 +114,6 @@ public final class MediaPaths {
     }
 
     /**
-     * Resolves the indexed file name, or else an image file with the same base name.
-     *
-     * @param folder base folder
-     * @param indexedName indexed file name
-     * @param imageExtensions lower-case extensions accepted for the fallback
-     * @return the confined path of the exact name or the first same-named image sorted by file name, otherwise empty
-     * @throws IOException on I/O errors other than a missing file (e.g. AccessDeniedException, symlink loops, failures while listing the
-     *             folder); the message may contain a path, so callers must not expose it
-     * @should find a jpg for an indexed tif
-     * @should prefer the exact name
-     * @should ignore non-image extensions
-     * @should skip a directory named like an image
-     * @should be deterministic with several candidates
-     */
-    public static Optional<Path> confineWithBaseNameFallback(Path folder, String indexedName, Set<String> imageExtensions) throws IOException {
-        Optional<Path> exact = confine(folder, List.of(indexedName));
-        if (exact.isPresent()) {
-            return exact;
-        }
-        for (String candidate : baseNameCandidates(folder, indexedName, imageExtensions)) {
-            Optional<Path> confined = confine(folder, List.of(candidate));
-            if (confined.isPresent()) {
-                return confined;
-            }
-        }
-        return Optional.empty();
-    }
-
-    /**
      * Lists the names of the entries in the folder that have the base name of the indexed name and one of the given extensions.
      *
      * @param folder base folder

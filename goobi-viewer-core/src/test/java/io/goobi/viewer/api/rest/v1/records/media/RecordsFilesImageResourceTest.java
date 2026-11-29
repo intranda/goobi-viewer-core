@@ -21,10 +21,8 @@
  */
 package io.goobi.viewer.api.rest.v1.records.media;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 
 import org.glassfish.jersey.client.ClientProperties;
 import org.junit.jupiter.api.AfterEach;
@@ -37,9 +35,6 @@ import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.security.RequiredPrivileges;
-import io.goobi.viewer.solr.SolrConstants.DocType;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
 
@@ -84,26 +79,6 @@ class RecordsFilesImageResourceTest extends AbstractRestApiTest {
         assertThrows(BadRequestException.class, () -> RecordsFilesImageResource.requireValidPi("|"));
         assertThrows(BadRequestException.class, () -> RecordsFilesImageResource.requireValidPi("<xml>"));
         assertThrows(BadRequestException.class, () -> RecordsFilesImageResource.requireValidPi("%00"));
-    }
-
-    /**
-     * @verifies require born digital privilege for download resources
-     * @see RecordsFilesImageResource#getRequiredPrivileges
-     */
-    @Test
-    void getRequiredPrivileges_shouldRequireBornDigitalPrivilegeForDownloadResources() {
-        RequiredPrivileges required = RecordsFilesImageResource.getRequiredPrivileges(IPrivilegeHolder.PRIV_VIEW_IMAGES);
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, required.getPrivileges(DocType.DOWNLOAD_RESOURCE));
-    }
-
-    /**
-     * @verifies require given privileges for pages
-     * @see RecordsFilesImageResource#getRequiredPrivileges
-     */
-    @Test
-    void getRequiredPrivileges_shouldRequireGivenPrivilegesForPages() {
-        String[] viewAndZoom = { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES };
-        assertArrayEquals(viewAndZoom, RecordsFilesImageResource.getRequiredPrivileges(viewAndZoom).getPrivileges(DocType.PAGE));
     }
 
     /**

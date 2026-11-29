@@ -56,10 +56,7 @@ import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v2.auth.AuthorizationFlowTools;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.faces.validators.PIValidator;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.model.security.clients.ClientApplicationManager;
-import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -398,19 +395,5 @@ public class RecordsFilesImageResource {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }
         return pi;
-    }
-
-    /**
-     * Privileges required for requests to this resource. Which ones apply is decided by the access check based on the DOCTYPE of the Solr document
-     * listing the requested file: files of {@link DocType#DOWNLOAD_RESOURCE} documents require
-     * {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES}, all others (i.e. pages) the given privileges.
-     *
-     * @param pagePrivileges privileges required for page files
-     * @return {@link RequiredPrivileges}
-     * @should require born digital privilege for download resources
-     * @should require given privileges for pages
-     */
-    static RequiredPrivileges getRequiredPrivileges(String... pagePrivileges) {
-        return RequiredPrivileges.of(pagePrivileges).withDocType(DocType.DOWNLOAD_RESOURCE, IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
     }
 }
