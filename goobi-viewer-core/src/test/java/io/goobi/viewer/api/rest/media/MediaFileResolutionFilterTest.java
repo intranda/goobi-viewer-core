@@ -709,6 +709,22 @@ class MediaFileResolutionFilterTest extends AbstractTest {
 
     /**
      * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
+     * @verifies abort 404 if indexed name of redirect target is invalid
+     */
+    @Test
+    void filter_shouldAbort404IfIndexedNameOfRedirectTargetIsInvalid() throws Exception {
+        imageRequest("1", "1", "full", "max");
+        when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"))
+                .thenThrow(new InvalidMediaFileNameException("File name contains a forbidden character"));
+        when(lookup.findFileNameByOrder(PI, 1)).thenReturn(Optional.of("seite:01.jpg"));
+        filter.filter(ctx);
+        Response response = abortResponse();
+        assertGenericError(response, 404);
+        assertNull(response.getLocation());
+    }
+
+    /**
+     * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
      * @verifies serve indexed name without extension without redirect
      */
     @Test

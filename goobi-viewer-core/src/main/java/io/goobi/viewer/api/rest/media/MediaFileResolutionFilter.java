@@ -259,6 +259,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should not set thumbnail compression for larger images
      * @should abort 404 if redirect target equals requested name
      * @should abort 404 if redirect uri cannot be built
+     * @should abort 404 if indexed name of redirect target is invalid
      * @should hit session cache
      * @should deliver resolved file to bound resource
      * @should account for every file delivering route
@@ -515,9 +516,11 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
 
     /**
      * Redirects a page requested by page order or base name to its indexed name if access to the file of that name is granted to the same
-     * request, and rejects it with 403 otherwise, so that the indexed names of denied pages are not disclosed.
+     * request, and rejects it with 403 otherwise, so that the indexed names of denied pages are not disclosed. A required download ticket is
+     * not part of this decision; the request to the redirect target checks it.
      *
-     * @throws MediaFileNotFoundException if the file of the indexed name is not found or the redirect cannot be built
+     * @throws MediaFileNotFoundException if the file of the indexed name is not found, its name is not valid for the route or the redirect
+     *             cannot be built
      * @throws DAOException if access cannot be decided
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException if the index rejects a query
@@ -528,7 +531,14 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         MediaRequest target = new MediaRequest(mediaRequest.pi(), mediaRequest.kind(), URLEncoder.encode(indexedName, StandardCharsets.UTF_8),
                 mediaRequest.decodedPathParams(), mediaRequest.resourceMethod(), mediaRequest.access(), mediaRequest.imageInfo(),
                 mediaRequest.language());
-        if (!resolver.get().resolve(target).granted()) {
+        boolean granted;
+        try {
+            granted = resolver.get().resolve(target).granted();
+        } catch (InvalidMediaFileNameException e) {
+            // The name comes from the index, not from the client
+            throw new MediaFileNotFoundException("indexed name is not valid for the route");
+        }
+        if (!granted) {
             abort(request, Status.FORBIDDEN);
             return;
         }

@@ -97,8 +97,8 @@ public class RecordsFilesImageResource {
             + " the file name; sent only if access to the file of that name is granted, otherwise 403";
     private static final String DESCRIPTION_400 = "Invalid record identifier, file name or IIIF parameter";
     private static final String DESCRIPTION_403 = "Access to the image is denied";
-    private static final String DESCRIPTION_403_PAGE_ORDER = "The filename segment is a page order number and access to the image of that page is"
-            + " denied";
+    private static final String DESCRIPTION_403_PAGE_ORDER = "The filename segment is a page order number or the base name of a page file"
+            + " without extension, and access to the image of that page is denied";
     private static final String DESCRIPTION_404 = "Record not found, or the image is not listed in the record's index";
 
     private final ContainerRequestContext context;
