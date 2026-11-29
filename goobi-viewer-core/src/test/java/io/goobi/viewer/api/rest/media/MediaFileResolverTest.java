@@ -138,6 +138,29 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies require pdf download privilege for pdf page image on image routes of both api versions
+     */
+    @Test
+    void resolve_shouldRequirePdfDownloadPrivilegeForPdfPageImageOnImageRoutesOfBothApiVersions() throws Exception {
+        Class<?> v2 = io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource.class;
+        List<Method> methods = List.of(infoMethod(), v2.getMethod("getInfoAsJson"),
+                RecordsFilesImageResource.class.getMethod("getImage", String.class, String.class, String.class, String.class, String.class),
+                v2.getMethod("getImage", String.class, String.class, String.class, String.class, String.class));
+        String raw = encode(MediaTestRecords.NAME_DOWNLOAD_RESOURCE);
+        for (Method method : methods) {
+            Map<String, String> params = Map.of("region", "full", "size", "100,");
+            ResolvedMediaFile resolved = resolver.resolve(
+                    new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, raw, params, method, anonymous()));
+            List<String> privileges = List.of(resolved.requiredPrivileges().getPrivileges(null));
+            assertTrue(privileges.contains(IPrivilegeHolder.PRIV_DOWNLOAD_PDF), method.toString());
+            assertFalse(privileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS), method.toString());
+        }
+        ResolvedMediaFile image = resolveImage(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TIF);
+        assertFalse(List.of(image.requiredPrivileges().getPrivileges(null)).contains(IPrivilegeHolder.PRIV_DOWNLOAD_PDF));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
      * @verifies use indexed name for path
      */
     @Test

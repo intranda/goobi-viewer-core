@@ -38,9 +38,10 @@ import io.goobi.viewer.model.security.AccessContext;
  * @param decodedPathParams decoded path parameters of the matched route (e.g. IIIF region and size)
  * @param resourceMethod matched resource method; may be null
  * @param access on whose behalf the file is requested
+ * @param imageInfo true if the image information is requested instead of image data, independent of the resource method
  */
 public record MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<String, String> decodedPathParams, Method resourceMethod,
-        AccessContext access) {
+        AccessContext access, boolean imageInfo) {
 
     /**
      * Creates a new MediaRequest instance; missing path parameters are replaced by an empty map.
@@ -51,8 +52,36 @@ public record MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<S
      * @param decodedPathParams decoded path parameters; may be null
      * @param resourceMethod matched resource method; may be null
      * @param access on whose behalf the file is requested
+     * @param imageInfo true if the image information is requested instead of image data
      */
     public MediaRequest {
         decodedPathParams = decodedPathParams != null ? Map.copyOf(decodedPathParams) : Map.of();
+    }
+
+    /**
+     * Creates a new MediaRequest instance whose kind of access is derived from the resource method alone.
+     *
+     * @param pi record identifier
+     * @param kind kind of the requested file
+     * @param rawParam raw file name parameter
+     * @param decodedPathParams decoded path parameters; may be null
+     * @param resourceMethod matched resource method; may be null
+     * @param access on whose behalf the file is requested
+     */
+    public MediaRequest(String pi, MediaFileKind kind, String rawParam, Map<String, String> decodedPathParams, Method resourceMethod,
+            AccessContext access) {
+        this(pi, kind, rawParam, decodedPathParams, resourceMethod, access, false);
+    }
+
+    /**
+     * Returns a request for the image information of a page image, outside of an image information route.
+     *
+     * @param pi record identifier
+     * @param rawParam raw file name parameter
+     * @param access on whose behalf the file is requested
+     * @return request of kind {@link MediaFileKind#PAGE_IMAGE} that requires the privileges of the image information routes
+     */
+    public static MediaRequest forImageInfo(String pi, String rawParam, AccessContext access) {
+        return new MediaRequest(pi, MediaFileKind.PAGE_IMAGE, rawParam, null, null, access, true);
     }
 }

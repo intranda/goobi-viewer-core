@@ -32,16 +32,16 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_PROBE_REQUEST_RESOLVER;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_PROBE_REQUEST_SECTION;
 
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Paths;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -61,8 +61,8 @@ import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
 import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.api.rest.media.MediaRequest;
-import io.goobi.viewer.api.rest.v2.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
 import io.goobi.viewer.controller.NetTools;
@@ -79,7 +79,6 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.authentication.AuthenticationProviderException;
-import io.goobi.viewer.model.viewer.MimeType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -111,6 +110,8 @@ public class AuthorizationFlowResource {
 
     private static final String KEY_ORIGIN = "IIIF_origin";
 
+    private static final String PDF_EXTENSION = "pdf";
+
     /**
      * Strict RFC 6454 origin pattern: scheme://host[:port]. Accepts http/https with a DNS-label host (incl. punycode) or a bracketed IPv6 literal,
      * plus an optional decimal port. No path, query, fragment, userinfo, whitespace, quotes, or other punctuation allowed — keeps CSP header tokens
@@ -133,9 +134,6 @@ public class AuthorizationFlowResource {
      * keeping markup and quotes out of the HTML page that echoes the ID (GVC-2026-42).
      */
     private static final Pattern VALID_MESSAGE_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
-
-    /** The file probe answers for the image information service, so it requires the privileges of the information route. */
-    private static final Method IMAGE_INFO_METHOD = imageInfoMethod();
 
     @Context
     private HttpServletRequest servletRequest;
@@ -460,10 +458,11 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Probe service endpoint (image and text). The session will probably be different here from previous login/token queries.
+     * Probes access to the image service of a record file on behalf of the session the token was issued for.
      *
-     * <p>Access is decided by the {@link MediaFileResolver} like on the image information route, on behalf of the session the token was issued
-     * for. Names that are invalid, not listed for the record, missing on disk or of a type other than image or PDF are reported as denied.
+     * <p>Access is decided by the {@link MediaFileResolver} like on the image information routes. Only image and PDF file names are supported;
+     * names that are invalid, of another type, not listed for the record or missing on disk are reported as denied. Decisions are cached in
+     * the token, denials for names that cannot be resolved are not.
      *
      * @param pi record identifier
      * @param filename raw, still percent-encoded name of the content file to check access for
@@ -476,11 +475,16 @@ public class AuthorizationFlowResource {
      * @should decide plus and percent encoded space alike
      * @should deny invalid or unknown names without error
      * @should cache decision under canonical name
+     * @should not cache denial for names that cannot be resolved
+     * @should deny without error for invalidated token session
+     * @should require pdf download privilege for pdf file
+     * @should report 200 for plus encoded space in file name of open image
+     * @should report 401 for xml file
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST)
     @Produces({ MediaType.APPLICATION_JSON })
-    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for an image or text resource")
+    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for an image or PDF resource")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
     public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
             @Parameter(description = "Content file name") @Encoded @PathParam("filename") String filename, @HeaderParam("Origin") String origin)
@@ -501,13 +505,14 @@ public class AuthorizationFlowResource {
                 logger.debug("Probe for an invalid file name: {}", e.getMessage());
                 return false;
             }
-            String key = pi + "_" + name;
+            String extension = FilenameUtils.getExtension(name).toLowerCase(Locale.ROOT);
+            if (!MediaPaths.IMAGE_EXTENSIONS.contains(extension) && !PDF_EXTENSION.equals(extension)) {
+                return false;
+            }
+            String key = probeCacheKey("file", pi, name);
             Boolean access = token.hasPermission(key);
             if (access == null) {
-                if (!isImageViewType(name)) {
-                    return false;
-                }
-                Optional<Boolean> decision = resolveAccess(token, pi, MediaFileKind.PAGE_IMAGE, filename, IMAGE_INFO_METHOD);
+                Optional<Boolean> decision = resolveAccess(token, ctx -> MediaRequest.forImageInfo(pi, filename, ctx));
                 if (decision.isEmpty()) {
                     return false;
                 }
@@ -519,7 +524,8 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * 
+     * Answers the CORS preflight request of the page PDF probe.
+     *
      * @param pi Record identifier
      * @param page Page number
      * @param origin Client origin
@@ -537,11 +543,11 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Probe service endpoint (page PDF). The session will probably be different here from previous login/token queries.
+     * Probes access to the PDF of a page on behalf of the session the token was issued for.
      *
-     * <p>Access to the file of the page is decided by the {@link MediaFileResolver} like on the page PDF route, on behalf of the session the
-     * token was issued for.
-     * 
+     * <p>Access to the file of the page is decided by the {@link MediaFileResolver} like on the page PDF route. Decisions are cached in the
+     * token, denials for pages that cannot be resolved are not.
+     *
      * @param pi Record identifier
      * @param page Page number
      * @param origin HTTP Origin header value for CORS
@@ -565,7 +571,7 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/resolver/" + pi + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
-            String key = "/pdf/" + pi + "/" + page + "/";
+            String key = probeCacheKey("pdf", pi, String.valueOf(page));
             Boolean access = token.hasPermission(key);
             if (access == null) {
                 Optional<String> fileName;
@@ -578,8 +584,8 @@ public class AuthorizationFlowResource {
                 if (fileName.isEmpty()) {
                     return false;
                 }
-                Optional<Boolean> decision =
-                        resolveAccess(token, pi, MediaFileKind.PAGE_PDF, URLEncoder.encode(fileName.get(), StandardCharsets.UTF_8), null);
+                String rawName = URLEncoder.encode(fileName.get(), StandardCharsets.UTF_8);
+                Optional<Boolean> decision = resolveAccess(token, ctx -> new MediaRequest(pi, MediaFileKind.PAGE_PDF, rawName, null, null, ctx));
                 if (decision.isEmpty()) {
                     return false;
                 }
@@ -590,47 +596,37 @@ public class AuthorizationFlowResource {
         });
     }
 
-    private static Method imageInfoMethod() {
-        try {
-            return RecordsFilesImageResource.class.getMethod("getInfoAsJson");
-        } catch (NoSuchMethodException e) {
-            throw new IllegalStateException("Image information route not found", e);
-        }
-    }
-
     /**
-     * Checks whether the type of the file name allows an image view, i.e. whether the file is an image or a PDF.
+     * Returns the key under which a probe decision is cached in the token; the length prefix keeps record identifier and name apart.
      *
-     * @param name canonical file name
-     * @return true for image and PDF names
+     * @param type type of the probe
+     * @param pi record identifier
+     * @param name canonical file name or page number
+     * @return cache key
      */
-    private static boolean isImageViewType(String name) {
-        try {
-            return MimeType.of(Paths.get(name)).isAllowsImageView();
-        } catch (IOException e) {
-            logger.debug("Mime type of a probed file cannot be determined: {}", e.getMessage());
-            return false;
-        }
+    static String probeCacheKey(String type, String pi, String name) {
+        return type + "|" + pi.length() + ":" + pi + "|" + name;
     }
 
     /**
      * Resolves a record file and decides access to it on behalf of the session the token was issued for.
      *
      * @param token access token of the probe request
-     * @param pi record identifier
-     * @param kind kind of the file
-     * @param rawName raw, still percent-encoded file name
-     * @param resourceMethod resource method whose privileges apply; may be null
-     * @return the access decision, false for names that are invalid or cannot be resolved; empty if no decision could be made
+     * @param request creates the media request for the access context of the token session
+     * @return the access decision; empty if the file cannot be resolved or no decision could be made
      */
-    private Optional<Boolean> resolveAccess(AuthAccessToken2 token, String pi, MediaFileKind kind, String rawName, Method resourceMethod) {
+    private Optional<Boolean> resolveAccess(AuthAccessToken2 token, Function<AccessContext, MediaRequest> request) {
         HttpSession tokenSession = DataManager.getInstance().getBearerTokenManager().getTokenSessionMap().get(token.getAccessToken());
-        AccessContext context = AccessContext.ofSession(tokenSession, NetTools.getIpAddress(servletRequest));
         try {
-            return Optional.of(new MediaFileResolver().resolve(new MediaRequest(pi, kind, rawName, null, resourceMethod, context)).granted());
+            AccessContext context = AccessContext.ofSession(tokenSession, NetTools.getIpAddress(servletRequest));
+            return Optional.of(new MediaFileResolver().resolve(request.apply(context)).granted());
         } catch (InvalidMediaFileNameException | MediaFileNotFoundException e) {
             logger.debug("Probed file cannot be resolved: {}", e.getMessage());
-            return Optional.of(false);
+            return Optional.empty();
+        } catch (IllegalStateException e) {
+            // The token outlives its session; once the session is invalidated (e.g. by logout), every attribute access throws
+            logger.debug("Session of the probe token is no longer valid: {}", e.getMessage());
+            return Optional.empty();
         } catch (IndexUnreachableException | PresentationException | DAOException | IOException e) {
             // The message may contain a file system path; it is only logged
             logger.error("Access to a probed file cannot be decided: {}", e.getMessage());

@@ -23,6 +23,7 @@ package io.goobi.viewer.api.rest.v2.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -42,6 +43,7 @@ import io.goobi.viewer.api.rest.v2.AbstractRestApiTest;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.managedbeans.UserBean;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.user.User;
 import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.client.Invocation;
@@ -142,7 +144,8 @@ class AuthProbeMediaFileTest extends AbstractRestApiTest {
      */
     @Test
     void probeResource_shouldDenyInvalidOrUnknownNamesWithoutError() throws IOException {
-        String[] names = { "..U002F..U002Fconfig_viewer.xml", "a%22%20OR%20%22b.jpg", "*", "*.jpg", "%2E%2E", "a%25b.jpg",
+        String[] names = { "..U002F..U002Fconfig_viewer.xml", "a%22%20OR%20%22b.jpg", "*", "*.jpg", "%2E%2E", "a%25b.jpg", "%22", "a%3Fb.jpg",
+                "%3F", "a%22b", "x.jpg%3F", 
                 MediaTestRecords.NAME_MISSING_ON_DISK, "nicht_im_index.jpg", "00000015.xml", "00000001.txt", "clip.mp4" };
         for (String name : names) {
             for (AuthAccessToken2 token : new AuthAccessToken2[] { anonymousToken, superuserToken }) {
@@ -158,8 +161,67 @@ class AuthProbeMediaFileTest extends AbstractRestApiTest {
     @Test
     void probeResource_shouldCacheDecisionUnderCanonicalName() throws IOException {
         assertProbeStatus(probe(MediaTestRecords.OPEN_PI, "seite+01.jpg", anonymousToken), 200);
-        assertEquals(Boolean.TRUE, anonymousToken.hasPermission(MediaTestRecords.OPEN_PI + "_" + MediaTestRecords.NAME_SPACE));
-        assertFalse(anonymousToken.getPermissions().containsKey(MediaTestRecords.OPEN_PI + "_seite+01.jpg"));
+        assertEquals(Boolean.TRUE,
+                anonymousToken.hasPermission(AuthorizationFlowResource.probeCacheKey("file", MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE)));
+        assertEquals(1, anonymousToken.getPermissions().size());
+        assertProbeStatus(probe(MediaTestRecords.RESTRICTED_PI, "seite%2001.jpg", anonymousToken), 401);
+        String restrictedKey = AuthorizationFlowResource.probeCacheKey("file", MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE);
+        assertEquals(Boolean.FALSE, anonymousToken.hasPermission(restrictedKey));
+        assertNotEquals(AuthorizationFlowResource.probeCacheKey("file", "a_b", "c.jpg"),
+                AuthorizationFlowResource.probeCacheKey("file", "a", "b_c.jpg"));
+    }
+
+    /**
+     * @see AuthorizationFlowResource#probeResource(String, String, String)
+     * @verifies not cache denial for names that cannot be resolved
+     */
+    @Test
+    void probeResource_shouldNotCacheDenialForNamesThatCannotBeResolved() throws IOException {
+        for (String name : new String[] { MediaTestRecords.NAME_MISSING_ON_DISK, "nicht_im_index.jpg", "a%25b.jpg", "00000015.xml", "*" }) {
+            assertProbeStatus(probe(MediaTestRecords.OPEN_PI, name, anonymousToken), 401, name);
+        }
+        assertProbeStatus(probePdf(MediaTestRecords.OPEN_PI, "16", anonymousToken), 401);
+        assertProbeStatus(probePdf(MediaTestRecords.OPEN_PI, "999", anonymousToken), 401);
+        assertTrue(anonymousToken.getPermissions().isEmpty(), anonymousToken.getPermissions().toString());
+    }
+
+    /**
+     * @see AuthorizationFlowResource#probeResource(String, String, String)
+     * @verifies deny without error for invalidated token session
+     */
+    @Test
+    void probeResource_shouldDenyWithoutErrorForInvalidatedTokenSession() throws IOException {
+        HttpSession invalidated = Mockito.mock(HttpSession.class);
+        Mockito.when(invalidated.getAttribute(Mockito.anyString())).thenThrow(new IllegalStateException("invalidated"));
+        Mockito.when(invalidated.getAttributeNames()).thenThrow(new IllegalStateException("invalidated"));
+        Mockito.doThrow(new IllegalStateException("invalidated")).when(invalidated).setAttribute(Mockito.anyString(), Mockito.any());
+        AuthAccessToken2 token = new AuthAccessToken2("loggedout", 300);
+        DataManager.getInstance().getBearerTokenManager().addToken(token, invalidated);
+        try {
+            assertProbeStatus(probe(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_TIF, token), 401);
+            assertProbeStatus(probePdf(MediaTestRecords.OPEN_PI, "2", token), 401);
+            assertTrue(token.getPermissions().isEmpty());
+        } finally {
+            DataManager.getInstance().getBearerTokenManager().getTokenMap().remove(token.getAccessToken());
+            DataManager.getInstance().getBearerTokenManager().getTokenSessionMap().remove(token.getAccessToken());
+        }
+    }
+
+    /**
+     * @see AuthorizationFlowResource#probeResource(String, String, String)
+     * @verifies require pdf download privilege for pdf file
+     */
+    @Test
+    void probeResource_shouldRequirePdfDownloadPrivilegeForPdfFile() throws IOException {
+        HttpSession session = DataManager.getInstance().getBearerTokenManager().getTokenSessionMap().get(anonymousToken.getAccessToken());
+        assertProbeStatus(probe(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_DOWNLOAD_RESOURCE, anonymousToken), 200);
+        Mockito.verify(session).setAttribute(Mockito.argThat(key -> isResolutionOf(key, IPrivilegeHolder.PRIV_DOWNLOAD_PDF)), Mockito.any());
+        Mockito.verify(session, Mockito.never())
+                .setAttribute(Mockito.argThat(key -> isResolutionOf(key, IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)), Mockito.any());
+    }
+
+    private static boolean isResolutionOf(String sessionKey, String privilege) {
+        return sessionKey.contains(MediaTestRecords.NAME_DOWNLOAD_RESOURCE) && sessionKey.contains(privilege);
     }
 
     /**
@@ -174,7 +236,7 @@ class AuthProbeMediaFileTest extends AbstractRestApiTest {
         assertProbeStatus(probePdf(MediaTestRecords.OPEN_PI, "999", anonymousToken), 401);
         assertProbeStatus(probePdf(MediaTestRecords.RESTRICTED_PI, "2", anonymousToken), 401);
         assertProbeStatus(probePdf(MediaTestRecords.RESTRICTED_PI, "2", superuserToken), 200);
-        assertTrue(anonymousToken.getPermissions().containsKey("/pdf/" + MediaTestRecords.OPEN_PI + "/2/"));
+        assertTrue(anonymousToken.getPermissions().containsKey(AuthorizationFlowResource.probeCacheKey("pdf", MediaTestRecords.OPEN_PI, "2")));
     }
 
     private void assertProbeStatus(Invocation.Builder request, int expectedStatus) throws IOException {
