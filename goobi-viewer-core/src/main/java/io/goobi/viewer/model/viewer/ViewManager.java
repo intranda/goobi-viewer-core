@@ -83,12 +83,14 @@ import de.intranda.api.iiif.image.ImageInformation;
 import de.undercouch.citeproc.CSL;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
@@ -3869,7 +3871,8 @@ public class ViewManager implements Serializable {
     /**
      * Sends the pdf of the selected page range to the client, built from exactly the page files the media file resolution checked.
      *
-     * <p>A denied request, or a range of more than {@link MediaFileResolver#MAX_PDF_PARTS} pages, gets an error message instead of the file.
+     * <p>A denied request (see {@link #resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)}), or a range of more than
+     * {@link MediaFileResolver#MAX_PDF_PARTS} pages, gets an error message instead of the file.
      */
     public void generatePageRangePdf() {
         int first = this.firstPdfPage;
@@ -3972,8 +3975,10 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Resolves the pdf of the given pages with the decision of the page pdf route of the image API for the same pages: every page must grant
-     * the page pdf privileges, and a download ticket that the license requires must be held by the session.
+     * Resolves the pdf of the given pages with the decision of the page pdf route of the image API for the same pages: the pdf API must not be
+     * disabled, every page must grant the page pdf privileges, a download ticket that the license requires must be held by the session, and the
+     * pages must fit into the pdf download quota of the record (see {@link PdfRequestFilter#filterForDownloadQuota(String, String, List,
+     * HttpServletRequest)}), which they are counted towards.
      *
      * @param pi record identifier
      * @param fileNames indexed file names of the pages
@@ -3992,10 +3997,12 @@ public class ViewManager implements Serializable {
      * @should deny without required download ticket
      * @should pass encoded file names joined with dollar
      * @should decide with the licenses of the record
+     * @should deny if pdf api is disabled
+     * @should deny if pdf download quota is exhausted
      */
     static Optional<ResolvedMediaFile> resolveGrantedPagePdf(String pi, List<String> fileNames, MediaFileResolver resolver,
             HttpServletRequest request) throws IndexUnreachableException, PresentationException, DAOException, IOException {
-        if (fileNames == null || fileNames.isEmpty() || request == null) {
+        if (fileNames == null || fileNames.isEmpty() || request == null || DataManager.getInstance().getConfiguration().isPdfApiDisabled()) {
             return Optional.empty();
         }
         StringJoiner rawNames = new StringJoiner("$");
@@ -4008,6 +4015,11 @@ public class ViewManager implements Serializable {
         }
         if (!resolved.granted()
                 || resolved.access().isDownloadTicketRequired() && !AccessConditionUtils.isHasDownloadTicket(pi, request.getSession(false))) {
+            return Optional.empty();
+        }
+        try {
+            PdfRequestFilter.filterForDownloadQuota(pi, null, resolved.indexedNames(), request);
+        } catch (ServiceNotAllowedException e) {
             return Optional.empty();
         }
         return Optional.of(resolved);

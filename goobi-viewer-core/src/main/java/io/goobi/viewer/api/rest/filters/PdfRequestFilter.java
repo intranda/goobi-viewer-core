@@ -312,7 +312,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      * @param request Servlet request
      * @throws ServiceNotAllowedException
      */
-    void filterForDownloadQuota(String pi, String divId, List<String> fileNames, HttpServletRequest request)
+    public static void filterForDownloadQuota(String pi, String divId, List<String> fileNames, HttpServletRequest request)
             throws ServiceNotAllowedException {
         logger.trace("filterForDownloadQuota({}, {}, {})", pi, divId, fileNames);
         try {

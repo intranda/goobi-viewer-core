@@ -44,10 +44,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
@@ -1524,6 +1527,44 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
                 new MediaFileResolver(), anonymousRequest()).isEmpty());
         assertTrue(ViewManager.resolveGrantedPagePdf(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, "fehlt_99.jpg"),
                 new MediaFileResolver(), anonymousRequest()).isEmpty());
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny if pdf api is disabled
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyIfPdfApiIsDisabled() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(true).when(config).isPdfApiDisabled();
+        DataManager.getInstance().injectConfiguration(config);
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, anonymousRequest()).isEmpty());
+        Mockito.verifyNoInteractions(resolver);
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny if pdf download quota is exhausted
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyIfPdfDownloadQuotaIsExhausted() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttributeNames()).thenReturn(Collections.emptyEnumeration());
+        HttpServletRequest request = anonymousRequest();
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        try (MockedStatic<AccessConditionUtils> utils = Mockito.mockStatic(AccessConditionUtils.class, Mockito.CALLS_REAL_METHODS)) {
+            utils.when(() -> AccessConditionUtils.getPdfDownloadQuotaForRecord(PI_KLEIUNIV)).thenReturn(0);
+            assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isEmpty());
+
+            // A page that already counts towards the quota of the session is delivered again
+            Map<String, Set<String>> quota = new HashMap<>(Map.of(PI_KLEIUNIV, new HashSet<>(Set.of("00000001.tif"))));
+            Mockito.when(session.getAttribute("pdf_quota")).thenReturn(quota);
+            assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isPresent());
+        }
     }
 
     /**
