@@ -265,14 +265,19 @@ public class MediaDeliveryHandlers {
      * <li>file urls of a file directly in the cms media folder.</li>
      * </ul>
      * Everything else (loopback, private or link-local addresses, other urls of this viewer instance, other file urls, other schemes) is rejected, so
-     * the endpoint cannot be used to bypass access conditions or to reach internal services.
+     * the endpoint cannot be used to bypass access conditions or to reach internal services. Http(s) urls with user info, dot segments, path
+     * parameters (<code>;</code>) or backslashes are rejected before any other check, also configured ones, since the fetching client would
+     * resolve them to another url than the one checked.
+     *
+     * <p>The own instance is identified by the given base url, which must come from the configuration: a host taken from the request could be
+     * chosen by the client.
      *
      * <p>The url must be given exactly once decoded and with the escape sequences of the viewer resolved (see
      * {@link MediaFileName#canonicalizeUrl(String)}); it is not decoded again. The returned uri is the one to fetch:
      * characters that are not allowed in a uri are percent-encoded, a file url is the uri of the confined file.
      *
      * @param unescapedUrl the plain image url
-     * @param servletPath servlet path including scheme, host and context path
+     * @param viewerBaseUrl configured base url of this viewer instance including scheme, host, port and context path
      * @param config viewer configuration
      * @return the checked uri to fetch; empty if the url may not be delivered via the external image endpoint
      * @should allow http url of public host
@@ -286,11 +291,13 @@ public class MediaDeliveryHandlers {
      * @should allow file url only for files in the cms media folder
      * @should reject other schemes and malformed urls
      * @should reject percent sign and user info
+     * @should reject dot segments path parameters and user info also in configured urls
+     * @should reject addresses of special purpose ranges
      * @should encode characters not allowed in a uri
      * @should keep redirects of registered hosts off internal addresses
      * @should refuse registered host that resolves to an internal address at connection time
      */
-    public static Optional<URI> parseAllowedExternalImageUrl(String unescapedUrl, String servletPath, Configuration config) {
+    public static Optional<URI> parseAllowedExternalImageUrl(String unescapedUrl, String viewerBaseUrl, Configuration config) {
         if (StringUtils.isBlank(unescapedUrl) || unescapedUrl.indexOf('%') >= 0) {
             return Optional.empty();
         }
@@ -316,17 +323,18 @@ public class MediaDeliveryHandlers {
         if (StringUtils.isBlank(host)) {
             return Optional.empty();
         }
+        if (uri.getRawUserInfo() != null || unescapedUrl.indexOf(';') >= 0 || unescapedUrl.indexOf('\\') >= 0
+                || containsDotSegments(uri.getPath())) {
+            return Optional.empty();
+        }
         // Configured restricted urls are explicitly meant to be delivered through this endpoint, possibly from internal hosts.
         // Require both the given and the parsed form to match, so the url actually fetched is the one the pattern was meant for
         if (isRestrictedUrl(unescapedUrl, config) && isRestrictedUrl(uri.toString(), config)) {
             return Optional.of(uri);
         }
-        if (uri.getRawUserInfo() != null) {
-            return Optional.empty();
-        }
-        if (isOwnHost(host, servletPath)) {
+        if (isOwnHost(host, viewerBaseUrl)) {
             // The own host is not registered as public only: behind a reverse proxy it may resolve to an internal address
-            return isStaticThemeImage(uri, unescapedUrl, servletPath, config) ? Optional.of(uri) : Optional.empty();
+            return isStaticImageUrl(uri.normalize().toString(), viewerBaseUrl, config) ? Optional.of(uri) : Optional.empty();
         }
         if (!resolvesToPublicAddressesOnly(host) || !PublicHostPolicy.requirePublicAddresses(host)) {
             return Optional.empty();
@@ -387,17 +395,6 @@ public class MediaDeliveryHandlers {
         }
     }
 
-    /**
-     * Checks whether an url of the own host names a static image of the theme. Dot segments, path parameters and backslashes are rejected,
-     * since the servlet container would resolve them to another path than the prefix check sees.
-     */
-    private static boolean isStaticThemeImage(URI uri, String unescapedUrl, String servletPath, Configuration config) {
-        if (unescapedUrl.indexOf(';') >= 0 || unescapedUrl.indexOf('\\') >= 0 || containsDotSegments(uri.getPath())) {
-            return false;
-        }
-        return isStaticImageUrl(uri.normalize().toString(), servletPath, config);
-    }
-
     private static boolean isOwnHost(String host, String servletPath) {
         if (StringUtils.isBlank(servletPath)) {
             return false;
@@ -445,18 +442,17 @@ public class MediaDeliveryHandlers {
         return true;
     }
 
+    /**
+     * Checks that an address is a global unicast address that is neither of a special purpose range nor an address of this machine. IPv6
+     * addresses that embed an IPv4 address (IPv4-compatible, NAT64 and 6to4) are rejected, since they reach the embedded address.
+     */
     private static boolean isPublicAddress(InetAddress address) {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress()
                 || address.isMulticastAddress()) {
             return false;
         }
         byte[] bytes = address.getAddress();
-        if (address instanceof Inet6Address && (bytes[0] & 0xfe) == 0xfc) {
-            // IPv6 unique local address fc00::/7
-            return false;
-        }
-        if (address instanceof Inet4Address && ((bytes[0] & 0xff) == 0 || ((bytes[0] & 0xff) == 100 && (bytes[1] & 0xc0) == 64))) {
-            // 0.0.0.0/8 and carrier-grade NAT 100.64.0.0/10
+        if (address instanceof Inet6Address && isNonPublicIpv6(bytes) || address instanceof Inet4Address && isNonPublicIpv4(bytes)) {
             return false;
         }
         try {
@@ -465,6 +461,34 @@ public class MediaDeliveryHandlers {
         } catch (SocketException e) {
             return false;
         }
+    }
+
+    /**
+     * Checks the IPv4 ranges that {@link InetAddress} does not classify: 0.0.0.0/8, carrier-grade NAT 100.64.0.0/10, IETF protocol assignments
+     * 192.0.0.0/24, benchmarking 198.18.0.0/15 and the reserved 240.0.0.0/4 including the broadcast address.
+     */
+    private static boolean isNonPublicIpv4(byte[] bytes) {
+        int first = bytes[0] & 0xff;
+        int second = bytes[1] & 0xff;
+        return first == 0 || first == 100 && (second & 0xc0) == 64 || first == 192 && second == 0 && (bytes[2] & 0xff) == 0
+                || first == 198 && (second & 0xfe) == 18 || first >= 240;
+    }
+
+    /**
+     * Checks the IPv6 ranges that {@link InetAddress} does not classify: unique local fc00::/7, IPv4-compatible ::/96, NAT64 64:ff9b::/96 and
+     * 64:ff9b:1::/48, and 6to4 2002::/16.
+     */
+    private static boolean isNonPublicIpv6(byte[] bytes) {
+        if ((bytes[0] & 0xfe) == 0xfc) {
+            return true;
+        }
+        boolean ipv4Compatible = true;
+        for (int i = 0; i < 12; ++i) {
+            ipv4Compatible &= bytes[i] == 0;
+        }
+        int prefix = (bytes[0] & 0xff) << 8 | bytes[1] & 0xff;
+        int second = (bytes[2] & 0xff) << 8 | bytes[3] & 0xff;
+        return ipv4Compatible || prefix == 0x0064 && second == 0xff9b || prefix == 0x2002;
     }
 
     private static boolean isInFolder(final String url, String folder) {

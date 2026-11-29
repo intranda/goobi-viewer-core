@@ -22,25 +22,31 @@
 package io.goobi.viewer.api.rest.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Set;
 
 import org.apache.http.config.RegistryBuilder;
 import org.apache.http.conn.DnsResolver;
 import org.apache.http.conn.socket.ConnectionSocketFactory;
 import org.apache.http.conn.socket.PlainConnectionSocketFactory;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
+import org.apache.http.impl.conn.SystemDefaultDnsResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import de.unigoettingen.sub.commons.util.StreamUtils;
@@ -48,50 +54,63 @@ import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
 
 /**
- * Checks that the content server, which fetches the external images, keeps hosts that the external image check registered on public
- * addresses: redirects to internal addresses and internal addresses at connection time are refused.
+ * Checks that the uris which {@link MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)} returns are fetched by
+ * the content server only from public addresses: redirects to internal addresses and internal addresses at connection time are refused.
  *
- * <p>Test servers can only listen on the loopback address, which the policy refuses for registered hosts. Hosts that stand for public hosts
- * are therefore resolved to the loopback address by a resolver that bypasses the policy for exactly these names; every other name is resolved
- * by the resolver of the policy, as in production. The resolver is installed in the connection pool of the content server for the duration of
- * each test.
+ * <p>The urls name public address literals, which pass the check of the viewer without a name lookup. Test servers can only listen on the
+ * loopback address, so the connection pool of the content server is given a resolver that connects these literals to the loopback address
+ * (see {@link #install(DnsResolver)}); it is reset after each test.
  */
 class ExternalImageFetchPolicyTest {
 
-    /** Name that stands for a public host whose url the external image check allowed and registered. */
-    private static final String PUBLIC_HOST = "public-images.test";
-    /** Name that stands for a host of a configured image url, which the external image check does not register. */
-    private static final String CONFIGURED_HOST = "configured-images.test";
+    private static final String VIEWER_BASE_URL = "https://viewer.example.org/viewer/";
+    /** Public address literals the test resolver connects to the loopback address. */
+    private static final Set<String> SIMULATED_PUBLIC_HOSTS = Set.of("93.184.216.40", "93.184.216.41", "93.184.216.42");
 
+    private Configuration config;
     private Field connectionManagerField;
     private Object originalConnectionManager;
     private PoolingHttpClientConnectionManager testConnectionManager;
 
     @BeforeEach
     void setUp() throws ReflectiveOperationException {
-        DnsResolver resolver = host -> {
-            if (PUBLIC_HOST.equals(host) || CONFIGURED_HOST.equals(host)) {
-                return new InetAddress[] { InetAddress.getByAddress(host, new byte[] { 127, 0, 0, 1 }) };
-            }
-            return PublicHostPolicy.DNS_RESOLVER.resolve(host);
-        };
-        testConnectionManager = new PoolingHttpClientConnectionManager(
-                RegistryBuilder.<ConnectionSocketFactory> create().register("http", PlainConnectionSocketFactory.getSocketFactory()).build(),
-                null, resolver);
+        config = Mockito.mock(Configuration.class);
+        Mockito.when(config.getViewerHome()).thenReturn("/opt/digiverso/viewer/");
+        Mockito.when(config.getCmsMediaFolder()).thenReturn("cms_media");
+        Mockito.when(config.getTheme()).thenReturn("mytheme");
         connectionManagerField = StreamUtils.class.getDeclaredField("connectionManager");
         connectionManagerField.setAccessible(true);
         originalConnectionManager = connectionManagerField.get(null);
-        connectionManagerField.set(null, testConnectionManager);
     }
 
     @AfterEach
     void tearDown() throws ReflectiveOperationException {
         connectionManagerField.set(null, originalConnectionManager);
-        testConnectionManager.close();
-        // The registrations of the policy are global; the loopback address registered here must not restrict later tests
+        if (testConnectionManager != null) {
+            testConnectionManager.close();
+        }
+        // The registrations of the policy are global and must not restrict later tests
         Method clear = PublicHostPolicy.class.getDeclaredMethod("clearRegistrations");
         clear.setAccessible(true);
         clear.invoke(null);
+    }
+
+    /**
+     * Installs a connection pool with the given resolver in the content server.
+     */
+    private void install(DnsResolver resolver) throws IllegalAccessException {
+        testConnectionManager = new PoolingHttpClientConnectionManager(
+                RegistryBuilder.<ConnectionSocketFactory> create().register("http", PlainConnectionSocketFactory.getSocketFactory()).build(),
+                null, resolver);
+        connectionManagerField.set(null, testConnectionManager);
+    }
+
+    /**
+     * Connects the simulated public hosts to the loopback address and resolves everything else with the given resolver.
+     */
+    private static DnsResolver simulatingPublicHosts(DnsResolver others) {
+        return host -> SIMULATED_PUBLIC_HOSTS.contains(host) ? new InetAddress[] { InetAddress.getByAddress(host, new byte[] { 127, 0, 0, 1 }) }
+                : others.resolve(host);
     }
 
     private static String read(URI uri) throws IOException, URISyntaxException {
@@ -100,24 +119,31 @@ class ExternalImageFetchPolicyTest {
         }
     }
 
+    private URI parse(String url) {
+        return MediaDeliveryHandlers.parseAllowedExternalImageUrl(url, VIEWER_BASE_URL, config).orElseThrow();
+    }
+
     /**
      * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
      * @verifies keep redirects of registered hosts off internal addresses
      */
     @Test
     void parseAllowedExternalImageUrl_shouldKeepRedirectsOfRegisteredHostsOffInternalAddresses() throws Exception {
-        // Control with separate servers, so that no pooled connection is shared: the redirect of a host that is not registered reaches the
-        // internal server
+        install(simulatingPublicHosts(PublicHostPolicy.DNS_RESOLVER));
+        // Control with separate servers, so that no pooled connection is shared: the redirect of a configured url, whose host is not
+        // registered, reaches the internal server
         try (CountingHttpServer internal = CountingHttpServer.serving();
                 CountingHttpServer configured = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
-            assertEquals("internal", read(URI.create("http://" + CONFIGURED_HOST + ":" + configured.port() + "/x.jpg")));
+            Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("http://93\\.184\\.216\\.41:" + configured.port() + "/.*"));
+            URI url = parse("http://93.184.216.41:" + configured.port() + "/x.jpg");
+            assertFalse(PublicHostPolicy.isPublicAddressRequired("93.184.216.41"));
+            assertEquals("internal", read(url));
             assertEquals(1, internal.hits());
         }
         try (CountingHttpServer internal = CountingHttpServer.serving();
                 CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
-            // What the external image check does for an allowed url of a public host
-            assertTrue(PublicHostPolicy.requirePublicAddresses(PUBLIC_HOST));
-            URI url = URI.create("http://" + PUBLIC_HOST + ":" + allowed.port() + "/x.jpg");
+            URI url = parse("http://93.184.216.40:" + allowed.port() + "/x.jpg");
+            assertTrue(PublicHostPolicy.isPublicAddressRequired("93.184.216.40"));
             assertThrows(IOException.class, () -> read(url));
             assertEquals(1, allowed.hits());
             assertEquals(0, internal.hits());
@@ -125,17 +151,30 @@ class ExternalImageFetchPolicyTest {
     }
 
     /**
+     * The resolver of the content server is given a name service that answers with the loopback address when the connection is made, after
+     * the check of the viewer saw a public address.
+     *
      * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
      * @verifies refuse registered host that resolves to an internal address at connection time
      */
     @Test
     void parseAllowedExternalImageUrl_shouldRefuseRegisteredHostThatResolvesToAnInternalAddressAtConnectionTime() throws Exception {
+        install(publicOnlyResolver(simulatingPublicHosts(SystemDefaultDnsResolver.INSTANCE)));
         try (CountingHttpServer internal = CountingHttpServer.serving()) {
-            // A host registered after a check that saw public addresses, resolved by the resolver of the policy when connecting
-            assertTrue(PublicHostPolicy.requirePublicAddresses("127.0.0.1"));
-            URI url = URI.create("http://127.0.0.1:" + internal.port() + "/x.jpg");
+            URI url = parse("http://93.184.216.42:" + internal.port() + "/x.jpg");
             assertThrows(IOException.class, () -> read(url));
             assertEquals(0, internal.hits());
         }
+    }
+
+    /**
+     * Returns the public only resolver of the content server on top of the given name service; the content server creates it with the system
+     * name service only.
+     */
+    private static DnsResolver publicOnlyResolver(DnsResolver delegate) throws ReflectiveOperationException {
+        Class<?> type = Class.forName(PublicHostPolicy.class.getName() + "$PublicOnlyDnsResolver");
+        Constructor<?> constructor = type.getDeclaredConstructor(DnsResolver.class);
+        constructor.setAccessible(true);
+        return (DnsResolver) constructor.newInstance(delegate);
     }
 }

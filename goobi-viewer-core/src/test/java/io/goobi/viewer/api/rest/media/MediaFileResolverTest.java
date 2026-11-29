@@ -1190,14 +1190,13 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see MediaFileResolver#resolveExternalImage(MediaRequest, String)
+     * @see MediaFileResolver#resolveExternalImage(MediaRequest)
      * @verifies grant checked uri of allowed url
      */
     @Test
     void resolveExternalImage_shouldGrantCheckedUriOfAllowedUrl() throws Exception {
         String escaped = cmsMediaFile("mediatest.jpg").toUri().toString().replace("/", "U002F");
-        ResolvedMediaFile resolved =
-                resolver.resolveExternalImage(request(null, MediaFileKind.EXTERNAL_IMAGE, escaped), "https://viewer.example.org");
+        ResolvedMediaFile resolved = resolver.resolveExternalImage(request(null, MediaFileKind.EXTERNAL_IMAGE, escaped));
         assertTrue(resolved.granted());
         assertTrue(resolved.zoomAllowed());
         assertEquals(cmsMediaFile("mediatest.jpg").toUri(), resolved.externalUrl());
@@ -1207,7 +1206,7 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see MediaFileResolver#resolveExternalImage(MediaRequest, String)
+     * @see MediaFileResolver#resolveExternalImage(MediaRequest)
      * @verifies deny url that may not be delivered
      */
     @Test
@@ -1216,15 +1215,14 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
                 .toString();
         for (String escaped : List.of("http:U002FU002F127.0.0.1U002Fx.jpg", "http:U002FU002F10.0.0.1U002Fx.jpg", recordFile.replace("/", "U002F"),
                 "s3:U002FU002FbucketU002Fx.jpg")) {
-            ResolvedMediaFile resolved =
-                    resolver.resolveExternalImage(request(null, MediaFileKind.EXTERNAL_IMAGE, escaped), "https://viewer.example.org");
+            ResolvedMediaFile resolved = resolver.resolveExternalImage(request(null, MediaFileKind.EXTERNAL_IMAGE, escaped));
             assertFalse(resolved.granted(), escaped);
             assertNull(resolved.externalUrl(), escaped);
         }
     }
 
     /**
-     * @see MediaFileResolver#resolveExternalImage(MediaRequest, String)
+     * @see MediaFileResolver#resolveExternalImage(MediaRequest)
      * @verifies throw invalid name for double escaped url
      */
     @Test
@@ -1232,7 +1230,7 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         for (String escaped : List.of("http:U0025U002FU002F10.0.0.1U002Fx.jpg", "http:U00252FU00252F10.0.0.1U00252Fx.jpg",
                 "http:%252F%252F10.0.0.1%252Fx.jpg")) {
             MediaRequest req = request(null, MediaFileKind.EXTERNAL_IMAGE, escaped);
-            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolveExternalImage(req, "https://viewer.example.org"), escaped);
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolveExternalImage(req), escaped);
         }
     }
 

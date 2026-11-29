@@ -154,6 +154,7 @@ public class ExternalImageResource {
      * @return a response streaming the image, or 304 if the client holds the current representation
      * @throws ContentLibException if a parameter is invalid or the image does not exist
      * @should reject urls that may not be fetched with 400 or 403 on every operation without fetching them
+     * @should take the own host from the configuration and not from the request
      */
     @GET
     @Path("/{region}/{size}/{rotation}/{quality}.{format}")

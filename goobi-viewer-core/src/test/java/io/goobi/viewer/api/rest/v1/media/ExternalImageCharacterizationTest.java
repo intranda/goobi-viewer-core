@@ -129,24 +129,22 @@ class ExternalImageCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * A static theme image of the own host passes the check and is fetched over http; the test server serves no theme files, so the image
-     * request ends as not found and the information request as server error, both without disclosing the url.
+     * The own instance is the configured base url: a theme image url of the test server, which runs on another port, is no static image of
+     * the own instance and is rejected like any other url of its host.
      *
      * @see ExternalImageResource#getImage(String, String, String, String, String)
-     * @verifies fetch static theme image of own host
+     * @verifies return 403 for theme image of other port of own host
      */
     @Test
-    void getImage_shouldFetchStaticThemeImageOfOwnHost() {
+    void getImage_shouldReturn403ForThemeImageOfOtherPortOfOwnHost() {
         String themeImage = getBaseUri().resolve("/resources/themes/" + DataManager.getInstance().getConfiguration().getTheme() + "/images/logo.png")
                 .toString();
-        try (Response response = get(externalUrl(themeImage) + SMALL_IMAGE)) {
-            assertEquals(404, response.getStatus());
-            assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
-            assertFalse(response.readEntity(String.class).contains(themeImage));
-        }
-        try (Response response = get(externalUrl(themeImage) + INFO)) {
-            assertEquals(500, response.getStatus());
-            assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL));
+        for (String suffix : new String[] { SMALL_IMAGE, INFO }) {
+            try (Response response = get(externalUrl(themeImage) + suffix)) {
+                assertEquals(403, response.getStatus(), suffix);
+                assertEquals(CACHE_NO_STORE, response.getHeaderString(HttpHeaders.CACHE_CONTROL), suffix);
+                assertFalse(response.readEntity(String.class).contains(themeImage), suffix);
+            }
         }
     }
 

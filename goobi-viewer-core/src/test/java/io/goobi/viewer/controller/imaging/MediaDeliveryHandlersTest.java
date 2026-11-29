@@ -241,6 +241,8 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     }
 
     /**
+     * The own host is the configured base url; the static image prefix includes scheme, port and context path.
+     *
      * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
      * @verifies allow static theme image of own host
      */
@@ -351,5 +353,39 @@ class MediaDeliveryHandlersTest extends AbstractTest {
     void parseAllowedExternalImageUrl_shouldEncodeCharactersNotAllowedInAUri() {
         assertEquals(Optional.of(URI.create("https://93.184.216.34/Bild%20%C3%A4%7B1%7D%5E.jpg?a=%7C")),
                 parse("https://93.184.216.34/Bild ä{1}^.jpg?a=|"));
+    }
+
+    /**
+     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @verifies reject dot segments path parameters and user info also in configured urls
+     */
+    @Test
+    void parseAllowedExternalImageUrl_shouldRejectDotSegmentsPathParametersAndUserInfoAlsoInConfiguredUrls() {
+        Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("https?://external/restricted/.*", "https?://external.org.*"));
+        assertTrue(parse("http://external/restricted/foo.jpg").isPresent());
+        for (String url : List.of("http://external/restricted/../admin/x.jpg", "http://external/restricted/./x.jpg",
+                "http://external/restricted/..;/admin/x.jpg", "http://external/restricted/x.jpg;jsessionid=1",
+                "http://external/restricted/..\\admin\\x.jpg", "http://external.org@127.0.0.1/x.jpg", "http://external.org:x@127.0.0.1/x.jpg")) {
+            assertTrue(parse(url).isEmpty(), url);
+        }
+    }
+
+    /**
+     * @see MediaDeliveryHandlers#parseAllowedExternalImageUrl(String, String, Configuration)
+     * @verifies reject addresses of special purpose ranges
+     */
+    @Test
+    void parseAllowedExternalImageUrl_shouldRejectAddressesOfSpecialPurposeRanges() {
+        for (String host : List.of("[64:ff9b::7f00:1]", "[64:ff9b::a00:1]", "[64:ff9b:1::a00:1]", "[2002:7f00:1::1]", "[2002:5db8:d822::1]",
+                "[::127.0.0.1]", "[::a00:1]", "198.18.0.1", "198.19.255.254", "192.0.0.1", "192.0.0.170", "240.0.0.1", "255.255.255.255",
+                "100.64.0.1", "100.127.255.254", "224.0.0.251", "239.255.255.250", "[ff02::1]", "[fc00::1]", "0.1.2.3")) {
+            String url = "http://" + host + "/x.jpg";
+            assertTrue(parse(url).isEmpty(), url);
+            assertFalse(PublicHostPolicy.isPublicAddressRequired(host), url);
+        }
+        // Neighbours of the ranges stay public
+        for (String host : List.of("198.20.0.1", "192.0.1.1", "100.128.0.1", "223.0.0.1", "[2001:db9::1]")) {
+            assertTrue(parse("http://" + host + "/x.jpg").isPresent(), host);
+        }
     }
 }

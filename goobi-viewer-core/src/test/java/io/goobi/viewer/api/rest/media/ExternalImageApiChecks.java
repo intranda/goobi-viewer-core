@@ -25,7 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -102,6 +105,8 @@ public final class ExternalImageApiChecks {
                     escape("http://192.168.0.1/x.jpg"),
                     escape(own + "/records/" + MediaTestRecords.OPEN_PI + "/files/images/" + MediaTestRecords.NAME_TIF + "/full/max/0/default.jpg"),
                     escape(own + "/resources/themes/x/images/../../../records/x.jpg"),
+                    escape(config.getViewerBaseUrl() + "api/v1/records/" + MediaTestRecords.OPEN_PI + "/files/images/" + MediaTestRecords.NAME_TIF
+                            + "/full/max/0/default.jpg"),
                     escape(recordFile),
                     escape("file:///etc/hostname"),
                     escape(tempFile.toUri().toString()),
@@ -126,6 +131,30 @@ public final class ExternalImageApiChecks {
             }
             assertTrue(failures.isEmpty(), String.join("\n", failures));
             assertEquals(0, internal.hits());
+        }
+    }
+
+    /**
+     * Checks that the own instance is taken from the configuration, not from the Host header: a request whose Host header names another
+     * server is rejected for a theme image url of that server, which is not fetched.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     */
+    public static void assertOwnHostNotTakenFromRequest(URI baseUri) throws IOException {
+        try (CountingHttpServer other = CountingHttpServer.serving()) {
+            String otherHost = "127.0.0.1:" + other.port();
+            String themeImage = "http://" + otherHost + "/resources/themes/" + DataManager.getInstance().getConfiguration().getTheme()
+                    + "/images/x.jpg";
+            String path = EXTERNAL + escape(themeImage) + RecordImageApiChecks.IMAGE;
+            try (Socket socket = new Socket(baseUri.getHost(), baseUri.getPort())) {
+                OutputStream out = socket.getOutputStream();
+                out.write(("GET " + path + " HTTP/1.1\r\nHost: " + otherHost + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.ISO_8859_1);
+                assertTrue(response.startsWith("HTTP/1.1 403"), StringUtils.abbreviate(response, 300));
+            }
+            assertEquals(0, other.hits());
         }
     }
 

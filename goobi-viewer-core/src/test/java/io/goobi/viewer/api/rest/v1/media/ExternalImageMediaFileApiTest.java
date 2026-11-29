@@ -49,4 +49,13 @@ class ExternalImageMediaFileApiTest extends AbstractRestApiTest {
     void getInfoAsJson_shouldReturnInfoWithTilesWhenUnzoomedImageWidthIsLimited() throws Exception {
         ExternalImageApiChecks.assertViewerUrlsDelivered(getBaseUri(), urls);
     }
+
+    /**
+     * @see ExternalImageResource#getImage(String, String, String, String, String)
+     * @verifies take the own host from the configuration and not from the request
+     */
+    @Test
+    void getImage_shouldTakeTheOwnHostFromTheConfigurationAndNotFromTheRequest() throws Exception {
+        ExternalImageApiChecks.assertOwnHostNotTakenFromRequest(getBaseUri());
+    }
 }

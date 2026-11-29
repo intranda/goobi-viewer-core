@@ -386,21 +386,21 @@ class MediaFileResolutionFilterTest extends AbstractTest {
 
     /**
      * @see MediaFileResolutionFilter#filter(ContainerRequestContext)
-     * @verifies resolve external image with servlet path of request
+     * @verifies resolve external image without the host of the request
      */
     @Test
-    void filter_shouldResolveExternalImageWithServletPathOfRequest() throws Exception {
+    void filter_shouldResolveExternalImageWithoutTheHostOfTheRequest() throws Exception {
         route("externalInfo");
         param("filename", "http:U002FU002Fexample.orgU002Fa%20b.jpg", "http:U002FU002Fexample.orgU002Fa b.jpg");
         servletRequest.setScheme("https");
-        servletRequest.setServerName("viewer.example.org");
+        servletRequest.setServerName("attacker.example");
         servletRequest.setServerPort(443);
         servletRequest.setContextPath("/viewer");
         URI url = URI.create("http://example.org/a%20b.jpg");
         ResolvedMediaFile granted = new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(url.toString()), List.of(), url,
                 AccessPermission.granted(), RequiredPrivileges.of(), true);
         ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
-        when(resolver.resolveExternalImage(captor.capture(), eq("https://viewer.example.org/viewer"))).thenReturn(granted);
+        when(resolver.resolveExternalImage(captor.capture())).thenReturn(granted);
         filter.filter(ctx);
         verify(ctx, never()).abortWith(any());
         verify(resolver, never()).resolve(any());
@@ -416,7 +416,7 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     void filter_shouldAbort403ForDeniedExternalImageInfoJson() throws Exception {
         route("externalInfo");
         param("filename", "http:U002FU002F127.0.0.1U002Fx.jpg", "http:U002FU002F127.0.0.1U002Fx.jpg");
-        when(resolver.resolveExternalImage(any(), any())).thenReturn(new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(),
+        when(resolver.resolveExternalImage(any())).thenReturn(new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(),
                 List.of(), null, AccessPermission.denied(), RequiredPrivileges.of(), true));
         filter.filter(ctx);
         assertGenericError(abortResponse(), 403);

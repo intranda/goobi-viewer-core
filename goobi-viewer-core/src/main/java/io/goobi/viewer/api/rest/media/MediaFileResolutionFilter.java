@@ -53,7 +53,6 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
-import io.goobi.viewer.servlets.utils.ServletUtils;
 import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Path;
@@ -88,7 +87,7 @@ import jakarta.ws.rs.ext.Provider;
  * <li>{@link MediaFileKind#TEMP_MEDIA}: <code>folder</code>, file name parameter</li>
  * </ul>
  * The file name parameter of {@link MediaFileKind#AVATAR} routes holds the user id, that of {@link MediaFileKind#EXTERNAL_IMAGE} routes the
- * escaped image url (see {@link MediaFileResolver#resolveExternalImage(MediaRequest, String)}). A binding whose parameter is
+ * escaped image url (see {@link MediaFileResolver#resolveExternalImage(MediaRequest)}). A binding whose parameter is
  * {@link MediaFileBinding#NO_FILE_NAME} passes no file name; such routes are resolved on record level (see
  * {@link MediaFileResolver#resolve(MediaRequest)}). For {@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI}, the language is taken from the
  * path parameter <code>lang</code>, else from the query parameter <code>lang</code>, else from the locale of the request (routes that name no
@@ -261,7 +260,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      * @should pass no file name for routes that name no file
      * @should abort 400 if file name parameter is missing
      * @should take language from path then query then locale
-     * @should resolve external image with servlet path of request
+     * @should resolve external image without the host of the request
      * @should abort 403 for denied external image info json
      */
     @Override
@@ -301,8 +300,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
         try {
             ResolvedMediaFile resolved;
             try {
-                resolved = kind == MediaFileKind.EXTERNAL_IMAGE
-                        ? resolver.get().resolveExternalImage(mediaRequest, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest))
+                resolved = kind == MediaFileKind.EXTERNAL_IMAGE ? resolver.get().resolveExternalImage(mediaRequest)
                         : resolver.get().resolve(mediaRequest);
             } catch (MediaFileNotFoundException e) {
                 Optional<URI> redirect = pageRedirect(uriInfo, kind, pi, binding.param(), rawParam);
