@@ -101,6 +101,8 @@ public final class RecordImageApiChecks {
     private static final String BORN_DIGITAL_PI = "15920242";
     private static final String BORN_DIGITAL_PAGE = "01_portrait_wseeost.pdf";
     private static final Set<String> PAGE_PDF_PRIVILEGES = Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF);
+    private static final Set<String> BORN_DIGITAL_PRIVILEGES =
+            Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
 
     /** All operations of the record image routes. */
     public static final List<String> OPERATIONS = List.of(IMAGE, INFO_JSON, INFO_XML, GIF, PDF, ROOT);
@@ -572,7 +574,7 @@ public final class RecordImageApiChecks {
 
     /**
      * Checks that each part of a page pdf is decided with the privileges of its file type: a pdf file requires
-     * {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES} instead of the page pdf privileges, an image requires
+     * {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} and {@link IPrivilegeHolder#PRIV_DOWNLOAD_BORN_DIGITAL_FILES}, an image requires
      * {@link IPrivilegeHolder#PRIV_VIEW_IMAGES} and {@link IPrivilegeHolder#PRIV_DOWNLOAD_PAGE_PDF}.
      *
      * <p>For the duration of the check, a licence type for the open access condition grants only one of these privilege sets to everyone,
@@ -588,9 +590,13 @@ public final class RecordImageApiChecks {
         String bornDigital = path(BORN_DIGITAL_PI, encode(BORN_DIGITAL_PAGE), PDF);
         assertEquals(200, get(baseUri, bornDigital).status());
 
-        withOpenAccessPrivileges(Set.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), () -> {
+        withOpenAccessPrivileges(BORN_DIGITAL_PRIVILEGES, () -> {
             assertEquals(200, get(baseUri, bornDigital).status());
             assertEquals(403, get(baseUri, image).status());
+        });
+        withOpenAccessPrivileges(Set.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), () -> {
+            // Born-digital download without image viewing
+            assertEquals(403, get(baseUri, bornDigital).status());
         });
         withOpenAccessPrivileges(PAGE_PDF_PRIVILEGES, () -> {
             assertEquals(403, get(baseUri, bornDigital).status());
@@ -606,7 +612,7 @@ public final class RecordImageApiChecks {
             assertEquals(403, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, pdfPart, PDF)).status());
             assertEquals(403, get(baseUri, range).status());
         });
-        withRestrictedPrivileges(Set.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), () -> {
+        withRestrictedPrivileges(BORN_DIGITAL_PRIVILEGES, () -> {
             assertEquals(403, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, imagePart, PDF)).status());
             assertEquals(200, get(baseUri, path(MediaTestRecords.RESTRICTED_PI, pdfPart, PDF)).status());
             assertEquals(403, get(baseUri, range).status());

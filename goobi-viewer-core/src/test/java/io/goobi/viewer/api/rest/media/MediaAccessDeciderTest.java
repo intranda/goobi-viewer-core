@@ -416,12 +416,13 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see MediaAccessDecider#pagePdfPrivileges(String)
-     * @verifies require born digital privilege instead for pdf page
+     * @verifies require born digital privilege instead of page pdf privilege for pdf page
      */
     @Test
-    void pagePdfPrivileges_shouldRequireBornDigitalPrivilegeInsteadForPdfPage() {
+    void pagePdfPrivileges_shouldRequireBornDigitalPrivilegeInsteadOfPagePdfPrivilegeForPdfPage() {
         RequiredPrivileges privileges = MediaAccessDecider.pagePdfPrivileges("Anlage.PDF");
-        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.PAGE));
+        assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES },
+                privileges.getPrivileges(DocType.PAGE));
         assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES }, privileges.getPrivileges(DocType.DOWNLOAD_RESOURCE));
     }
 

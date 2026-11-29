@@ -265,7 +265,8 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(MediaTestRecords.NAME_COMMA, matches.getAllValues().get(0).indexedName());
         assertEquals(List.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF),
                 List.of(decided.getAllValues().get(0).getPrivileges(DocType.PAGE)));
-        assertEquals(List.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES), List.of(decided.getAllValues().get(1).getPrivileges(DocType.PAGE)));
+        assertEquals(List.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES),
+                List.of(decided.getAllValues().get(1).getPrivileges(DocType.PAGE)));
         assertEquals(List.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES),
                 List.of(decided.getAllValues().get(1).getPrivileges(DocType.DOWNLOAD_RESOURCE)));
     }
