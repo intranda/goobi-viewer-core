@@ -92,8 +92,8 @@ public class ExternalImageResource {
      */
     public ExternalImageResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
-            @Context ApiUrls urls, @Parameter(description = "URL of the image, with the characters / \\ | ? + escaped as U002F, U005C, U007C,"
-                    + " U003F and U002B") @PathParam("filename") String imageUrl,
+            @Context ApiUrls urls, @Parameter(description = "URL of the image (URL-encoded), with the characters / \\ | ? + escaped as U002F,"
+                    + " U005C, U007C, U003F and U002B") @PathParam("filename") String imageUrl,
             @Context ContentServerCacheManager cacheManager) {
         this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);

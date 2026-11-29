@@ -31,6 +31,13 @@ public final class MediaFiles {
     /** Name of the request context property that holds the {@link ResolvedMediaFile}. */
     public static final String PROPERTY = "io.goobi.viewer.media.resolved";
 
+    /** OpenAPI description of the file name parameter of routes whose files are listed in the index of the record. */
+    public static final String DESCRIPTION_INDEXED_FILE_NAME = "Name of the file as listed in the record's index (URL-encoded)";
+    /** OpenAPI description of the 404 response of routes whose files are listed in the index of the record. */
+    public static final String DESCRIPTION_INDEXED_FILE_NOT_FOUND = "Record not found, or the file is not listed in the record's index";
+    /** OpenAPI description of the 503 response of routes bound to the media file resolution. */
+    public static final String DESCRIPTION_INDEX_UNREACHABLE = "Index unreachable";
+
     private MediaFiles() {
     }
 

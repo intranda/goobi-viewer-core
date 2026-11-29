@@ -78,7 +78,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA)
 public class CMSMediaImageResource3 {
 
-    private static final String DESCRIPTION_400 = "Invalid filename or IIIF parameter";
+    private static final String DESCRIPTION_400 = "Invalid file name or IIIF parameter";
     private static final String DESCRIPTION_403 =
             "Always returned at present: CMS media has no record context for the PDF access check, so the PDF request filter denies every request";
     private static final String DESCRIPTION_404 = "Image not found (may be returned as text/html for filenames with non-ASCII characters)";
@@ -102,7 +102,7 @@ public class CMSMediaImageResource3 {
     public CMSMediaImageResource3(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Context ApiUrls urls,
-            @Parameter(description = "Filename of the image") @PathParam("filename") String filename,
+            @Parameter(description = "Name of the file in the CMS media folder (URL-encoded)") @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
         this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
@@ -159,7 +159,7 @@ public class CMSMediaImageResource3 {
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for this CMS media image; the"
                     + " target URL is the resource's own base URL with \"/info.json\" appended.")
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
-    @ApiResponse(responseCode = "400", description = "Invalid filename — non-image extension filenames are rejected by the fallback handler")
+    @ApiResponse(responseCode = "400", description = "Invalid file name — non-image extension filenames are rejected by the fallback handler")
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
         MediaFiles.requireForInfo(context);

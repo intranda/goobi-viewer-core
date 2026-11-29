@@ -96,9 +96,9 @@ public class RecordsFilesImageResource {
 
     private static final String DESCRIPTION_302 = "Redirect to the same operation with the page order number in the filename segment replaced by"
             + " the file name";
-    private static final String DESCRIPTION_400 = "Invalid record identifier, filename or IIIF parameter";
+    private static final String DESCRIPTION_400 = "Invalid record identifier, file name or IIIF parameter";
     private static final String DESCRIPTION_403 = "Access to the image is denied";
-    private static final String DESCRIPTION_404 = "Image or record not found";
+    private static final String DESCRIPTION_404 = "Record not found, or the image is not listed in the record's index";
 
     private final ContainerRequestContext context;
     private final HttpServletRequest request;
@@ -120,7 +120,7 @@ public class RecordsFilesImageResource {
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
-            @Parameter(description = "Filename of the image") @PathParam("filename") String filename,
+            @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
         requireValidPi(pi);
         this.context = context;
@@ -155,10 +155,11 @@ public class RecordsFilesImageResource {
                     + " as an attachment named \"{pi}_{basename}.pdf\", where {basename} is the source file name without its extension.")
     @ApiResponse(responseCode = "200", description = "PDF document",
             content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier or filename")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     // Error responses are returned as application/json even though the declared content type is application/pdf
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getPdf() throws ContentLibException {
         ResolvedMediaFile resolved = MediaFiles.require(context);
         String pi = resolved.pi();
@@ -217,8 +218,9 @@ public class RecordsFilesImageResource {
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
     // Requests with special characters in the PI may be rejected by the reverse proxy before
     // reaching the application, resulting in an HTML error page rather than JSON.
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier or filename (may be returned as text/html by the reverse proxy)")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name (may be returned as text/html by the reverse proxy)")
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
         // The redirect delivers no image data, so it is not denied
         ResolvedMediaFile resolved = MediaFiles.requireForInfo(context);
@@ -247,7 +249,9 @@ public class RecordsFilesImageResource {
     @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
-    @ApiResponse(responseCode = "404", description = "Image or record not found, or the image is not a gif file")
+    @ApiResponse(responseCode = "404",
+            description = "Record not found, the image is not listed in the record's index, or the image is not a gif file")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getGif() throws ContentLibException {
         ResolvedMediaFile resolved = MediaFiles.require(context);
         ImageDeliverySupport.requireGif(resolved);
@@ -295,6 +299,7 @@ public class RecordsFilesImageResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public Response getImage(
             @Parameter(description = "IIIF image region: full, square, x,y,w,h or pct:x,y,w,h") @PathParam("region") String region,
             @Parameter(description = "IIIF image size, e.g. max, full, w,, ,h, pct:n, w,h or !w,h") @PathParam("size") String size,
@@ -328,6 +333,7 @@ public class RecordsFilesImageResource {
     @ApiResponse(responseCode = "302", description = DESCRIPTION_302)
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public ImageInformation getInfoAsJson() throws ContentLibException {
         ResolvedMediaFile resolved = MediaFiles.requireForInfo(context);
         String indexedName = resolved.indexedNames().get(0);
@@ -363,6 +369,7 @@ public class RecordsFilesImageResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public ImageInformation getInfoAsXml() throws ContentLibException {
         ResolvedMediaFile resolved = MediaFiles.require(context);
         return support.imageInformationForXml(ImageDeliverySupport.imageSourceURI(resolved),

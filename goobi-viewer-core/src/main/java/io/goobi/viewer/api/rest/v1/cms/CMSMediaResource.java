@@ -288,6 +288,7 @@ public class CMSMediaResource {
     @Operation(tags = { "cms" }, summary = "Serve a CMS media PDF file by filename")
     @ApiResponse(responseCode = "200", description = "PDF file content",
             content = @Content(mediaType = "application/pdf"))
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "File not found")
     @MediaResourceBinding
     public static StreamingOutput getPDFMediaItemContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
@@ -311,6 +312,7 @@ public class CMSMediaResource {
     @Operation(tags = { "cms" }, summary = "Serve a CMS media SVG file by filename")
     @ApiResponse(responseCode = "200", description = "SVG image content",
             content = @Content(mediaType = "image/svg+xml"))
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "File not found")
     @MediaResourceBinding
     public static StreamingOutput getSvgContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
@@ -330,6 +332,7 @@ public class CMSMediaResource {
     @Operation(tags = { "cms" }, summary = "Serve a CMS media ICO file by filename")
     @ApiResponse(responseCode = "200", description = "ICO image content",
             content = @Content(mediaType = "image/x-icon"))
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "File not found")
     @MediaResourceBinding
     public static StreamingOutput getIcoContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
@@ -353,6 +356,7 @@ public class CMSMediaResource {
     @Operation(tags = { "cms" }, summary = "Serve a CMS media WebP file by filename")
     @ApiResponse(responseCode = "200", description = "WebP image content",
             content = @Content(mediaType = "image/webp"))
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "File not found")
     @MediaResourceBinding
     public static StreamingOutput getWebpContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
@@ -368,6 +372,7 @@ public class CMSMediaResource {
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_VIDEO)
     @Operation(tags = { "cms" }, summary = "Serve a CMS media video file by filename")
     @ApiResponse(responseCode = "200", description = "Video content streamed via HTTP range requests")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "Video file not found")
     @ApiResponse(responseCode = "500", description = "Error accessing the media resource")
     public void serveVideoContent(@Context ContainerRequestContext context) throws PresentationException, WebApplicationException {
@@ -380,6 +385,7 @@ public class CMSMediaResource {
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_AUDIO)
     @Operation(tags = { "cms" }, summary = "Serve a CMS media audio file by filename")
     @ApiResponse(responseCode = "200", description = "Audio content streamed via HTTP range requests")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "Audio file not found")
     @ApiResponse(responseCode = "500", description = "Error accessing the media resource")
     public void serveAudioContent(@Context ContainerRequestContext context) throws PresentationException, WebApplicationException {
@@ -404,6 +410,7 @@ public class CMSMediaResource {
     @Operation(tags = { "cms" }, summary = "Serve a CMS media HTML file by filename")
     @ApiResponse(responseCode = "200", description = "HTML file content",
             content = @Content(mediaType = MediaType.TEXT_HTML))
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "File not found")
     @ApiResponse(responseCode = "500", description = "Error reading the file")
     public static String getMediaItemContent(@Context ContainerRequestContext context, @Context HttpServletResponse response)

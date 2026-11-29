@@ -133,7 +133,7 @@ public class ObjectResource {
     public ObjectResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Parameter(description = "Persistent identifier of the record") @PathParam("pi") String pi,
-            @Parameter(description = "Filename of the image") @PathParam("filename") String filename) {
+            @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename) {
         RecordsFilesImageResource.requireValidPi(pi);
         this.requestContext = context;
         this.pi = pi;
@@ -158,8 +158,9 @@ public class ObjectResource {
     @Operation(summary = "Get 3D object information for a record file", tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "Object information",
             content = @Content(mediaType = MediaType.APPLICATION_JSON))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Object file not found")
+    @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
     @ApiResponse(responseCode = "500", description = "Internal error reading object information")
     public ObjectInfo getInfo(@Context HttpServletRequest request, @Context HttpServletResponse response)
             throws PresentationException, IndexUnreachableException {
@@ -203,8 +204,9 @@ public class ObjectResource {
     @Operation(summary = "Get Voyager scene description for a 3D object", tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "Voyager scene JSON",
             content = @Content(mediaType = MediaType.APPLICATION_JSON))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Object file not found")
+    @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
     @ApiResponse(responseCode = "500", description = "Error reading media directory or scene file")
     public Response getScene() {
         ResolvedMediaFile model = MediaFiles.require(requestContext);
@@ -296,8 +298,9 @@ public class ObjectResource {
     @MediaFileBinding(kind = MediaFileKind.OBJECT_3D)
     @Operation(summary = "Serve a 3D object file for a record", tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "3D object file content", content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Object file not found")
+    @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
     @ApiResponse(responseCode = "500", description = "Error reading object file")
     @MediaResourceBinding
     public StreamingOutput getObject(@Context HttpServletRequest request, @Context HttpServletResponse response) throws IOException {
@@ -329,8 +332,10 @@ public class ObjectResource {
     @Operation(summary = "Serve an auxiliary resource file for a 3D object (one subfolder level)", tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "Auxiliary resource file content",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Auxiliary file not found")
+    @ApiResponse(responseCode = "404", description = "Record not found, the model is not listed in the record's index, or the file is not a"
+            + " companion file of the model")
     @MediaFileBinding(kind = MediaFileKind.OBJECT_3D_AUX)
     @MediaResourceBinding
     public StreamingOutput getObjectResource(@Context HttpServletRequest request, @Context HttpServletResponse response, @PathParam("pi") String pi,
@@ -356,8 +361,10 @@ public class ObjectResource {
             tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "Auxiliary resource file content",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Auxiliary file not found")
+    @ApiResponse(responseCode = "404", description = "Record not found, the model is not listed in the record's index, or the file is not a"
+            + " companion file of the model")
     @MediaFileBinding(kind = MediaFileKind.OBJECT_3D_AUX)
     @MediaResourceBinding
     public StreamingOutput getObjectResource2(@Context HttpServletRequest request, @Context HttpServletResponse response, @PathParam("pi") String pi,
@@ -382,8 +389,10 @@ public class ObjectResource {
     @Operation(summary = "Serve an auxiliary resource file for a 3D object (two subfolder levels)", tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "Auxiliary resource file content",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Auxiliary file not found")
+    @ApiResponse(responseCode = "404", description = "Record not found, the model is not listed in the record's index, or the file is not a"
+            + " companion file of the model")
     @MediaFileBinding(kind = MediaFileKind.OBJECT_3D_AUX)
     @MediaResourceBinding
     public StreamingOutput getObjectResource(@Context HttpServletRequest request, @Context HttpServletResponse response, @PathParam("pi") String pi,
@@ -409,8 +418,10 @@ public class ObjectResource {
             tags = { "records", "media" })
     @ApiResponse(responseCode = "200", description = "Auxiliary resource file content",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM))
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "Auxiliary file not found")
+    @ApiResponse(responseCode = "404", description = "Record not found, the model is not listed in the record's index, or the file is not a"
+            + " companion file of the model")
     @MediaFileBinding(kind = MediaFileKind.OBJECT_3D_AUX)
     @MediaResourceBinding
     public StreamingOutput getObjectResource2(@Context HttpServletRequest request, @Context HttpServletResponse response, @PathParam("pi") String pi,

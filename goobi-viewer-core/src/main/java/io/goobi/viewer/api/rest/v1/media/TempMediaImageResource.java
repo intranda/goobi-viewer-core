@@ -99,7 +99,7 @@ public class TempMediaImageResource {
 
     private static final Logger logger = LogManager.getLogger(TempMediaImageResource.class);
 
-    private static final String DESCRIPTION_400 = "Invalid filename or IIIF parameter";
+    private static final String DESCRIPTION_400 = "Invalid file name or IIIF parameter";
     private static final String DESCRIPTION_401 = "Not authenticated as administrator";
     private static final String DESCRIPTION_403 =
             "Always returned at present: temporary media has no record context for the PDF access check, so the PDF request filter denies"
@@ -125,8 +125,7 @@ public class TempMediaImageResource {
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Parameter(description = "Temp folder name",
                     schema = @Schema(pattern = "^[A-Za-z0-9_-]+$")) @PathParam("folder") String folder,
-            @Parameter(description = "Filename of the image",
-                    schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename,
+            @Parameter(description = "Name of the file in the temporary folder (URL-encoded)") @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
         this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);

@@ -239,7 +239,6 @@ public class ApiUrls extends AbstractApiUrlManager {
 
     public static final String LOCALIZATION = "/localization";
     public static final String LOCALIZATION_VOCABS = "/vocabularies";
-    public static final String LOCALIZATION_VOCABS_FILE = "/vocabularies/{filename}";
     public static final String LOCALIZATION_TRANSLATIONS = "/translations";
 
     public static final String CMS = "/cms";

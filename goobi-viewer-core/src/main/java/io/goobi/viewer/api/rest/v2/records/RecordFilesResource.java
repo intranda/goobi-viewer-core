@@ -124,11 +124,13 @@ public class RecordFilesResource {
                     + " folder, so crowdsourcing corrections take precedence over the originally indexed file. Access requires the fulltext"
                     + " view permission for the requested page.")
     @ApiResponse(responseCode = "200", description = "ALTO document of the page", useReturnTypeSchema = true)
-    // Access-denied and not-found responses are returned as application/json even though the success content type is text/xml
+    // Error responses are returned as application/json even though the success content type is text/xml
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this fulltext file is restricted")
-    @ApiResponse(responseCode = "404", description = "ALTO file not found for the given record and filename")
+    @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getAlto(
-            @Parameter(description = "Filename of the alto document") @PathParam("filename") String filename)
+            @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename)
             throws ContentNotFoundException {
         Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
@@ -163,11 +165,13 @@ public class RecordFilesResource {
                     + " neither contains a matching file, the page's ALTO file is converted to plain text on the fly instead. Access"
                     + " requires the fulltext view permission for the requested page.")
     @ApiResponse(responseCode = "200", description = "Plain text of the page", useReturnTypeSchema = true)
-    // Access-denied and not-found responses are returned as application/json even though the success content type is text/plain
+    // Error responses are returned as application/json even though the success content type is text/plain
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this fulltext file is restricted")
-    @ApiResponse(responseCode = "404", description = "Plaintext file not found for the given record and filename")
+    @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getPlaintext(
-            @Parameter(description = "Filename containing the text") @PathParam("filename") String filename)
+            @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename)
             throws ContentNotFoundException {
         Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
@@ -199,11 +203,13 @@ public class RecordFilesResource {
                     + " generated TEI header built from the record's indexed metadata. Access requires the fulltext view permission for the"
                     + " requested page.")
     @ApiResponse(responseCode = "200", description = "TEI document of the page", useReturnTypeSchema = true)
-    // Access-denied and not-found responses are returned as application/json even though the success content type is text/xml
+    // Error responses are returned as application/json even though the success content type is text/xml
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this fulltext file is restricted")
-    @ApiResponse(responseCode = "404", description = "TEI file not found for the given record and filename")
+    @ApiResponse(responseCode = "404", description = MediaFiles.DESCRIPTION_INDEXED_FILE_NOT_FOUND)
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getTEI(
-            @Parameter(description = "Filename containing the text") @PathParam("filename") String filename)
+            @Parameter(description = MediaFiles.DESCRIPTION_INDEXED_FILE_NAME) @PathParam("filename") String filename)
             throws PresentationException, IndexUnreachableException, ContentLibException {
         Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
@@ -237,13 +243,14 @@ public class RecordFilesResource {
                     + " octet stream type. Access requires the download-original-content privilege for the record.")
     @ApiResponse(responseCode = "200", description = "Source file of the record",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
-    // Error responses (400, 403, 404) are returned as application/json even though success is application/octet-stream
-    @ApiResponse(responseCode = "400", description = "Invalid file name")
+    // Error responses are returned as application/json even though success is application/octet-stream
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or file name")
     @ApiResponse(responseCode = "403", description = "Access to this source file is restricted")
-    @ApiResponse(responseCode = "404", description = "Source file not found")
+    @ApiResponse(responseCode = "404", description = "Record not found, or the file is not in the record's source folder")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     @Produces(MediaType.APPLICATION_OCTET_STREAM)
     public Response getSourceFile(
-            @Parameter(description = "Source file name") @PathParam("filename") final String filename) {
+            @Parameter(description = "Name of the file in the record's source folder (URL-encoded)") @PathParam("filename") final String filename) {
         Path path = MediaFiles.require(requestContext).path();
         String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
@@ -288,11 +295,13 @@ public class RecordFilesResource {
                     + " name of that file. Access requires the fulltext view permission for the record.")
     @ApiResponse(responseCode = "200", description = "CMDI document of the record file",
             content = @Content(mediaType = MediaType.TEXT_XML, schema = @Schema(type = "string")))
-    // Access-denied and not-found responses are returned as application/json
+    // Error responses are returned as application/json
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier, file name or language")
     @ApiResponse(responseCode = "403", description = "Access to this file is restricted")
-    @ApiResponse(responseCode = "404", description = "CMDI file not found for the given record and filename")
+    @ApiResponse(responseCode = "404", description = "Record not found, or the file is not the record's CMDI file in the requested language")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getCMDI(
-            @Parameter(description = "Name of the CMDI file of the record in the requested language") @PathParam("filename") String filename,
+            @Parameter(description = "Name of the record's CMDI file in the requested language (URL-encoded)") @PathParam("filename") String filename,
             @Parameter(description = "Language for CMDI") @QueryParam("lang") final String lang)
             throws ContentNotFoundException {
         return builder.getCmdiDocument(MediaFiles.require(requestContext).path());
