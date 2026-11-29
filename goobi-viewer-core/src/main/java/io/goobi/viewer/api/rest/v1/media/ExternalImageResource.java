@@ -153,6 +153,7 @@ public class ExternalImageResource {
      * @throws ContentLibException if a parameter is invalid or the image does not exist
      * @should reject urls that may not be fetched with 400 or 403 on every operation without fetching them
      * @should take the own host from the configuration and not from the request
+     * @should answer an allowed host that redirects to an internal address with 404
      */
     @GET
     @Path("/{region}/{size}/{rotation}/{quality}.{format}")
@@ -176,7 +177,7 @@ public class ExternalImageResource {
             @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
             @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
-        return support.image(MediaFiles.require(context).externalUrl(), new IiifImageParameters(region, size, rotation, quality, format));
+        return support.externalImage(MediaFiles.require(context).externalUrl(), new IiifImageParameters(region, size, rotation, quality, format));
     }
 
     /**
@@ -203,7 +204,7 @@ public class ExternalImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
-        return support.imageInformation(MediaFiles.require(context).externalUrl(), resourceURI);
+        return support.externalImageInformation(MediaFiles.require(context).externalUrl(), resourceURI);
     }
 
     /**
@@ -225,7 +226,7 @@ public class ExternalImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
-        return support.imageInformationForXml(MediaFiles.require(context).externalUrl(), resourceURI);
+        return support.externalImageInformationForXml(MediaFiles.require(context).externalUrl(), resourceURI);
     }
 
     /**

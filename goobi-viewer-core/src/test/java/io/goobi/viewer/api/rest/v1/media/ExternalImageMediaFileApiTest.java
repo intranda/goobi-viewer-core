@@ -58,4 +58,13 @@ class ExternalImageMediaFileApiTest extends AbstractRestApiTest {
     void getImage_shouldTakeTheOwnHostFromTheConfigurationAndNotFromTheRequest() throws Exception {
         ExternalImageApiChecks.assertOwnHostNotTakenFromRequest(getBaseUri());
     }
+
+    /**
+     * @see ExternalImageResource#getImage(String, String, String, String, String)
+     * @verifies answer an allowed host that redirects to an internal address with 404
+     */
+    @Test
+    void getImage_shouldAnswerAnAllowedHostThatRedirectsToAnInternalAddressWith404() throws Exception {
+        ExternalImageApiChecks.assertRefusedSourceAnswersNotFound(getBaseUri());
+    }
 }

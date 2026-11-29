@@ -35,13 +35,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 
+import javax.imageio.IIOException;
+
 import org.apache.commons.lang3.StringUtils;
+import org.apache.http.ProtocolException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.jaxrs.DeliveryOptions;
 import de.unigoettingen.sub.commons.contentlib.jaxrs.IiifDelivery;
@@ -59,6 +63,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -206,6 +211,96 @@ public class ImageDeliverySupport {
      */
     public Response image(URI imageUri, IiifImageParameters iiif) throws ContentLibException {
         return delivery().image(imageUri, iiif, options());
+    }
+
+    /**
+     * Renders an image transformation of an external image like {@link #image(URI, IiifImageParameters)}, but answers a source that the content
+     * server refuses or cannot reach with a not found error instead of a server error.
+     *
+     * @param imageUri external image uri
+     * @param iiif IIIF path parameters
+     * @return a 200 response streaming the image, or a 304 response
+     * @throws ContentLibException if a parameter is invalid or the source does not exist or cannot be reached
+     */
+    public Response externalImage(URI imageUri, IiifImageParameters iiif) throws ContentLibException {
+        Response rendered;
+        try {
+            rendered = image(imageUri, iiif);
+        } catch (ContentLibException e) {
+            throw refusedSourceToNotFound(e);
+        }
+        if (!(rendered.getEntity() instanceof StreamingOutput streaming)) {
+            return rendered;
+        }
+        StreamingOutput guarded = out -> {
+            try {
+                streaming.write(out);
+            } catch (WebApplicationException e) {
+                if (e.getCause() instanceof ContentLibException cause) {
+                    throw new WebApplicationException(refusedSourceToNotFound(cause));
+                }
+                throw e;
+            }
+        };
+        return Response.fromResponse(rendered).entity(guarded).build();
+    }
+
+    /**
+     * Returns the image information of an external image like {@link #imageInformation(URI, URI)}, but answers a source that the content server
+     * refuses or cannot reach with a not found error instead of a server error.
+     *
+     * @param imageUri external image uri
+     * @param resourceUri public uri of the image, used as id
+     * @return the image information
+     * @throws ContentLibException if the source does not exist or cannot be read
+     */
+    public ImageInformation externalImageInformation(URI imageUri, URI resourceUri) throws ContentLibException {
+        try {
+            return imageInformation(imageUri, resourceUri);
+        } catch (ContentLibException e) {
+            throw refusedSourceToNotFound(e);
+        }
+    }
+
+    /**
+     * Returns the IIIF 2 image information of an external image like {@link #imageInformationForXml(URI, URI)}, but answers a source that the
+     * content server refuses or cannot reach with a not found error instead of a server error.
+     *
+     * @param imageUri external image uri
+     * @param resourceUri public uri of the image, used as id
+     * @return the image information
+     * @throws ContentLibException if the source does not exist or cannot be read
+     */
+    public ImageInformation externalImageInformationForXml(URI imageUri, URI resourceUri) throws ContentLibException {
+        try {
+            return imageInformationForXml(imageUri, resourceUri);
+        } catch (ContentLibException e) {
+            throw refusedSourceToNotFound(e);
+        }
+    }
+
+    /**
+     * Returns a not found exception without cause if the content server failed to fetch the source because it refused or could not reach it, and
+     * the given exception otherwise.
+     *
+     * <p>Fetching fails with an {@link IOException} (unknown host, refused connection, refused redirect, status other than 2xx) or a
+     * {@link ProtocolException} below the content server exception; an {@link IIOException} means the source was fetched but cannot be decoded
+     * and stays a server error. The cause is only logged, so that neither urls nor paths reach the client.
+     */
+    private static ContentLibException refusedSourceToNotFound(ContentLibException e) {
+        if (e instanceof ContentNotFoundException) {
+            return e;
+        }
+        for (Throwable cause = e.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
+            if (cause instanceof IIOException) {
+                return e;
+            }
+            if (cause instanceof IOException || cause instanceof ProtocolException) {
+                logger.warn("External image source refused or unreachable: {}: {}", cause.getClass().getSimpleName(), cause.getMessage());
+                return new ContentNotFoundException("External image source not available");
+            }
+        }
+        return e;
     }
 
     /**

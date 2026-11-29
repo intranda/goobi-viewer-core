@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.net.InetAddress;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +37,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.http.config.RegistryBuilder;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.conn.socket.ConnectionSocketFactory;
+import org.apache.http.conn.socket.PlainConnectionSocketFactory;
+import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 
+import de.unigoettingen.sub.commons.util.PublicHostPolicy;
+import de.unigoettingen.sub.commons.util.StreamUtils;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.media.RecordImageApiChecks.Answer;
 import io.goobi.viewer.controller.Configuration;
@@ -54,6 +63,8 @@ public final class ExternalImageApiChecks {
 
     /** Path of the external image routes below the API url. */
     public static final String EXTERNAL = "/images/external/";
+
+    private static final String PUBLIC_LITERAL = "93.184.216.43";
 
     private static final List<String> OPERATIONS =
             List.of(RecordImageApiChecks.IMAGE, RecordImageApiChecks.INFO_JSON, RecordImageApiChecks.INFO_XML);
@@ -155,6 +166,46 @@ public final class ExternalImageApiChecks {
                 assertTrue(response.startsWith("HTTP/1.1 403"), StringUtils.abbreviate(response, 300));
             }
             assertEquals(0, other.hits());
+        }
+    }
+
+    /**
+     * Checks that an allowed public host whose answer redirects to the loopback address is answered with 404 on the image and the information
+     * document, without disclosure, and that the internal server is never contacted.
+     *
+     * <p>The public address literal is connected to the loopback address by a resolver installed in the connection pool of the content server
+     * for the duration of the check.
+     *
+     * @param baseUri base uri of the test container
+     * @throws IOException if a request fails
+     * @throws InterruptedException if interrupted
+     * @throws ReflectiveOperationException if the connection pool of the content server cannot be replaced
+     */
+    public static void assertRefusedSourceAnswersNotFound(URI baseUri)
+            throws IOException, InterruptedException, ReflectiveOperationException {
+        Field poolField = StreamUtils.class.getDeclaredField("connectionManager");
+        poolField.setAccessible(true);
+        Object original = poolField.get(null);
+        DnsResolver resolver = host -> PUBLIC_LITERAL.equals(host)
+                ? new InetAddress[] { InetAddress.getByAddress(host, new byte[] { 127, 0, 0, 1 }) }
+                : PublicHostPolicy.DNS_RESOLVER.resolve(host);
+        PoolingHttpClientConnectionManager pool = new PoolingHttpClientConnectionManager(
+                RegistryBuilder.<ConnectionSocketFactory> create().register("http", PlainConnectionSocketFactory.getSocketFactory()).build(), null,
+                resolver);
+        poolField.set(null, pool);
+        try (CountingHttpServer internal = CountingHttpServer.serving();
+                CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
+            String name = escape("http://" + PUBLIC_LITERAL + ":" + allowed.port() + "/x.jpg");
+            List<String> failures = new ArrayList<>();
+            for (String operation : List.of(RecordImageApiChecks.IMAGE, RecordImageApiChecks.INFO_JSON)) {
+                check(baseUri, EXTERNAL + name + operation, 404, failures);
+            }
+            assertTrue(failures.isEmpty(), String.join("\n", failures));
+            assertTrue(allowed.hits() > 0);
+            assertEquals(0, internal.hits());
+        } finally {
+            poolField.set(null, original);
+            pool.close();
         }
     }
 
