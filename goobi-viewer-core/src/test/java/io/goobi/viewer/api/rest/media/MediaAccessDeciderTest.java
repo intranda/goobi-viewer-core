@@ -38,6 +38,7 @@ import java.lang.reflect.Method;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -226,6 +227,44 @@ class MediaAccessDeciderTest extends AbstractDatabaseAndSolrEnabledTest {
                 .contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
         assertFalse(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("square", "100,"), limitConfig(UNZOOMED_MAX_WIDTH))
                 .contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+    }
+
+    /**
+     * @see MediaAccessDecider#isThumbnailRequest(String, String, int)
+     * @verifies accept full region up to max width
+     */
+    @Test
+    void isThumbnailRequest_shouldAcceptFullRegionUpToMaxWidth() {
+        assertTrue(MediaAccessDecider.isThumbnailRequest("full", "200,", 200));
+        assertTrue(MediaAccessDecider.isThumbnailRequest("full", "!200,5000", 200));
+        assertTrue(MediaAccessDecider.isThumbnailRequest("full", "^150,", 200));
+        assertFalse(MediaAccessDecider.isThumbnailRequest("full", "201,", 200));
+    }
+
+    /**
+     * @see MediaAccessDecider#isThumbnailRequest(String, String, int)
+     * @verifies bound exact size by larger side
+     */
+    @Test
+    void isThumbnailRequest_shouldBoundExactSizeByLargerSide() throws Exception {
+        assertTrue(MediaAccessDecider.isThumbnailRequest("full", "200,150", 200));
+        assertFalse(MediaAccessDecider.isThumbnailRequest("full", "100,5000", 200));
+        assertFalse(decider.requiredPrivileges(MediaFileKind.PAGE_IMAGE, imageMethod(), iiif("full", "100,5000"), limitConfig(UNZOOMED_MAX_WIDTH))
+                .contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS));
+    }
+
+    /**
+     * @see MediaAccessDecider#isThumbnailRequest(String, String, int)
+     * @verifies reject other regions and sizes without width
+     */
+    @Test
+    void isThumbnailRequest_shouldRejectOtherRegionsAndSizesWithoutWidth() {
+        for (String[] request : List.of(new String[] { "FULL", "100," }, new String[] { "square", "100," },
+                new String[] { "0,0,10,10", "100," }, new String[] { null, "100," }, new String[] { "full", ",100" },
+                new String[] { "full", "max" }, new String[] { "full", "pct:1" }, new String[] { "full", null },
+                new String[] { "full", "" }, new String[] { "full", "nonsense" })) {
+            assertFalse(MediaAccessDecider.isThumbnailRequest(request[0], request[1], 200), Arrays.toString(request));
+        }
     }
 
     /**

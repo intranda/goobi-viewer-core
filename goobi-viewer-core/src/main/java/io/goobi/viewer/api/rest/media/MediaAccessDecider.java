@@ -230,10 +230,10 @@ public class MediaAccessDecider {
             size = SIZE_MAX;
         }
 
-        OptionalInt width = requestedWidth(size);
-        if (REGION_FULL.equalsIgnoreCase(region) && width.isPresent() && width.getAsInt() <= config.getThumbnailImageAccessMaxWidth()) {
+        if (isThumbnailRequest(region, size, config.getThumbnailImageAccessMaxWidth())) {
             return RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
         }
+        OptionalInt width = requestedWidth(size);
         int maxUnzoomedWidth = config.getUnzoomedImageAccessMaxWidth();
         if (maxUnzoomedWidth > 0 && (!(REGION_FULL.equals(region) || REGION_SQUARE.equals(region)) || width.isEmpty()
                 || width.getAsInt() > maxUnzoomedWidth)) {
@@ -259,6 +259,36 @@ public class MediaAccessDecider {
         }
         Path path = resourceMethod.getAnnotation(Path.class);
         return path != null && GIF_RESOURCE_PATH.equals(path.value());
+    }
+
+    /**
+     * Checks whether a IIIF image request asks for a thumbnail: the full region at a size not larger than the given bound.
+     *
+     * <p>The size bounds the width; an exact size <code>w,h</code>, which may distort the image, is bounded by the larger of both values.
+     * The region is compared case-sensitively, as the image server reads it.
+     *
+     * @param region decoded IIIF region parameter; may be null
+     * @param size decoded IIIF size parameter; may be null
+     * @param maxSize largest width (or, for an exact size, largest side) of a thumbnail in pixels
+     * @return true if the request is a thumbnail request
+     * @should accept full region up to max width
+     * @should bound exact size by larger side
+     * @should reject other regions and sizes without width
+     */
+    public static boolean isThumbnailRequest(String region, String size, int maxSize) {
+        if (!REGION_FULL.equals(region) || size == null) {
+            return false;
+        }
+        try {
+            Scale scale = Scale.getScaleMethod(size);
+            int bound = Integer.parseInt(scale.getWidth());
+            if (scale instanceof Scale.ScaleExact) {
+                bound = Math.max(bound, Integer.parseInt(scale.getHeight()));
+            }
+            return bound <= maxSize;
+        } catch (NumberFormatException | IllegalRequestException | ServiceNotImplementedException e) {
+            return false;
+        }
     }
 
     /**

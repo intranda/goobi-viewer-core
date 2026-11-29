@@ -25,14 +25,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
-import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.media.MediaAccessDecider;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -125,30 +122,16 @@ public final class FilterTools {
     }
 
     /**
-     * Check if the request contains a size and region parameter (and is this a IIIF image request) and if so whether they describe a request for a
-     * full image not larger than {@link Configuration#getThumbnailImageAccessMaxWidth()}.
+     * Checks whether the request is a IIIF image request for a thumbnail, as decided by
+     * {@link MediaAccessDecider#isThumbnailRequest(String, String, int)} with {@link Configuration#getThumbnailImageAccessMaxWidth()}.
      *
      * @param servletRequest The servlet request for the resource
      * @return true if the request is for a IIIF image resource which is considered a thumbnail
      */
     public static boolean isThumbnail(HttpServletRequest servletRequest) {
-
         String size = (String) servletRequest.getAttribute("iiif-size");
         String region = (String) servletRequest.getAttribute("iiif-region");
-
-        if (StringUtils.isAnyBlank(size, region)) {
-            return false;
-        }
-
-        int imageWidth = Integer.MAX_VALUE;
-        try {
-            Scale scale = Scale.getScaleMethod(size);
-            imageWidth = Integer.parseInt(scale.getWidth());
-        } catch (NumberFormatException | IllegalRequestException | NullPointerException | ServiceNotImplementedException e) {
-            //no image width, assume large image
-        }
-
-        return "full".equalsIgnoreCase(region) && imageWidth <= DataManager.getInstance().getConfiguration().getThumbnailImageAccessMaxWidth();
+        return MediaAccessDecider.isThumbnailRequest(region, size, DataManager.getInstance().getConfiguration().getThumbnailImageAccessMaxWidth());
     }
 
     /**
