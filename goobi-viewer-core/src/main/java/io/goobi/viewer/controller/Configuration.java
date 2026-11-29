@@ -189,7 +189,7 @@ public class Configuration extends AbstractConfiguration {
      * Field lists of the metadata roles overridden in the configuration; roles that are not overridden are absent. Null means not yet read;
      * reset on config reload and on {@link #overrideValue(String, Object)} for {@code metadataRoles} paths.
      */
-    private volatile Map<MetadataRole, List<String>> metadataRoleOverrides;
+    private volatile Map<MetadataRole, List<String>> metadataRoleOverrides; //NOSONAR S3077: holds an unmodifiable map, safely published via volatile
 
     /** Guards the "deprecated flat facet config" ERROR so it is logged at most once per Configuration instance. */
     private volatile boolean legacyFacetConfigLogged = false;
