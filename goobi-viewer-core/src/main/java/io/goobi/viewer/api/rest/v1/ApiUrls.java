@@ -260,9 +260,9 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String CMS_MEDIA_FILES_FILE_ICO = "/files/{filename: [^\\/]*\\.([iI][cC][oO])}";
     public static final String CMS_MEDIA_FILES_FILE_WEBP = "/files/{filename: [^\\/]*\\.([wW][eE][bB][pP])}";
     public static final String CMS_MEDIA_FILES_FILE_AUDIO =
-            "/files/{filename: .*\\.([mM][pP]3|[mM][pP][eE][gG]|[wW][aA][vV]|[oO][gG][gG]|[wW][mM][aA])}";
+            "/files/{filename: [^\\/]*\\.([mM][pP]3|[mM][pP][eE][gG]|[wW][aA][vV]|[oO][gG][gG]|[wW][mM][aA])}";
     public static final String CMS_MEDIA_FILES_FILE_VIDEO =
-            "/files/{filename: .*\\.([mM][pP]4|[mM][pP][eE][gG]4|[aA][vV][iI]|[mM][oO][vV]|[wW][mM][vV])}";
+            "/files/{filename: [^\\/]*\\.([mM][pP]4|[mM][pP][eE][gG]4|[aA][vV][iI]|[mM][oO][vV]|[wW][mM][vV])}";
     public static final String CMS_MEDIA_FILES_FILE_IMAGE =
             "/cms/media/files/{filename: [^\\/]*\\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}";
     public static final String CMS_MEDIA_FILES_FILE_IMAGE_IIIF = "/{region}/{size}/{rotation}/{quality}.{format}";

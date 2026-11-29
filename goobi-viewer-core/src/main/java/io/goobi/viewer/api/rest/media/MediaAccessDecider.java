@@ -89,7 +89,7 @@ import jakarta.ws.rs.Path;
  * <tr><td>SOURCE</td><td>DOWNLOAD_ORIGINAL_CONTENT</td><td>record</td></tr>
  * <tr><td>EXTERNAL_RESOURCE</td><td>DOWNLOAD_BORN_DIGITAL_FILES</td><td>record</td></tr>
  * <tr><td>MEI</td><td>DOWNLOAD_METADATA</td><td>record</td></tr>
- * <tr><td>CMS_MEDIA, TEMP_MEDIA, AVATAR</td><td>none</td><td>decided by the bindings of the route</td></tr>
+ * <tr><td>CMS_MEDIA, CMS_MEDIA_FILE, TEMP_MEDIA, AVATAR</td><td>none</td><td>decided by the bindings of the route</td></tr>
  * </table>
  */
 public class MediaAccessDecider {
@@ -190,7 +190,7 @@ public class MediaAccessDecider {
             case SOURCE -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_ORIGINAL_CONTENT);
             case EXTERNAL_RESOURCE -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES);
             case MEI -> RequiredPrivileges.of(IPrivilegeHolder.PRIV_DOWNLOAD_METADATA);
-            case CMS_MEDIA, TEMP_MEDIA, AVATAR -> RequiredPrivileges.of();
+            case CMS_MEDIA, CMS_MEDIA_FILE, TEMP_MEDIA, AVATAR -> RequiredPrivileges.of();
             case EXTERNAL_IMAGE -> throw new IllegalArgumentException("External images are not resolved by the media file resolver");
         };
     }

@@ -97,7 +97,7 @@ public class MediaFileResolver {
     /** Kinds whose files are streamed without following symbolic links. */
     private static final Set<MediaFileKind> STREAMED_WITHOUT_SYMLINKS =
             Set.of(MediaFileKind.SOURCE, MediaFileKind.MEDIA_DOWNLOAD, MediaFileKind.EXTERNAL_RESOURCE, MediaFileKind.OBJECT_3D,
-                    MediaFileKind.OBJECT_3D_AUX);
+                    MediaFileKind.OBJECT_3D_AUX, MediaFileKind.CMS_MEDIA_FILE);
     /** MIME subtypes of audio and video files by extension, for documents that name no MIME type. */
     private static final Map<String, String> MEDIA_SUBTYPES_BY_EXTENSION = Map.ofEntries(Map.entry("mp3", "mpeg"), Map.entry("mpga", "mpeg"),
             Map.entry("ogg", "ogg"), Map.entry("oga", "ogg"), Map.entry("opus", "ogg"), Map.entry("ogv", "ogg"), Map.entry("wav", "wav"),
@@ -106,6 +106,9 @@ public class MediaFileResolver {
     /** Kinds whose routes may name no file; see {@link #resolve(MediaRequest)}. */
     private static final Set<MediaFileKind> RECORD_LEVEL_KINDS =
             Set.of(MediaFileKind.ALTO, MediaFileKind.PLAINTEXT, MediaFileKind.TEI, MediaFileKind.CMDI, MediaFileKind.MEI);
+    /** Base name of the avatar file of a user, followed by the user id. */
+    private static final String AVATAR_BASE_NAME_PREFIX = "user_";
+    private static final Pattern USER_ID = Pattern.compile("\\d{1,19}");
     /** Kinds whose file is chosen by the language of the request. */
     private static final Set<MediaFileKind> LANGUAGE_KINDS = Set.of(MediaFileKind.TEI, MediaFileKind.CMDI);
     private static final Pattern LANGUAGE_CODE = Pattern.compile("[a-z]{2,3}");
@@ -200,6 +203,11 @@ public class MediaFileResolver {
      *
      * <p>{@link MediaFileKind#EXTERNAL_RESOURCE} files are confined to the folder of their task, which must not be a symbolic link.
      *
+     * <p>Files of kinds that do not belong to a record ({@link MediaFileKind#CMS_MEDIA}, {@link MediaFileKind#CMS_MEDIA_FILE},
+     * {@link MediaFileKind#TEMP_MEDIA}, {@link MediaFileKind#AVATAR}) are confined to their folder; access to them is always granted and zooming
+     * allowed, since no record license applies to them. An {@link MediaFileKind#AVATAR} request names the user id instead of a file: the file
+     * is the first file of the avatar folder, sorted by name, whose base name is <code>user_&lt;id&gt;</code>.
+     *
      * <p>A {@link MediaFileKind#OBJECT_3D} model is looked up in the media folder of the record, else in its companion folder
      * <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code>.
      *
@@ -238,6 +246,11 @@ public class MediaFileResolver {
      * @should derive media download privilege from requested name
      * @should decide each part of page pdf with the privileges of its file type
      * @should resolve cms media in its folder
+     * @should resolve streamed cms media files with the file profile
+     * @should throw not found for symlinked streamed cms media file
+     * @should resolve avatar by user id
+     * @should throw invalid name for avatar request without numeric user id
+     * @should throw not found for user without avatar
      * @should throw illegal argument exception for external image
      * @should require image privileges without pdf download for pdf page image on image routes of both api versions
      * @should resolve plain text requested by alto name to stored text file
@@ -1139,13 +1152,34 @@ public class MediaFileResolver {
     private static ResolvedMediaFile resolveUnscoped(MediaRequest req, List<String> segments) throws IOException {
         Configuration config = DataManager.getInstance().getConfiguration();
         for (String folderName : req.kind().folderNames(config)) {
-            Optional<Path> path = MediaPaths.confine(Paths.get(config.getViewerHome(), folderName), segments);
-            if (path.isPresent()) {
-                return new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, segments)), List.of(path.get()), null,
-                        AccessPermission.granted(), RequiredPrivileges.of(), true);
+            Path folder = Paths.get(config.getViewerHome(), folderName);
+            List<List<String>> candidates = req.kind() == MediaFileKind.AVATAR ? avatarFileNames(folder, segments.get(0)) : List.of(segments);
+            for (List<String> names : candidates) {
+                Optional<Path> path = MediaPaths.confine(folder, names);
+                if (path.isPresent()) {
+                    return requireNoSymlink(new ResolvedMediaFile(req.pi(), req.kind(), List.of(String.join(NAME_SEPARATOR_PATH, names)),
+                            List.of(path.get()), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+                }
             }
         }
         throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+    }
+
+    /**
+     * Returns the names in the avatar folder whose base name is that of the avatar file of a user, sorted by name.
+     *
+     * @param folder avatar folder
+     * @param userId requested user id
+     * @return the names, each as single segment; empty if the user has no avatar file
+     * @throws InvalidMediaFileNameException if the user id is not numeric
+     * @throws IOException if the folder cannot be read
+     */
+    private static List<List<String>> avatarFileNames(Path folder, String userId) throws IOException {
+        if (!USER_ID.matcher(userId).matches()) {
+            throw new InvalidMediaFileNameException("User id is not numeric");
+        }
+        String baseName = AVATAR_BASE_NAME_PREFIX + userId;
+        return MediaPaths.listNames(folder).stream().filter(name -> FilenameUtils.getBaseName(name).equals(baseName)).map(List::of).toList();
     }
 
     private static String extension(String fileName) {

@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v1.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -105,22 +104,24 @@ class TempMediaImageCharacterizationTest extends AbstractRestApiTest {
     void getImage_shouldReturn401WithoutAdministrator() {
         try (Response response = request(BASE_URL + SMALL_IMAGE).get()) {
             assertEquals(401, response.getStatus());
-            assertEquals("text/plain;charset=UTF-8", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
+            // The media file resolution answers errors of its routes with a fixed JSON message
+            assertEquals("application/json", response.getHeaderString(HttpHeaders.CONTENT_TYPE));
             assertEquals("no-store", response.getHeaderString(HttpHeaders.CACHE_CONTROL));
         }
     }
 
     /**
-     * With a configured maximum width for unzoomed images, image information without a resolved record file offers no zoom.
+     * With a configured maximum width for unzoomed images, image information of files that belong to no record still offers zoom: no record
+     * license restricts them.
      *
      * @see TempMediaImageResource#getInfoAsJson()
-     * @verifies return info without tiles for administrator when unzoomed image width is limited
+     * @verifies return info with tiles for administrator when unzoomed image width is limited
      */
     @Test
-    void getInfoAsJson_shouldReturnInfoWithoutTilesForAdministratorWhenUnzoomedImageWidthIsLimited() {
+    void getInfoAsJson_shouldReturnInfoWithTilesForAdministratorWhenUnzoomedImageWidthIsLimited() {
         try (Response response = request(BASE_URL + "/info.json").header("Authorization", "Bearer " + ADMIN_TOKEN).get()) {
             assertEquals(200, response.getStatus());
-            assertFalse(response.readEntity(String.class).contains("\"tiles\""));
+            assertTrue(response.readEntity(String.class).contains("\"tiles\""));
         }
     }
 

@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v2.cms;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -140,17 +139,18 @@ class CMSMediaCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * With a configured maximum width for unzoomed images, image information without a resolved record file offers no zoom.
+     * With a configured maximum width for unzoomed images, image information of files that belong to no record still offers zoom: no record
+     * license restricts them.
      *
      * @see CMSMediaImageResource3#getInfoAsJson()
-     * @verifies return info without tiles when unzoomed image width is limited
+     * @verifies return info with tiles when unzoomed image width is limited
      */
     @Test
-    void getInfoAsJson_shouldReturnInfoWithoutTilesWhenUnzoomedImageWidthIsLimited() {
+    void getInfoAsJson_shouldReturnInfoWithTilesWhenUnzoomedImageWidthIsLimited() {
         assertTrue(DataManager.getInstance().getConfiguration().getUnzoomedImageAccessMaxWidth() > 0);
         try (Response response = get(FILES + NAME_JPEG + "/info.json")) {
             assertEquals(200, response.getStatus());
-            assertFalse(response.readEntity(String.class).contains("\"tiles\""));
+            assertTrue(response.readEntity(String.class).contains("\"tiles\""));
         }
     }
 

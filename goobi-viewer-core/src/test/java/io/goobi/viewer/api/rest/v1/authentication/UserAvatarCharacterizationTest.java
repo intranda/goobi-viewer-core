@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.v1.authentication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -97,16 +96,17 @@ class UserAvatarCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * With a configured maximum width for unzoomed images, image information without a resolved record file offers no zoom.
+     * With a configured maximum width for unzoomed images, image information of files that belong to no record still offers zoom: no record
+     * license restricts them.
      *
      * @see UserAvatarResource#getInfoAsJson()
-     * @verifies return info without tiles when unzoomed image width is limited
+     * @verifies return info with tiles when unzoomed image width is limited
      */
     @Test
-    void getInfoAsJson_shouldReturnInfoWithoutTilesWhenUnzoomedImageWidthIsLimited() {
+    void getInfoAsJson_shouldReturnInfoWithTilesWhenUnzoomedImageWidthIsLimited() {
         try (Response response = get(AVATAR_URL + "/info.json")) {
             assertEquals(200, response.getStatus());
-            assertFalse(response.readEntity(String.class).contains("\"tiles\""));
+            assertTrue(response.readEntity(String.class).contains("\"tiles\""));
         }
     }
 

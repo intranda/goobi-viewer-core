@@ -86,7 +86,8 @@ import jakarta.ws.rs.ext.Provider;
  * <li>{@link MediaFileKind#EXTERNAL_RESOURCE}: <code>taskId</code>, file name parameter (the path below the task folder)</li>
  * <li>{@link MediaFileKind#TEMP_MEDIA}: <code>folder</code>, file name parameter</li>
  * </ul>
- * A binding whose parameter is {@link MediaFileBinding#NO_FILE_NAME} passes no file name; such routes are resolved on record level (see
+ * The file name parameter of {@link MediaFileKind#AVATAR} routes holds the user id. A binding whose parameter is
+ * {@link MediaFileBinding#NO_FILE_NAME} passes no file name; such routes are resolved on record level (see
  * {@link MediaFileResolver#resolve(MediaRequest)}). For {@link MediaFileKind#TEI} and {@link MediaFileKind#CMDI}, the language is taken from the
  * path parameter <code>lang</code>, else from the query parameter <code>lang</code>, else from the locale of the request (routes that name no
  * file) or the viewer locale of the session (file routes).

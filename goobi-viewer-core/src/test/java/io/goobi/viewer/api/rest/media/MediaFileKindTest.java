@@ -37,8 +37,8 @@ import io.goobi.viewer.controller.Configuration;
 class MediaFileKindTest extends AbstractTest {
 
     private static final Set<MediaFileKind> NOT_INDEXED = Set.of(MediaFileKind.TEI, MediaFileKind.CMDI, MediaFileKind.MEI, MediaFileKind.SOURCE,
-            MediaFileKind.OBJECT_3D_AUX, MediaFileKind.EXTERNAL_RESOURCE, MediaFileKind.CMS_MEDIA, MediaFileKind.TEMP_MEDIA, MediaFileKind.AVATAR,
-            MediaFileKind.EXTERNAL_IMAGE);
+            MediaFileKind.OBJECT_3D_AUX, MediaFileKind.EXTERNAL_RESOURCE, MediaFileKind.CMS_MEDIA, MediaFileKind.CMS_MEDIA_FILE,
+            MediaFileKind.TEMP_MEDIA, MediaFileKind.AVATAR, MediaFileKind.EXTERNAL_IMAGE);
 
     /**
      * @see MediaFileKind#indexFields()
@@ -90,7 +90,8 @@ class MediaFileKindTest extends AbstractTest {
 
     @Test
     void recordScoped_shouldBeFalseOnlyForCmsTempAvatarAndExternalImage() {
-        Set<MediaFileKind> global = Set.of(MediaFileKind.CMS_MEDIA, MediaFileKind.TEMP_MEDIA, MediaFileKind.AVATAR, MediaFileKind.EXTERNAL_IMAGE);
+        Set<MediaFileKind> global = Set.of(MediaFileKind.CMS_MEDIA, MediaFileKind.CMS_MEDIA_FILE, MediaFileKind.TEMP_MEDIA, MediaFileKind.AVATAR,
+                MediaFileKind.EXTERNAL_IMAGE);
         for (MediaFileKind kind : MediaFileKind.values()) {
             assertEquals(!global.contains(kind), kind.recordScoped(), kind.name());
         }
@@ -114,6 +115,7 @@ class MediaFileKindTest extends AbstractTest {
         assertEquals(List.of(config.getVttFolder()), MediaFileKind.TRANSCRIPT_VTT.folderNames(config));
         assertEquals(List.of(config.getDownloadFolder("resource")), MediaFileKind.EXTERNAL_RESOURCE.folderNames(config));
         assertEquals(List.of("cmsMediaFolder_value"), MediaFileKind.CMS_MEDIA.folderNames(config));
+        assertEquals(List.of("cmsMediaFolder_value"), MediaFileKind.CMS_MEDIA_FILE.folderNames(config));
         assertEquals(List.of(config.getTempMediaFolder()), MediaFileKind.TEMP_MEDIA.folderNames(config));
         assertEquals(List.of(config.getUserAvatarFolder()), MediaFileKind.AVATAR.folderNames(config));
         assertTrue(MediaFileKind.EXTERNAL_IMAGE.folderNames(config).isEmpty());

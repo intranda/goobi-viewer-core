@@ -42,16 +42,18 @@ import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.CacheUtils;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
-import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
@@ -78,12 +80,15 @@ import jakarta.ws.rs.core.StreamingOutput;
  * REST resource for serving user avatar images through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as
  * original gif.
  *
- * <p>Avatars are uploaded through the user profile page only; this resource has no upload method.
+ * <p>Avatars are uploaded through the user profile page only; this resource has no upload method. The avatar file of the user is resolved in
+ * the avatar folder by the media file resolution filter before a method runs (see {@link MediaFileBinding}); the methods only deliver the
+ * resolved file.
  *
  * @author Florian Alpers
  */
 @jakarta.ws.rs.Path(USERS_USER_AVATAR_IMAGE)
 @CORSBinding
+@MediaFileBinding(kind = MediaFileKind.AVATAR, param = "userId")
 public class UserAvatarResource {
 
     @Context
@@ -99,12 +104,11 @@ public class UserAvatarResource {
     private static final String DESCRIPTION_400 = "Invalid user ID or IIIF parameter";
     private static final String DESCRIPTION_404 = "No avatar found for the given user";
 
+    private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
     private final ContentServerCacheManager cacheManager;
 
-    private URI imageURI;
     private URI resourceURI;
-    private ContentLibException initializationException;
 
     /**
      * Creates a new UserAvatarResource instance.
@@ -114,7 +118,6 @@ public class UserAvatarResource {
      * @param response current HTTP servlet response
      * @param userId database ID of the user
      * @param cacheManager content server cache manager
-     * @throws WebApplicationException if the user has no avatar file
      * @throws ViewerConfigurationException if the API manager is not configured
      * @should not extend the content server image resource
      */
@@ -124,20 +127,13 @@ public class UserAvatarResource {
             @Context HttpServletResponse response,
             @Parameter(description = "User id",
                     schema = @Schema(minimum = "1", maximum = "9223372036854775807")) @PathParam("userId") Long userId,
-            @Context ContentServerCacheManager cacheManager) throws WebApplicationException, ViewerConfigurationException {
-        try {
-            this.imageURI = ImageLocator.resolveImageUri("", ImageLocator.decode(getMediaFileUrl(userId).toString()));
-        } catch (IllegalRequestException e) {
-            this.initializationException = e;
-        }
+            @Context ContentServerCacheManager cacheManager) throws ViewerConfigurationException {
+        this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
         this.cacheManager = cacheManager;
         AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
         if (urls == null) {
             throw new ViewerConfigurationException("Could not initioalize API manager, check configuration.");
-        }
-        if (this.imageURI != null) {
-            request.setAttribute("filename", this.imageURI.toString());
         }
         String requestUrl = request.getRequestURI();
         String baseImageUrl = urls.path(ApiUrls.USERS_USER_AVATAR_IMAGE).params(userId).build();
@@ -218,7 +214,7 @@ public class UserAvatarResource {
     // 500 is returned by ContentLib when the avatar image file cannot be read (e.g. corrupt file)
     @ApiResponse(responseCode = "500", description = "Error reading avatar image")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        throwInitializationException();
+        MediaFiles.requireForInfo(context);
         return support.redirectToInfo(resourceURI);
     }
 
@@ -240,8 +236,7 @@ public class UserAvatarResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getGif() throws ContentLibException {
-        throwInitializationException();
-        return support.originalFile(imageURI);
+        return support.originalFile(ImageDeliverySupport.imageSourceURI(MediaFiles.require(context)));
     }
 
     /**
@@ -265,8 +260,7 @@ public class UserAvatarResource {
                     + " filter denies every request")
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getPdf() throws ContentLibException {
-        throwInitializationException();
-        return support.pdf(imageURI);
+        return support.pdf(ImageDeliverySupport.pdfSourceURI(MediaFiles.require(context)));
     }
 
     /**
@@ -279,6 +273,7 @@ public class UserAvatarResource {
      * @param format image format
      * @return a response streaming the image, or 304 if the client holds the current representation
      * @throws ContentLibException if a parameter is invalid or the image does not exist
+     * @should deliver avatar of user and answer other users and links outside the avatar folder with 404
      */
     @GET
     @jakarta.ws.rs.Path("/{region}/{size}/{rotation}/{quality}.{format}")
@@ -300,8 +295,8 @@ public class UserAvatarResource {
             @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
             @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
-        throwInitializationException();
-        return support.image(imageURI, new IiifImageParameters(region, size, rotation, quality, format));
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        return support.image(ImageDeliverySupport.imageSourceURI(resolved), new IiifImageParameters(region, size, rotation, quality, format));
     }
 
     /**
@@ -309,6 +304,7 @@ public class UserAvatarResource {
      *
      * @return IIIF image information
      * @throws ContentLibException if the image cannot be found or read
+     * @should return info with tiles when unzoomed image width is limited
      */
     @GET
     @jakarta.ws.rs.Path("/info.json")
@@ -324,8 +320,8 @@ public class UserAvatarResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformation(imageURI, resourceURI);
+        ResolvedMediaFile resolved = MediaFiles.requireForInfo(context);
+        return support.imageInformation(ImageDeliverySupport.imageSourceURI(resolved), resourceURI);
     }
 
     /**
@@ -346,17 +342,8 @@ public class UserAvatarResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformationForXml(imageURI, resourceURI);
-    }
-
-    /**
-     * Returns the source image uri of the avatar file.
-     *
-     * @return the image uri, or null if it could not be resolved
-     */
-    public URI getImageURI() {
-        return imageURI;
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        return support.imageInformationForXml(ImageDeliverySupport.imageSourceURI(resolved), resourceURI);
     }
 
     /**
@@ -394,12 +381,6 @@ public class UserAvatarResource {
     public static void removeFromImageCache(Path file, ContentServerCacheManager cacheManager) {
         String identifier = file.getParent().getFileName().toString() + "_" + file.getFileName().toString().replace(".", "-");
         new CacheUtils(cacheManager).deleteFromCache(identifier, true, true);
-    }
-
-    private void throwInitializationException() throws ContentLibException {
-        if (initializationException != null) {
-            throw initializationException;
-        }
     }
 
 }

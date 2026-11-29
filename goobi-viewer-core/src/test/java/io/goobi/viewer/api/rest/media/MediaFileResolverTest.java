@@ -34,11 +34,13 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -1058,6 +1060,100 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         MediaRequest escape = request(null, MediaFileKind.CMS_MEDIA, "..%2Fconfig_viewer.xml");
         assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(escape));
         assertNotFound(request(null, MediaFileKind.CMS_MEDIA, "fehlt.jpg"));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve streamed cms media files with the file profile
+     */
+    @Test
+    void resolve_shouldResolveStreamedCmsMediaFilesWithTheFileProfile() throws Exception {
+        ResolvedMediaFile pdf = resolver.resolve(request(null, MediaFileKind.CMS_MEDIA_FILE, "mediatest.pdf"));
+        assertEquals("mediatest.pdf", pdf.path().getFileName().toString());
+        assertTrue(pdf.granted());
+        assertTrue(pdf.zoomAllowed());
+        // A percent sign is allowed in files the viewer streams itself, but not in images handed to the content server
+        assertNotFound(request(null, MediaFileKind.CMS_MEDIA_FILE, "50%25.pdf"));
+        MediaRequest percentImage = request(null, MediaFileKind.CMS_MEDIA, "50%25.jpg");
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(percentImage));
+        MediaRequest traversal = request(null, MediaFileKind.CMS_MEDIA_FILE, "..%2Fconfig_viewer.pdf");
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(traversal));
+        assertNotFound(request(null, MediaFileKind.CMS_MEDIA_FILE, "..U002F..U002Fconfig_viewer.pdf"));
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found for symlinked streamed cms media file
+     */
+    @Test
+    void resolve_shouldThrowNotFoundForSymlinkedStreamedCmsMediaFile() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        Path link = Paths.get(config.getViewerHome(), config.getCmsMediaFolder()).resolve("verweis.pdf");
+        Files.createSymbolicLink(link, Path.of("mediatest.pdf"));
+        try {
+            assertNotFound(request(null, MediaFileKind.CMS_MEDIA_FILE, "verweis.pdf"));
+            // The content server reads images itself; a link within the folder stays deliverable as image
+            assertEquals(link, resolver.resolve(request(null, MediaFileKind.CMS_MEDIA, "verweis.pdf")).path());
+        } finally {
+            Files.deleteIfExists(link);
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies resolve avatar by user id
+     */
+    @Test
+    void resolve_shouldResolveAvatarByUserId() throws Exception {
+        Path avatars = avatarFolder();
+        Files.writeString(avatars.resolve("user_12.png"), "x");
+        Files.writeString(avatars.resolve("user_123.jpg"), "x");
+        ResolvedMediaFile avatar = resolver.resolve(request(null, MediaFileKind.AVATAR, "12"));
+        assertEquals("user_12.png", avatar.path().getFileName().toString());
+        assertEquals(List.of("user_12.png"), avatar.indexedNames());
+        assertTrue(avatar.granted());
+        assertTrue(avatar.zoomAllowed());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw invalid name for avatar request without numeric user id
+     */
+    @Test
+    void resolve_shouldThrowInvalidNameForAvatarRequestWithoutNumericUserId() throws Exception {
+        Files.writeString(avatarFolder().resolve("user_x.png"), "x");
+        for (String userId : List.of("x", "-1", "1.png", "..%2F1", "%2E%2E")) {
+            MediaRequest req = request(null, MediaFileKind.AVATAR, userId);
+            assertThrows(InvalidMediaFileNameException.class, () -> resolver.resolve(req), userId);
+        }
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found for user without avatar
+     */
+    @Test
+    void resolve_shouldThrowNotFoundForUserWithoutAvatar() throws Exception {
+        Path avatars = avatarFolder();
+        Path outside = Files.writeString(outsideFolder.resolve("user_14.png"), "x");
+        Files.createSymbolicLink(avatars.resolve("user_14.png"), outside);
+        Files.createDirectories(avatars.resolve("user_15"));
+        for (String userId : List.of("13", "14", "15")) {
+            assertNotFound(request(null, MediaFileKind.AVATAR, userId));
+        }
+        // A folder of the same base name does not hide the avatar file
+        Files.writeString(avatars.resolve("user_15.png"), "x");
+        assertEquals("user_15.png", resolver.resolve(request(null, MediaFileKind.AVATAR, "15")).path().getFileName().toString());
+    }
+
+    /**
+     * Points the avatar folder of the configuration to an empty folder.
+     */
+    private Path avatarFolder() throws IOException {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        Path avatars = Files.createDirectories(outsideFolder.resolve("avatars"));
+        Mockito.doReturn(Paths.get(config.getViewerHome()).toAbsolutePath().relativize(avatars).toString()).when(config).getUserAvatarFolder();
+        return avatars;
     }
 
     /**

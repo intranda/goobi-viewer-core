@@ -23,11 +23,9 @@ package io.goobi.viewer.api.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -66,8 +64,8 @@ import jakarta.ws.rs.core.Response;
  * Pins the resource URI, the image URI and the info.json redirect location of all image resources, independent of any base class.
  * The v2 classes share their simple names with the v1 classes and are therefore referenced by their qualified names.
  *
- * <p>The record image resources deliver the file that the media file resolution resolved for the request, so they have no image URI of
- * their own; their resource URI is built from the indexed file name.
+ * <p>The record, CMS, temp and avatar image resources deliver the file that the media file resolution resolved for the request, so they have
+ * no image URI of their own; the resource URI of the record image resources is built from the indexed file name.
  */
 class ImageResourceUriPinTest extends AbstractTest {
 
@@ -81,6 +79,9 @@ class ImageResourceUriPinTest extends AbstractTest {
 
     private final ContentServerCacheManager cacheManager = new ContentServerCacheManager(new NoCacheConfiguration());
     private final ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
+    private final ContainerRequestContext cmsContext = unscopedContext(MediaFileKind.CMS_MEDIA);
+    private final ContainerRequestContext tempContext = unscopedContext(MediaFileKind.TEMP_MEDIA);
+    private final ContainerRequestContext avatarContext = unscopedContext(MediaFileKind.AVATAR);
     private final HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
     private final ApiUrls urls = new ApiUrls("");
     private final io.goobi.viewer.api.rest.v2.ApiUrls urlsV2 = new io.goobi.viewer.api.rest.v2.ApiUrls("");
@@ -194,11 +195,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV1_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        var resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/" + SIMPLE_FILE), response, urls,
+        var resource = new CMSMediaImageResource(cmsContext, request("/api/v1", "/cms/media/files/" + SIMPLE_FILE), response, urls,
                 SIMPLE_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif",
-                "file:///{home}/cmsMediaFolder_value/00000001.tif",
                 "https://viewer.example.org/viewer/api/v1/cms/media/files/00000001.tif/info.json");
     }
 
@@ -207,11 +207,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV1_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        var resource = new CMSMediaImageResource(context, request("/api/v1", "/cms/media/files/IMG+2020%2003.jpg"), response, urls,
+        var resource = new CMSMediaImageResource(cmsContext, request("/api/v1", "/cms/media/files/IMG+2020%2003.jpg"), response, urls,
                 SPECIAL_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg",
-                "file:///{home}/cmsMediaFolder_value/IMG%202020%2003.jpg",
                 "https://viewer.example.org/viewer/api/v1/cms/media/files/IMG+2020%2003.jpg/info.json");
     }
 
@@ -220,11 +219,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV2_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        var resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/" + SIMPLE_FILE), response, urlsV2,
+        var resource = new CMSMediaImageResource3(cmsContext, request("/api/v2", "/cms/media/files/" + SIMPLE_FILE), response, urlsV2,
                 SIMPLE_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif",
-                "file:///{home}/cmsMediaFolder_value/00000001.tif",
                 "https://viewer.example.org/viewer/api/v2/cms/media/files/00000001.tif/info.json");
     }
 
@@ -233,11 +231,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void cmsMediaImageResourceV2_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        var resource = new CMSMediaImageResource3(context, request("/api/v2", "/cms/media/files/IMG+2020%2003.jpg"), response, urlsV2,
+        var resource = new CMSMediaImageResource3(cmsContext, request("/api/v2", "/cms/media/files/IMG+2020%2003.jpg"), response, urlsV2,
                 SPECIAL_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg",
-                "file:///{home}/cmsMediaFolder_value/IMG%202020%2003.jpg",
                 "https://viewer.example.org/viewer/api/v2/cms/media/files/IMG+2020%2003.jpg/info.json");
     }
 
@@ -246,11 +243,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void tempMediaImageResource_shouldPinUrisForSimpleFilename() throws ContentLibException {
-        TempMediaImageResource resource = new TempMediaImageResource(context, request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
+        TempMediaImageResource resource = new TempMediaImageResource(tempContext, request("/api/v1", "/temp/files/folder1/" + SIMPLE_FILE), response,
                 "folder1", SIMPLE_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif",
-                "file:///{home}/temp_media/folder1/00000001.tif",
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/00000001.tif/info.json");
     }
 
@@ -260,11 +256,10 @@ class ImageResourceUriPinTest extends AbstractTest {
      */
     @Test
     void tempMediaImageResource_shouldPinUrisForSpecialFilename() throws ContentLibException {
-        TempMediaImageResource resource = new TempMediaImageResource(context, request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg"),
+        TempMediaImageResource resource = new TempMediaImageResource(tempContext, request("/api/v1", "/temp/files/folder1/IMG+2020%2003.jpg"),
                 response, "folder1", SPECIAL_FILE, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG+2020%2003.jpg",
-                "file:///{home}/temp_media/folder1/IMG%202020%2003.jpg",
                 "http://localhost:8080/viewer/api/v1/temp/files/folder1/IMG+2020%2003.jpg/info.json");
     }
 
@@ -272,13 +267,16 @@ class ImageResourceUriPinTest extends AbstractTest {
      * Pins the URIs of the user avatar resource. The resource URI ends with a slash.
      */
     @Test
-    void userAvatarResource_shouldPinUris() throws ContentLibException, IOException, ViewerConfigurationException {
-        Path folder = Files.createDirectories(viewerHome.resolve("users/avatar"));
-        Files.createFile(folder.resolve("user_7.jpg"));
-        UserAvatarResource resource = new UserAvatarResource(context, request("/api/v1", "/users/7/avatar"), response, 7L, cacheManager);
-        assertPins(resource.getResourceURI(), resource.getImageURI(), resource.redirectToCanonicalImageInfo(),
-                "http://localhost:8080/viewer/api/v1/users/7/avatar/", "file:///{home}/users/avatar/user_7.jpg",
+    void userAvatarResource_shouldPinUris() throws ContentLibException, ViewerConfigurationException {
+        UserAvatarResource resource = new UserAvatarResource(avatarContext, request("/api/v1", "/users/7/avatar"), response, 7L, cacheManager);
+        assertResourcePins(resource.getResourceURI(), resource.redirectToCanonicalImageInfo(),
+                "http://localhost:8080/viewer/api/v1/users/7/avatar/",
                 "http://localhost:8080/viewer/api/v1/users/7/avatar/info.json");
+    }
+
+    private static void assertResourcePins(URI actualResourceUri, Response redirect, String resourceUri, String location) {
+        assertEquals(resourceUri, actualResourceUri.toString());
+        assertEquals(location, redirect.getLocation().toString());
     }
 
     private static void assertRecordPins(URI actualResourceUri, Response redirect, String resourceUri) {
@@ -293,6 +291,17 @@ class ImageResourceUriPinTest extends AbstractTest {
         ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
         Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of(indexedName),
                 List.of(Path.of("/data/media/PPN123", indexedName)), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        return ret;
+    }
+
+    /**
+     * Returns a request context carrying a granted resolution of a file that belongs to no record, as the media file resolution filter stores
+     * it.
+     */
+    private static ContainerRequestContext unscopedContext(MediaFileKind kind) {
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, kind, List.of(SIMPLE_FILE),
+                List.of(Path.of("/data", SIMPLE_FILE)), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
         return ret;
     }
 

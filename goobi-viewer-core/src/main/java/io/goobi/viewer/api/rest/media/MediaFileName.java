@@ -98,12 +98,30 @@ public final class MediaFileName {
      * @should decode file profile exactly once
      */
     public static String canonicalize(String rawEncodedSegment, Profile profile) {
-        String name = decode(rawEncodedSegment);
-        if (profile == Profile.STRICT && name.indexOf('$') >= 0) {
+        return requireValid(decode(rawEncodedSegment), profile);
+    }
+
+    /**
+     * Validates an already decoded file name with the rules of the given profile, without decoding it.
+     *
+     * <p>For names that do not come from a URL path, such as file names of multipart form fields.
+     *
+     * @param decodedName decoded file name
+     * @param profile rule set
+     * @return the unchanged name
+     * @throws InvalidMediaFileNameException if the name is missing or violates the rules
+     * @should return name unchanged without decoding
+     * @should reject forbidden input in both profiles
+     */
+    public static String requireValid(String decodedName, Profile profile) {
+        if (decodedName == null) {
+            throw new InvalidMediaFileNameException("File name is missing");
+        }
+        if (profile == Profile.STRICT && decodedName.indexOf('$') >= 0) {
             throw new InvalidMediaFileNameException("File name contains a forbidden character");
         }
-        validate(name, profile);
-        return name;
+        validate(decodedName, profile);
+        return decodedName;
     }
 
     /**

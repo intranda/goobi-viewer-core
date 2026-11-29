@@ -1,44 +1,9 @@
 # File delivering routes that are not yet bound with @MediaFileBinding: <api> <method> <path> # resource method
 # Each conversion task removes the routes it binds; the list must be empty once all routes are converted.
-v1 GET /cms/media/files/{filename: .*\.([mM][pP]3|[mM][pP][eE][gG]|[wW][aA][vV]|[oO][gG][gG]|[wW][mM][aA])} # CMSMediaResource#serveAudioContent
-v1 GET /cms/media/files/{filename: .*\.([mM][pP]4|[mM][pP][eE][gG]4|[aA][vV][iI]|[mM][oO][vV]|[wW][mM][vV])} # CMSMediaResource#serveVideoContent
-v1 GET /cms/media/files/{filename: [^\/]*\.([hH][tT][mM][lL])} # CMSMediaResource#getMediaItemContent
-v1 GET /cms/media/files/{filename: [^\/]*\.([iI][cC][oO])} # CMSMediaResource#getIcoContent
-v1 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # CMSMediaImageResource#redirectToCanonicalImageInfo
-v1 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # CMSMediaImageResource#getGif
-v1 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # CMSMediaImageResource#getPdf
-v1 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.json # CMSMediaImageResource#getInfoAsJson
-v1 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.xml # CMSMediaImageResource#getInfoAsXml
-v1 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format} # CMSMediaImageResource#getImage
-v1 GET /cms/media/files/{filename: [^\/]*\.([pP][dD][fF])} # CMSMediaResource#getPDFMediaItemContent
-v1 GET /cms/media/files/{filename: [^\/]*\.([sS][vV][gG])} # CMSMediaResource#getSvgContent
-v1 GET /cms/media/files/{filename: [^\/]*\.([wW][eE][bB][pP])} # CMSMediaResource#getWebpContent
 v1 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalImageInfo
 v1 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v1 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v1 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
-v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # TempMediaImageResource#redirectToCanonicalImageInfo
-v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # TempMediaImageResource#getGif
-v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # TempMediaImageResource#getPdf
-v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.json # TempMediaImageResource#getInfoAsJson
-v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.xml # TempMediaImageResource#getInfoAsXml
-v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format} # TempMediaImageResource#getImage
-v1 GET /users/{userId}/avatar/full.gif # UserAvatarResource#getGif
-v1 GET /users/{userId}/avatar/full.pdf # UserAvatarResource#getPdf
-v1 GET /users/{userId}/avatar/{region}/{size}/{rotation}/{quality}.{format} # UserAvatarResource#getImage
-v2 GET /cms/media/files/{filename: .*\.([mM][pP]3|[mM][pP][eE][gG]|[wW][aA][vV]|[oO][gG][gG]|[wW][mM][aA])} # CMSMediaResource#serveAudioContent
-v2 GET /cms/media/files/{filename: .*\.([mM][pP]4|[mM][pP][eE][gG]4|[aA][vV][iI]|[mM][oO][vV]|[wW][mM][vV])} # CMSMediaResource#serveVideoContent
-v2 GET /cms/media/files/{filename: [^\/]*\.([hH][tT][mM][lL])} # CMSMediaResource#getMediaItemContent
-v2 GET /cms/media/files/{filename: [^\/]*\.([iI][cC][oO])} # CMSMediaResource#getIcoContent
-v2 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # CMSMediaImageResource3#redirectToCanonicalImageInfo
-v2 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # CMSMediaImageResource3#getGif
-v2 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # CMSMediaImageResource3#getPdf
-v2 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.json # CMSMediaImageResource3#getInfoAsJson
-v2 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.xml # CMSMediaImageResource3#getInfoAsXml
-v2 GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format} # CMSMediaImageResource3#getImage
-v2 GET /cms/media/files/{filename: [^\/]*\.([pP][dD][fF])} # CMSMediaResource#getPDFMediaItemContent
-v2 GET /cms/media/files/{filename: [^\/]*\.([sS][vV][gG])} # CMSMediaResource#getSvgContent
-v2 GET /cms/media/files/{filename: [^\/]*\.([wW][eE][bB][pP])} # CMSMediaResource#getWebpContent
 v2 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalImageInfo
 v2 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v2 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml

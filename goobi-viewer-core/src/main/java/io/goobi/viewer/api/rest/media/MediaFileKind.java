@@ -60,8 +60,12 @@ public enum MediaFileKind {
     OBJECT_3D_AUX(List.of(), single(Configuration::getMediaFolder), false, false, true, true),
     EXTERNAL_RESOURCE(List.of(), c -> List.of(c.getDownloadFolder("resource")), false, false, true, true),
     MEI(List.of(), c -> List.of("mei"), false, false, false, true),
+    /** CMS media image handed to the content server. */
     CMS_MEDIA(List.of(), single(Configuration::getCmsMediaFolder), false, false, false, false),
+    /** CMS media file the viewer streams itself (pdf, svg, ico, webp, html, audio and video); stored in the same folder as {@link #CMS_MEDIA}. */
+    CMS_MEDIA_FILE(List.of(), single(Configuration::getCmsMediaFolder), false, false, false, false),
     TEMP_MEDIA(List.of(), single(Configuration::getTempMediaFolder), false, false, false, false),
+    /** Avatar image of a user; the request names the user id, not the file (see {@link MediaFileResolver#resolve(MediaRequest)}). */
     AVATAR(List.of(), single(Configuration::getUserAvatarFolder), false, false, false, false),
     EXTERNAL_IMAGE(List.of(), c -> List.of(), false, false, false, false);
 

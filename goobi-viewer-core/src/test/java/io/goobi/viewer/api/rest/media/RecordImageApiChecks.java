@@ -327,7 +327,16 @@ public final class RecordImageApiChecks {
         }
     }
 
-    private static void checkRejected(URI baseUri, String path, List<String> failures) throws IOException, InterruptedException {
+    /**
+     * Checks that a request is rejected with 400 or 404 without disclosing paths, and records a failure otherwise.
+     *
+     * @param baseUri base uri of the test container
+     * @param path raw path, optionally with query
+     * @param failures list that receives a description of each failure
+     * @throws IOException if the request fails
+     * @throws InterruptedException if interrupted
+     */
+    public static void checkRejected(URI baseUri, String path, List<String> failures) throws IOException, InterruptedException {
         Answer answer = get(baseUri, path);
         if (answer.status() != 400 && answer.status() != 404) {
             failures.add(answer.status() + " " + path + ": " + StringUtils.abbreviate(answer.text(), 200));

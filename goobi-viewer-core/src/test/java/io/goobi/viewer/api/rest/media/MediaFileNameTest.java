@@ -214,4 +214,31 @@ class MediaFileNameTest {
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("task1/../x", MediaFileName.Profile.FILE));
         assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.canonicalizePath("task1/a%2Fb", MediaFileName.Profile.FILE));
     }
+
+    /**
+     * @see MediaFileName#requireValid(String, MediaFileName.Profile)
+     * @verifies return name unchanged without decoding
+     */
+    @Test
+    void requireValid_shouldReturnNameUnchangedWithoutDecoding() {
+        assertEquals("a+b 50%25.pdf", MediaFileName.requireValid("a+b 50%25.pdf", MediaFileName.Profile.FILE));
+        assertEquals("a+b c.jpg", MediaFileName.requireValid("a+b c.jpg", MediaFileName.Profile.STRICT));
+    }
+
+    /**
+     * @see MediaFileName#requireValid(String, MediaFileName.Profile)
+     * @verifies reject forbidden input in both profiles
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "", ".", "..", "a/b", "a\\b", "a\u0000b", "a\u007Fb" })
+    void requireValid_shouldRejectForbiddenInputInBothProfiles(String name) {
+        for (MediaFileName.Profile profile : MediaFileName.Profile.values()) {
+            assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.requireValid(name, profile), profile + " " + name);
+        }
+        for (String strictOnly : List.of("a:b.jpg", "a%b.jpg", "a$b.jpg", "aU002Fb.jpg")) {
+            assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.requireValid(strictOnly, MediaFileName.Profile.STRICT), strictOnly);
+            assertEquals(strictOnly, MediaFileName.requireValid(strictOnly, MediaFileName.Profile.FILE));
+        }
+        assertThrows(InvalidMediaFileNameException.class, () -> MediaFileName.requireValid(null, MediaFileName.Profile.FILE));
+    }
 }

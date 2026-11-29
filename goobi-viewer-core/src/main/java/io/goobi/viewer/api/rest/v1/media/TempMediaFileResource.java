@@ -64,6 +64,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.goobi.viewer.api.rest.bindings.AdminLoggedInBinding;
 import io.goobi.viewer.api.rest.bindings.CSRFGuarded;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
@@ -90,6 +92,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 public class TempMediaFileResource {
 
     private static final Logger logger = LogManager.getLogger(TempMediaFileResource.class);
+
+    static final String MSG_INVALID_NAME = "Invalid folder or file name";
 
     /**
      * Maximum size in bytes accepted for a single uploaded temp-media file (2 GiB). The DC-record
@@ -138,6 +142,9 @@ public class TempMediaFileResource {
             @DefaultValue("true") @FormDataParam("enabled") boolean enabled,
             @FormDataParam("filename") String filename, @FormDataParam("file") InputStream uploadedInputStream,
             @FormDataParam("file") FormDataContentDisposition fileDetail) {
+        if (!hasValidNames(foldername)) {
+            return Response.status(Status.BAD_REQUEST).entity(errorMessage(MSG_INVALID_NAME)).build();
+        }
 
         try {
 
@@ -163,6 +170,9 @@ public class TempMediaFileResource {
                 sanitizedFilename = FileTools.sanitizeFileName(filename);
             } catch (IllegalArgumentException e) {
                 return Response.status(Status.BAD_REQUEST).entity(errorMessage("Invalid filename")).build();
+            }
+            if (!hasValidNames(sanitizedFilename)) {
+                return Response.status(Status.BAD_REQUEST).entity(errorMessage(MSG_INVALID_NAME)).build();
             }
             Path targetFile = targetDir.resolve(sanitizedFilename);
 
@@ -215,6 +225,9 @@ public class TempMediaFileResource {
     @ApiResponse(responseCode = "403", description = "Not authorized (admin login required)")
     @ApiResponse(responseCode = "500", description = "Internal error reading upload directory")
     public Response getUploadedFiles(@Parameter(description = "Target folder name") @PathParam("folder") String folder) {
+        if (!hasValidNames(folder)) {
+            return Response.status(Status.BAD_REQUEST).entity(errorMessage(MSG_INVALID_NAME)).build();
+        }
 
         try {
             CreateRecordBean bean = BeanUtils.getCreateRecordBean();
@@ -264,6 +277,9 @@ public class TempMediaFileResource {
     @ApiResponse(responseCode = "403", description = "Not authorized (admin login required)")
     @ApiResponse(responseCode = "500", description = "Internal error deleting files")
     public Response deleteUploadedFiles(@Parameter(description = "Target folder name") @PathParam("folder") String folder) {
+        if (!hasValidNames(folder)) {
+            return Response.status(Status.BAD_REQUEST).entity(errorMessage(MSG_INVALID_NAME)).build();
+        }
 
         try {
             CreateRecordBean bean = BeanUtils.getCreateRecordBean();
@@ -289,6 +305,26 @@ public class TempMediaFileResource {
         } catch (IOException e) {
             logger.error("Error deleting uploaded files for folder {}", folder, e);
             return Response.status(Status.INTERNAL_SERVER_ERROR).entity(errorMessage("Unknown error")).build();
+        }
+    }
+
+    /**
+     * Checks decoded folder and file name parameters of the write routes with the strict media file name rules, which also apply when the
+     * uploaded images are later delivered through the content server.
+     *
+     * @param names decoded folder and file names
+     * @return true if every name follows the rules
+     * @should reject traversal and escape sequences
+     * @should accept upload folder and file names
+     */
+    static boolean hasValidNames(String... names) {
+        try {
+            for (String name : names) {
+                MediaFileName.requireValid(name, MediaFileName.Profile.STRICT);
+            }
+            return true;
+        } catch (InvalidMediaFileNameException e) {
+            return false;
         }
     }
 
