@@ -80,7 +80,6 @@ public class MediaFileResolver {
     private static final String MSG_NOT_FOUND = "Requested file not found";
     private static final String PLAINTEXT_EXTENSION = ".txt";
     private static final String ALTO_EXTENSION = ".xml";
-    private static final String PDF_EXTENSION = "pdf";
     private static final String NAME_SEPARATOR_MULTI_FILE = "$";
     /** Characters the content server cannot take in the path of a page pdf file: the page separator and the plus sign. */
     private static final char[] PAGE_PDF_UNSAFE_CHARS = { '$', '+' };
@@ -410,8 +409,8 @@ public class MediaFileResolver {
      * Returns the MIME type of an audio or video file as listed in the index.
      *
      * <p>Each document of the match contributes one MIME type for every file name field of the kind that lists the file: for
-     * {@link SolrConstants#FILENAME} its {@link SolrConstants#MIMETYPE} (or, if it names none, the type the extension of the file stands for),
-     * for a format field <code>FILENAME_&lt;FORMAT&gt;</code> the main type
+     * {@link SolrConstants#FILENAME} its {@link SolrConstants#MIMETYPE} (or, if it names none or only the main type as older indexes do, the
+     * type the extension of the file stands for), for a format field <code>FILENAME_&lt;FORMAT&gt;</code> the main type
      * of the kind with the format as subtype. Only types of the main type of the kind count. The subtypes <code>mp3</code> and
      * <code>mpeg3</code> stand for <code>mpeg</code>, as the viewer builds audio urls with them.
      *
@@ -422,6 +421,7 @@ public class MediaFileResolver {
      *         lists no type of the kind for the file and none is requested
      * @throws InvalidMediaFileNameException if a subtype is requested that the index lists for the file under no type of the kind
      * @should derive type from mimetype or format field
+     * @should derive subtype from extension for bare main type
      */
     static String mediaType(MediaFileKind kind, IndexMatch match, String requestedFormat) {
         String prefix = kind == MediaFileKind.AUDIO ? MIMETYPE_PREFIX_AUDIO : MIMETYPE_PREFIX_VIDEO;
@@ -435,6 +435,9 @@ public class MediaFileResolver {
                 if (SolrConstants.FILENAME.equals(field)) {
                     if (doc.getFirstValue(SolrConstants.MIMETYPE) instanceof String mimeType) {
                         type = mimeType.trim().toLowerCase(Locale.ROOT);
+                        if (type.equals(mainType(prefix))) {
+                            type = typeByExtension(kind, prefix, match.indexedName());
+                        }
                     } else {
                         type = typeByExtension(kind, prefix, match.indexedName());
                     }
@@ -465,6 +468,14 @@ public class MediaFileResolver {
         Set<String> extensions = kind == MediaFileKind.AUDIO ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
         String subtype = MEDIA_SUBTYPES_BY_EXTENSION.get(extension);
         return extensions.contains(extension) && subtype != null ? prefix + subtype : null;
+    }
+
+    /**
+     * Returns the main type of a MIME type prefix, e.g. <code>audio</code> for <code>audio/</code>; indexes built before mid-2022 list only
+     * the main type in {@link SolrConstants#MIMETYPE}.
+     */
+    private static String mainType(String prefix) {
+        return prefix.substring(0, prefix.length() - 1);
     }
 
     private static String normalizedSubtype(String subtype) {
@@ -709,11 +720,14 @@ public class MediaFileResolver {
      * @param kind requested kind
      * @param match index match
      * @return true if the file type of the match fits the kind
+     * @should accept page images with jpe extension
+     * @should accept audio and video files with bare main mimetype
+     * @should reject bare mimetype of other main type
      */
-    private static boolean fitsKind(MediaFileKind kind, IndexMatch match) {
+    static boolean fitsKind(MediaFileKind kind, IndexMatch match) {
         String extension = extension(match.indexedName());
         return switch (kind) {
-            case PAGE_IMAGE, PAGE_PDF -> MediaPaths.IMAGE_EXTENSIONS.contains(extension) || PDF_EXTENSION.equals(extension);
+            case PAGE_IMAGE, PAGE_PDF -> MediaPaths.isPageFileName(match.indexedName());
             case AUDIO -> fitsMediaType(match, MIMETYPE_PREFIX_AUDIO, AUDIO_EXTENSIONS);
             case VIDEO -> fitsMediaType(match, MIMETYPE_PREFIX_VIDEO, VIDEO_EXTENSIONS);
             case OBJECT_3D -> MediaPaths.MODEL_EXTENSIONS.contains(extension);
@@ -722,7 +736,8 @@ public class MediaFileResolver {
     }
 
     /**
-     * Checks the MIME type of the documents; only if none of them has one, the extension of the indexed name decides.
+     * Checks the MIME type of the documents; only if none of them has one, the extension of the indexed name decides. A bare main type
+     * (e.g. <code>video</code>) fits if it is the main type of the kind.
      */
     private static boolean fitsMediaType(IndexMatch match, String mimeTypePrefix, Set<String> extensions) {
         List<String> mimeTypes = match.documents()
@@ -732,7 +747,9 @@ public class MediaFileResolver {
                 .map(String.class::cast)
                 .toList();
         if (!mimeTypes.isEmpty()) {
-            return mimeTypes.stream().anyMatch(mimeType -> mimeType.toLowerCase(Locale.ROOT).startsWith(mimeTypePrefix));
+            return mimeTypes.stream()
+                    .map(mimeType -> mimeType.trim().toLowerCase(Locale.ROOT))
+                    .anyMatch(mimeType -> mimeType.startsWith(mimeTypePrefix) || mimeType.equals(mainType(mimeTypePrefix)));
         }
         return extensions.contains(extension(match.indexedName()));
     }

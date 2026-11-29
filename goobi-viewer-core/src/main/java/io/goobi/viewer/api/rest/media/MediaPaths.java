@@ -50,8 +50,14 @@ import org.apache.commons.io.FilenameUtils;
  */
 public final class MediaPaths {
 
-    /** Extensions of image files that may stand in for an indexed file name. */
+    /**
+     * Extensions of image files that may stand in for an indexed file name. Narrower than {@link #PAGE_IMAGE_EXTENSIONS}: a stand-in is only
+     * looked for among the formats a page image folder usually holds.
+     */
     public static final Set<String> IMAGE_EXTENSIONS = Set.of("tif", "tiff", "jpg", "jpeg", "png", "jp2", "gif", "webp");
+    /** Extensions of indexed page files that the image and page pdf routes deliver, besides pdf files. */
+    public static final Set<String> PAGE_IMAGE_EXTENSIONS =
+            Set.of("tif", "tiff", "jpg", "jpeg", "jpe", "png", "jp2", "jpx", "j2k", "gif", "webp", "bmp");
     /** Extensions of 3D model files. */
     public static final Set<String> MODEL_EXTENSIONS = Set.of("obj", "ply", "stl", "fbx", "3ds", "gltf", "glb", "x3d", "x3dv", "x3db");
     /** Files loaded relative to a model file: OBJ materials and glTF buffers. */
@@ -62,6 +68,7 @@ public final class MediaPaths {
      */
     public static final Set<String> TEXTURE_EXTENSIONS = Set.of("bmp", "tga", "dds", "ktx", "ktx2", "hdr", "exr", "basis");
 
+    private static final String PDF_EXTENSION = "pdf";
     private static final String GIF_EXTENSION = ".gif";
     private static final byte[] GIF87A = "GIF87a".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] GIF89A = "GIF89a".getBytes(StandardCharsets.US_ASCII);
@@ -197,6 +204,19 @@ public final class MediaPaths {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Checks whether a file name has the extension of a page file: an image ({@link #PAGE_IMAGE_EXTENSIONS}) or a pdf file.
+     *
+     * @param fileName file name
+     * @return true if the extension, ignoring case, is one of these
+     * @should accept page images including jpe and pdf files
+     * @should reject other files
+     */
+    public static boolean isPageFileName(String fileName) {
+        String extension = FilenameUtils.getExtension(fileName).toLowerCase(Locale.ROOT);
+        return PAGE_IMAGE_EXTENSIONS.contains(extension) || PDF_EXTENSION.equals(extension);
     }
 
     /**

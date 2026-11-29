@@ -41,7 +41,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -109,8 +108,6 @@ public class AuthorizationFlowResource {
     private static final Logger logger = LogManager.getLogger(AuthorizationFlowResource.class);
 
     private static final String KEY_ORIGIN = "IIIF_origin";
-
-    private static final String PDF_EXTENSION = "pdf";
 
     /**
      * Strict RFC 6454 origin pattern: scheme://host[:port]. Accepts http/https with a DNS-label host (incl. punycode) or a bracketed IPv6 literal,
@@ -505,8 +502,7 @@ public class AuthorizationFlowResource {
                 logger.debug("Probe for an invalid file name: {}", e.getMessage());
                 return false;
             }
-            String extension = FilenameUtils.getExtension(name).toLowerCase(Locale.ROOT);
-            if (!MediaPaths.IMAGE_EXTENSIONS.contains(extension) && !PDF_EXTENSION.equals(extension)) {
+            if (!MediaPaths.isPageFileName(name)) {
                 return false;
             }
             String key = probeCacheKey("file", pi, name);

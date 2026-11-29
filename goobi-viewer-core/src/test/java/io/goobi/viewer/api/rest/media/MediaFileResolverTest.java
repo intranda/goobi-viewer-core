@@ -767,6 +767,66 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see MediaFileResolver#mediaType(MediaFileKind, IndexMatch, String)
+     * @verifies derive subtype from extension for bare main type
+     */
+    @Test
+    void mediaType_shouldDeriveSubtypeFromExtensionForBareMainType() {
+        SolrDocument audio = recordDocument("1", SolrConstants.FILENAME, "x.mp3");
+        audio.setField(SolrConstants.MIMETYPE, "audio");
+        SolrDocument video = recordDocument("2", SolrConstants.FILENAME, "y.webm");
+        video.setField(SolrConstants.MIMETYPE, " Video ");
+
+        assertEquals("audio/mpeg", MediaFileResolver.mediaType(MediaFileKind.AUDIO, new IndexMatch("x.mp3", List.of(audio)), null));
+        assertEquals("audio/mpeg", MediaFileResolver.mediaType(MediaFileKind.AUDIO, new IndexMatch("x.mp3", List.of(audio)), "mp3"));
+        assertEquals("video/webm", MediaFileResolver.mediaType(MediaFileKind.VIDEO, new IndexMatch("y.webm", List.of(video)), "webm"));
+        assertNull(MediaFileResolver.mediaType(MediaFileKind.VIDEO, new IndexMatch("x.mp3", List.of(audio)), null));
+    }
+
+    /**
+     * @see MediaFileResolver#fitsKind(MediaFileKind, IndexMatch)
+     * @verifies accept page images with jpe extension
+     */
+    @Test
+    void fitsKind_shouldAcceptPageImagesWithJpeExtension() {
+        IndexMatch match = new IndexMatch("00000001.jpe", List.of(recordDocument("1", SolrConstants.FILENAME, "00000001.jpe")));
+        assertTrue(MediaFileResolver.fitsKind(MediaFileKind.PAGE_IMAGE, match));
+        assertTrue(MediaFileResolver.fitsKind(MediaFileKind.PAGE_PDF, match));
+        assertFalse(MediaFileResolver.fitsKind(MediaFileKind.AUDIO, match));
+    }
+
+    /**
+     * @see MediaFileResolver#fitsKind(MediaFileKind, IndexMatch)
+     * @verifies accept audio and video files with bare main mimetype
+     */
+    @Test
+    void fitsKind_shouldAcceptAudioAndVideoFilesWithBareMainMimetype() {
+        SolrDocument audio = recordDocument("1", SolrConstants.FILENAME, "x.mp3");
+        audio.setField(SolrConstants.MIMETYPE, "audio");
+        SolrDocument video = recordDocument("2", SolrConstants.FILENAME, "y.mp4");
+        video.setField(SolrConstants.MIMETYPE, "video");
+
+        assertTrue(MediaFileResolver.fitsKind(MediaFileKind.AUDIO, new IndexMatch("x.mp3", List.of(audio))));
+        assertTrue(MediaFileResolver.fitsKind(MediaFileKind.VIDEO, new IndexMatch("y.mp4", List.of(video))));
+    }
+
+    /**
+     * @see MediaFileResolver#fitsKind(MediaFileKind, IndexMatch)
+     * @verifies reject bare mimetype of other main type
+     */
+    @Test
+    void fitsKind_shouldRejectBareMimetypeOfOtherMainType() {
+        SolrDocument audio = recordDocument("1", SolrConstants.FILENAME, "x.mp4");
+        audio.setField(SolrConstants.MIMETYPE, "audio");
+        SolrDocument image = recordDocument("2", SolrConstants.FILENAME, "y.mp4");
+        image.setField(SolrConstants.MIMETYPE, "image");
+
+        assertFalse(MediaFileResolver.fitsKind(MediaFileKind.VIDEO, new IndexMatch("x.mp4", List.of(audio))));
+        assertFalse(MediaFileResolver.fitsKind(MediaFileKind.VIDEO, new IndexMatch("y.mp4", List.of(image))));
+        assertFalse(MediaFileResolver.fitsKind(MediaFileKind.AUDIO, new IndexMatch("y.mp4", List.of(image))));
+    }
+
+    /**
      * @see MediaFileResolver#resolve(MediaRequest)
      * @verifies resolve 3d aux only inside model folder
      */

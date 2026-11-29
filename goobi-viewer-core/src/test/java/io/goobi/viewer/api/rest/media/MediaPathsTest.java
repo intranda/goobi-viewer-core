@@ -303,6 +303,28 @@ class MediaPathsTest {
     }
 
     /**
+     * @see MediaPaths#isPageFileName(String)
+     * @verifies accept page images including jpe and pdf files
+     */
+    @Test
+    void isPageFileName_shouldAcceptPageImagesIncludingJpeAndPdfFiles() {
+        for (String name : List.of("1.tif", "1.JPG", "1.jpe", "1.jp2", "1.jpx", "1.j2k", "1.bmp", "1.webp", "1.pdf", "1.PDF")) {
+            assertTrue(MediaPaths.isPageFileName(name), name);
+        }
+    }
+
+    /**
+     * @see MediaPaths#isPageFileName(String)
+     * @verifies reject other files
+     */
+    @Test
+    void isPageFileName_shouldRejectOtherFiles() {
+        for (String name : List.of("1.xml", "1.svg", "1.mp3", "1.obj", "1", "1.html")) {
+            assertFalse(MediaPaths.isPageFileName(name), name);
+        }
+    }
+
+    /**
      * @see MediaPaths#isCompanionFileName(String)
      * @verifies accept material buffer image and texture files
      */
