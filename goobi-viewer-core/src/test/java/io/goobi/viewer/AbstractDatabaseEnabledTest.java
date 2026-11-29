@@ -43,7 +43,7 @@ import io.goobi.viewer.dao.impl.TestEntityManagerFactoryHolder;
 public abstract class AbstractDatabaseEnabledTest extends AbstractTest {
 
     /** Number of LicenseType rows in the shared H2 test fixture. */
-    public static final int NUM_LICENSE_TYPES = 6;
+    public static final int NUM_LICENSE_TYPES = 7;
 
     /** Number of IpRange rows in the shared H2 test fixture. */
     public static final int NUM_IP_RANGES = 2;

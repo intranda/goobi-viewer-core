@@ -1114,7 +1114,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void getRecordLicenseTypes_shouldOnlyReturnNonOpenAccessLicenseTypes() throws Exception {
         List<LicenseType> licenseTypes = DataManager.getInstance().getDao().getRecordLicenseTypes();
-        assertEquals(5, licenseTypes.size());
+        assertEquals(6, licenseTypes.size());
         assertEquals(Long.valueOf(1), licenseTypes.get(0).getId());
         assertEquals(Long.valueOf(6), licenseTypes.get(4).getId());
     }
@@ -1799,7 +1799,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         List<LicenseType> ret = DataManager.getInstance().getDao().getLicenseTypes(0, 2, "name", true, null);
         assertEquals(2, ret.size());
         assertEquals(Long.valueOf(6), ret.get(0).getId());
-        assertEquals(Long.valueOf(4), ret.get(1).getId());
+        assertEquals(Long.valueOf(7), ret.get(1).getId());
         // desc
         ret = DataManager.getInstance().getDao().getLicenseTypes(0, 2, "name", false, null);
         assertEquals(2, ret.size());

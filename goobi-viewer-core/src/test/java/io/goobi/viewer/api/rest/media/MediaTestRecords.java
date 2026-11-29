@@ -61,7 +61,7 @@ public final class MediaTestRecords {
     /** Access condition of the restricted records; a licence type of the test database without privileges for anonymous users. */
     public static final String RESTRICTED_ACCESS_CONDITION = "license type 3 name";
     /** Access condition of the moving wall records; a moving wall licence type of the test database. */
-    public static final String MOVINGWALL_ACCESS_CONDITION = "restriction on access";
+    public static final String MOVINGWALL_ACCESS_CONDITION = "moving wall";
 
     public static final String NAME_SPACE = "seite 01.jpg";
     public static final String NAME_LEADING_SPACE = " 00000002.jpg";

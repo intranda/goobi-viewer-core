@@ -8,7 +8,7 @@
           <mods:titleInfo><mods:title>Mediatest Moving Wall aktiv</mods:title></mods:titleInfo>
           <mods:classification authority="ivdcc">mediatest</mods:classification>
           <mods:recordInfo><mods:recordIdentifier source="internal">mediatest_movingwall_b</mods:recordIdentifier></mods:recordInfo>
-          <mods:accessCondition type="restriction on access">2099-12-31</mods:accessCondition>
+          <mods:accessCondition type="moving wall">2099-12-31</mods:accessCondition>
         </mods:mods>
       </mets:xmlData>
     </mets:mdWrap>

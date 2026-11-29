@@ -106,7 +106,7 @@ class LicenseTypeCacheTest extends AbstractDatabaseEnabledTest {
         List<LicenseType> result = cache.getRecordLicenseTypes();
         assertTrue(result.stream().noneMatch(LicenseType::isCore));
         // Baseline from JPADAOTest#getRecordLicenseTypes_shouldOnlyReturnNonOpenAccessLicenseTypes.
-        assertEquals(5, result.size());
+        assertEquals(6, result.size());
     }
 
     /**
