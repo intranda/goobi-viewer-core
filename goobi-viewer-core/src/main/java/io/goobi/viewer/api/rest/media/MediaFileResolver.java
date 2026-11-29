@@ -95,7 +95,8 @@ public class MediaFileResolver {
     private static final String FILENAME_FIELD_PREFIX = SolrConstants.FILENAME + "_";
     /** Kinds whose files are streamed without following symbolic links. */
     private static final Set<MediaFileKind> STREAMED_WITHOUT_SYMLINKS =
-            Set.of(MediaFileKind.SOURCE, MediaFileKind.MEDIA_DOWNLOAD, MediaFileKind.EXTERNAL_RESOURCE);
+            Set.of(MediaFileKind.SOURCE, MediaFileKind.MEDIA_DOWNLOAD, MediaFileKind.EXTERNAL_RESOURCE, MediaFileKind.OBJECT_3D,
+                    MediaFileKind.OBJECT_3D_AUX);
     /** MIME subtypes of audio and video files by extension, for documents that name no MIME type. */
     private static final Map<String, String> MEDIA_SUBTYPES_BY_EXTENSION = Map.ofEntries(Map.entry("mp3", "mpeg"), Map.entry("mpga", "mpeg"),
             Map.entry("ogg", "ogg"), Map.entry("oga", "ogg"), Map.entry("opus", "ogg"), Map.entry("ogv", "ogg"), Map.entry("wav", "wav"),
@@ -198,6 +199,9 @@ public class MediaFileResolver {
      *
      * <p>{@link MediaFileKind#EXTERNAL_RESOURCE} files are confined to the folder of their task, which must not be a symbolic link.
      *
+     * <p>A {@link MediaFileKind#OBJECT_3D} model is looked up in the media folder of the record, else in its companion folder
+     * <code>&lt;media&gt;/&lt;pi&gt;/&lt;model base name&gt;/</code>.
+     *
      * @param req media request
      * @return the resolved file; access may be denied, which is no error
      * @throws InvalidMediaFileNameException if the raw name violates the canonicalization rules or a page range has more than
@@ -259,6 +263,8 @@ public class MediaFileResolver {
      * @should resolve media download of audio and video derivatives
      * @should resolve media download of image format files
      * @should accept customer file names in file profile only
+     * @should find 3d model in its companion folder
+     * @should throw not found for symlinked 3d model or companion
      */
     public ResolvedMediaFile resolve(MediaRequest req)
             throws IndexUnreachableException, PresentationException, DAOException, IOException {
@@ -736,6 +742,9 @@ public class MediaFileResolver {
             if (path.isEmpty() && imageKind) {
                 path = confineBaseNameCandidate(pi, folder, match, recordFiles);
             }
+            if (path.isEmpty() && kind == MediaFileKind.OBJECT_3D) {
+                path = MediaPaths.confine(folder, List.of(FilenameUtils.getBaseName(match.indexedName()), match.indexedName()));
+            }
             if (path.isPresent()) {
                 return Optional.of(new Located(folder, path.get()));
             }
@@ -953,6 +962,38 @@ public class MediaFileResolver {
             }
         }
         throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+    }
+
+    /**
+     * Finds the indexed 3D model of a record the same way {@link #resolve(MediaRequest)} does for {@link MediaFileKind#OBJECT_3D}, without
+     * deciding access; for routes whose access is authorized otherwise, such as writing the scene of a model as administrator.
+     *
+     * @param pi record identifier
+     * @param rawName raw, still percent-encoded model file name
+     * @return the file name of the model as listed in the index
+     * @throws InvalidMediaFileNameException if the raw name violates the canonicalization rules
+     * @throws MediaFileNotFoundException if the record lists no model of that name or the model file does not exist in its folder
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @throws IOException if the file system fails other than by a missing file; the message may contain a path and must not be exposed
+     * @should return indexed name of model
+     * @should throw not found for file other than model
+     */
+    public String findModel(String pi, String rawName) throws IndexUnreachableException, PresentationException, IOException {
+        String name = MediaFileName.canonicalize(rawName, MediaFileKind.OBJECT_3D.canonicalizationProfile());
+        if (!isValidPi(pi)) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
+        IndexMatch match = lookup.find(pi, MediaFileKind.OBJECT_3D, name, false).orElseThrow(() -> new MediaFileNotFoundException(MSG_NOT_FOUND));
+        if (!fitsKind(MediaFileKind.OBJECT_3D, match)) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
+        Optional<Located> located =
+                locateIndexedFile(pi, MediaFileKind.OBJECT_3D, match, DataManager.getInstance().getConfiguration(), new RecordFiles(pi));
+        if (located.isEmpty() || Files.isSymbolicLink(located.get().path())) {
+            throw new MediaFileNotFoundException(MSG_NOT_FOUND);
+        }
+        return match.indexedName();
     }
 
     /**

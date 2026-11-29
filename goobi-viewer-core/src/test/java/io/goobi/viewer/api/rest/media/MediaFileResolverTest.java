@@ -832,6 +832,86 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX, texture));
     }
 
+    /**
+     * Copies the 3D model and its companion files into a media folder below {@link #outsideFolder} and uses it as media folder.
+     *
+     * @return the media folder of the 3D record in the copy
+     */
+    private Path useObjectMediaCopy() throws Exception {
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Path mediaRoot = outsideFolder.resolve("media");
+        Path record = Files.createDirectories(mediaRoot.resolve(MediaTestRecords.OBJECT_PI));
+        Path companionFolder = Files.createDirectories(record.resolve(MediaTestRecords.NAME_OBJECT_FOLDER));
+        Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT_FOLDER).resolve(MediaTestRecords.NAME_OBJECT_TEXTURE),
+                companionFolder.resolve(MediaTestRecords.NAME_OBJECT_TEXTURE));
+        Mockito.doReturn(mediaRoot.toString()).when(DataManager.getInstance().getConfiguration()).getMediaFolder();
+        return record;
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies find 3d model in its companion folder
+     */
+    @Test
+    void resolve_shouldFind3dModelInItsCompanionFolder() throws Exception {
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Path record = useObjectMediaCopy();
+        Path model = record.resolve(MediaTestRecords.NAME_OBJECT_FOLDER).resolve(MediaTestRecords.NAME_OBJECT);
+        Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT), model);
+        ResolvedMediaFile resolved =
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT)));
+        assertEquals(model, resolved.path());
+        assertEquals(List.of(MediaTestRecords.NAME_OBJECT), resolved.indexedNames());
+
+        // The model next to the companion folder takes precedence
+        Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT), record.resolve(MediaTestRecords.NAME_OBJECT));
+        assertEquals(record.resolve(MediaTestRecords.NAME_OBJECT),
+                resolver.resolve(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT))).path());
+    }
+
+    /**
+     * @see MediaFileResolver#resolve(MediaRequest)
+     * @verifies throw not found for symlinked 3d model or companion
+     */
+    @Test
+    void resolve_shouldThrowNotFoundForSymlinked3dModelOrCompanion() throws Exception {
+        Path original = DataFileTools.getDataFolder(MediaTestRecords.OBJECT_PI, DataManager.getInstance().getConfiguration().getMediaFolder());
+        Path record = useObjectMediaCopy();
+        Path companionFolder = record.resolve(MediaTestRecords.NAME_OBJECT_FOLDER);
+        Path realModel = Files.copy(original.resolve(MediaTestRecords.NAME_OBJECT), record.resolve("real.obj"));
+        Files.createSymbolicLink(record.resolve(MediaTestRecords.NAME_OBJECT), realModel);
+        assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D, encode(MediaTestRecords.NAME_OBJECT)));
+        assertThrows(MediaFileNotFoundException.class, () -> resolver.findModel(MediaTestRecords.OBJECT_PI, MediaTestRecords.NAME_OBJECT));
+
+        Files.createSymbolicLink(companionFolder.resolve("link.jpg"), companionFolder.resolve(MediaTestRecords.NAME_OBJECT_TEXTURE));
+        assertNotFound(request(MediaTestRecords.OBJECT_PI, MediaFileKind.OBJECT_3D_AUX,
+                MediaTestRecords.NAME_OBJECT + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/link.jpg"));
+    }
+
+    /**
+     * @see MediaFileResolver#findModel(String, String)
+     * @verifies return indexed name of model
+     */
+    @Test
+    void findModel_shouldReturnIndexedNameOfModel() throws Exception {
+        assertEquals(MediaTestRecords.NAME_OBJECT, resolver.findModel(MediaTestRecords.OBJECT_PI, encode(MediaTestRecords.NAME_OBJECT)));
+    }
+
+    /**
+     * @see MediaFileResolver#findModel(String, String)
+     * @verifies throw not found for file other than model
+     */
+    @Test
+    void findModel_shouldThrowNotFoundForFileOtherThanModel() throws Exception {
+        for (String name : List.of(MediaTestRecords.NAME_OBJECT_TEXTURE, "andere.obj")) {
+            assertThrows(MediaFileNotFoundException.class, () -> resolver.findModel(MediaTestRecords.OBJECT_PI, name), name);
+        }
+        assertThrows(MediaFileNotFoundException.class, () -> resolver.findModel(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_OBJECT));
+        assertThrows(MediaFileNotFoundException.class, () -> resolver.findModel(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF)));
+        String escape = "..%2F" + MediaTestRecords.NAME_OBJECT;
+        assertThrows(InvalidMediaFileNameException.class, () -> resolver.findModel(MediaTestRecords.OBJECT_PI, escape));
+    }
+
     private static SolrDocument recordDocument(String iddoc, String field, String value) {
         SolrDocument doc = new SolrDocument();
         doc.setField(SolrConstants.IDDOC, iddoc);

@@ -23,17 +23,51 @@ package io.goobi.viewer.api.rest.v1.records.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.solr.SolrConstants;
 import jakarta.ws.rs.core.Response;
 
+/**
+ * Checks the access decisions of the v1 3D object routes.
+ *
+ * <p>Access to the open access 3D media test record is restricted by a licence type for the open access condition that grants no image
+ * privilege; requests are made from localhost, so full access for localhost is switched off.
+ */
 class ObjectResourceApiTest extends AbstractRestApiTest {
 
-    /** Record without index entry: the access check cannot grant anything for it. */
-    private static final String UNKNOWN_PI = "NOTINDEXED123";
+    private static final String RESTRICTED_PI = MediaTestRecords.OBJECT_PI;
+    private static final String MODEL = MediaTestRecords.NAME_OBJECT;
     private static final String OPEN_PI = "PPN743674162";
+
+    @BeforeEach
+    @Override
+    public void setUp() throws Exception {
+        super.setUp();
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
+        DataManager.getInstance().injectConfiguration(config);
+        LicenseType openAccess = new LicenseType(SolrConstants.OPEN_ACCESS_VALUE);
+        openAccess.getPrivileges().add(IPrivilegeHolder.PRIV_LIST);
+        DataManager.getInstance().getDao().addLicenseType(openAccess);
+    }
+
+    @AfterEach
+    @Override
+    public void tearDown() throws Exception {
+        DataManager.getInstance().getDao().deleteLicenseType(DataManager.getInstance().getDao().getLicenseType(SolrConstants.OPEN_ACCESS_VALUE));
+        super.tearDown();
+    }
 
     private String objectUrl(String pi, String filename) {
         return urls.path(ApiUrls.RECORDS_FILES_3D).params(pi, filename).build();
@@ -51,8 +85,7 @@ class ObjectResourceApiTest extends AbstractRestApiTest {
      */
     @Test
     void getObject_shouldReturn403IfAccessToTheFileIsDenied() {
-        assertEquals(403, getStatus(objectUrl(UNKNOWN_PI, "00000001.tif")));
-        assertEquals(403, getStatus(objectUrl(UNKNOWN_PI, "model.obj")));
+        assertEquals(403, getStatus(objectUrl(RESTRICTED_PI, MODEL)));
     }
 
     /**
@@ -70,7 +103,7 @@ class ObjectResourceApiTest extends AbstractRestApiTest {
      */
     @Test
     void getInfo_shouldReturn403IfAccessToTheFileIsDenied() {
-        assertEquals(403, getStatus(objectUrl(UNKNOWN_PI, "model.obj") + ApiUrls.RECORDS_FILES_3D_INFO));
+        assertEquals(403, getStatus(objectUrl(RESTRICTED_PI, MODEL) + ApiUrls.RECORDS_FILES_3D_INFO));
     }
 
     /**
@@ -79,7 +112,7 @@ class ObjectResourceApiTest extends AbstractRestApiTest {
      */
     @Test
     void getScene_shouldReturn403IfAccessToTheFileIsDenied() {
-        assertEquals(403, getStatus(objectUrl(UNKNOWN_PI, "model.obj") + ApiUrls.RECORDS_FILES_3D_SCENE));
+        assertEquals(403, getStatus(objectUrl(RESTRICTED_PI, MODEL) + ApiUrls.RECORDS_FILES_3D_SCENE));
     }
 
     /**
@@ -89,8 +122,10 @@ class ObjectResourceApiTest extends AbstractRestApiTest {
      */
     @Test
     void getObjectResource_shouldReturn403IfAccessToTheFileIsDenied() {
-        assertEquals(403, getStatus(objectUrl(UNKNOWN_PI, "model.obj") + "/model/texture.jpg"));
-        assertEquals(403, getStatus(objectUrl(UNKNOWN_PI, "model.obj") + "/model/sub/texture.jpg"));
+        assertEquals(403, getStatus(objectUrl(RESTRICTED_PI, MODEL) + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/"
+                + MediaTestRecords.NAME_OBJECT_TEXTURE));
+        assertEquals(403, getStatus(objectUrl(RESTRICTED_PI, MODEL) + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/"
+                + MediaTestRecords.NAME_OBJECT_MATERIAL));
     }
 
     /**

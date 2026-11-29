@@ -41,6 +41,10 @@ import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.solr.SolrConstants;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
@@ -60,7 +64,6 @@ class ObjectResourceCharacterizationTest extends AbstractRestApiTest {
     private static final String CACHE_MEDIA = "private, no-cache";
     private static final String CACHE_NO_STORE = "no-store";
     private static final String OBJECT_URL = "/records/" + MediaTestRecords.OBJECT_PI + "/files/3d/" + MediaTestRecords.NAME_OBJECT;
-    private static final String RESTRICTED_OBJECT_URL = "/records/" + MediaTestRecords.RESTRICTED_PI + "/files/3d/" + MediaTestRecords.NAME_OBJECT;
 
     @BeforeEach
     @Override
@@ -131,15 +134,16 @@ class ObjectResourceCharacterizationTest extends AbstractRestApiTest {
     }
 
     /**
-     * Pins current behaviour: a companion file requested in place of the model is checked like a page file; it is no page of the record, so access
-     * is denied.
+     * A companion file requested in place of the model is not listed as model of the record and is not found.
      *
      * @see ObjectResource#getObject(jakarta.servlet.http.HttpServletRequest, jakarta.servlet.http.HttpServletResponse)
-     * @verifies return 403 for companion file requested as object
+     * @verifies return 404 for companion file requested as object
      */
     @Test
-    void getObject_shouldReturn403ForCompanionFileRequestedAsObject() {
-        assertDenied("/records/" + MediaTestRecords.OBJECT_PI + "/files/3d/" + MediaTestRecords.NAME_OBJECT_MATERIAL);
+    void getObject_shouldReturn404ForCompanionFileRequestedAsObject() {
+        try (Response response = get("/records/" + MediaTestRecords.OBJECT_PI + "/files/3d/" + MediaTestRecords.NAME_OBJECT_MATERIAL)) {
+            assertEquals(404, response.getStatus());
+        }
     }
 
     /**
@@ -147,10 +151,18 @@ class ObjectResourceCharacterizationTest extends AbstractRestApiTest {
      * @verifies return 403 for restricted record
      */
     @Test
-    void getObject_shouldReturn403ForRestrictedRecord() {
-        for (String url : List.of(RESTRICTED_OBJECT_URL, RESTRICTED_OBJECT_URL + "/info.json",
-                RESTRICTED_OBJECT_URL + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL)) {
-            assertDenied(url);
+    void getObject_shouldReturn403ForRestrictedRecord() throws DAOException {
+        // A licence type for the open access condition restricts the open access 3D record to its privileges
+        LicenseType openAccess = new LicenseType(SolrConstants.OPEN_ACCESS_VALUE);
+        openAccess.getPrivileges().add(IPrivilegeHolder.PRIV_LIST);
+        DataManager.getInstance().getDao().addLicenseType(openAccess);
+        try {
+            for (String url : List.of(OBJECT_URL, OBJECT_URL + "/info.json",
+                    OBJECT_URL + "/" + MediaTestRecords.NAME_OBJECT_FOLDER + "/" + MediaTestRecords.NAME_OBJECT_MATERIAL)) {
+                assertDenied(url);
+            }
+        } finally {
+            DataManager.getInstance().getDao().deleteLicenseType(DataManager.getInstance().getDao().getLicenseType(SolrConstants.OPEN_ACCESS_VALUE));
         }
     }
 

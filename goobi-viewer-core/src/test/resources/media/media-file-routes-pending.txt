@@ -17,13 +17,6 @@ v1 GET /images/external/{filename} # ExternalImageResource#redirectToCanonicalIm
 v1 GET /images/external/{filename}/info.json # ExternalImageResource#getInfoAsJson
 v1 GET /images/external/{filename}/info.xml # ExternalImageResource#getInfoAsXml
 v1 GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} # ExternalImageResource#getImage
-v1 GET /records/{pi}/files/3d/{filename} # ObjectResource#getObject
-v1 GET /records/{pi}/files/3d/{filename}//{subfolder}/{subsubfolder}/{auxfilename} # ObjectResource#getObjectResource2
-v1 GET /records/{pi}/files/3d/{filename}/info.json # ObjectResource#getInfo
-v1 GET /records/{pi}/files/3d/{filename}/scene.svx.json # ObjectResource#getScene
-v1 GET /records/{pi}/files/3d/{filename}/{subfolder}//{auxfilename} # ObjectResource#getObjectResource2
-v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{auxfilename} # ObjectResource#getObjectResource
-v1 GET /records/{pi}/files/3d/{filename}/{subfolder}/{subsubfolder}/{auxfilename} # ObjectResource#getObjectResource
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} # TempMediaImageResource#redirectToCanonicalImageInfo
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif # TempMediaImageResource#getGif
 v1 GET /temp/files/{folder}/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf # TempMediaImageResource#getPdf
