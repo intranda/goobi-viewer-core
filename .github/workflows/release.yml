@@ -1,5 +1,8 @@
 name: Create Release
 
+permissions:
+  contents: write
+
 on:
   push:
     tags:
@@ -38,34 +41,40 @@ jobs:
       - name: Create install.tar.gz
         run: |
           tar -czf install.tar.gz -C goobi-viewer-config/install --exclude=./docker .
-      - name: Create a Github release
-        uses: actions/create-release@v1
-        id: create_release
+      - name: Determine whether this is the latest release
+        id: latest
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Release tags are vYY.MM or vYY.MM.XX (month with leading zero, patch without); sort -V
+          # compares each component numerically (v26.09 < v26.10, v26.11 < v26.11.0 < v26.11.1 < v26.11.10).
+          pattern='^v[0-9]+\.[0-9]+(\.[0-9]+)?$'
+          if ! [[ "$TAG" =~ $pattern ]]; then
+            echo "Tag $TAG does not match vYY.MM[.XX], not marking as latest"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          highest=$(git ls-remote --tags --refs origin 'v*' \
+            | sed 's|.*refs/tags/||' \
+            | grep -E "$pattern" \
+            | sort -V \
+            | tail -n 1)
+          if [ "$highest" = "$TAG" ]; then
+            echo "$TAG is the highest release version, marking as latest"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$TAG is not the highest release version ($highest), not marking as latest"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create a Github release
+        id: create_release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
+          name: Release ${{ github.ref_name }}
           draft: false
           prerelease: false
-      - name: Upload viewer.war to Github Release
-        uses: actions/upload-release-asset@v1.0.1
-        id: upload-release-asset 
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./goobi-viewer-theme-reference/target/viewer.war
-          asset_name: viewer.war
-          asset_content_type: application/zip
-      - name: Upload install.tar.gz to Github Release
-        uses: actions/upload-release-asset@v1.0.1
-        id: upload-install-asset
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./install.tar.gz
-          asset_name: install.tar.gz
-          asset_content_type: application/gzip
+          make_latest: ${{ steps.latest.outputs.make_latest }}
+          files: |
+            goobi-viewer-theme-reference/target/viewer.war
+            install.tar.gz
 
