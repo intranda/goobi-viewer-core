@@ -159,6 +159,10 @@ public class Search implements Serializable {
     @Transient
     private List<StringPair> sortFields = new ArrayList<>();
 
+    /** Optional additive boost query (bq) rewarding records whose advanced-search terms co-occur within one metadata group. */
+    @Transient
+    private String groupBoostQuery;
+
     @Transient
     private boolean saved = false;
 
@@ -369,6 +373,12 @@ public class Search implements Serializable {
         }
 
         Map<String, String> params = SearchHelper.generateQueryParams(termQuery);
+        // Append the metadata-group co-occurrence boost (built from advanced-search items), if any, to the boost query
+        if (StringUtils.isNotEmpty(groupBoostQuery)) {
+            String bq = params.get("bq");
+            params.put("bq", StringUtils.isEmpty(bq) ? groupBoostQuery : bq + " " + groupBoostQuery);
+            logger.trace("group boost bq: {}", groupBoostQuery);
+        }
 
         // Apply current facets
         List<String> activeFacetFilterQueries = facets.generateFacetFilterQueries(true);
@@ -612,7 +622,11 @@ public class Search implements Serializable {
             params.putAll(SearchHelper.getExpandQueryParams(useExpandQuery));
         }
 
-        List<StringPair> useSortFields = getAllSortFields();
+        // For browse/non-scoring searches with no explicit user sort, relevance is degenerate (docid order); apply the
+        // configured empty-search fallback sort (default: newest-updated first) instead.
+        List<StringPair> useSortFields = SearchHelper.applyEmptySearchSortFallback(getAllSortFields(), sortFields,
+                SearchHelper.hasTextSearchTerm(searchTerms),
+                DataManager.getInstance().getConfiguration().getEmptySearchSortField());
         List<SearchHit> foundHits = Collections.emptyList();
         // Actual hits for listing
         if (SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)) {
@@ -1194,6 +1208,15 @@ public class Search implements Serializable {
      */
     public String getSortString() {
         return sortString;
+    }
+
+    /**
+     * Setter for the field <code>groupBoostQuery</code>.
+     *
+     * @param groupBoostQuery additive boost query rewarding records whose advanced-search terms co-occur within a single metadata group
+     */
+    public void setGroupBoostQuery(String groupBoostQuery) {
+        this.groupBoostQuery = groupBoostQuery;
     }
 
     /**

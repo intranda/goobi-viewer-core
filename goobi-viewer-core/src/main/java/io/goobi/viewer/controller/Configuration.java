@@ -103,6 +103,7 @@ import io.goobi.viewer.model.metadata.MetadataView.MetadataViewLocation;
 import io.goobi.viewer.model.misc.EmailRecipient;
 import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.search.SearchResultGroup;
@@ -158,6 +159,7 @@ public class Configuration extends AbstractConfiguration {
     private static final String XML_PATH_ATTRIBUTE_URL = "[@url]";
 
     private static final String XML_PATH_SEARCH_ADVANCED_SEARCHFIELDS_TEMPLATE = "search.advanced.searchFields.template";
+    private static final String XML_PATH_SEARCH_BOOSTING_FIELD = "search.boosting.field";
     private static final String XML_PATH_SEARCH_SORTING_FIELD = "search.sorting.field";
     private static final String XML_PATH_TOC_TITLEBARLABEL_TEMPLATE = "toc.titleBarLabel.template";
     private static final String XML_PATH_USER_AUTH_PROVIDERS_PROVIDER = "user.authenticationProviders.provider(";
@@ -4364,6 +4366,110 @@ public class Configuration extends AbstractConfiguration {
      */
     public boolean isSortingEnabled() {
         return getLocalBoolean("search.sorting[@enabled]", true);
+    }
+
+    /**
+     * getEmptySearchSortField.
+     *
+     * @should return correct value
+     * @return the sort field applied when a search has no scoring terms and no explicit user sort (browse/collection
+     *         listing), instead of the arbitrary relevance/docid order. A leading '!' denotes descending order; an empty
+     *         value disables the fallback. Defaults to newest-updated first ({@code !SORT_DATEUPDATED}).
+     */
+    public String getEmptySearchSortField() {
+        return getLocalString("search.sorting[@emptySearchSort]", "!" + SolrConstants.PREFIX_SORT + SolrConstants.DATEUPDATED);
+    }
+
+    /**
+     * isSearchBoostingEnabled.
+     *
+     * @should return correct value
+     * @return true if the relevance boost query should be applied to searches; false otherwise
+     */
+    public boolean isSearchBoostingEnabled() {
+        return getLocalBoolean("search.boosting[@enabled]", true);
+    }
+
+    /**
+     * getSearchBoostFactor.
+     *
+     * @should return correct value
+     * @return the overall multiplier applied to the combined boost query (replaces the former hardcoded factor)
+     */
+    public float getSearchBoostFactor() {
+        return getLocalFloat("search.boosting[@factor]", 20.0f);
+    }
+
+    /**
+     * isSearchGroupCooccurrenceBoostEnabled.
+     *
+     * @should return correct value
+     * @return true if records whose advanced-search terms co-occur within a single metadata group should be boosted
+     */
+    public boolean isSearchGroupCooccurrenceBoostEnabled() {
+        return getLocalBoolean("search.boosting[@groupCooccurrence]", true);
+    }
+
+    /**
+     * getSearchGroupCooccurrenceBoostWeight.
+     *
+     * @should return correct value
+     * @return the additive weight applied to records whose advanced-search terms co-occur within a single metadata group
+     */
+    public float getSearchGroupCooccurrenceBoostWeight() {
+        return getLocalFloat("search.boosting[@groupCooccurrenceWeight]", 100.0f);
+    }
+
+    /**
+     * getSearchBoostFields.
+     *
+     * @should return all configured elements
+     * @return list of configured {@link SearchBoostFieldConfiguration}s, each pairing a Solr field with its relative weight
+     */
+    public List<SearchBoostFieldConfiguration> getSearchBoostFields() {
+        List<HierarchicalConfiguration<ImmutableNode>> fields = getLocalConfigurationsAt(XML_PATH_SEARCH_BOOSTING_FIELD);
+        if (fields == null || fields.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<SearchBoostFieldConfiguration> ret = new ArrayList<>(fields.size());
+        for (HierarchicalConfiguration<ImmutableNode> fieldConfig : fields) {
+            String field = fieldConfig.getString(".");
+            if (StringUtils.isEmpty(field)) {
+                logger.warn("No search boost field name defined, skipping.");
+                continue;
+            }
+            float weight = fieldConfig.getFloat("[@weight]", 1.0f);
+            String condition = fieldConfig.getString("[@condition]", SearchBoostFieldConfiguration.DEFAULT_CONDITION);
+            ret.add(new SearchBoostFieldConfiguration(field, weight, condition));
+        }
+
+        return ret;
+    }
+
+    /**
+     * Replaces the configured search boosting fields at runtime. Intended for tests and admin tooling, mirroring
+     * {@link #overrideValue(String, Object)} (which cannot build the nested field list with attributes).
+     *
+     * @param fields the boost field configurations to set; a null or empty list clears all configured boost fields
+     * @should override boost fields including condition
+     */
+    public void overrideBoostFields(List<SearchBoostFieldConfiguration> fields) {
+        for (XMLConfiguration config : new XMLConfiguration[] { getConfig(), getConfigLocal() }) {
+            config.clearTree(XML_PATH_SEARCH_BOOSTING_FIELD);
+            if (fields == null) {
+                continue;
+            }
+            for (SearchBoostFieldConfiguration field : fields) {
+                // (-1) creates a new <field> node with its text value; subsequent un-indexed attribute keys target that same node
+                config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "(-1)", field.getField());
+                config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@weight]", field.getWeight());
+                if (StringUtils.isNotEmpty(field.getCondition())
+                        && !SearchBoostFieldConfiguration.DEFAULT_CONDITION.equals(field.getCondition())) {
+                    config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@condition]", field.getCondition());
+                }
+            }
+        }
     }
 
     /**
