@@ -34,7 +34,8 @@
                     </ui:fragment>
                     <ui:fragment rendered="#{!activeDocumentBean.recordLoaded}">
                         <img
-                            src="#{imageDelivery.staticImagesURI}access_denied.png"
+                            src="#{request.contextPath}#{navigationHelper.getResource('images/access_denied.png')}"
+                            alt="#{msg.errHttp403Msg}"
                             class="img-fluid" />
                     </ui:fragment>
                 </div>

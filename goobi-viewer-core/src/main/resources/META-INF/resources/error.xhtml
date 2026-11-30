@@ -30,7 +30,8 @@
             <c:if test="#{type == null}">
                 <c:set
                     var="type"
-                    value="#{errorType}" />
+                    value="#{errorType}"
+                    scope="request" />
             </c:if>
             <c:if test="#{type == null}">
                 <c:set
