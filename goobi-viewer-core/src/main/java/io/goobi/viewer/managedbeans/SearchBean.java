@@ -1339,10 +1339,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 queries.add(customQuery);
             }
         }
-        if (this.facets != null) {
-            List<String> facetQueries = this.facets.generateFacetFilterQueries(true);
-            queries.addAll(facetQueries);
-        }
+        queries.addAll(this.facets.generateFacetFilterQueries(true));
         return queries;
     }
 
@@ -1359,12 +1356,10 @@ public class SearchBean implements SearchInterface, Serializable {
                 query += " +(" + customQuery + ")";
             }
         }
-        if (this.facets != null) {
-            List<String> facetQueries = this.facets.generateFacetFilterQueries(true);
-            String facetQuery = StringUtils.join(facetQueries, SolrConstants.SOLR_QUERY_AND);
-            if (StringUtils.isNotBlank(facetQuery)) {
-                query += " +(" + facetQuery + ")";
-            }
+        List<String> facetQueries = this.facets.generateFacetFilterQueries(true);
+        String facetQuery = StringUtils.join(facetQueries, SolrConstants.SOLR_QUERY_AND);
+        if (StringUtils.isNotBlank(facetQuery)) {
+            query += " +(" + facetQuery + ")";
         }
         return query;
     }
@@ -3188,9 +3183,6 @@ public class SearchBean implements SearchInterface, Serializable {
      * @should return false if no facet has content
      */
     public boolean isHasAvailableFacetFields() {
-        if (facets == null) {
-            return false;
-        }
         // Resolve the language via BeanUtils (as in setSortString() etc.) instead of the injected navigationHelper:
         // the helper may be absent, and SolrTools.isHasWrongLanguageCode() rejects a null language with an IllegalArgumentException
         String language = BeanUtils.getLocale().getLanguage();
@@ -3458,7 +3450,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return true if search hits with coordinates available; false otherwise
      */
     public boolean isShowGeoFacetMap() {
-        return currentSearch != null && facets != null && (currentSearch.isHasGeoLocationHits() || facets.getGeoFacetting().hasFeature());
+        return currentSearch != null && (currentSearch.isHasGeoLocationHits() || facets.getGeoFacetting().hasFeature());
     }
 
     /**

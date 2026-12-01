@@ -176,14 +176,14 @@ public class ArchiveTree implements Serializable {
      *
      * @param group entry map group key to retrieve the flat view for
      * @return a list of archive entries for the given group, or null if none found
+     * @should return null if group has not been generated
      */
     public List<ArchiveEntry> getViewForGroup(String group) {
-        if (entryMap != null) {
-            logger.trace("Tree size: {}", entryMap.get(group).size());
-            return entryMap.get(group);
+        List<ArchiveEntry> ret = entryMap.get(group);
+        if (ret != null) {
+            logger.trace("Tree size: {}", ret.size());
         }
-
-        return null;
+        return ret;
     }
 
     /**
@@ -191,6 +191,7 @@ public class ArchiveTree implements Serializable {
      *
      * @param group entry map group key to build the tree view for
      * @should call buildTree and set maxTocDepth correctly
+     * @should return null if group has not been generated
      * @return a list of archive entries for the given group with tree nesting applied
      */
     public List<ArchiveEntry> getTreeViewForGroup(String group) {
@@ -250,11 +251,11 @@ public class ArchiveTree implements Serializable {
         }
 
         synchronized (this) {
-            if (entryMap == null) {
+            List<ArchiveEntry> entries = entryMap.get(group);
+            if (entries == null) {
                 return;
             }
             int lastLevel = 0;
-            List<ArchiveEntry> entries = entryMap.get(group);
             int index = 0;
             for (ArchiveEntry entry : entries) {
                 // Current element index
@@ -362,26 +363,30 @@ public class ArchiveTree implements Serializable {
     /**
      *
      * @param group entry map group key to retrieve the root entry for
-     * @return Root element for the given group
+     * @return Root element for the given group; null if the group has no entries
+     * @should return null if group has not been generated
      */
     public ArchiveEntry getRootElement(String group) {
-        if (group == null || entryMap == null || entryMap.isEmpty()) {
+        List<ArchiveEntry> entries = entryMap.get(group);
+        if (entries == null || entries.isEmpty()) {
             return null;
         }
 
-        return entryMap.get(group).get(0);
+        return entries.get(0);
     }
 
     /**
-     * expandAll.
+     * Expands and shows all entries of the default group.
+     *
+     * @should do nothing if tree has not been generated
      */
     public void expandAll() {
         logger.trace("expandAll");
-        if (entryMap == null) {
+        List<ArchiveEntry> entries = entryMap.get(DEFAULT_GROUP);
+        if (entries == null) {
             return;
         }
-
-        for (ArchiveEntry tcElem : entryMap.get(DEFAULT_GROUP)) {
+        for (ArchiveEntry tcElem : entries) {
             entryVisiblilityMap.put(tcElem.getId(), true);
             if (tcElem.isHasChild()) {
                 entryExpansionMap.put(tcElem.getId(), true);
@@ -393,24 +398,21 @@ public class ArchiveTree implements Serializable {
      * collapseAll.
      */
     public void collapseAll() {
-        if (entryMap == null) {
-            return;
-        }
-
         collapseAll(false);
     }
 
     /**
      *
      * @param collapseAllEntries If true, all invisible child children will also be collapsed
+     * @should do nothing if tree has not been generated
      */
     public void collapseAll(boolean collapseAllEntries) {
         logger.trace("collapseAll");
-        if (entryMap == null) {
+        List<ArchiveEntry> entries = entryMap.get(DEFAULT_GROUP);
+        if (entries == null) {
             return;
         }
-
-        for (ArchiveEntry tcElem : entryMap.get(DEFAULT_GROUP)) {
+        for (ArchiveEntry tcElem : entries) {
             if (tcElem.getHierarchyLevel() == 0) {
                 entryExpansionMap.put(tcElem.getId(), false);
                 entryVisiblilityMap.put(tcElem.getId(), true);
@@ -434,11 +436,7 @@ public class ArchiveTree implements Serializable {
      * @return a list of all archive entries in the default group
      */
     public List<ArchiveEntry> getTocElements() {
-        if (entryMap != null) {
-            return entryMap.get(DEFAULT_GROUP);
-        }
-
-        return null;
+        return entryMap.get(DEFAULT_GROUP);
     }
 
     /**
