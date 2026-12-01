@@ -82,9 +82,7 @@ var viewerJS = (function (viewer) {
                         if (_debug) console.log('set view to ', _getBody(locations[0]).view);
                         _setView(this.map, _getBody(locations[0]).view);
                     }
-                    this.markers = this.markers.concat(
-                        _addMarkers(this.map, locations, this.config.msg ? this.config.msg.propertiesLink : undefined)
-                    );
+                    this.markers = this.markers.concat(_addMarkers(this.map, locations, this.config.msg ? this.config.msg.propertiesLink : undefined));
                 }
                 if (this.config.widgetSelector) {
                     if (!this.map) {

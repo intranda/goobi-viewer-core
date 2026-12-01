@@ -138,6 +138,21 @@ describe('retrieve-account / create-account toggles', () => {
         expect(document.getElementById('loginType').style.display).not.toBe('none');
     });
 
+    test('the dialog is named after the title that is shown', () => {
+        document.body.insertAdjacentHTML(
+            'beforeend',
+            `<div role="dialog" id="dialog" aria-labelledby="dialog-title">
+                <h2 id="dialog-title" class="user-login-modal__header-title">Login</h2>
+                <h2 id="dialog-title-create-account" class="user-login-modal__header-title-create-account">Create</h2>
+            </div>`
+        );
+        const dialog = document.getElementById('dialog');
+        $('[data-open="create-account"]').trigger('click');
+        expect(dialog.getAttribute('aria-labelledby')).toBe('dialog-title-create-account');
+        $('[data-close="create-account"]').trigger('click');
+        expect(dialog.getAttribute('aria-labelledby')).toBe('dialog-title');
+    });
+
     test('[data-open="create-account"] swaps the header title and reveals the create pane', () => {
         $('[data-open="create-account"]').trigger('click');
 

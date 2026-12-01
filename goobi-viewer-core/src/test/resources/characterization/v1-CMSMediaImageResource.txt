@@ -1,0 +1,6 @@
+GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)} [CORSBinding, ImageInfoBinding] [application/json, application/ld+json]
+GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.gif [CORSBinding, ImageBinding] [image/gif]
+GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/full.pdf [CORSBinding, PdfBinding] [application/pdf]
+GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.json [CORSBinding, ImageInfoBinding] [application/ld+json, application/json]
+GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/info.xml [CORSBinding, ImageInfoBinding] [application/xml]
+GET /cms/media/files/{filename: [^\/]*\.([jJ][pP][eE]?[gG]|[tT][iI][fF][fF]?|[pP][nN][gG]|[gG][iI][fF]|[jJ][pP]2)}/{region}/{size}/{rotation}/{quality}.{format} [CORSBinding, ImageBinding] [image/jpeg, image/png, image/tif]

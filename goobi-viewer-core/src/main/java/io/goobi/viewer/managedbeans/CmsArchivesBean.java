@@ -216,6 +216,10 @@ public class CmsArchivesBean implements Serializable {
         return List.of(CMSArchiveConfig.CatalogType.values());
     }
 
+    public List<CMSArchiveConfig.LinkedRecordImageMode> getLinkedRecordImageModes() {
+        return List.of(CMSArchiveConfig.LinkedRecordImageMode.values());
+    }
+
     /**
      * Sets the value of <code>imageMode</code> depending on the properties of <code>currentCollection</code>.
      *

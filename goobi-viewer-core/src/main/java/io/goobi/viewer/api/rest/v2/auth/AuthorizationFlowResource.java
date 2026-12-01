@@ -35,7 +35,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Paths;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -50,7 +49,7 @@ import de.intranda.api.iiif.auth.v2.AuthAccessTokenError2;
 import de.intranda.api.iiif.auth.v2.AuthAccessTokenError2.Profile;
 import de.intranda.api.iiif.auth.v2.AuthProbeResult2;
 import de.intranda.api.iiif.auth.v2.AuthProbeService2;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
@@ -69,11 +68,9 @@ import io.goobi.viewer.model.security.authentication.AuthenticationProviderExcep
 import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.PhysicalElementBuilder;
-import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -133,25 +130,11 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * For testing purposes.
-     * 
-     * @return {@link AuthProbeService2}
-     */
-    // For testing purposes only — not part of the public API
-    @Hidden
-    @GET
-    @Produces({ MediaType.APPLICATION_JSON })
-    @Operation(hidden = true)
-    public AuthProbeService2 getServiceDescription() {
-        logger.debug("session id from request: {}", Optional.ofNullable(servletRequest.getSession()).map(s -> s.getId()).orElse("[no session]"));
-        return AuthorizationFlowTools.getAuthServicesEmbedded("PPN123", "00000001.xml");
-    }
-
-    /**
      * Access (login) service.
      * 
      * @param origin Mandatory origin parameter from the client
      * @return {@link Response}
+     * @should not log session id or cookie values
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_LOGIN)
@@ -162,7 +145,6 @@ public class AuthorizationFlowResource {
     public Response loginService(@QueryParam("origin") String origin) {
         logger.debug("loginService");
         servletRequest.getSession(true); // Force session creation
-        debugRequest();
         if (StringUtils.isEmpty(origin)) {
             logger.debug("origin missing");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "origin missing").build();
@@ -208,7 +190,6 @@ public class AuthorizationFlowResource {
     public Response accessTokenService(@QueryParam("messageId") String messageId, @QueryParam("origin") String origin)
             throws JsonProcessingException {
         logger.debug("accessTokenService");
-        // debugRequest();
 
         if (StringUtils.isNotEmpty(origin) && !isValidOrigin(origin)) {
             logger.debug("origin invalid");
@@ -261,6 +242,7 @@ public class AuthorizationFlowResource {
      * @param origin Client origin
      * @return {@link String}
      * @should escape markup in json
+     * @should not log access token
      */
     static String getTokenServiceResponseBody(String jsonMsg, String origin) {
         StringBuilder sb = new StringBuilder();
@@ -271,7 +253,6 @@ public class AuthorizationFlowResource {
                 .append("'")
                 .append(");</script></body></html>");
 
-        logger.debug("Token service response body:\n{}", sb);
         return sb.toString();
     }
 
@@ -481,7 +462,6 @@ public class AuthorizationFlowResource {
             throws JsonProcessingException {
         // Sanitize path parameters before logging to prevent log injection (Sonar S5145)
         logger.debug("probeResource: {}/{}", pi.replaceAll("[\r\n]", "_"), filename.replaceAll("[\r\n]", "_"));
-        // debugRequest();
         if (StringUtils.isEmpty(origin)) {
             logger.warn("No Origin header found.");
         }
@@ -551,7 +531,6 @@ public class AuthorizationFlowResource {
             @Parameter(description = "Page number") @PathParam("order") int order, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: pdf/{}/{}", pi, order);
-        // debugRequest();
         if (StringUtils.isEmpty(origin)) {
             logger.warn("No Origin header found.");
         }
@@ -591,7 +570,6 @@ public class AuthorizationFlowResource {
     public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: resolver/{}", pi);
-        // debugRequest();
         if (StringUtils.isEmpty(origin)) {
             logger.warn("No Origin header found.");
         }
@@ -656,7 +634,6 @@ public class AuthorizationFlowResource {
             @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: resolver/{}", pi);
-        // debugRequest();
         if (StringUtils.isEmpty(origin)) {
             logger.warn("No Origin header found.");
         }
@@ -725,7 +702,6 @@ public class AuthorizationFlowResource {
             @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         logger.debug("probeResource: resolver/{}", pi);
-        // debugRequest();
         if (StringUtils.isEmpty(origin)) {
             logger.warn("No Origin header found.");
         }
@@ -787,7 +763,6 @@ public class AuthorizationFlowResource {
     private String getOriginFromSession() {
         HttpSession session = servletRequest.getSession();
         if (session != null) {
-            logger.debug("session id: {}", session.getId());
             return (String) session.getAttribute(KEY_ORIGIN);
         }
 
@@ -805,7 +780,6 @@ public class AuthorizationFlowResource {
         }
         HttpSession session = servletRequest.getSession();
         if (session != null) {
-            logger.debug("session id: {}", session.getId());
             session.setAttribute(KEY_ORIGIN, origin);
             logger.debug("origin added to session: {}", origin);
             return true;
@@ -842,24 +816,5 @@ public class AuthorizationFlowResource {
                 .build();
 
         return RuntimeDelegate.getInstance().createHeaderDelegate(NewCookie.class).toString(sessionCookie) + "; SameSite=None";
-    }
-
-    /**
-     * Logs some session/cookie information for debugging.
-     */
-    private void debugRequest() {
-        if (servletRequest != null) {
-            if (servletRequest.getSession(false) != null) {
-                logger.debug("session id from request: {}", servletRequest.getSession().getId());
-            }
-            Cookie[] cookies = servletRequest.getCookies();
-            if (cookies != null) {
-                for (Cookie cookie : servletRequest.getCookies()) {
-                    logger.debug("Cookie received: {}={}", cookie.getName(), cookie.getValue());
-                }
-            } else {
-                logger.debug("No cookies received");
-            }
-        }
     }
 }

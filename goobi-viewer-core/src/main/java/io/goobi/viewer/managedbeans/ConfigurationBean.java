@@ -1415,6 +1415,15 @@ public class ConfigurationBean implements Serializable {
     }
 
     /**
+     * Checks whether the admin developer page is enabled.
+     *
+     * @return true if the admin developer page is enabled, false otherwise
+     */
+    public boolean isDeveloperPageActive() {
+        return DataManager.getInstance().getConfiguration().isDeveloperPageActive();
+    }
+
+    /**
      *
      * @return true if sequential hit numbers should be displayed next to search results, false otherwise
      */

@@ -24,6 +24,7 @@ package io.goobi.viewer.managedbeans;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -34,6 +35,7 @@ import io.goobi.viewer.model.archives.ArchiveEntry;
 import io.goobi.viewer.model.archives.ArchiveManager;
 import io.goobi.viewer.model.archives.ArchiveResource;
 import io.goobi.viewer.model.archives.ArchiveTree;
+import io.goobi.viewer.model.cms.CMSArchiveConfig;
 
 class ArchiveBeanTest extends AbstractSolrEnabledTest {
 
@@ -57,6 +59,33 @@ class ArchiveBeanTest extends AbstractSolrEnabledTest {
         Assertions.assertEquals("", bean.getSearchString());
         Assertions.assertNull(bean.getArchiveTree());
         Assertions.assertFalse(bean.isDatabaseLoaded());
+    }
+
+    /**
+     * @verifies return the configured mode only for the archive it belongs to
+     */
+    @Test
+    void getLinkedRecordImageMode_shouldReturnTheConfiguredModeOnlyForTheArchiveItBelongsTo() throws Exception {
+        CMSArchiveConfig config = new CMSArchiveConfig("archiveA");
+        config.setLinkedRecordImageMode(CMSArchiveConfig.LinkedRecordImageMode.SINGLE_IMAGE);
+        ArchiveBean bean = new ArchiveBean();
+        FieldUtils.writeField(bean, "archiveConfig", config, true);
+
+        bean.setCurrentResource("archiveA");
+        Assertions.assertEquals(CMSArchiveConfig.LinkedRecordImageMode.SINGLE_IMAGE, bean.getLinkedRecordImageMode());
+
+        bean.setCurrentResource("archiveB");
+        Assertions.assertEquals(CMSArchiveConfig.LinkedRecordImageMode.STRUCTURE_GALLERY, bean.getLinkedRecordImageMode());
+    }
+
+    /**
+     * @verifies return the structure gallery without configuration
+     */
+    @Test
+    void getLinkedRecordImageMode_shouldReturnTheStructureGalleryWithoutConfiguration() {
+        ArchiveBean bean = new ArchiveBean();
+        bean.setCurrentResource("archiveA");
+        Assertions.assertEquals(CMSArchiveConfig.LinkedRecordImageMode.STRUCTURE_GALLERY, bean.getLinkedRecordImageMode());
     }
 
     /**

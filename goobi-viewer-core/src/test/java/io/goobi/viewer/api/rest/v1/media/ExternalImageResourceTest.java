@@ -22,13 +22,34 @@
 package io.goobi.viewer.api.rest.v1.media;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import jakarta.ws.rs.BadRequestException;
-
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.container.ContainerRequestContext;
 
 class ExternalImageResourceTest {
+
+    private static final String FILE_URL = "file:///data/images/image.jpg";
+
+    private static HttpServletRequest request(String servletPath, String url) {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRequestURI()).thenReturn("/viewer" + servletPath + "/images/external/" + url + "/info.json");
+        Mockito.when(request.getScheme()).thenReturn("https");
+        Mockito.when(request.getServerName()).thenReturn("viewer.example.org");
+        Mockito.when(request.getServerPort()).thenReturn(443);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
+        Mockito.when(request.getServletPath()).thenReturn(servletPath);
+        return request;
+    }
 
     /**
      * validateImageUrl() must reject non-ASCII characters because they cause URI.create() to
@@ -73,5 +94,39 @@ class ExternalImageResourceTest {
                 "Filename with hyphens and underscores should be accepted");
         assertDoesNotThrow(() -> ExternalImageResource.validateImageUrl(null),
                 "null should be accepted (handled by JAX-RS before validation)");
+    }
+
+    /**
+     * @see ExternalImageResource#ExternalImageResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void externalImageResource_shouldNotExtendTheContentServerImageResource() {
+        assertEquals(Object.class, ExternalImageResource.class.getSuperclass());
+    }
+
+    /**
+     * @see ExternalImageResource#redirectToCanonicalImageInfo()
+     * @verifies redirect to info json with status 303
+     */
+    @Test
+    void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() throws ContentLibException {
+        ExternalImageResource resource = new ExternalImageResource(Mockito.mock(ContainerRequestContext.class),
+                request("/api/v1", "http%3A%2F%2Fexample.org%2Fimage.jpg"), Mockito.mock(HttpServletResponse.class), new ApiUrls(""),
+                "http://example.org/image.jpg", null);
+        assertEquals(303, resource.redirectToCanonicalImageInfo().getStatus());
+    }
+
+    /**
+     * @see ExternalImageResource#getInfoAsJson()
+     * @verifies throw access error for file url before checking existence
+     */
+    @Test
+    void getInfoAsJson_shouldThrowAccessErrorForFileUrlBeforeCheckingExistence() {
+        HttpServletRequest request = request("/api/v1", "file%3A%2F%2F%2Fdata%2Fimages%2Fimage.jpg");
+        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
+        ExternalImageResource resource = new ExternalImageResource(Mockito.mock(ContainerRequestContext.class), request,
+                Mockito.mock(HttpServletResponse.class), new ApiUrls(""), FILE_URL, null);
+        assertThrows(ServiceNotAllowedException.class, resource::getInfoAsJson);
     }
 }

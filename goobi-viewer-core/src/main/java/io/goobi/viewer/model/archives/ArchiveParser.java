@@ -59,7 +59,7 @@ public abstract class ArchiveParser implements Serializable {
     private static final String ASSOCIATED_RECORDS_QUERY =
             "+" + SolrConstants.EAD_NODE_ID + ":* +" + SolrConstants.PI + ":* +" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name();
 
-    protected transient volatile Map<String, Entry<String, Boolean>> associatedRecordMap;
+    protected transient volatile Map<String, Entry<String, Boolean>> associatedRecordMap; //NOSONAR S3077: replaced as a whole, never modified
 
     /** State of the linked records in the index when associatedRecordMap was loaded. */
     private transient volatile String associatedRecordMapFingerprint;

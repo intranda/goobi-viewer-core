@@ -27,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.TestUtils;
+
 class AuthorizationFlowResourceTest {
 
     @Test
@@ -99,5 +101,22 @@ class AuthorizationFlowResourceTest {
     @Test
     void escapeForJsString_shouldEscapeLineAndParagraphSeparators() {
         assertEquals("a\\u2028b\\u2029c", AuthorizationFlowResource.escapeForJsString("a\u2028b\u2029c"));
+    }
+
+    /**
+     * @see AuthorizationFlowResource#getTokenServiceResponseBody(String, String)
+     * @verifies not log access token
+     */
+    @Test
+    void getTokenServiceResponseBody_shouldNotLogAccessToken() throws Exception {
+        String json = "{\"@context\":\"http://iiif.io/api/auth/2/context.json\",\"type\":\"AuthAccessToken2\","
+                + "\"accessToken\":\"gvc89-access-token\",\"expiresIn\":300,\"messageId\":\"1\"}";
+        String[] body = new String[1];
+
+        String log = TestUtils.captureLog(AuthorizationFlowResource.class,
+                () -> body[0] = AuthorizationFlowResource.getTokenServiceResponseBody(json, "https://example.org"));
+
+        assertTrue(body[0].contains("gvc89-access-token"), body[0]);
+        assertFalse(log.contains("gvc89-access-token"), log);
     }
 }

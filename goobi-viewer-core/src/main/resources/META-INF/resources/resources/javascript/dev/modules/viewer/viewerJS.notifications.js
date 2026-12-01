@@ -122,25 +122,121 @@ var viewerJS = (function (viewer) {
     // Toast queue for sequential display
     var toastQueue = [];
     var isShowingToast = false;
+    let isShowingPersistentToast = false;
+    const _translatorWaitMs = 3000;
+    const _queueRetryMs = 500;
+    let resumeTimer = null;
 
+    /**
+     * Runs the callback once the translator instance exists. viewerJS.init creates it, and in the main template that
+     * happens after the messages of a page load are turned into toasts. If the initialisation never completes, the
+     * callback runs after a short wait anyway, so no message is lost.
+     *
+     * @param {Function} callback called once without arguments
+     */
+    const whenTranslatorReady = (callback) => {
+        if (viewer.translator?.addTranslations || !viewer.initialized?.subscribe) {
+            callback();
+            return;
+        }
+        let done = false;
+        const runOnce = () => {
+            if (!done) {
+                done = true;
+                callback();
+            }
+        };
+        viewer.initialized.subscribe({ complete: runOnce });
+        setTimeout(runOnce, _translatorWaitMs);
+    };
+
+    /**
+     * Settles like the given promise, or rejects once the translator wait has passed.
+     *
+     * @param {Promise} promise the pending request
+     * @returns {Promise} the request limited in time
+     */
+    const withinTranslatorWait = (promise) => Promise.race([promise, new Promise((resolve, reject) => setTimeout(reject, _translatorWaitMs))]);
+
+    /**
+     * Shows the next queued toast as soon as no SweetAlert dialog covers the screen any more.
+     */
+    const resumeQueueWhenFree = () => {
+        resumeTimer = null;
+        if (!Swal.isVisible()) {
+            processToastQueue();
+        } else if (toastQueue.length > 0) {
+            resumeTimer = setTimeout(resumeQueueWhenFree, _queueRetryMs);
+        }
+    };
+
+    /**
+     * Shows the next queued toast. Error toasts stay until they are closed, so the message cannot vanish before it is read;
+     * newer messages wait behind them. An open SweetAlert dialog is never replaced by a toast.
+     */
     function processToastQueue() {
-        if (isShowingToast || toastQueue.length === 0) return;
+        if (isShowingToast || toastQueue.length === 0) {
+            return;
+        }
+        if (Swal.isVisible()) {
+            resumeTimer = resumeTimer || setTimeout(resumeQueueWhenFree, _queueRetryMs);
+            return;
+        }
         isShowingToast = true;
-        var next = toastQueue.shift();
-        swalToast.fire({
-            scrollbarPadding: false,
-            icon: next.type,
-            title: next.titleAlert,
-            didClose: function () {
-                isShowingToast = false;
-                processToastQueue();
-            },
+        const next = toastQueue.shift();
+        const isError = next.type === 'error';
+
+        const fire = (closeLabel) => {
+            const params = {
+                scrollbarPadding: false,
+                icon: next.type,
+                title: next.titleAlert,
+                timer: isError ? 0 : 4000,
+                timerProgressBar: !isError,
+                showCloseButton: isError,
+                didDestroy: () => {
+                    isShowingToast = false;
+                    isShowingPersistentToast = false;
+                    resumeQueueWhenFree();
+                },
+            };
+            if (closeLabel) {
+                params.closeButtonAriaLabel = closeLabel;
+            }
+            isShowingPersistentToast = isError;
+            swalToast.fire(params);
+        };
+
+        if (!isError) {
+            fire();
+            return;
+        }
+        whenTranslatorReady(() => {
+            if (!viewer.translator?.addTranslations) {
+                fire();
+                return;
+            }
+            withinTranslatorWait(viewer.translator.addTranslations(['overlay__close']))
+                .then(() => fire(viewer.translator.translate('overlay__close')))
+                .catch(() => fire());
         });
     }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented && isShowingPersistentToast && typeof Swal !== 'undefined' && !document.body.classList.contains('modal-open')) {
+            Swal.close();
+        }
+    });
 
     viewer.swaltoasts = {
         success: (titleAlert, message) => viewer.swaltoasts.toast(titleAlert, message, 'success'),
         error: (titleAlert, message) => viewer.swaltoasts.toast(titleAlert, message, 'error'),
+        /**
+         * Tells whether an error toast is open that waits to be closed by the user.
+         *
+         * @returns {Boolean} true while such a toast is shown
+         */
+        hasPersistentToast: () => isShowingPersistentToast,
         warn: (titleAlert, message) => viewer.swaltoasts.toast(titleAlert, message, 'warn'),
 
         toast: (titleAlert, message, type) => {
@@ -177,6 +273,11 @@ var viewerJS = (function (viewer) {
     };
 
     function showJsfMessagesAsSweetAlert(e) {
+        if (e === undefined) {
+            if (!viewer.accessibility?.showErrorsInDialog?.()) {
+                viewer.accessibility?.focusFirstInvalidField?.();
+            }
+        }
         if (e == undefined || (e.responseText && e.responseText.includes('<ul id="messages">'))) {
             //only apply if messages div has been updated
             let $messages = $('.messages #messages');

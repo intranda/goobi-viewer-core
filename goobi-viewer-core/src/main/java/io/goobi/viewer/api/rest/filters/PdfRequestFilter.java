@@ -42,8 +42,8 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
@@ -77,7 +77,7 @@ import jakarta.ws.rs.ext.Provider;
  * configured download quota for the record has been reached.
  */
 @Provider
-@ContentServerPdfBinding
+@PdfBinding
 public class PdfRequestFilter implements ContainerRequestFilter {
 
     private static final Logger logger = LogManager.getLogger(PdfRequestFilter.class);
@@ -141,7 +141,8 @@ public class PdfRequestFilter implements ContainerRequestFilter {
             addRequestParameters(pi, divId, imageName, request);
         } catch (ServiceNotAllowedException | IndexUnreachableException | PresentationException | DAOException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN, e, false)).build();
+            Response response =
+                    Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e)).build();
             request.abortWith(response);
         }
     }

@@ -100,7 +100,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     /** True if {@link #preloadedAnchorDoc} holds the result of the anchor lookup, even if no anchor was found. */
     private transient boolean anchorDocPreloaded = false;
     /** Field values of the first page already loaded by {@link #getFirstPageFieldValue(String)}, including missing values. */
-    private transient volatile Map<String, Optional<String>> firstPageFieldValues = null;
+    private transient volatile Map<String, Optional<String>> firstPageFieldValues = null; //NOSONAR S3077: holds a ConcurrentHashMap
     /** True if this record has a right-to-left reading direction. */
     private boolean rtl = false;
     private MimeType mimeType = new MimeType();
@@ -416,6 +416,16 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     }
 
     /**
+     *
+     * @return true if the record has pages and a mimeType which can be displayed in ViewObject (images, audio, video, 3d-objects and embedded media)
+     */
+    @Override
+    public boolean isHasMedia() {
+        return getMimeType().isMediaType() && getNumPages() > 0;
+    }
+
+    /**
+     * 
      * Sets the anchor document that {@link #getParent()} uses instead of querying Solr.
      *
      * @param anchorDoc Solr document of the anchor; null if the anchor does not exist
@@ -423,15 +433,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     public void setPreloadedAnchorDoc(SolrDocument anchorDoc) {
         this.preloadedAnchorDoc = anchorDoc;
         this.anchorDocPreloaded = true;
-    }
 
-    /**
-     * 
-     * @return true if the record has pages and a mimeType which can be displayed in ViewObject (images, audio, video, 3d-objects and embedded media)
-     */
-    @Override
-    public boolean isHasMedia() {
-        return getMimeType().isMediaType() && getNumPages() > 0;
     }
 
     /**

@@ -30,7 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
@@ -54,7 +54,7 @@ import jakarta.ws.rs.ext.Provider;
  * </ol>
  */
 @Provider
-@ContentServerImageBinding
+@ImageBinding
 @Priority(FilterTools.PRIORITY_REDIRECT)
 public class ImageRequestFilter implements ContainerRequestFilter {
 
@@ -76,6 +76,13 @@ public class ImageRequestFilter implements ContainerRequestFilter {
         this.searchIndex = searchIndex;
     }
 
+    /**
+     * Redirects requests that reference a page order number to the request with the resolved filename and sets the image delivery parameters.
+     *
+     * @param request the container request context
+     * @throws IOException if the filename lookup fails
+     * @should abort with 302 and resolved filename when filename is a page number
+     */
     @Override
     public void filter(ContainerRequestContext request) throws IOException {
 

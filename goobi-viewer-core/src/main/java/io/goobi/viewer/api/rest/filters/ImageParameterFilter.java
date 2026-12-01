@@ -24,8 +24,18 @@ package io.goobi.viewer.api.rest.filters;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Paths;
-import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
+import io.goobi.viewer.controller.DataFileTools;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.StringConstants;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -36,26 +46,13 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.Provider;
 
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.StringTokenizer;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.StringConstants;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
-
 /**
  * JAX-RS request filter that adds additional parameters to ContentServer image requests as request context properties.
  * <p>
  * Parameters passed to this filter must be named {@code param:} followed by the name of the corresponding ContentServer request parameter.
  */
 @Provider
-@ContentServerBinding
+@ContentBinding
 public class ImageParameterFilter implements ContainerRequestFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageParameterFilter.class);
@@ -83,7 +80,7 @@ public class ImageParameterFilter implements ContainerRequestFilter {
             String mediaType = MediaType.APPLICATION_JSON;
             Response errorResponse = Response.status(Status.INTERNAL_SERVER_ERROR)
                     .type(mediaType)
-                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR, e, false))
+                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR.getStatusCode(), e))
                     .build();
             request.abortWith(errorResponse);
         }

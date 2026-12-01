@@ -3,6 +3,10 @@
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
     template="/resources/themes/#{navigationHelper.theme}/templateBlankUnstyled.html"
     lang="#{navigationHelper.localeString}">
+    <ui:param
+        name="pageTitle"
+        value="#{msg.login__header_title} - #{adminThemesBean.getThemeLabel(configurationBean.name)}" />
+
     <!-- IIIF AUTH LOGIN, CLOSING THE TAB CONTINUES THE FLOW -->
     <ui:define name="content">
         <script>

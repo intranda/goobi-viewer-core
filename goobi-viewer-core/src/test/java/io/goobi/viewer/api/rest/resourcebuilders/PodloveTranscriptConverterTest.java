@@ -80,6 +80,9 @@ class PodloveTranscriptConverterTest {
         Assertions.assertEquals("Ludwig Lohmann", entry.getString("speaker"));
         Assertions.assertEquals("Ludwig Lohmann", entry.getString("voice"));
         Assertions.assertEquals("Hallo, guten Abend!", entry.getString("text"));
+
+        JSONArray padded = PodloveTranscriptConverter.convertVtt("WEBVTT\n\n00:01.000 --> 00:02.000\n<v   Ludwig Lohmann>Hallo</v>\n");
+        Assertions.assertEquals("Ludwig Lohmann", padded.getJSONObject(0).getString("voice"));
     }
 
     /**

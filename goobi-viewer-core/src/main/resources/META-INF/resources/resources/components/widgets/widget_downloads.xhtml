@@ -16,12 +16,18 @@
         <div
             jsf:id="widgetDownloads"
             class="widget widget-downloads"
-            rendered="#{activeDocumentBean.viewManager != null and displayConditions.getTag('widgetDownloads').getChildCount('widget-element') > 0}">
+            jsf:rendered="#{activeDocumentBean.viewManager != null and displayConditions.getTag('widgetDownloads').getChildCount('widget-element') > 0}">
             <div
-                tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? '0' : ''}"
-                role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? 'button' : ''}"
                 class="widget__topbar widget-downloads__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'downloads') ? 'in' : ''}">
-                <h2 class="widget__title widget-downloads__title">#{msg.widget__downloads__title}</h2>
+                <h2 class="widget__title widget-downloads__title">
+                    <span
+                        class="widget__title-toggle"
+                        role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? 'button' : ''}"
+                        tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? '0' : ''}"
+                        aria-expanded="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? !configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'downloads') : ''}">
+                        #{msg.widget__downloads__title}
+                    </span>
+                </h2>
                 <div class="widget__topbar-icons-container">
                     <div class="ajax_loader ajax_loader__image_update ajax_loader__sidebar -hidden">
                         <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
@@ -40,9 +46,7 @@
                 <!-- INTRODUCTION TEXT -->
                 <ui:fragment
                     rendered="#{fn:length(msg['widget__downloads__intro_text_object_downloads']) > 0 and displayConditions.matchRecord('{pageType:[viewObject, cmsPage]}') }">
-                    <p
-                        id="introductionText"
-                        class="widget-downloads__license-text">
+                    <p class="widget-downloads__license-text">
                         <h:outputText
                             value="#{msg['widget__downloads__intro_text_object_downloads']}"
                             escape="false" />
@@ -51,9 +55,7 @@
 
                 <!-- INTRODUCTION TEXT DOWNLOADS GENERAL -->
                 <ui:fragment rendered="#{fn:length(msg['widget__downloads__intro_text_text_formats']) > 0 and displayConditions.matchRecord('{pageType:[viewFulltext]}') }">
-                    <p
-                        id="introductionText"
-                        class="widget-downloads__license-text">
+                    <p class="widget-downloads__license-text">
                         <h:outputText
                             value="#{msg['widget__downloads__intro_text_text_formats']}"
                             escape="false" />
@@ -62,9 +64,7 @@
 
                 <!-- INTRODUCTION TEXT ADDITIONAL FILES -->
                 <ui:fragment rendered="#{fn:length(msg['MASTERVALUE_INTRODUCTION_TEXT_DOWNLOAD']) > 0 and activeDocumentBean.viewManager.displayContentDownloadMenu}">
-                    <p
-                        id="introductionText"
-                        class="widget-downloads__additional-files-text">
+                    <p class="widget-downloads__additional-files-text">
                         <h:outputText
                             value="#{msg['MASTERVALUE_INTRODUCTION_TEXT_DOWNLOAD']}"
                             escape="false" />
@@ -75,11 +75,9 @@
                 <!-- WORK DOWNLOADS -->
                 <div
                     jsf:id="recordDownloads"
-                    rendered="#{displayConditions.getTag('recordDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('recordDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__work-downloads widget__badge-container">
-                    <h3
-                        id="titleWork"
-                        class="widget-downloads__subtitle widget__badge-container-heading">
+                    <h3 class="widget-downloads__subtitle widget__badge-container-heading">
                         #{msg.widget__downloads__complete_record}
                     </h3>
 
@@ -401,17 +399,10 @@
                                 action="#{activeDocumentBean.downloadTOCAction()}"
                                 title="#{msg.tocDownload}"
                                 styleClass="badge badge-dark widget-downloads__work-download-toc"
-                                value="#{msg.tocDownloadBadge}">
-                                <f:passThroughAttribute
-                                    name="data-toggle"
-                                    value="tooltip" />
-                                <f:passThroughAttribute
-                                    name="data-placement"
-                                    value="top" />
-                                <f:passThroughAttribute
-                                    name="aria-label"
-                                    value="#{msg.tocDownload}" />
-                            </h:commandLink>
+                                value="#{msg.tocDownloadBadge}"
+                                pt:data-toggle="tooltip"
+                                pt:data-placement="top"
+                                pt:aria-label="#{msg.tocDownloadBadge}: #{msg.tocDownload}" />
                         </h:form>
                     </ui:fragment>
 
@@ -438,7 +429,6 @@
                         rendered="#{displayConditions.matchRecord('{mimeType:[image, application/pdf], numPages:1, accessCondition:LIST}')}">
                         <a
                             href="#{request.contextPath}/mirador/?manifest=#{imageDelivery.iiifManifest}&amp;page=1"
-                            id="mirador"
                             class="badge badge-dark widget-usage__work-link-mirador-viewer"
                             title="#{msg.action__view_in_mirador__tooltip}"
                             data-toggle="tooltip"
@@ -456,11 +446,9 @@
                 <!-- PAGE DOWNLOADS -->
                 <div
                     jsf:id="pageDownloads"
-                    rendered="#{activeDocumentBean.viewManager.currentPage != null and displayConditions.getTag('pageDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{activeDocumentBean.viewManager.currentPage != null and displayConditions.getTag('pageDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__page-downloads widget__badge-container">
-                    <h3
-                        id="titleImage"
-                        class="widget-downloads__subtitle widget__badge-container-heading">
+                    <h3 class="widget-downloads__subtitle widget__badge-container-heading">
                         #{msg.widget__downloads__this_page}
                     </h3>
 
@@ -590,7 +578,6 @@
                         rendered="#{displayConditions.matchPage('{numPages:2, mimeType:[image, application/pdf], accessCondition:GENERATE_IIIF_MANIFEST}')}">
                         <a
                             href="#{request.contextPath}/mirador/?manifest=#{imageDelivery.iiifPageManifest}"
-                            id="mirador"
                             class="badge badge-dark widget-usage__page-link-mirador-viewer"
                             title="#{msg.action__view_in_mirador__tooltip}"
                             data-toggle="tooltip"
@@ -607,7 +594,7 @@
                 <!-- MEDIA DOWNLOADS -->
                 <div
                     jsf:id="mediaDownloads"
-                    rendered="#{displayConditions.getTag('mediaDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('mediaDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__media widget__badge-container">
                     <h3
                         id="titleMedia"
@@ -670,7 +657,7 @@
                 <!-- PAGE RANGE DOWNLOADS -->
                 <div
                     jsf:id="pageRangeDownloads"
-                    rendered="#{displayConditions.getTag('pageRangeDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('pageRangeDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__page-range-downloads widget__badge-container">
                     <!-- PDF (PAGE RANGE) -->
                     <h3
@@ -682,7 +669,7 @@
                         class="widget-downloads__page-range-downloads-box"
                         data-target="pageRangeDownload">
                         <div
-                            rendered="#{configurationBean.pdfPageRangeEnabled and 
+                            jsf:rendered="#{configurationBean.pdfPageRangeEnabled and 
 										displayConditions.matchRecord('{pageType:[viewObject, viewFullscreen, cmsPage], contentType:[IMAGE], accessCondition:DOWNLOAD_PDF}')}"
                             jsf:id="pdfRangeDownloads"
                             visibility-class="widget-element"

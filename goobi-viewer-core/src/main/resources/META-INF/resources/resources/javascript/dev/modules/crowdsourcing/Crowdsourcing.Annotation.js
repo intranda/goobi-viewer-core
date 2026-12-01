@@ -87,15 +87,7 @@ var Crowdsourcing = (function (crowdsourcing) {
                 selector: {
                     type: 'FragmentSelector',
                     conformsTo: 'http://www.w3.org/TR/media-frags/',
-                    value:
-                        'xywh=' +
-                        Math.round(rect.x) +
-                        ',' +
-                        Math.round(rect.y) +
-                        ',' +
-                        Math.round(rect.width) +
-                        ',' +
-                        Math.round(rect.height),
+                    value: 'xywh=' + Math.round(rect.x) + ',' + Math.round(rect.y) + ',' + Math.round(rect.width) + ',' + Math.round(rect.height),
                 },
             };
             if (this.target != newTarget) {

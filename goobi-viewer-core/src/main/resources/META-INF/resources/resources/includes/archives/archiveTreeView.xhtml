@@ -104,6 +104,8 @@
                                         <button
                                             class="btn btn--clean archives-tree__expandable-icon"
                                             data-render="archiveTree"
+                                            aria-label="#{empty entry.label ? msg.allOpen : entry.label}"
+                                            aria-expanded="#{archiveTree.isEntryExpanded(entry)}"
                                             jsf:rendered="#{entry.hasChild}"
                                             jsf:action="#{archiveBean.toggleEntryExpansion(entry)}">
                                             <ui:fragment rendered="#{archiveTree.isEntryExpanded(entry)}">
@@ -118,9 +120,6 @@
                                                     styleClass="archives-tree__expandable-icon-symbol-wrapper"
                                                     svgClass="icon archives-tree__expandable-icon-symbol icon-xl" />
                                             </ui:fragment>
-                                            <f:passThroughAttribute
-                                                name="aria-label"
-                                                value="#{msg.allOpen}" />
                                             <f:passThroughAttribute
                                                 name="data-expand-entry"
                                                 value="expanded" />

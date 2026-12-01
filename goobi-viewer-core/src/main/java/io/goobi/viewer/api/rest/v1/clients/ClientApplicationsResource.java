@@ -32,8 +32,8 @@ import org.json.JSONObject;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.AuthorizationBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
 import io.goobi.viewer.controller.DataManager;
@@ -104,8 +104,11 @@ public class ClientApplicationsResource {
      * {@link #setClient(String, ClientApplication)}) before the client is granted access.
      *
      * @return the registration status as JSON
-     * @throws ContentLibException if a client is already registered with this identifier
+     * @throws ContentLibException if the identifier is missing or invalid or a client is already registered with this identifier
      * @throws DAOException if the new client cannot be persisted
+     * @should return 400 when client identifier header is missing
+     * @should return 400 when client identifier is invalid
+     * @should register client with valid identifier
      */
     @POST
     @jakarta.ws.rs.Path(CLIENTS_REGISTER)
@@ -117,15 +120,24 @@ public class ClientApplicationsResource {
     @ApiResponse(responseCode = "201", description = "Client registered successfully; registration is pending approval",
             content = @Content(mediaType = MediaType.APPLICATION_JSON,
                     schema = @Schema(type = "object", example = "{\"status\":\"REQUESTED\"}")))
-    @ApiResponse(responseCode = "400", description = "A client with this machine identifier is already registered")
+    @ApiResponse(responseCode = "400",
+            description = "The client identifier header is missing or invalid, or a client with this machine identifier is already registered")
+    @ApiResponse(responseCode = "429",
+            description = "Too many registrations await approval; no new registrations are accepted until they are handled")
     public Response register() throws ContentLibException, DAOException {
         String clientIdentifier = ClientApplicationManager.getClientIdentifier(servletRequest);
+        if (!ClientApplicationManager.isValidClientIdentifier(clientIdentifier)) {
+            throw new IllegalRequestException("Missing or invalid client identifier in header");
+        }
         Optional<ClientApplication> existingClient = DataManager.getInstance().getClientManager().getClientByClientIdentifier(clientIdentifier);
         if (existingClient.isPresent()) {
             throw new IllegalRequestException("Client with this machine identifier is already registered");
         }
-        ClientApplication client = DataManager.getInstance().getClientManager().persistNewClient(clientIdentifier, servletRequest);
-        return Response.status(Response.Status.CREATED).entity(createRegistrationResponse(client)).build();
+        Optional<ClientApplication> client = DataManager.getInstance().getClientManager().persistNewClient(clientIdentifier, servletRequest);
+        if (client.isEmpty()) {
+            return Response.status(429).entity(new JSONObject().put("error", "Too many registrations await approval").toString()).build();
+        }
+        return Response.status(Response.Status.CREATED).entity(createRegistrationResponse(client.get())).build();
     }
 
     /**
@@ -188,7 +200,7 @@ public class ClientApplicationsResource {
     @Operation(summary = "Set properties of an existing client",
             description = "Set properties of the client with the clientIdentifier given in the URL to the ones specified in the data json-object."
                     + "Only properties 'name', 'description', 'subnetMask' and 'accessStatus' may be altered this way."
-                    + " Requires an access token in the query paramter or header field 'token'.",
+                    + " Requires the access token in the HTTP header 'token'.",
             tags = { "clients" })
     @ApiResponse(responseCode = "200",
             description = "Any changes requested have been persisted. The current state of the client is contained within the response body as JSON",
@@ -258,7 +270,7 @@ public class ClientApplicationsResource {
     @SecurityRequirement(name = AuthorizationFilter.SECURITY_SCHEME_TOKEN)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Get a list of all registered clients", tags = { "clients" },
-            description = "Clients are returned as json objects. Requires an access token in the query paramter or header field 'token'."
+            description = "Clients are returned as json objects. Requires the access token in the HTTP header 'token'."
                     + " Optional 'first' and 'count' query parameters paginate the response; omitting both returns the full list.")
     @ApiResponse(responseCode = "200", description = "List of all registered client applications", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Negative pagination parameter")
@@ -304,7 +316,7 @@ public class ClientApplicationsResource {
     @SecurityRequirement(name = AuthorizationFilter.SECURITY_SCHEME_TOKEN)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Get the client with the given client identifier", tags = { "clients" },
-            description = "The client is returned as a json object. Requires an access token in the query paramter or header field 'token'.")
+            description = "The client is returned as a json object. Requires the access token in the HTTP header 'token'.")
     @ApiResponse(responseCode = "200", description = "Client application object", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "The requested client identifier refers to an internal resource")
     @ApiResponse(responseCode = "401",

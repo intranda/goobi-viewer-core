@@ -47,6 +47,9 @@ import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
+import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
@@ -57,10 +60,10 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.citation.CitationLink;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkLevel;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkType;
-import io.goobi.viewer.model.export.bagit.ArchiveContentType;
-import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.export.ExportFieldConfiguration;
 import io.goobi.viewer.model.export.ExportFormat;
+import io.goobi.viewer.model.export.bagit.ArchiveContentType;
+import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.job.download.DownloadOption;
 import io.goobi.viewer.model.maps.GeoMapMarker;
 import io.goobi.viewer.model.maps.GeomapItemFilter;
@@ -77,6 +80,7 @@ import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchResultGroup;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchSortingOption;
 import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus;
@@ -1727,6 +1731,87 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getEmptySearchSortField()
+     * @verifies return correct value
+     */
+    @Test
+    void getEmptySearchSortField_shouldReturnCorrectValue() {
+        assertEquals("!SORT_DATEUPDATED", DataManager.getInstance().getConfiguration().getEmptySearchSortField());
+    }
+
+    /**
+     * @see Configuration#isSearchBoostingEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchBoostingEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchBoostingEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFactor()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchBoostFactor_shouldReturnCorrectValue() {
+        assertEquals(15.5f, DataManager.getInstance().getConfiguration().getSearchBoostFactor(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#isSearchGroupCooccurrenceBoostEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchGroupCooccurrenceBoostEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchGroupCooccurrenceBoostEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchGroupCooccurrenceBoostWeight()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchGroupCooccurrenceBoostWeight_shouldReturnCorrectValue() {
+        assertEquals(100.0f, DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFields()
+     * @verifies return all configured elements
+     */
+    @Test
+    void getSearchBoostFields_shouldReturnAllConfiguredElements() {
+        List<SearchBoostFieldConfiguration> result = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(10f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_AUTHOR", result.get(1).getField());
+        assertEquals(2f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("ISANCHOR:true", result.get(1).getCondition());
+    }
+
+    /**
+     * @see Configuration#overrideBoostFields(List)
+     * @verifies override boost fields including condition
+     */
+    @Test
+    void overrideBoostFields_shouldOverrideBoostFieldsIncludingCondition() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        config.overrideBoostFields(List.of(
+                new SearchBoostFieldConfiguration("MD_TITLE", 5f, SearchBoostFieldConfiguration.DEFAULT_CONDITION),
+                new SearchBoostFieldConfiguration("MD_TITLE", 3f, "DOCTYPE:GROUP")));
+        List<SearchBoostFieldConfiguration> result = config.getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(5f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_TITLE", result.get(1).getField());
+        assertEquals(3f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("DOCTYPE:GROUP", result.get(1).getCondition());
+    }
+
+    /**
      * @see Configuration#getDefaultSortField()
      * @verifies return correct value
      */
@@ -1834,6 +1919,24 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getPageType_shouldReturnNullForNonConfiguredType() {
         assertNull(DataManager.getInstance().getConfiguration().getPageType(PageType.term));
+    }
+
+    /**
+     * @see Configuration#getPageType(PageType)
+     * @verifies return null if type is null
+     */
+    @Test
+    void getPageType_shouldReturnNullIfTypeIsNull() {
+        assertNull(DataManager.getInstance().getConfiguration().getPageType(null));
+    }
+
+    /**
+     * @see Configuration#getPageTypeExitView(PageType)
+     * @verifies return null if type is null
+     */
+    @Test
+    void getPageTypeExitView_shouldReturnNullIfTypeIsNull() {
+        assertNull(DataManager.getInstance().getConfiguration().getPageTypeExitView(null));
     }
 
     /**
@@ -3352,7 +3455,7 @@ class ConfigurationTest extends AbstractTest {
         assertEquals(180, DataManager.getInstance().getConfiguration().getSearchExportTimeout());
     }
 
-    /** 
+    /**
      * @see Configuration#isCollectionArchivesEnabled()
      * @verifies return correct value
      */
@@ -3635,6 +3738,15 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void isPullThemeEnabled_shouldReturnCorrectValue() {
         assertFalse(DataManager.getInstance().getConfiguration().isPullThemeEnabled());
+    }
+
+    /**
+     * @see Configuration#isDeveloperPageActive()
+     * @verifies return correct value
+     */
+    @Test
+    void isDeveloperPageActive_shouldReturnCorrectValue() {
+        assertTrue(DataManager.getInstance().getConfiguration().isDeveloperPageActive());
     }
 
     /**
@@ -4758,5 +4870,13 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getTokenExpirationDays_shouldReturnDefaultValueOf7WhenNotConfigured() {
         assertEquals(7, DataManager.getInstance().getConfiguration().getTokenExpirationDays());
+    }
+
+    @Test
+    void testInstalledContentServerConfig() {
+        assertEquals(true, ContentServerConfiguration.getInstance().forceConvertToRGB(null));
+        assertEquals(false, ContentServerConfiguration.getInstance().scaleWithScalr(null));
+        assertEquals(false, ContentServerConfiguration.getInstance().scaleWithScalr(new ImageType(ImageFileFormat.TIFF)));
+        assertEquals(true, ContentServerConfiguration.getInstance().scaleWithScalr(new ImageType(ImageFileFormat.JP2)));
     }
 }

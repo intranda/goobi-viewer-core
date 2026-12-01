@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.filters;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -29,8 +30,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
 import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
+import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringTools;
@@ -49,7 +52,11 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.Provider;
 
 /**
@@ -58,6 +65,10 @@ import jakarta.ws.rs.ext.Provider;
  * Requests must have set the request attribute {@link FilterTools#ATTRIBUTE_PI} and {@link #REQUIRED_PRIVILEGE} to appropriate values for the filter
  * to work properly. Additionally {@link FilterTools#ATTRIBUTE_LOGID} and {@link FilterTools#ATTRIBUTE_FILENAME} may be set in the request to check
  * access to specific files or child documents.
+ *
+ * <p>
+ * A denied request is answered with 403, unless the matched resource class or method carries {@link DeferredAccessConditionCheck}: then the denial is
+ * stored in the request attribute {@link ImageDeliverySupport#REQUEST_ATTRIBUTE_ERROR} for the resource to evaluate.
  */
 @Provider
 @AccessConditionBinding
@@ -75,6 +86,8 @@ public class AccessConditionRequestFilter implements ContainerRequestFilter {
     private HttpServletRequest servletRequest;
     @Context
     private HttpServletResponse servletResponse;
+    @Context
+    private ResourceInfo resourceInfo;
 
     /** {@inheritDoc} */
     @Override
@@ -95,8 +108,50 @@ public class AccessConditionRequestFilter implements ContainerRequestFilter {
                 }
             }
         } catch (ServiceNotAllowedException e) {
-            servletRequest.setAttribute(ImageResource.REQUEST_ATTRIBUTE_ERROR, e);
+            handleDenial(request, servletRequest, resourceInfo, e);
         }
+    }
+
+    /**
+     * Rejects the request with 403, or hands the denial on to the resource if it defers access checks.
+     *
+     * @param request JAX-RS request context to abort
+     * @param servletRequest HTTP servlet request to store a deferred denial in
+     * @param resourceInfo matched resource class and method
+     * @param e the denial
+     * @should abort with 403 if resource does not defer access checks
+     * @should store denial in request attribute if resource class defers access checks
+     * @should store denial in request attribute if resource method defers access checks
+     */
+    static void handleDenial(ContainerRequestContext request, HttpServletRequest servletRequest, ResourceInfo resourceInfo,
+            ServiceNotAllowedException e) {
+        if (isDeferred(resourceInfo)) {
+            servletRequest.setAttribute(ImageDeliverySupport.REQUEST_ATTRIBUTE_ERROR, e);
+        } else {
+            request.abortWith(Response.status(Status.FORBIDDEN)
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e))
+                    .build());
+        }
+    }
+
+    /**
+     * Checks whether the matched resource class or method carries {@link DeferredAccessConditionCheck}.
+     *
+     * @param resourceInfo matched resource class and method; may be null
+     * @return true if the resource evaluates access denials itself; false otherwise
+     * @should only defer for image resources that evaluate the stored denial
+     */
+    static boolean isDeferred(ResourceInfo resourceInfo) {
+        if (resourceInfo == null) {
+            return false;
+        }
+        Method method = resourceInfo.getResourceMethod();
+        if (method != null && method.isAnnotationPresent(DeferredAccessConditionCheck.class)) {
+            return true;
+        }
+        Class<?> resourceClass = resourceInfo.getResourceClass();
+        return resourceClass != null && resourceClass.isAnnotationPresent(DeferredAccessConditionCheck.class);
     }
 
     /**

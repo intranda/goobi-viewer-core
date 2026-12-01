@@ -38,9 +38,9 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.MetsPdfRequest;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -82,7 +82,7 @@ import jakarta.ws.rs.core.StreamingOutput;
  * @author Florian Alpers
  */
 @jakarta.ws.rs.Path(ApiUrls.RECORDS_RECORD)
-@ContentServerBinding
+@ContentBinding
 public class ViewerRecordPDFResource {
 
     private static final Logger logger = LogManager.getLogger(ViewerRecordPDFResource.class);
@@ -115,7 +115,7 @@ public class ViewerRecordPDFResource {
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF)
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @RecordFileDownloadBinding
     @Operation(tags = { "records" }, summary = "Get PDF for entire record",
             description = "Pages are merged into a single PDF on every call; there is no whole-document cache or download queue, though"
@@ -159,7 +159,7 @@ public class ViewerRecordPDFResource {
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about PDF for entire record",
             description = "The size is the sum of the MDNUM_FILESIZE field across all Solr page documents of this record; the record's"
                     + " existence is not verified, so an unknown identifier returns a zero size rather than an error.")
@@ -201,7 +201,7 @@ public class ViewerRecordPDFResource {
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_EPUB_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about epub for entire record",
             description = "Unlike the PDF info operation, this resolves the record's full dataset and reports 404 if it cannot be found,"
                     + " rather than returning zero-sized information for an unknown identifier.")

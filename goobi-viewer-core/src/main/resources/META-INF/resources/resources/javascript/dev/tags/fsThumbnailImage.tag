@@ -1,6 +1,6 @@
 <fsThumbnailImage>
     <div class="fullscreen__view-image-thumb-preloader" if={preloader}></div>
-    <img ref="image" alt="Thumbnail Image" />
+    <img ref="image" alt="{opts.thumbnail.label}" />
 
     <script>
     	this.preloader = false;

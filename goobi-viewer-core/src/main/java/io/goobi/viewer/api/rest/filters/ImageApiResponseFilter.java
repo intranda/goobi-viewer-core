@@ -21,18 +21,43 @@
  */
 package io.goobi.viewer.api.rest.filters;
 
+import de.unigoettingen.sub.commons.contentlib.jaxrs.IiifResponseHeaders;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.ext.Provider;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerResponseFilter;
-
 /**
- * Default implementation of {@link ContentServerResponseFilter} to apply this filter in /api/v1/ environment.
+ * Adds the IIIF Image API headers to the responses of the content endpoints; see {@link IiifResponseHeaders}.
  *
- * @author Florian Alpers
+ * <p>
+ * Responses that are not image information carry the profile of the IIIF version the request asks for, as decided by
+ * {@link ImageDeliverySupport#isIiif3(HttpServletRequest)}.
  */
 @Provider
-@ContentServerBinding
-public class ImageApiResponseFilter extends ContentServerResponseFilter {
+@ContentBinding
+public class ImageApiResponseFilter extends IiifResponseHeaders {
 
+    @Context
+    private HttpServletRequest servletRequest;
+
+    /** Creates an instance whose servlet request is injected by the container. */
+    public ImageApiResponseFilter() {
+    }
+
+    /**
+     * Creates an instance for the given servlet request.
+     *
+     * @param servletRequest servlet request of the response
+     */
+    public ImageApiResponseFilter(HttpServletRequest servletRequest) {
+        this.servletRequest = servletRequest;
+    }
+
+    @Override
+    protected boolean isIiif3(ContainerRequestContext requestContext) {
+        return ImageDeliverySupport.isIiif3(servletRequest);
+    }
 }

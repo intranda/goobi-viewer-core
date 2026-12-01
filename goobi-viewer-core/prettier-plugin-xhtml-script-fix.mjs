@@ -19,8 +19,7 @@ function patchedEmbed(path, opts) {
         return result;
     }
     return async function (textToDoc, print, ...rest) {
-        const patchedTextToDoc = (text, innerOpts) =>
-            textToDoc(text, { ...innerOpts, embeddedLanguageFormatting: 'off' });
+        const patchedTextToDoc = (text, innerOpts) => textToDoc(text, { ...innerOpts, embeddedLanguageFormatting: 'off' });
         return result(patchedTextToDoc, print, ...rest);
     };
 }

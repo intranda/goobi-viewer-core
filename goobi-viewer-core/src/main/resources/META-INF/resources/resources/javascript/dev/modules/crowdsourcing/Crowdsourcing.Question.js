@@ -82,12 +82,7 @@ var Crowdsourcing = (function (crowdsourcing) {
         }
     };
 
-    crowdsourcing.Question.prototype.initializeView = function (
-        createNewAnnotation,
-        onAddAnnotation,
-        onUpdateAnnotation,
-        focus
-    ) {
+    crowdsourcing.Question.prototype.initializeView = function (createNewAnnotation, onAddAnnotation, onUpdateAnnotation, focus) {
         if (createNewAnnotation) {
             this.createAnnotation = function (anno) {
                 let annotation = createNewAnnotation(anno);
@@ -138,11 +133,7 @@ var Crowdsourcing = (function (crowdsourcing) {
 
         if (focus) {
             this.focusCurrentAnnotation = function () {
-                if (
-                    this.currentAnnotationIndex > -1 &&
-                    this.annotations &&
-                    this.annotations.length > this.currentAnnotationIndex
-                ) {
+                if (this.currentAnnotationIndex > -1 && this.annotations && this.annotations.length > this.currentAnnotationIndex) {
                     window.setTimeout(() => focus(this.currentAnnotationIndex), 1);
                 }
             };
@@ -214,19 +205,7 @@ var Crowdsourcing = (function (crowdsourcing) {
 
     crowdsourcing.Question.prototype.getImageUrl = function (rect, imageId) {
         let rotation = this.item.image ? this.item.image.getRotation() : 0;
-        let url =
-            imageId +
-            '/' +
-            rect.x +
-            ',' +
-            rect.y +
-            ',' +
-            rect.width +
-            ',' +
-            rect.height +
-            '/full/' +
-            rotation +
-            '/default.jpg';
+        let url = imageId + '/' + rect.x + ',' + rect.y + ',' + rect.width + ',' + rect.height + '/full/' + rotation + '/default.jpg';
         return url;
     };
 
@@ -239,10 +218,7 @@ var Crowdsourcing = (function (crowdsourcing) {
     };
 
     crowdsourcing.Question.prototype.getTargetId = function () {
-        let target =
-            this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_SOURCE
-                ? this.item.imageSource
-                : this.item.getCurrentCanvas();
+        let target = this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_SOURCE ? this.item.imageSource : this.item.getCurrentCanvas();
         return crowdsourcing.getResourceId(target);
     };
 
@@ -303,18 +279,14 @@ var Crowdsourcing = (function (crowdsourcing) {
 
     crowdsourcing.Question.prototype.saveToLocalStorage = function () {
         let annotationsToSave = this.annotations;
-        if (
-            this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_PAGE ||
-            this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_SOURCE
-        ) {
+        if (this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_PAGE || this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_SOURCE) {
             annotationsToSave = annotationsToSave.filter((anno) => !anno.isEmpty());
         }
         this.item.saveAnnotations(this.getTargetId(), this.id, annotationsToSave);
     };
 
     crowdsourcing.Question.prototype.getAnnotationsFromLocalStorage = function () {
-        let targetId =
-            this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_SOURCE ? undefined : this.getTargetId();
+        let targetId = this.targetSelector == Crowdsourcing.Question.Selector.WHOLE_SOURCE ? undefined : this.getTargetId();
         let annotations = this.item.loadAnnotations(targetId, this.id);
         annotations = annotations.map((anno) => this.createAnnotation(anno));
 

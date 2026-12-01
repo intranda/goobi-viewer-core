@@ -238,7 +238,7 @@ const depsPathsJS = [
         // MIRADOR
         expand: true,
         cwd: nodeModules,
-        src: 'mirador/dist/mirador.min.js*',
+        src: ['mirador/dist/mirador.min.js*', 'mirador/LICENSE'],
         flatten: true,
         dest: `${jsLibsDir}mirador/`,
     },
@@ -274,15 +274,18 @@ const depsPathsJS = [
     {
         // SCALAR API REFERENCE
         // The standalone build is self-contained: it references no chunk files
-        // and injects its own styles, so there is no CSS counterpart below.
+        // and injects its own styles, so there is no CSS counterpart below. The
+        // package's dist/browser/chunks/ directory belongs to the ESM build only.
         //
         // Checklist when bumping @scalar/api-reference:
-        // 1. Re-grep the new standalone.js for `*.scalar.com` hosts - a version
-        //    bump can add new outbound calls that withDefaultFonts/hideClientButton/
-        //    showDeveloperTools do not cover yet. Pay particular attention to the
-        //    proxy default: 1.64.1 falls back to proxy.scalar.com only for
-        //    `layout: 'web'`, which we never use, and that is the one place where an
-        //    outbound call can appear without any explicit configuration.
+        // 1. Diff the external hosts of the old and new standalone.js - a version
+        //    bump can add new outbound calls that hideClientButton/showDeveloperTools
+        //    do not cover yet. As of 1.85.0 the marketing components (loops.so
+        //    newsletter, cal.com booking, "Explore Scalar") only render on localhost,
+        //    and the AI agent needs an agent.key outside localhost. Pay particular
+        //    attention to the proxy default: 1.85.0 falls back to proxy.scalar.com
+        //    only for `layout: 'web'`, which we never use, and that is the one place
+        //    where an outbound call can appear without any explicit configuration.
         // 2. Verify requestBuilder still exposes path: {variables, raw} and that
         //    the beforeRequest hook still runs before the payload is built - Scalar
         //    documents onBeforeRequest itself as an "Experimental API", and a break
@@ -291,11 +294,11 @@ const depsPathsJS = [
         // 3. libs/scalar/LICENSE.txt is hand-written, not copied from node_modules
         //    (the package ships no LICENSE file) - diff it against the upstream
         //    license by hand on every bump.
-        // 4. Check whether Scalar still hides elements behind Tailwind's
-        //    `hidden <variant>:<display>` pattern. viewer.min.css carries a global
-        //    `.hidden { display: none !important }`, which beats those rules and
-        //    collapsed the whole navigation sidebar until css/misc/rest_api.css
-        //    re-asserted them. New occurrences need the same treatment there.
+        // 4. Scalar hides elements behind Tailwind's `hidden <variant>:<display>`
+        //    pattern, which the viewer's global `.hidden { display: none !important }`
+        //    would override and collapse the navigation sidebar. restApi.xhtml
+        //    therefore loads no viewer CSS (skipViewerCSS in
+        //    includes/templateHeads/css.xhtml) - make sure that still holds.
         expand: true,
         cwd: nodeModules,
         src: ['@scalar/api-reference/dist/browser/standalone.js'],

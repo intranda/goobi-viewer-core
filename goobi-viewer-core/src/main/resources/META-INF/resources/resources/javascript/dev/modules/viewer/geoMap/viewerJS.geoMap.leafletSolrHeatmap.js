@@ -106,13 +106,7 @@ if (typeof L !== 'undefined') {
                 let b = this._getBoundsForQuery(bounds);
                 let region = this.layer._mapViewToWkt(b);
                 let query =
-                    this.layer._heatmapUrl.replace('{solrField}', this.options.field) +
-                    '?' +
-                    'region=' +
-                    encodeURIComponent(region) +
-                    '&' +
-                    'query=' +
-                    this.options.filterQuery;
+                    this.layer._heatmapUrl.replace('{solrField}', this.options.field) + '?' + 'region=' + encodeURIComponent(region) + '&' + 'query=' + this.options.filterQuery;
                 if (this.options.facetQuery) {
                     query += '&facetQuery=' + this.options.facetQuery;
                 }
@@ -148,10 +142,7 @@ if (typeof L !== 'undefined') {
                     let rawBounds = this.layer._mapToAdd.getBounds();
                     let east = rawBounds.getEast() > 180 ? 180 : rawBounds.getEast();
                     let west = rawBounds.getWest() < -180 ? -180 : rawBounds.getWest();
-                    bounds = new L.latLngBounds(
-                        L.latLng(rawBounds.getNorth(), west),
-                        L.latLng(rawBounds.getSouth(), east)
-                    );
+                    bounds = new L.latLngBounds(L.latLng(rawBounds.getNorth(), west), L.latLng(rawBounds.getSouth(), east));
                 }
                 return bounds;
             },
@@ -175,13 +166,7 @@ if (typeof L !== 'undefined') {
                 let b = this._getBoundsForQuery(bounds);
                 let region = this.layer._mapViewToWkt(b);
                 let query =
-                    this.layer._heatmapUrl.replace('{solrField}', this.options.field) +
-                    '?' +
-                    'region=' +
-                    encodeURIComponent(region) +
-                    '&' +
-                    'query=' +
-                    this.options.filterQuery;
+                    this.layer._heatmapUrl.replace('{solrField}', this.options.field) + '?' + 'region=' + encodeURIComponent(region) + '&' + 'query=' + this.options.filterQuery;
                 if (this.options.facetQuery) {
                     query += '&facetQuery=' + this.options.facetQuery;
                 }
@@ -195,10 +180,7 @@ if (typeof L !== 'undefined') {
                     let rawBounds = this.layer._mapToAdd.getBounds();
                     let east = rawBounds.getEast() > 180 ? 180 : rawBounds.getEast();
                     let west = rawBounds.getWest() < -180 ? -180 : rawBounds.getWest();
-                    bounds = new L.latLngBounds(
-                        L.latLng(rawBounds.getNorth(), west),
-                        L.latLng(rawBounds.getSouth(), east)
-                    );
+                    bounds = new L.latLngBounds(L.latLng(rawBounds.getNorth(), west), L.latLng(rawBounds.getSouth(), east));
                 }
                 return bounds;
             },
@@ -288,8 +270,7 @@ if (typeof L !== 'undefined') {
 
         _computeHeatmapObject: function (data) {
             var _this = this;
-            ((_this.facetHeatmap = {}),
-                (facetHeatmapArray = _this.queryAdapter.responseFormatter(data)[this.options.field]));
+            ((_this.facetHeatmap = {}), (facetHeatmapArray = _this.queryAdapter.responseFormatter(data)[this.options.field]));
 
             if (Array.isArray(facetHeatmapArray)) {
                 // Convert array to an object
@@ -654,17 +635,7 @@ if (typeof L !== 'undefined') {
             }
             var wrappedSw = bounds.getSouthWest().wrap();
             var wrappedNe = bounds.getNorthEast().wrap();
-            return (
-                ':"Intersects(ENVELOPE(' +
-                wrappedSw.lng +
-                ', ' +
-                wrappedNe.lng +
-                ', ' +
-                bounds.getNorth() +
-                ', ' +
-                bounds.getSouth() +
-                '))"'
-            );
+            return ':"Intersects(ENVELOPE(' + wrappedSw.lng + ', ' + wrappedNe.lng + ', ' + bounds.getNorth() + ', ' + bounds.getSouth() + '))"';
         },
 
         _mapViewToWkt: function (bounds) {
@@ -677,17 +648,7 @@ if (typeof L !== 'undefined') {
             }
             var wrappedSw = bounds.getSouthWest().wrap();
             var wrappedNe = bounds.getNorthEast().wrap();
-            return (
-                '["' +
-                wrappedSw.lng +
-                ' ' +
-                bounds.getSouth() +
-                '" TO "' +
-                wrappedNe.lng +
-                ' ' +
-                bounds.getNorth() +
-                '"]'
-            );
+            return '["' + wrappedSw.lng + ' ' + bounds.getSouth() + '" TO "' + wrappedNe.lng + ' ' + bounds.getNorth() + '"]';
         },
     });
 

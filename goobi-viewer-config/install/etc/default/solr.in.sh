@@ -122,7 +122,7 @@ ZK_HOST="127.0.0.1:2181"
 SOLR_LOG_LEVEL=ERROR
 
 # Location where Solr should write logs to. Absolute or relative to solr start dir
-#SOLR_LOGS_DIR=logs
+SOLR_LOGS_DIR=/opt/digiverso/solr/logs
 
 # Enables jetty request log for all requests
 #SOLR_REQUESTLOG_ENABLED=true

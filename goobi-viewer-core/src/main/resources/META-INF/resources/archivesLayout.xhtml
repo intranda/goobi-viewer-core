@@ -33,14 +33,14 @@
                 <div class="archives__header-brand">
                     <a
                         href="#{request.contextPath}/"
-                        title="{msg.home}">
+                        title="#{msg.home}">
                         <viewerComponent:themeLogo
                             variant="fullscreen"
                             defaultUrl="images/template/fullscreen_logo.png"
                             darkDefaultUrl="images/template/fullscreen_logo_dark.png"
                             width="300"
                             height="40"
-                            alt="#{adminThemesBean.getThemeLabel(configurationBean.name)} Logo" />
+                            alt="#{adminThemesBean.getThemeLabel(configurationBean.name)} - #{msg.home}" />
                     </a>
                 </div>
 
@@ -48,7 +48,7 @@
                 <div class="archives__top-title">
                     <a
                         href="#{request.contextPath}/"
-                        title="{msg.home}"
+                        title="#{msg.home}"
                         target="_self"
                         rel="noopener">
                         #{msg.home}
@@ -61,12 +61,12 @@
                         #{msg.archives__archiveViewHeading}
                     </a>
                     <util:icon icon="chevron-right" />
-                    <h1>
-                        <span>
-                            #{archiveBean.databaseState == 'ARCHIVES_LOADED' ? msg.archives__title_placeholder :
-                            archiveBean.breadcrumbTitle}
-                        </span>
-                    </h1>
+                    <span
+                        class="archives__top-title-current"
+                        aria-current="page">
+                        #{archiveBean.databaseState == 'ARCHIVES_LOADED' ? msg.archives__title_placeholder :
+                        archiveBean.breadcrumbTitle}
+                    </span>
                 </div>
 
                 <!-- EXIT -->
@@ -97,7 +97,7 @@
                 <!-- ERROR -->
                 <c:when test="#{archiveBean.databaseState == 'ERROR_NOT_REACHABLE'}">
                     <div class="archives__error">
-                        <span>#{msg.errIndexUnreachableMsg}</span>
+                        <h1 class="archives__error-message">#{msg.errIndexUnreachableMsg}</h1>
                     </div>
                 </c:when>
 
@@ -148,7 +148,7 @@
                                                     <button
                                                         jsf:action="pretty:archives1"
                                                         type="submit"
-                                                        styleClass="btn btn--full archives__modal-select-database-confirm">
+                                                        class="btn btn--full archives__modal-select-database-confirm">
                                                         #{msg.apply}
                                                     </button>
                                                 </div>

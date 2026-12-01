@@ -78,6 +78,23 @@ public class CMSArchiveConfig implements CMSMediaMultiHolder, Serializable {
         }
     }
 
+    /** How the archive tree view shows the images of a record linked to an entry, with the message key of its name. */
+    public enum LinkedRecordImageMode {
+        SINGLE_IMAGE("admin__cms_archives_image_mode_single"),
+        STRUCTURE_GALLERY("admin__cms_archives_image_mode_structures"),
+        PAGE_GALLERY("admin__cms_archives_image_mode_pages");
+
+        private final String labelKey;
+
+        LinkedRecordImageMode(String labelKey) {
+            this.labelKey = labelKey;
+        }
+
+        public String getLabelKey() {
+            return labelKey;
+        }
+    }
+
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(CMSArchiveConfig.class);
 
@@ -119,6 +136,11 @@ public class CMSArchiveConfig implements CMSMediaMultiHolder, Serializable {
     @Column(name = "catalog_type")
     private CatalogType catalogType = CatalogType.CARD;
 
+    /** Rows from before the image mode existed have null here and show the structure gallery. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "linked_record_image_mode")
+    private LinkedRecordImageMode linkedRecordImageMode = LinkedRecordImageMode.STRUCTURE_GALLERY;
+
     public CMSArchiveConfig() {
     }
 
@@ -146,6 +168,7 @@ public class CMSArchiveConfig implements CMSMediaMultiHolder, Serializable {
         this.headerImage = orig.headerImage;
         this.cardCatalog = orig.cardCatalog;
         this.catalogType = orig.catalogType;
+        this.linkedRecordImageMode = orig.linkedRecordImageMode;
     }
 
     public boolean isCardCatalog() {
@@ -162,6 +185,17 @@ public class CMSArchiveConfig implements CMSMediaMultiHolder, Serializable {
 
     public void setCatalogType(CatalogType catalogType) {
         this.catalogType = catalogType;
+    }
+
+    /**
+     * @return how the archive tree view shows the images of linked records; the structure gallery if none is set
+     */
+    public LinkedRecordImageMode getLinkedRecordImageMode() {
+        return linkedRecordImageMode != null ? linkedRecordImageMode : LinkedRecordImageMode.STRUCTURE_GALLERY;
+    }
+
+    public void setLinkedRecordImageMode(LinkedRecordImageMode linkedRecordImageMode) {
+        this.linkedRecordImageMode = linkedRecordImageMode;
     }
 
 

@@ -99,6 +99,7 @@ import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.Role;
 import io.goobi.viewer.model.security.clients.ClientApplication;
+import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
 import io.goobi.viewer.model.security.user.IpRange;
 import io.goobi.viewer.model.security.user.User;
@@ -7057,11 +7058,33 @@ public class JPADAO implements IDAO {
         preQuery();
         EntityManager em = getEntityManager();
         try {
-            return (ClientApplication) em.createQuery("SELECT c FROM ClientApplication c WHERE c.clientIdentifier = :clientId")
+            // Identifiers are not unique in the database; the first match wins
+            List<ClientApplication> result = em.createQuery("SELECT c FROM ClientApplication c WHERE c.clientIdentifier = :clientId ORDER BY c.id",
+                    ClientApplication.class)
                     .setParameter("clientId", clientId)
-                    .getSingleResult();
-        } catch (NoResultException e) {
-            return null;
+                    .setMaxResults(1)
+                    .getResultList();
+            return result.isEmpty() ? null : result.get(0);
+        } finally {
+            close(em);
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public long getClientApplicationCount(AccessStatus accessStatus, String clientIp) throws DAOException {
+        preQuery();
+        EntityManager em = getEntityManager();
+        try {
+            StringBuilder sbQuery = new StringBuilder("SELECT COUNT(c) FROM ClientApplication c WHERE c.accessStatus = :accessStatus");
+            if (clientIp != null) {
+                sbQuery.append(" AND c.clientIp = :clientIp");
+            }
+            Query q = em.createQuery(sbQuery.toString()).setParameter("accessStatus", accessStatus);
+            if (clientIp != null) {
+                q.setParameter("clientIp", clientIp);
+            }
+            return (long) q.getSingleResult();
         } finally {
             close(em);
         }
