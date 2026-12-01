@@ -11,11 +11,15 @@
             name="ariaHidden"
             required="false"
             default="true" />
+        <composite:attribute
+            name="alwaysVisible"
+            required="false"
+            default="false" />
     </composite:interface>
 
     <composite:implementation>
         <ui:param
-            value="#{alwaysVisible != null ? alwaysVisible:false}"
+            value="#{cc.attrs.alwaysVisible}"
             name="alwaysVisible" />
 
         <!-- USER LOGIN MODAL -->

@@ -89,6 +89,17 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         this.contentServerConfiguration = contentServerConfiguration;
     }
 
+    /**
+     * Renders the pdf of every page image of the record named in the message into the pdf folder of the record.
+     *
+     * @param ticket message with the record identifier, the pdf configuration variant and the force flag
+     * @param queueManager message queue manager
+     * @return the status of the message
+     * @should render pdfs for all images and return finish
+     * @should use the configuration installed when the message is handled
+     * @should return error if no configuration is installed
+     * @should render exactly the image file whose name contains percent or hash
+     */
     @Override
     public MessageStatus call(ViewerMessage ticket, MessageQueueManager queueManager) {
 
@@ -165,7 +176,7 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         Path pdfPath = pdfFolder.resolve(FileTools.replaceExtension(imagePath.getFileName(), "pdf"));
         if (force || !Files.exists(pdfPath) || FileTools.isYoungerThan(imagePath, pdfPath)) {
             try (OutputStream out = Files.newOutputStream(pdfPath, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                SinglePdfRequest request = new SinglePdfRequest(imagePath.getFileName().toString(), params);
+                SinglePdfRequest request = new SinglePdfRequest(0L, List.of(imagePath.toAbsolutePath().toUri()), params);
                 new GetPdfAction().writePdf(request, config, out);
             } catch (ContentLibException | IOException | URISyntaxException e) {
                 throw new PresentationException("Failed to create pdf file {} from {}. Reason: {}", pdfPath, imagePath, e.toString());

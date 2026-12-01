@@ -32,7 +32,9 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserToken;
+import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.core.Context;
@@ -44,10 +46,14 @@ import jakarta.ws.rs.ext.Provider;
  * JAX-RS request filter that only allows requests from sessions belonging to a logged-in Goobi viewer administrator account, or with a valid Bearer
  * token belonging to an admin user.
  *
+ * <p>Runs as authentication filter before the media file resolution, so that requests without administrator rights learn nothing about the
+ * requested files.
+ *
  * @author Florian Alpers
  */
 @Provider
 @AdminLoggedInBinding
+@Priority(Priorities.AUTHENTICATION)
 public class AdminLoggedInFilter implements ContainerRequestFilter {
 
     private static final Logger logger = LogManager.getLogger(AdminLoggedInFilter.class);

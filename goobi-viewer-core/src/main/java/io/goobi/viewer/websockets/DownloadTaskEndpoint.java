@@ -25,6 +25,8 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.temporal.ChronoUnit;
@@ -33,6 +35,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -69,7 +72,6 @@ import jakarta.websocket.OnMessage;
 import jakarta.websocket.OnOpen;
 import jakarta.websocket.Session;
 import jakarta.websocket.server.ServerEndpoint;
-import jakarta.ws.rs.core.UriBuilder;
 
 /**
  * Endpoint that maps HTTP session IDs to connected web sockets.
@@ -352,12 +354,20 @@ public class DownloadTaskEndpoint {
                 .orElse(null);
     }
 
-    private static URI toUri(Path p) {
-        UriBuilder builder = UriBuilder.fromPath("");
+    /**
+     * Returns the relative url of a path below a task folder, with every segment percent-encoded.
+     *
+     * @param p relative path of the file
+     * @return the url path
+     * @should encode each segment
+     */
+    static URI toUri(Path p) {
+        StringJoiner path = new StringJoiner("/");
         for (int i = 0; i < p.getNameCount(); i++) {
-            builder.path(p.getName(i).toString());
+            // URLEncoder writes a space as '+', which a path segment would decode as a literal plus sign
+            path.add(URLEncoder.encode(p.getName(i).toString(), StandardCharsets.UTF_8).replace("+", "%20"));
         }
-        return builder.build();
+        return URI.create(path.toString());
     }
 
     private synchronized void sendMessage(SocketMessage message) throws JsonProcessingException {

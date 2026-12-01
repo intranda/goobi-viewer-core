@@ -85,7 +85,16 @@ class AbstractApiUrlManagerTest extends AbstractTest {
     void encodePathSegment_shouldKeepIiifParameterSyntax() {
         Assertions.assertEquals("!200,200", AbstractApiUrlManager.encodePathSegment("!200,200"));
         Assertions.assertEquals("pct:12.5", AbstractApiUrlManager.encodePathSegment("pct:12.5"));
-        Assertions.assertEquals("IMG+20200322+144253.jpg", AbstractApiUrlManager.encodePathSegment("IMG+20200322+144253.jpg"));
+    }
+
+    /**
+     * @see AbstractApiUrlManager#encodePathSegment(String)
+     * @verifies encode plus sign
+     */
+    @Test
+    void encodePathSegment_shouldEncodePlusSign() {
+        Assertions.assertEquals("IMG%2B20200322%2B144253.jpg", AbstractApiUrlManager.encodePathSegment("IMG+20200322+144253.jpg"));
+        Assertions.assertEquals("a%20b%2Bc", AbstractApiUrlManager.encodePathSegment("a b+c"));
     }
 
     /**

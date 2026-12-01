@@ -258,7 +258,7 @@
                 }
             };
             
-            return fetch(this.opts.postUrl + this.files[i].name, {
+            return fetch(this.opts.postUrl + encodeURIComponent(this.files[i].name), {
                 method: "HEAD",
                 redirect: 'follow'
             })

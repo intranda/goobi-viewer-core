@@ -43,6 +43,7 @@ import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
+import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -98,12 +99,13 @@ public class ViewerRecordPDFResource {
             @Context AbstractApiUrlManager urls,
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
-            @Parameter(description = "allow using single page files from pdf folder to render pdf") @QueryParam("usePdfSource") Boolean usePdfSource)
+            @Parameter(description = "allow using single page files from pdf folder to render pdf; values other than true and false are ignored",
+                    schema = @Schema(type = "boolean")) @QueryParam(PdfRequestFilter.PARAM_USE_PDF_SOURCE) String usePdfSource)
             throws ContentLibException {
         this.pi = requireValidPi(pi);
         this.request = request;
         this.response = response;
-        this.usePdfSource = Optional.ofNullable(usePdfSource).orElse(ContentServerConfiguration.getInstance().getUsePdf());
+        this.usePdfSource = PdfRequestFilter.parseUsePdfSource(usePdfSource, ContentServerConfiguration.getInstance().getUsePdf());
         request.setAttribute("pi", pi);
     }
 
@@ -111,6 +113,7 @@ public class ViewerRecordPDFResource {
      * Generates the PDF for the entire record and streams it to the response.
      *
      * @return streaming output that writes the generated pdf
+     * @should deliver open record and deny restricted record
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF)
@@ -144,6 +147,7 @@ public class ViewerRecordPDFResource {
             } catch (RecordNotFoundException e) {
                 throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
             } catch (PresentationException | IndexUnreachableException | ContentLibException | IOException | URISyntaxException e) {
+                logger.error("Could not create pdf of record {}: {}", pi, e.getMessage(), e);
                 throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
             }
 
@@ -222,6 +226,16 @@ public class ViewerRecordPDFResource {
                 | IOException e) {
             throw new ContentNotFoundException("Record not found: " + this.pi, e);
         }
+    }
+
+    /**
+     * Returns whether the pdf is rendered from the single page pdf files of the record where they exist.
+     *
+     * @return the strictly parsed request parameter, or the value configured for the content server
+     * @should take pdf source from parameter or configuration
+     */
+    boolean isUsePdfSource() {
+        return usePdfSource;
     }
 
     /**

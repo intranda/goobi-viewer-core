@@ -440,7 +440,10 @@
         <!-- URL patterns for external image urls which should be served via the contentServner
              All image urls (= page filenames in SOLR) which match one of the externalContent.restrictedUrls.urls
              Will not be delivered to the client directly, but rather embedded within a contentServer IIIF url, so the actual image
-             is requested by the viewer/contentServer and not the client -->
+             is requested by the viewer/contentServer and not the client.
+             Each pattern must match the whole url. Matching urls are fetched by the server from any address, including internal ones, so
+             end the host with a slash (e.g. https?://img\.example\.org/.*): a pattern like https?://img\.example\.org.* would also match
+             img.example.org.evil.tld -->
         <externalContent>
             <restrictedUrls>
                 <url>https?://external/restricted/.*</url>
@@ -591,7 +594,11 @@
         </filters>
 
         <!-- sorting/@enabled: if true, the option to sort search results is shown. Default is true. -->
-        <sorting enabled="true">
+        <!-- sorting/@emptySearchSort: sort applied when a search has no scoring terms and no explicit user sort
+             (browse/collection listing), instead of the arbitrary relevance/docid order in which new records land last.
+             A leading '!' means descending; an empty value disables the fallback. Must be a single-valued sortable field.
+             Default: newest-updated first (!SORT_DATEUPDATED). -->
+        <sorting enabled="true" emptySearchSort="!SORT_DATEUPDATED">
             <!-- field: Fields used for sorting. Fields must be configured as 'multiValued="false"' in the Solr schema. Multiple (escaped) semicolon-separated
                 fields can be used for hierarchical sorting (e.g. <field>SORT_FIELD1\;SORT_FIELD2\;SORT_FIELD3</field>). -->
             <field>RANDOM</field>
@@ -607,6 +614,34 @@
                 <!-- <field></field> -->
             </static>
         </sorting>
+
+        <!-- boosting: relevance boost applied to the Solr score via an edismax boost query (bq).
+             enabled: master switch (default true). If false, no boost query is applied.
+             factor:  overall multiplier applied to the combined boost query (replaces the former hardcoded ^20.0).
+             field:   a field to boost, with two optional attributes:
+                      weight (default 1):    relative weight; the effective boost is weight * factor. Higher values
+                                             pull matching records further up the result list.
+                      condition (default PI:*): a query-independent restriction deciding which records the boost
+                                             applies to. PI:* matches every record; use e.g. ISANCHOR:true to give
+                                             the extra boost only to anchor records, or DOCTYPE:GROUP to boost the
+                                             "series" head of a loose (GROUPID_*) hierarchy above its members.
+                      Each field element expands to the boost clause
+                      (+{condition} +{boostField}:({searchTerms}))^{weight*factor}. Configured MD_ fields are
+                      automatically mapped to their norm-free BOOST_ twin (MD_TITLE -> BOOST_TITLE), which Solr
+                      populates via copyField MD_* -> BOOST_*. NOTE: because of this mapping the boost only takes
+                      effect once the BOOST_* schema is deployed and the index has been rebuilt; before that the
+                      BOOST_ fields are empty and no boost is applied. Non-MD_ fields (e.g. FULLTEXT) pass through
+                      unchanged.
+             groupCooccurrence (default true): in an advanced search, additionally boost records whose (AND) terms on
+                      specific MD_ fields all co-occur within a single metadata group (e.g. street + city in one address
+                      group), above records where the values are scattered across different sub-documents.
+             groupCooccurrenceWeight (default 100): additive weight of that group co-occurrence boost. -->
+        <boosting enabled="true" factor="20.0" groupCooccurrence="true" groupCooccurrenceWeight="100.0">
+            <field weight="1">MD_TITLE</field>
+            <!-- Examples:
+            <field weight="1.5" condition="ISANCHOR:true">MD_TITLE</field>  boost anchor titles above works
+            <field weight="1.5" condition="DOCTYPE:GROUP">MD_TITLE</field>  boost series above series members -->
+        </boosting>
 
         <!-- facets: Contains a list of fields that are available for faceting in a search result list -->
         <!-- The <facets> element may have a 'style' attribute which selects the sidebar display mode: -->
@@ -2548,7 +2583,7 @@
                 <logo>https://www.intranda.com/wp-content/uploads/2014/07/intranda_logo_blue_2014.png</logo>
             </provider>
 
-            <!-- discloseContentLocation: Show source file location of image requests in Content-Location HTTP header. Default is true. -->
+            <!-- discloseContentLocation: no effect; image routes never send a Content-Location header. -->
             <discloseContentLocation>false</discloseContentLocation>
         </iiif>
 

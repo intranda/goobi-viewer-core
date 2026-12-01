@@ -24,20 +24,26 @@ package io.goobi.viewer.api.rest.v1.records.media;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_SECTIONS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_SECTIONS_PDF;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Response;
 
 /**
  * @author florian
@@ -160,5 +166,23 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
                 .get()) {
             assertEquals(403, response.getStatus(), "Should return status 403");
         }
+    }
+
+    /**
+     * @see ViewerSectionPDFResource#isUsePdfSource()
+     * @verifies take pdf source from parameter or configuration
+     */
+    @Test
+    void isUsePdfSource_shouldTakePdfSourceFromParameterOrConfiguration() throws ContentLibException {
+        boolean configured = ContentServerConfiguration.getInstance().getUsePdf();
+        assertTrue(resource("true").isUsePdfSource());
+        assertFalse(resource("FALSE").isUsePdfSource());
+        assertEquals(configured, resource("junk").isUsePdfSource());
+        assertEquals(configured, resource(null).isUsePdfSource());
+    }
+
+    private ViewerSectionPDFResource resource(String usePdfSource) throws ContentLibException {
+        return new ViewerSectionPDFResource(Mockito.mock(ContainerRequestContext.class), Mockito.mock(HttpServletRequest.class),
+                Mockito.mock(HttpServletResponse.class), urls, "PPN123", "LOG_0001", usePdfSource);
     }
 }

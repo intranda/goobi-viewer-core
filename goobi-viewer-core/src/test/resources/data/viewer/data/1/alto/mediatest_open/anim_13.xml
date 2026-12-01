@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#">
+  <Description><MeasurementUnit>pixel</MeasurementUnit></Description>
+  <Layout>
+    <Page ID="Page1" PHYSICAL_IMG_NR="1" WIDTH="120" HEIGHT="160">
+      <PrintSpace HPOS="0" VPOS="0" WIDTH="120" HEIGHT="160">
+        <TextBlock ID="Block1" HPOS="10" VPOS="10" WIDTH="100" HEIGHT="20">
+          <TextLine ID="Line1" HPOS="10" VPOS="10" WIDTH="100" HEIGHT="20">
+            <String ID="String1" HPOS="10" VPOS="10" WIDTH="100" HEIGHT="20" CONTENT="mediatestalto13"/>
+          </TextLine>
+        </TextBlock>
+      </PrintSpace>
+    </Page>
+  </Layout>
+</alto>

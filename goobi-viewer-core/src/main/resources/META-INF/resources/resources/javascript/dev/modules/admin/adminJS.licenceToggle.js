@@ -56,12 +56,8 @@ var adminJS = (function (admin) {
                             let keepFunctionsVisible = $('[data-target-visibility="keepVisible"]');
                             let redirectInputField = $('[data-target-redirect="input"]');
 
-                            var watchedElementsInputsNo = $($watchedElements).find(
-                                '.admin__radio-switch input:nth-of-type(1)'
-                            );
-                            var watchedElementInputThis = $(clickedWatchedElement).find(
-                                '.admin__radio-switch input:nth-of-type(1)'
-                            );
+                            var watchedElementsInputsNo = $($watchedElements).find('.admin__radio-switch input:nth-of-type(1)');
+                            var watchedElementInputThis = $(clickedWatchedElement).find('.admin__radio-switch input:nth-of-type(1)');
 
                             var clickedWatchedElementYes = '';
                             if ($(clickedWatchedElement).find('input:nth-of-type(2)').is(':checked')) {

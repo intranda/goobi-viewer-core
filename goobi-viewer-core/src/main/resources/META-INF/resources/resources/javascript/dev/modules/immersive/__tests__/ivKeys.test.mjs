@@ -186,7 +186,16 @@ describe('single-character shortcuts switch', () => {
         const data = {};
         return { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => (data[k] = v) };
     };
-    const viewerStub = () => ({ allowZoom: true, prev: jest.fn(), next: jest.fn(), resetView: jest.fn(), zoomIn: jest.fn(), zoomOut: jest.fn(), rotateLeft: jest.fn(), rotateRight: jest.fn() });
+    const viewerStub = () => ({
+        allowZoom: true,
+        prev: jest.fn(),
+        next: jest.fn(),
+        resetView: jest.fn(),
+        zoomIn: jest.fn(),
+        zoomOut: jest.fn(),
+        rotateLeft: jest.fn(),
+        rotateRight: jest.fn(),
+    });
 
     test('is on by default, also when the storage cannot be read', () => {
         expect(readCharKeysEnabled(memoryStorage())).toBe(true);

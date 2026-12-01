@@ -104,7 +104,7 @@ public class PodloveEpisodeResourceBuilder {
     static final List<String> CONTRIBUTOR_FIELDS = List.of("MD_AUTHOR", "MD_PUBLISHER");
     static final String FIELD_DISPLAY_FORM = "MD_DISPLAYFORM";
     /** Solr field of a page containing the file name of a WebVTT transcript. */
-    static final String FIELD_FILENAME_VTT = SolrConstants.FILENAME + "_VTT";
+    static final String FIELD_FILENAME_VTT = SolrConstants.FILENAME_VTT;
     static final String FIELD_YEAR_PUBLISH = "MD_YEARPUBLISH";
     static final String FIELD_DURATION = "MD_SIZESOURCEPRINT";
     static final String FIELD_SUBTITLE = "MD_SUBTITLE";

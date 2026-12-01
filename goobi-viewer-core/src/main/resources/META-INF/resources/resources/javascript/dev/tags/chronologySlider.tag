@@ -57,57 +57,32 @@ this.on("updated", () => {
 initSlider() {
 	let options = {
 			range: true,
-			isRTL: this.rtl,
 			min: 0,
 			max: this.yearList.length - 1,
-			values: [ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ],
+			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
 			slide: ( event, ui ) => {
-				
-				$( this.refs.inputStart ).val( this.yearList[ ui.values[ 0 ] ] );
-				$( this.refs.inputEnd ).val( this.yearList[ ui.values[ 1 ] ] );
+				let range = this.convertRange( ui.values );
+				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );
+				$( this.refs.inputEnd ).val( this.yearList[ range[ 1 ] ] );
 
-				if (this.rtl) {
-					// RTL
-					// method used here for handling the RTL position is not pixel-perfect
-					// set handler position
-					if ( ui.values[ 0 ] == ui.values[ 1 ] ) {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-right', '0px');
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '-10px');
-		        	}	else {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '0px');
-					}
+				// working JS calculation method for handling slider handle positions (jQuery slider)
+    			// set handler position
+    			//console.log("setup right handle", this.$getLastHandle(), this.$getLastHandle().width(), this.$getSlider().slider( "values", 1 ), this.$getSlider().slider('option', 'max'));
+    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
 
-					$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-left', '-10px');
+				// console.log('------------- LAST HANDLE -----------------');
+				// console.log(-1 * this.$getLastHandle().width() * ( ui.values[ 1 ]  / this.$getSlider().slider('option', 'max')));
 
+    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
 
-					// NOT WORKING YET
-//					$( "#chronoSlider .ui-slider-handle" ).first().css('margin-left', 1 * $( "#chronoSlider .ui-slider-handle" ).last().width() * ($( "#chronoSlider" ).slider( "values", 1 ) / $( "#chronoSlider" ).slider('option', 'max')));
-//					$( "#chronoSlider .ui-slider-handle" ).last().css('margin-left', 1 * $( "#chronoSlider .ui-slider-handle" ).first().width() * ($( "#chronoSlider" ).slider( "values", 0 ) / $( "#chronoSlider" ).slider('option', 'max')));
-				}
-				else {
-					// LTR
-					// working JS calculation method for handling slider handle positions (jQuery slider)
-	    			// set handler position
-	    			//console.log("setup right handle", this.$getLastHandle(), this.$getLastHandle().width(), this.$getSlider().slider( "values", 1 ), this.$getSlider().slider('option', 'max'));
-	    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
-
-					// console.log('------------- LAST HANDLE -----------------');
-					// console.log(-1 * this.$getLastHandle().width() * ( ui.values[ 1 ]  / this.$getSlider().slider('option', 'max')));
-
-	    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
-
-					// console.log('---------- FIRST HANDLE --------------------');
-	    			// console.log(-1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
-	    			
-				}
+				// console.log('---------- FIRST HANDLE --------------------');
+    			// console.log(-1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
 
 			},
 			change: ( event, ui ) => {
-				var startDate = parseInt( $( this.refs.inputStart ).val() );
-				var endDate = parseInt( $( this.refs.inputEnd ).val() );
-				
-				startDate =  this.yearList[ui.values[0]];
-				endDate =  this.yearList[ui.values[1]];
+				let range = this.convertRange( ui.values );
+				var startDate =  this.yearList[range[0]];
+				var endDate =  this.yearList[range[1]];
 				//console.log("move to ", startDate, endDate);
 				
 				if(endDate >= startDate) {        			    
@@ -132,25 +107,8 @@ initSlider() {
 
 setHandlePositions() {
 	// set handler position
-	let firstHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:first" ).css('left') );
-	let lastHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:last" ).css('left') );
-	
-	if (this.rtl) {
-		
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', '-10px');
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '0px');
-    	
-    	if ( firstHandlePos == lastHandlePos ) { 
-    		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '-10px');	
-    	}
-    	
-    	// NOT PERFECTLY WORKING YET
-    	// $( "#chronoSlider .ui-slider-handle" ).first().css('margin-left', 1 * $( "#chronoSlider .ui-slider-handle" ).last().width() * ($( "#chronoSlider" ).slider( "values", 1 ) / $( "#chronoSlider" ).slider('option', 'max')));
-		// $( "#chronoSlider .ui-slider-handle" ).last().css('margin-left', 1 * $( "#chronoSlider .ui-slider-handle" ).first().width() * ($( "#chronoSlider" ).slider( "values", 0 ) / $( "#chronoSlider" ).slider('option', 'max')));
-	} else {
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
-	}
+	$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
+	$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
 }
 
 initChangeEvents() {
@@ -160,7 +118,7 @@ initChangeEvents() {
       if(!isNaN(value)) {                    
           let yearIndex = this.getClosestYearIndexAbove(value, this.yearList);
 //          console.log("changed start ", value, yearIndex);
-          $(this.refs.slider).slider( "values", 0, yearIndex );
+          this.setRangeBound( 0, yearIndex );
       }
   })
   $(this.refs.inputEnd).on("change", (event) => {
@@ -168,9 +126,28 @@ initChangeEvents() {
       if(!isNaN(value)) {                    
           let yearIndex = this.getClosestYearIndexBelow(value, this.yearList);
 //          console.log("changed end ", value, yearIndex);
-          $(this.refs.slider).slider( "values", 1, yearIndex );
+          this.setRangeBound( 1, yearIndex );
       }
   })
+}
+
+/**
+ * Converts a [start, end] range of year indices between reading order and the slider's
+ * left-to-right order (mirrored in right-to-left layouts).
+ */
+convertRange(values) {
+	return viewerJS.helper.mirrorRangeForRtl(values, 0, this.yearList.length - 1, this.rtl);
+}
+
+/**
+ * Moves one bound of the range (0 = start, 1 = end) to the given year index. In right-to-left
+ * layouts the start year is held by the slider's right handle.
+ */
+setRangeBound(bound, yearIndex) {
+	let range = this.convertRange( $(this.refs.slider).slider( "values" ) );
+	range[ bound ] = yearIndex;
+	let handleIndex = this.rtl ? 1 - bound : bound;
+	$(this.refs.slider).slider( "values", handleIndex, this.convertRange( range )[ handleIndex ] );
 }
 
 getClosestYearIndexAbove(value, years) {

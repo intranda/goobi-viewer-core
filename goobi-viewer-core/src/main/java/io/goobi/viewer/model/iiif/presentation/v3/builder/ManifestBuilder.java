@@ -578,7 +578,7 @@ public class ManifestBuilder extends AbstractBuilder {
 
         if (DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingAlto() && page.isAltoAvailable()) {
             URI uri = urls.path(RECORDS_FILES, RECORDS_FILES_ALTO)
-                    .paramsEncoded(ele.getPi(), Path.of(escapeURI(page.getAltoFileName())).getFileName())
+                    .paramsEncoded(ele.getPi(), getFilename(page.getAltoFileName()))
                     .buildURI();
             LinkingProperty alto =
                     new LinkingProperty(LinkingTarget.ALTO, createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingAlto()));
@@ -593,13 +593,13 @@ public class ManifestBuilder extends AbstractBuilder {
         }
 
         if (DataManager.getInstance().getConfiguration().isVisibleIIIFRenderingPlaintext() && page.isFulltextAvailable()) {
-            // The full-text file name is a raw value and is encoded by params(); the ALTO fallback is already encoded by escapeURI()
+            // The full-text file name is a raw value and is encoded by params(); the ALTO fallback is already encoded by getFilename()
             URI uri = page.getFulltextFileName() != null
                     ? urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
                             .params(ele.getPi(), Path.of(page.getFulltextFileName()).getFileName())
                             .buildURI()
                     : urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
-                            .paramsEncoded(ele.getPi(), Path.of(escapeURI(page.getAltoFileName())).getFileName())
+                            .paramsEncoded(ele.getPi(), getFilename(page.getAltoFileName()))
                             .buildURI();
             LinkingProperty text = new LinkingProperty(LinkingTarget.PLAINTEXT,
                     createLabel(DataManager.getInstance().getConfiguration().getLabelIIIFRenderingPlaintext()));

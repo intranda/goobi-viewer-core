@@ -23,7 +23,7 @@
         <div
             class="widget widget-views"
             jsf:id="widgetViewsContent"
-            rendered="#{displayConditions.getTag('widgetViewsContent').getChildCount('widget-element') > 1}">
+            jsf:rendered="#{displayConditions.getTag('widgetViewsContent').getChildCount('widget-element') > 1}">
             <ui:fragment rendered="#{cc.attrs.collapsible == false}">
                 <div
                     class="widget__topbar widget-views__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'views') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'views') ? 'in' : ''}">

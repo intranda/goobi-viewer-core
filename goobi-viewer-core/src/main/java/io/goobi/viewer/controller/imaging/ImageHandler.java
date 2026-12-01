@@ -30,6 +30,7 @@ import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -46,16 +47,21 @@ import de.intranda.api.services.Service;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageManager;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.ApiPath;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.Version;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.api.rest.v2.auth.AuthorizationFlowTools;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.RestApiManager;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
 import io.goobi.viewer.controller.model.ViewAttributes;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -73,6 +79,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 public class ImageHandler {
 
     private static final Logger logger = LogManager.getLogger(ImageHandler.class);
+
+    private static final Pattern HTTP_URL = Pattern.compile("(?is)https?:.*");
 
     private final AbstractApiUrlManager urls;
 
@@ -181,6 +189,7 @@ public class ImageHandler {
      * @throws ViewerConfigurationException
      * @throws DAOException
      * @should return expected value for given input
+     * @should encode plus sign in filename
      */
     public ImageInformation getImageInformation(PhysicalElement page, PageType pageType)
             throws ContentLibException, ViewerConfigurationException, URISyntaxException, IndexUnreachableException, DAOException {
@@ -218,7 +227,9 @@ public class ImageHandler {
             apiUri = fileUri;
         } else {
             //create internal imageInformation uri
-            apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(page.getPi(), fileUri).buildURI();
+            // URLEncoder writes a space as '+'; %20 keeps the identifier readable, and a literal '+' is already %2B
+            String encodedName = StringTools.encodeUrl(Paths.get(page.getFilepath()).getFileName().toString()).replace("+", "%20");
+            apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(StringTools.encodeUrl(page.getPi()), encodedName).buildURI();
         }
 
         ViewAttributes viewAttributes = new ViewAttributes(page, docStruct, pageType);
@@ -305,34 +316,80 @@ public class ImageHandler {
         String url = null;
         if (isExternalUrl(path)) {
             url = path;
+            // An external url may carry credentials or point at an internal host, so only the page is named
+            logger.warn("Image dimensions not found in Solr index for PI='{}', page {} — reading the external image", page.getPi(),
+                    page.getOrder());
         } else {
             url = DataFileTools.getDataFilePath(page.getPi(), DataManager.getInstance().getConfiguration().getMediaFolder(), null, page.getFilepath())
                     .toUri()
                     .toString();
+            logger.warn("Image dimensions not found in Solr index for PI='{}', file='{}' — falling back to disk read", page.getPi(),
+                    page.getFilepath());
         }
-
-        // Warn when falling back to disk read because WIDTH/HEIGHT are missing in the Solr index
-        logger.warn("Image dimensions not found in Solr index for PI='{}', file='{}' — falling back to disk read", page.getPi(),
-                page.getFilepath());
         logger.trace(url);
         return getImageInformation(url);
     }
 
     /**
-     * getImageInformation.
+     * Reads the image information of an image file or url.
+     *
+     * <p>An http(s) url is only fetched if {@link MediaDeliveryHandlers#checkExternalImageUrl(String, String, Configuration)} allows it
+     * (configured restricted urls, static theme images of this instance, hosts with public addresses only); the uri that check returns is
+     * fetched, for hosts with public addresses within a {@link PublicHostPolicy#publicOnly()} scope, so that neither the connection nor a
+     * redirect reaches an internal address. Index or cms values could otherwise make the server request internal addresses.
      *
      * @param url IIIF image or info.json URL to retrieve image information from
      * @return the IIIF ImageInformation for the resolved image URL
      * @throws java.net.URISyntaxException if any.
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException if any.
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException if the image cannot be read or the url may not be fetched
+     * @should not fetch url of internal host
+     * @should fetch configured external url
+     * @should keep redirects of public host off internal addresses
      */
     public ImageInformation getImageInformation(final String url) throws URISyntaxException, ContentLibException {
-        PageSource imageSource = new PageSource(0, url.replace("info.json", "full/max/0/default.jpg"), Collections.emptyMap());
-        try (ImageManager manager = new ImageManager(imageSource.getImageUri())) {
+        String imageUrl = url.replace("info.json", "full/max/0/default.jpg");
+        // Scheme compared ignoring case, as the content server does when it opens the uri
+        if (!HTTP_URL.matcher(imageUrl).matches()) {
+            return readImageInformation(new PageSource(0, imageUrl, Collections.emptyMap()).getImageUri(), imageUrl);
+        }
+        ExternalImageSource source = getFetchableExternalSource(imageUrl);
+        if (!source.publicOnly()) {
+            return readImageInformation(source.uri(), imageUrl);
+        }
+        try (PublicHostPolicy.Scope scope = PublicHostPolicy.publicOnly()) {
+            return readImageInformation(source.uri(), imageUrl);
+        }
+    }
+
+    private static ImageInformation readImageInformation(URI imageUri, String imageUrl) throws URISyntaxException, ContentLibException {
+        try (ImageManager manager = new ImageManager(imageUri)) {
             return manager.getImageInformation(new URI(""));
         } catch (FileNotFoundException e) {
-            throw new ContentLibException("Cannot resolve url " + url.replace("info.json", "full/max/0/default.jpg") + " to existing resource");
+            throw new ContentLibException("Cannot resolve url " + imageUrl + " to existing resource");
         }
+    }
+
+    /**
+     * Returns the source under which the server may fetch an external image url.
+     *
+     * @param url http(s) url as stored in the index or configuration
+     * @return the checked source
+     * @throws ContentLibException if the url may not be fetched by the server
+     */
+    private static ExternalImageSource getFetchableExternalSource(String url) throws ContentLibException {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        try {
+            Optional<ExternalImageSource> source =
+                    MediaDeliveryHandlers.checkExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config);
+            if (source.isPresent()) {
+                return source.get();
+            }
+        } catch (InvalidMediaFileNameException e) {
+            logger.debug("Malformed external image url: {}", e.getMessage());
+        }
+        // The url itself is not logged, since it may carry credentials or tokens
+        logger.warn("Image information of an external image is not read: its url may not be fetched by the server");
+        throw new ContentLibException("External image url may not be fetched");
     }
 
     /**

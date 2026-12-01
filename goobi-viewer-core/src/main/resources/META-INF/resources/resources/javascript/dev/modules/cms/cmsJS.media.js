@@ -146,10 +146,7 @@ var cmsJS = (function (cms) {
             if (_defaults.forceGrid) {
                 $('[data-switch="list"]').removeClass('active');
                 $('.admin-cms-media__files').addClass('grid');
-            } else if (
-                sessionStorage.getItem('adminCmsMediaGrid') == undefined ||
-                sessionStorage.getItem('adminCmsMediaGrid') == ''
-            ) {
+            } else if (sessionStorage.getItem('adminCmsMediaGrid') == undefined || sessionStorage.getItem('adminCmsMediaGrid') == '') {
                 sessionStorage.setItem('adminCmsMediaGrid', true);
                 _adminCmsMediaGrid = sessionStorage.getItem('adminCmsMediaGrid');
                 _setMediaGridStatus(_adminCmsMediaGrid);
@@ -403,14 +400,8 @@ var cmsJS = (function (cms) {
             $('[data-action="cancel"]')
                 .off()
                 .on('click', function () {
-                    $(this)
-                        .parents('.admin-cms-media__file')
-                        .find('.admin-cms-media__file-metadata-view')
-                        .addClass('in');
-                    $(this)
-                        .parents('.admin-cms-media__file')
-                        .find('.admin-cms-media__file-metadata-edit')
-                        .removeClass('in');
+                    $(this).parents('.admin-cms-media__file').find('.admin-cms-media__file-metadata-view').addClass('in');
+                    $(this).parents('.admin-cms-media__file').find('.admin-cms-media__file-metadata-edit').removeClass('in');
                     $(this).parent().removeClass('in');
                     $(this).parent().prev().addClass('in');
                 });

@@ -73,9 +73,7 @@ var cmsJS = (function (cms) {
             )
             .subscribe(() => this.saveFeatures());
 
-        this.geoMap.onMapClick
-            .pipe(rxjs.operators.takeWhile(() => this.config.allowEditFeatures))
-            .subscribe(() => this.setCurrentFeature());
+        this.geoMap.onMapClick.pipe(rxjs.operators.takeWhile(() => this.config.allowEditFeatures)).subscribe(() => this.setCurrentFeature());
 
         this.geoMap.onMapMove.subscribe(() => this.saveView());
 
@@ -258,9 +256,7 @@ var cmsJS = (function (cms) {
                 view = JSON.parse(view);
             }
             if (this.activeFeatureGroup?.getFeatures()?.length > 0) {
-                this.geoMap.setView(
-                    this.geoMap.getViewAroundFeatures(this.activeFeatureGroup.getFeatures(), view.zoom)
-                );
+                this.geoMap.setView(this.geoMap.getViewAroundFeatures(this.activeFeatureGroup.getFeatures(), view.zoom));
             } else {
                 this.geoMap.setView(view);
             }

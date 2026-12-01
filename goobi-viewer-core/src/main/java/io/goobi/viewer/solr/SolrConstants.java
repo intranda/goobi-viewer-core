@@ -188,6 +188,8 @@ public final class SolrConstants {
     public static final String FILENAME_JSON = "FILENAME_JSON";
     /** Constant <code>FILENAME_TEI="FILENAME_TEI"</code>. */
     public static final String FILENAME_TEI = "FILENAME_TEI";
+    /** Constant <code>FILENAME_VTT="FILENAME_VTT"</code>. File name of a WebVTT transcript (e.g. of a podcast episode). */
+    public static final String FILENAME_VTT = "FILENAME_VTT";
     /** Constant <code>FILENAME_WEBM="FILENAME_WEBM"</code>. */
     public static final String FILENAME_WEBM = "FILENAME_WEBM";
     /** Constant <code>FULLTEXT="FULLTEXT"</code>. */
@@ -292,6 +294,8 @@ public final class SolrConstants {
 
     /** Constant <code>PREFIX_BOOL="BOOL_"</code>. */
     public static final String PREFIX_BOOL = "BOOL_";
+    /** Constant <code>PREFIX_BOOST="BOOST_"</code>. */
+    public static final String PREFIX_BOOST = "BOOST_";
     /** Constant <code>PREFIX_FACET="FACET_"</code>. */
     public static final String PREFIX_FACET = "FACET_";
     /** Constant <code>PREFIX_MDNUM="MDNUM_"</code>. */

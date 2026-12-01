@@ -140,9 +140,10 @@ public class MonitoringResource {
         }
 
         // viewer-core version
-        Map<String, String> coreVersion = ret.getVersions().computeIfAbsent("core", k -> new HashMap<>(2));
+        Map<String, String> coreVersion = ret.getVersions().computeIfAbsent("core", k -> new HashMap<>(3));
         coreVersion.put("version", Version.VERSION);
         coreVersion.put("hash", Version.BUILDVERSION);
+        coreVersion.put("builddate", Version.BUILDDATE);
 
         // connector version
         Map<String, String> connectorVersion = ret.getVersions().computeIfAbsent("connector", k -> new HashMap<>(2));

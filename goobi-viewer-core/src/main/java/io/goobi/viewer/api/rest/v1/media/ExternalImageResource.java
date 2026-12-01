@@ -25,38 +25,21 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.EXTERNAL_IMAGES;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Region;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
-import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
-import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ContentBinding;
-import io.goobi.viewer.api.rest.bindings.DeferredAccessConditionCheck;
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
-import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
-import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -64,8 +47,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -78,73 +59,24 @@ import jakarta.ws.rs.core.Response;
 /**
  * Serves externally hosted images through the IIIF Image API (2.1.1, or 3.0 if requested by the iiif_version parameter).
  *
+ * <p>The image url is resolved and checked by the media file resolution filter before a method runs (see {@link MediaFileBinding} and
+ * {@link io.goobi.viewer.api.rest.media.MediaFileResolver#resolveExternalImage}); the methods only deliver the checked url.
+ *
  * @author Florian Alpers
  */
 @Path(EXTERNAL_IMAGES)
 @ContentBinding
-@AccessConditionBinding
 @CORSBinding
-@DeferredAccessConditionCheck
+@MediaFileBinding(kind = MediaFileKind.EXTERNAL_IMAGE)
 public class ExternalImageResource {
 
-    private static final Logger logger = LogManager.getLogger(ExternalImageResource.class);
+    private static final String DESCRIPTION_400 = "Invalid image url (malformed or double encoded) or IIIF parameter";
+    private static final String DESCRIPTION_403 = "The image url may not be delivered";
+    private static final String DESCRIPTION_404 = "External image source not available (not found, refused, or unreachable)";
 
-    private static final String DESCRIPTION_400 = "Invalid filename (non-ASCII, malformed URI) or IIIF parameter";
-    private static final String DESCRIPTION_403 = "Access to the image is denied";
-    private static final String DESCRIPTION_404 = "External image not found";
-
-    private final HttpServletRequest request;
+    private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
-
-    private URI imageURI;
-    private URI resourceURI;
-    private ContentLibException initializationException;
-
-    /**
-     * <<<<<<< HEAD Validates the decoded image URL before the resource URIs are built from it. ======= Rejects image urls which must not be fetched
-     * and delivered without a record access check, e.g. urls of this viewer instance, of internal hosts or file urls outside of the public media
-     * folders.
-     *
-     * @param imageUrl the decoded image url
-     * @param request current HTTP servlet request
-     * @return the unchanged imageUrl if it is allowed
-     * @throws ForbiddenException if the url is not allowed
-     */
-    static String checkImageUrlAllowed(String imageUrl, HttpServletRequest request) {
-        if (!MediaDeliveryHandlers.isAllowedExternalImageUrl(imageUrl, ServletUtils.getServletPathWithHostAsUrlFromRequest(request),
-                DataManager.getInstance().getConfiguration())) {
-            logger.debug("Rejected request for external image url {}", imageUrl);
-            throw new ForbiddenException("Delivering this image url is not allowed");
-        }
-        return imageUrl;
-    }
-
-    /**
-     * Validates the decoded image URL before passing it to the parent constructor. >>>>>>> refs/heads/develop
-     *
-     * <p>
-     * Throws BadRequestException (HTTP 400) for non-ASCII or bare-percent filenames.
-     *
-     * @param imageUrl the decoded image URL to validate
-     * @return the unchanged imageUrl if valid
-     * @should reject non ascii characters
-     * @should reject bare percent sign
-     * @should accept valid ascii filenames
-     */
-    // Package-private for testing
-    static String validateImageUrl(String imageUrl) {
-        // Reject non-ASCII filenames: the schema pattern ^[ !-$&-~]+$ requires printable ASCII only,
-        // excluding '%' (0x25) which signals invalid double-encoding and causes URI parsing errors.
-        if (imageUrl != null && !imageUrl.matches("[ !-$&-~]+")) {
-            throw new BadRequestException("Invalid filename: must contain only printable ASCII characters");
-        }
-        // Reject filenames with bare '%' (result of double-encoding like %2B%254 → +%4).
-        // A bare '%' in the decoded filename causes URI.create() to throw IllegalArgumentException → HTTP 500.
-        if (imageUrl != null && imageUrl.contains("%")) {
-            throw new BadRequestException("Invalid filename: contains a literal '%' character");
-        }
-        return imageUrl;
-    }
+    private final URI resourceURI;
 
     /**
      * Creates a new ExternalImageResource instance.
@@ -153,78 +85,42 @@ public class ExternalImageResource {
      * @param request current HTTP servlet request
      * @param response current HTTP servlet response
      * @param urls configured API URL manager
-     * @param imageUrl URL-encoded filename/URL of the external image
+     * @param imageUrl escaped url of the external image; documents the path parameter, the url is taken from the media file resolution
      * @param cacheManager content server cache manager
      * @should not extend the content server image resource
+     * @should build resource uri from request url including the image url
      */
     public ExternalImageResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
-            @Context ApiUrls urls, @Parameter(description = "URL of the image",
-                    // Pattern excludes '%' (0x25) to reject double-encoded filenames that would
-                    // cause URI parsing errors; valid range is space-'$' (0x20-0x24) + '&'-'~' (0x26-0x7E)
-                    schema = @Schema(pattern = "^[ !-$&-~]+$")) @PathParam("filename") String imageUrl,
+            @Context ApiUrls urls, @Parameter(description = "URL of the image (URL-encoded), with the characters / \\ | ? + escaped as U002F,"
+                    + " U005C, U007C, U003F and U002B") @PathParam("filename") String imageUrl,
             @Context ContentServerCacheManager cacheManager) {
-        // Validated before any URI is built from it: a bare '%' or non-ASCII character would end in HTTP 500
-        validateImageUrl(imageUrl);
-        this.request = request;
-        String file = ImageLocator.decode(imageUrl);
-        try {
-            this.resourceURI = createResourceURI(request, file);
-            this.imageURI = ImageLocator.resolveImageUri("", file);
-        } catch (IllegalRequestException e) {
-            this.initializationException = e;
-        }
+        this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
+        // The image request filter runs before the media file resolution and exempts external urls from the size limits
         request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageUrl);
-        request.setAttribute(AccessConditionRequestFilter.REQUIRED_PRIVILEGE, IPrivilegeHolder.PRIV_VIEW_IMAGES);
-
-        // The decoded request path is searched for the decoded filename: request.getRequestURI() is percent-encoded and would
-        // not contain characters that browsers encode but the path parameter has already been decoded.
-        String requestUrl;
-        try {
-            // URI.getPath() decodes only %XX sequences; URLDecoder would turn a literal '+' into a space
-            requestUrl = new URI(request.getRequestURI()).getPath();
-        } catch (URISyntaxException | IllegalArgumentException e) {
-            throw new BadRequestException("Invalid request URI: " + e.getMessage());
-        }
-        String baseImageUrl = EXTERNAL_IMAGES.replace("{filename}", imageUrl);
-        int baseStartIndex = requestUrl.indexOf(baseImageUrl);
-        // Safety check: if the decoded path still does not contain the decoded filename, the
-        // request URI is inconsistent (should not happen after URL-decoding).
-        if (baseStartIndex < 0) {
-            throw new BadRequestException("Invalid filename: cannot locate filename in request URI");
-        }
-        int baseEndIndex = baseStartIndex + baseImageUrl.length();
-        String imageRequestPath = requestUrl.substring(baseEndIndex);
-
-        List<String> parts = Arrays.stream(imageRequestPath.split("/")).filter(StringUtils::isNotBlank).toList();
-        if (parts.size() == 4) {
-            //image request
-            String region = parts.get(0);
-            String size = parts.get(1);
-            Optional<Integer> scaleWidth = ImageDeliverySupport.requestedWidth(size);
-            request.setAttribute("iiif-info", false);
-            request.setAttribute("iiif-region", region);
-            request.setAttribute("iiif-size", size);
-            request.setAttribute("iiif-rotation", parts.get(2));
-            request.setAttribute("iiif-format", parts.get(3));
-            int maxUnzoomedImageWidth = DataManager.getInstance().getConfiguration().getUnzoomedImageAccessMaxWidth();
-            if (maxUnzoomedImageWidth > 0
-                    && (!(Region.FULL_IMAGE.equals(region) || Region.SQUARE_IMAGE.equals(region))
-                            || scaleWidth.orElse(Integer.MAX_VALUE) > maxUnzoomedImageWidth)) {
-                request.setAttribute(AccessConditionRequestFilter.REQUIRED_PRIVILEGE,
-                        new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES });
-            }
-        } else {
-            //image info request
-            request.setAttribute("iiif-info", true);
-        }
+        this.resourceURI = resourceURI(request);
     }
 
     /**
+     * Returns the request url up to the image url segment, which is the identifier of the image.
+     */
+    static URI resourceURI(HttpServletRequest request) {
+        String requestUrl = request.getRequestURL().toString();
+        String base = EXTERNAL_IMAGES.replace("{filename}", "");
+        int start = requestUrl.indexOf(base);
+        if (start < 0) {
+            return URI.create(requestUrl);
+        }
+        int end = requestUrl.indexOf('/', start + base.length());
+        return URI.create(end < 0 ? requestUrl : requestUrl.substring(0, end));
+    }
+
+    /**
+     * Redirects to the canonical {@code info.json} url of this external image resource.
      *
      * @return a 303 redirect response
-     * @throws ContentLibException if the resource uri could not be built
+     * @throws ContentLibException if the redirect cannot be built
      * @should redirect to info json with status 303
      */
     @GET
@@ -233,15 +129,15 @@ public class ExternalImageResource {
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image identifier for the given filename. Returns a IIIF 2.1.1 image information object",
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for the externally hosted"
                     + " image; the target URL is the resource's own base URL with \"/info.json\" appended. The redirect itself is not"
-                    + " access-checked; the access conditions are enforced on the information document the caller is redirected to.")
+                    + " checked; the image url is checked on the information document the caller is redirected to.")
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
-    @ApiResponse(responseCode = "403", description = "Not returned by the redirect itself; listed because the resource is access-controlled")
+    @ApiResponse(responseCode = "403", description = "Not returned by the redirect itself; listed because the image url is checked")
     // The external image server may return an HTML error page that the proxy passes through,
     // hence text/html is a possible content type for 404 responses.
-    @ApiResponse(responseCode = "404", description = DESCRIPTION_404 + " (may be returned as text/html by the upstream server)")
+    @ApiResponse(responseCode = "404", description = "External image not found (may be returned as text/html by the upstream server)")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        throwInitializationException();
+        MediaFiles.requireForInfo(context);
         return support.redirectToInfo(resourceURI);
     }
 
@@ -254,7 +150,10 @@ public class ExternalImageResource {
      * @param quality IIIF quality
      * @param format image format
      * @return a response streaming the image, or 304 if the client holds the current representation
-     * @throws ContentLibException if access is denied, a parameter is invalid or the image does not exist
+     * @throws ContentLibException if a parameter is invalid or the image does not exist
+     * @should reject urls that may not be fetched with 400 or 403 on every operation without fetching them
+     * @should take the own host from the configuration and not from the request
+     * @should answer an allowed host that redirects to an internal address with 404
      */
     @GET
     @Path("/{region}/{size}/{rotation}/{quality}.{format}")
@@ -262,8 +161,8 @@ public class ExternalImageResource {
     @ImageBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image request for the external image of the given filename",
             description = "Renders the requested region of the externally hosted image at the requested size, rotation and quality in the"
-                    + " requested format, following the IIIF Image API 2.1.1. If a maximum width for unzoomed images is configured,"
-                    + " requests for a region other than full or square, or for a larger width, additionally require the zoom privilege.")
+                    + " requested format, following the IIIF Image API 2.1.1. Only urls of public hosts, configured image urls, static theme"
+                    + " images and CMS media files are delivered.")
     @ApiResponse(responseCode = "200", description = "Image data in the requested format",
             content = { @Content(mediaType = "image/jpeg", schema = @Schema(type = "string", format = "binary")),
                     @Content(mediaType = "image/png", schema = @Schema(type = "string", format = "binary")),
@@ -278,16 +177,16 @@ public class ExternalImageResource {
             @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
             @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
-        throwInitializationException();
-        return support.image(imageURI, new IiifImageParameters(region, size, rotation, quality, format));
+        return support.externalImage(MediaFiles.require(context).externalSource(), new IiifImageParameters(region, size, rotation, quality, format));
     }
 
     /**
      * Returns the IIIF image information of the external image.
      *
      * @return IIIF image information
-     * @throws ContentLibException if access is denied or the image cannot be found or read
-     * @should throw access error for file url before checking existence
+     * @throws ContentLibException if the image cannot be found or read
+     * @should return info with tiles when unzoomed image width is limited
+     * @should not deliver denied or unresolved url
      */
     @GET
     @Path("/info.json")
@@ -296,7 +195,8 @@ public class ExternalImageResource {
     @CORSBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the external image of the given filename",
             description = "Returns the IIIF Image API 2.1.1 information document of the externally hosted image: its dimensions,"
-                    + " available sizes and tiles. File URLs and other images that are not publicly accessible are denied.")
+                    + " available sizes and tiles. Urls that may not be delivered, such as file urls outside the CMS media folder or urls of"
+                    + " internal hosts, are denied.")
     @ApiResponse(responseCode = "200", description = "IIIF image information",
             content = { @Content(mediaType = MEDIA_TYPE_APPLICATION_JSONLD, schema = @Schema(implementation = ImageInformation.class)),
                     @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageInformation.class)) })
@@ -304,15 +204,14 @@ public class ExternalImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformation(imageURI, resourceURI);
+        return support.externalImageInformation(MediaFiles.require(context).externalSource(), resourceURI);
     }
 
     /**
      * Returns the IIIF 2.1.1 image information of the external image as xml.
      *
      * @return IIIF image information
-     * @throws ContentLibException if access is denied or the image cannot be found or read
+     * @throws ContentLibException if the image cannot be found or read
      */
     @GET
     @Path("/info.xml")
@@ -320,62 +219,22 @@ public class ExternalImageResource {
     @ImageInfoBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the external image of the given filename as XML",
             description = "Returns the IIIF Image API 2.1.1 information document of the externally hosted image as XML, with dimensions,"
-                    + " available sizes and tiles. File URLs and other images that are not publicly accessible are denied.")
+                    + " available sizes and tiles. Urls that may not be delivered are denied.")
     @ApiResponse(responseCode = "200", description = "IIIF image information",
             content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(implementation = ImageInformation.class)))
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformationForXml(imageURI, resourceURI);
-    }
-
-    /**
-     * Returns the source image uri resolved from the path parameter.
-     *
-     * @return the image uri, or null if it could not be resolved
-     */
-    public URI getImageURI() {
-        return imageURI;
+        return support.externalImageInformationForXml(MediaFiles.require(context).externalSource(), resourceURI);
     }
 
     /**
      * Returns the public uri of this image resource.
      *
-     * @return the resource uri, or null if it could not be built
+     * @return the resource uri
      */
     public URI getResourceURI() {
         return resourceURI;
-    }
-
-    private static URI createResourceURI(HttpServletRequest request, String filename) throws IllegalRequestException {
-        String path = request.getContextPath() + request.getServletPath();
-        int serverPort = request.getServerPort();
-        URI base;
-        try {
-            if (serverPort != 80 && serverPort != 443) {
-                base = new URI(request.getScheme(), null, request.getServerName(), serverPort, path, null, null);
-            } else {
-                base = new URI(request.getScheme(), request.getServerName(), path, null);
-            }
-        } catch (URISyntaxException e) {
-            logger.error("Failed to create image request uri");
-            throw new IllegalRequestException("Unable to evaluate request to '', '" + filename + "'");
-        }
-        URI uri = ImageLocator.resourceUri(base, EXTERNAL_IMAGES, "", filename);
-        String toReplace = URLEncoder.encode("{pi}", StandardCharsets.UTF_8);
-        try {
-            return URI.create(uri.toString().replace(toReplace, ""));
-        } catch (IllegalArgumentException e) {
-            // The decoded filename contains characters that are invalid in a URI
-            throw new IllegalRequestException("Invalid filename: cannot build resource URI — " + e.getMessage());
-        }
-    }
-
-    private void throwInitializationException() throws ContentLibException {
-        if (initializationException != null) {
-            throw initializationException;
-        }
     }
 }

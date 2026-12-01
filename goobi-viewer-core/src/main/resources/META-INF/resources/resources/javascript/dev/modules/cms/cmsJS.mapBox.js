@@ -100,10 +100,7 @@ var cmsJS = (function (cms) {
 
                 // add popups
                 _map.on('click', 'markers', function (e) {
-                    new mapboxgl.Popup()
-                        .setLngLat(e.features[0].geometry.coordinates)
-                        .setHTML(e.features[0].properties.infos)
-                        .addTo(_map);
+                    new mapboxgl.Popup().setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.infos).addTo(_map);
 
                     // GAUGS: save collection to local storage for slider use
                     $('.mapboxgl-popup-content a').on('click', function (event) {

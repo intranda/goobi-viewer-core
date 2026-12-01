@@ -255,17 +255,22 @@ public abstract class AbstractApiUrlManager {
     }
 
     /**
-     * Percent-encodes a value as a single URL path segment. Encodes {@code ?}, {@code #}, {@code /}, {@code ;}, {@code %}, whitespace and
-     * non-ASCII characters; keeps the characters that are legal in a path segment, such as {@code !}, {@code ,}, {@code :}, {@code $} and
-     * {@code +}, so that IIIF parameters like {@code !200,200} stay readable.
+     * Percent-encodes a value as a single URL path segment. Encodes {@code ?}, {@code #}, {@code /}, {@code ;}, {@code %}, {@code +}, whitespace
+     * and non-ASCII characters; keeps the other characters that are legal in a path segment, such as {@code !}, {@code ,}, {@code :} and
+     * {@code $}, so that IIIF parameters like {@code !200,200} stay readable.
+     *
+     * <p>The plus sign is encoded because the media file routes decode their file name parameter once like a form value, which reads a literal
+     * {@code +} as a space; JAX-RS decodes {@code %2B} of other path parameters to the same {@code +}.
      *
      * @param value raw value
      * @return the encoded value
      * @should encode query fragment and path delimiters
      * @should keep iiif parameter syntax
+     * @should encode plus sign
+     * @should produce links that the media file routes resolve
      */
     public static String encodePathSegment(String value) {
-        return UriComponent.encode(value, UriComponent.Type.PATH_SEGMENT);
+        return UriComponent.encode(value, UriComponent.Type.PATH_SEGMENT).replace("+", "%2B");
     }
 
     public static class ApiPathQueries extends ApiPathParams {

@@ -80,6 +80,7 @@ import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchResultGroup;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchSortingOption;
 import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus;
@@ -1727,6 +1728,87 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void isSortingEnabled_shouldReturnCorrectValue() {
         assertEquals(false, DataManager.getInstance().getConfiguration().isSortingEnabled());
+    }
+
+    /**
+     * @see Configuration#getEmptySearchSortField()
+     * @verifies return correct value
+     */
+    @Test
+    void getEmptySearchSortField_shouldReturnCorrectValue() {
+        assertEquals("!SORT_DATEUPDATED", DataManager.getInstance().getConfiguration().getEmptySearchSortField());
+    }
+
+    /**
+     * @see Configuration#isSearchBoostingEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchBoostingEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchBoostingEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFactor()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchBoostFactor_shouldReturnCorrectValue() {
+        assertEquals(15.5f, DataManager.getInstance().getConfiguration().getSearchBoostFactor(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#isSearchGroupCooccurrenceBoostEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchGroupCooccurrenceBoostEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchGroupCooccurrenceBoostEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchGroupCooccurrenceBoostWeight()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchGroupCooccurrenceBoostWeight_shouldReturnCorrectValue() {
+        assertEquals(100.0f, DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFields()
+     * @verifies return all configured elements
+     */
+    @Test
+    void getSearchBoostFields_shouldReturnAllConfiguredElements() {
+        List<SearchBoostFieldConfiguration> result = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(10f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_AUTHOR", result.get(1).getField());
+        assertEquals(2f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("ISANCHOR:true", result.get(1).getCondition());
+    }
+
+    /**
+     * @see Configuration#overrideBoostFields(List)
+     * @verifies override boost fields including condition
+     */
+    @Test
+    void overrideBoostFields_shouldOverrideBoostFieldsIncludingCondition() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        config.overrideBoostFields(List.of(
+                new SearchBoostFieldConfiguration("MD_TITLE", 5f, SearchBoostFieldConfiguration.DEFAULT_CONDITION),
+                new SearchBoostFieldConfiguration("MD_TITLE", 3f, "DOCTYPE:GROUP")));
+        List<SearchBoostFieldConfiguration> result = config.getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(5f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_TITLE", result.get(1).getField());
+        assertEquals(3f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("DOCTYPE:GROUP", result.get(1).getCondition());
     }
 
     /**

@@ -198,15 +198,15 @@ class RecordFileResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * @verifies return 403 if no page grants access to the file
+     * @verifies return 404 if no page lists the file
      * @see RecordFileResource#getTranscript
      */
     @Test
-    void getTranscript_shouldReturn403IfNoPageGrantsAccessToTheFile() {
-        // The test index has no page with FILENAME_JSON for this record, so the VIEW_FULLTEXT check cannot be granted
+    void getTranscript_shouldReturn404IfNoPageListsTheFile() {
+        // The test index has no page with FILENAME_JSON for this record
         String url = urls.path(RECORDS_FILES, RECORDS_FILES_TRANSCRIPT).params(PI, FILENAME + ".json").build();
         try (Response response = target(url).request().accept(MediaType.APPLICATION_JSON).get()) {
-            assertEquals(403, response.getStatus(), response.getStatusInfo().getReasonPhrase());
+            assertEquals(404, response.getStatus(), response.getStatusInfo().getReasonPhrase());
         }
     }
 
@@ -235,15 +235,15 @@ class RecordFileResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * @verifies return 403 if no page grants access to the file
+     * @verifies return 404 if no page lists the file
      * @see RecordFileResource#getVttTranscript
      */
     @Test
-    void getVttTranscript_shouldReturn403IfNoPageGrantsAccessToTheFile() {
-        // The test index has no page with FILENAME_VTT for this record, so the VIEW_FULLTEXT check cannot be granted
+    void getVttTranscript_shouldReturn404IfNoPageListsTheFile() {
+        // The test index has no page with FILENAME_VTT for this record
         String url = urls.path(RECORDS_FILES, RECORDS_FILES_TRANSCRIPT_VTT).params(PI, FILENAME + ".vtt").build();
         try (Response response = target(url).request().accept(MediaType.APPLICATION_JSON).get()) {
-            assertEquals(403, response.getStatus(), response.getStatusInfo().getReasonPhrase());
+            assertEquals(404, response.getStatus(), response.getStatusInfo().getReasonPhrase());
         }
     }
 

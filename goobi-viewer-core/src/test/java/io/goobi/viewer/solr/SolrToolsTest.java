@@ -613,4 +613,18 @@ class SolrToolsTest extends AbstractSolrEnabledTest {
         Assertions.assertNull(SolrTools.getLanguage(""));
         Assertions.assertNull(SolrTools.getLanguage(null));
     }
+
+    /**
+     * @see SolrTools#cleanUpQuery(String)
+     * @verifies still strip local params
+     */
+    @Test
+    void cleanUpQuery_shouldStillStripLocalParams() {
+        for (String query : new String[] { "{!term f=FILENAME v=$fn}", "{!bool should=$f1 should=$f2}", "{!prefix f=FILENAME v=$bn}",
+                "+{!term f=DOCTYPE v=GROUP} +{!term f=THUMBNAIL v=$gthumb}" }) {
+            String cleaned = SolrTools.cleanUpQuery(query);
+            assertFalse(cleaned.contains("{!"), cleaned);
+            assertFalse(cleaned.contains("$"), cleaned);
+        }
+    }
 }

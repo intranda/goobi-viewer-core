@@ -57,7 +57,9 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -341,6 +343,37 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
     public String getFileForType(String type) {
         return getFileTypes().get(FileType.valueOf(type.toUpperCase()));
+    }
+
+    /**
+     * Returns the download url of the file of this page that has the given file type, with the file name encoded once as path segment.
+     *
+     * <p>If the configured API url is not a versioned API url, the path of the media download route relative to the context path of the current
+     * request is returned.
+     *
+     * @param type file type name, e.g. AUDIO, VIDEO or MODEL
+     * @return the url of the media download route; empty if the page has no such file
+     * @should encode file name exactly once
+     * @should return empty string if page has no file of the type
+     * @should return context relative path if no data api url is configured
+     */
+    public String getDownloadUrlForType(String type) {
+        String filename = getFileForType(type);
+        if (StringUtils.isBlank(filename)) {
+            return "";
+        }
+        return DataManager.getInstance()
+                .getRestApiManager()
+                .getDataApiManager()
+                .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_MEDIA).params(pi, filename).build())
+                .orElseGet(() -> getContextPath() + ApiUrls.API
+                        + ApiUrls.RECORDS_FILES.replace("{pi}", AbstractApiUrlManager.encodePathSegment(pi))
+                        + ApiUrls.RECORDS_FILES_MEDIA.replace("{filename}", AbstractApiUrlManager.encodePathSegment(filename)));
+    }
+
+    private static String getContextPath() {
+        HttpServletRequest request = BeanUtils.getRequest();
+        return request != null ? request.getContextPath() : "";
     }
 
     /**
@@ -1485,6 +1518,21 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
             return "viewImage";
         }
 
+    }
+
+    /**
+     * Checks whether this page is a glTF model, the only 3D format the viewer can display.
+     *
+     * <p>The decision uses the file extension: indexed MIME types for the same glTF files vary between installations (model/gltf+json,
+     * object/glb, object, ...).
+     *
+     * @return true if the media type is a 3D model and the file extension is gltf or glb, false otherwise
+     * @should return true for gltf and glb files regardless of the 3D mime type
+     * @should return false for other 3D model files
+     * @should return false for gltf files with a non 3D mime type
+     */
+    public boolean isGltfModel() {
+        return getMediaType().is3DModel() && Strings.CI.equalsAny(FilenameUtils.getExtension(getFileName()), "gltf", "glb");
     }
 
     /**

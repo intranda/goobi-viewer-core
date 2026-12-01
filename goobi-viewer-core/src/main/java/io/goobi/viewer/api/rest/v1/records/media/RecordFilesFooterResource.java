@@ -34,6 +34,7 @@ import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetImageAction
 import de.unigoettingen.sub.commons.contentlib.servlet.model.FooterRequest;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.resourcebuilders.IcsParameterAllowlistRequest;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -97,7 +98,8 @@ public class RecordFilesFooterResource {
     public StreamingOutput getImage(@PathParam("region") String region, @PathParam("size") String size, @PathParam("rotation") String rotation,
             @PathParam("quality") String quality, @PathParam("format") String format)
             throws IllegalRequestException, ServiceNotImplementedException {
-        Map<String, String> parameters = new ImageDeliverySupport(request, context, cacheManager).parameters();
+        Map<String, String> parameters =
+                new ImageDeliverySupport(request, null, context, cacheManager, IcsParameterAllowlistRequest.FOOTER_PARAMETERS).parameters();
         FooterRequest footerRequest = FooterRequest.fromIiifParameters(0L, region, size, rotation, quality, format, parameters);
         return output -> {
             try {

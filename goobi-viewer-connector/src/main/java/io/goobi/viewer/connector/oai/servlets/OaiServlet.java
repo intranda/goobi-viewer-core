@@ -305,7 +305,16 @@ public class OaiServlet extends HttpServlet {
                 xmlOut.output(doc, response.getOutputStream());
             }
         } catch (IOException e) {
-            if (!handleOutputException(e, request.getRemoteAddr(), request.getQueryString())) {
+            // Client disconnects (harvester timeouts etc.) are normal network behavior.
+            // Downgrade to DEBUG so they don't pollute the error log.
+            if (isClientAbort(e)) {
+                // Use the container-resolved remote address. X-Forwarded-For is attacker-controlled and must
+                // not be trusted in application code; the reverse proxy's RemoteIpValve resolves the real
+                // client IP into getRemoteAddr() (see GVC-2026-12).
+                logger.debug("Client {} disconnected during OAI response for '{}': {}",
+                        request.getRemoteAddr(), request.getQueryString(), e.getMessage());
+            } else {
+                logger.error(e.getMessage(), e);
                 try {
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
                 } catch (IOException e1) {

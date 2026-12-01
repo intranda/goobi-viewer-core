@@ -29,10 +29,16 @@ import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataFileTools;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.managedbeans.UserBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -135,5 +141,37 @@ class TextResourceBuilderTest extends AbstractDatabaseAndSolrEnabledTest {
         // A record with no fulltext files must produce a 404 instead of an IllegalArgumentException
         Assertions.assertThrows(ContentNotFoundException.class,
                 () -> new TextResourceBuilder().getFulltextAsZip("NONEXISTENT_PI_NO_FULLTEXT", request));
+    }
+
+    /**
+     * @see TextResourceBuilder#getTeiDocument(String, String, HttpServletRequest)
+     * @verifies deny tei of restricted record
+     */
+    @Test
+    void getTeiDocument_shouldDenyTeiOfRestrictedRecord() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
+        DataManager.getInstance().injectConfiguration(config);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.0.2.1");
+
+        TextResourceBuilder builder = new TextResourceBuilder();
+        Assertions.assertThrows(ServiceNotAllowedException.class, () -> builder.getTeiDocument(MediaTestRecords.RESTRICTED_PI, "de", request));
+        Assertions.assertTrue(builder.getTeiDocument(MediaTestRecords.OPEN_PI, "de", request).contains("TEI"));
+    }
+
+    /**
+     * @see TextResourceBuilder#getFulltext(Path)
+     * @verifies read stored text and convert alto
+     */
+    @Test
+    void getFulltext_shouldReadStoredTextAndConvertAlto() throws Exception {
+        TextResourceBuilder builder = new TextResourceBuilder();
+        Path fulltext = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getFulltextFolder());
+        Path alto = DataFileTools.getDataFolder(MediaTestRecords.OPEN_PI, DataManager.getInstance().getConfiguration().getAltoFolder());
+        Assertions.assertEquals("mediatestfulltext15", builder.getFulltext(fulltext.resolve("00000015.txt")).trim());
+        Assertions.assertEquals("mediatestalto15", builder.getFulltext(alto.resolve("00000015.xml")).trim());
+        Path missing = fulltext.resolve("fehlt.txt");
+        Assertions.assertThrows(ContentNotFoundException.class, () -> builder.getFulltext(missing));
     }
 }

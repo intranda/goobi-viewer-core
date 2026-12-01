@@ -33,7 +33,7 @@ const _config = {
             rotateRight: '.rotate-right',
             reset: '.reset',
             zoomSlider: '.zoom-slider',
-			downloadContent: '.download-canvas-content' 
+            downloadContent: '.download-canvas-content',
         },
     },
     datasets: {
@@ -41,9 +41,9 @@ const _config = {
             viewMode: 'imageViewMode',
             showNavigator: 'imageShowNavigator',
             allowZoom: 'allowZoom',
-			maxZoom: 'maxZoom',
-			allowDownloadContent: "allowDownload",
-			downloadFilename: "downloadFilename",
+            maxZoom: 'maxZoom',
+            allowDownloadContent: 'allowDownload',
+            downloadFilename: 'downloadFilename',
             labelViewer: 'labelViewer',
         },
         data: {
@@ -67,17 +67,17 @@ export default class ZoomableImage {
             this.viewerLabel = imageElement.dataset[_config.datasets.image.labelViewer];
 
             this.topMarginElement = document.querySelector(_config.elementSelectors.data.topMarginElement)?.textContent;
-            this.leftMarginElement = document.querySelector(
-                _config.elementSelectors.data.leftMarginElement
-            )?.textContent;
-            this.rightMarginElement = document.querySelector(
-                _config.elementSelectors.data.rightMarginElement
-            )?.textContent;
-			
-			//download canvas content
-			if(imageElement.dataset[_config.datasets.image.allowDownloadContent] === 'true') {				
-				this.downloadButton = _initCanvasDownload(imageElement, document.querySelector(_config.elementSelectors.controls.downloadContent), imageElement.dataset[_config.datasets.image.downloadFilename]);
-			}
+            this.leftMarginElement = document.querySelector(_config.elementSelectors.data.leftMarginElement)?.textContent;
+            this.rightMarginElement = document.querySelector(_config.elementSelectors.data.rightMarginElement)?.textContent;
+
+            //download canvas content
+            if (imageElement.dataset[_config.datasets.image.allowDownloadContent] === 'true') {
+                this.downloadButton = _initCanvasDownload(
+                    imageElement,
+                    document.querySelector(_config.elementSelectors.controls.downloadContent),
+                    imageElement.dataset[_config.datasets.image.downloadFilename]
+                );
+            }
 
             const imageViewConfig = createZoomableImageConfig(imageElement);
             if (_debug) console.log('create image view with config ', imageViewConfig);
@@ -92,9 +92,7 @@ export default class ZoomableImage {
             this.tileSources = createTileSource();
             if (_debug) console.log('use TileSources ', this.tileSources);
 
-            this.tileSourceIdToOrder = Object.fromEntries(
-                Object.entries(this.tileSources).map(([order, obj]) => [viewerJS.iiif.getId(obj), order])
-            );
+            this.tileSourceIdToOrder = Object.fromEntries(Object.entries(this.tileSources).map(([order, obj]) => [viewerJS.iiif.getId(obj), order]));
 
             if (this.viewMode == 'sequence') {
                 if (_debug) console.log('initialize sequence mode');
@@ -113,7 +111,7 @@ export default class ZoomableImage {
                             showTooltip: element.dataset[_config.datasets.data.showTooltip],
                             highlightClassName: 'focus',
                             highlightOnHover: true,
-                        }); 
+                        });
                         this.overlayGroups.push(overlays);
                     } catch (e) {
                         console.error('Error parsing coords string ', coordsString, e);
@@ -135,9 +133,7 @@ export default class ZoomableImage {
             const viewerRight = this.viewer.element.offsetLeft + this.viewer.element.offsetWidth;
             const sidebarRightLeft = document.querySelector(this.rightMarginElement)?.offsetLeft;
             const margins = {
-                left:
-                    (document.querySelector(this.leftMarginElement)?.offsetWidth ?? 0) +
-                    (document.querySelector(this.leftMarginElement)?.offsetLeft ?? 0),
+                left: (document.querySelector(this.leftMarginElement)?.offsetWidth ?? 0) + (document.querySelector(this.leftMarginElement)?.offsetLeft ?? 0),
                 right: sidebarRightLeft ? viewerRight - sidebarRightLeft : 0,
                 top: document.querySelector(this.topMarginElement)?.offsetHeight ?? 0,
             };
@@ -148,18 +144,21 @@ export default class ZoomableImage {
     load() {
         if (this.viewer) {
             if (_debug) console.log('load image from', this.tileSources);
-            return this.viewer.load(Object.values(this.tileSources), this.getCurrentTileSourceIndex()).then((image) => {
-				if(_debug)console.log("loaded image with tilesources ", this.viewer.tileSources);
-                this.sequence?.initialize(this.getCurrentTileSourceId());
-				if(_debug)console.log("initializes sequence", this.sequence !== undefined);
-                this.overlayGroups.forEach((group) => group.show());
-                this.initWindowResize();
-                this.exposeCanvas();
-                return this;
-            }, (error) => {
-                this.exposeCanvas();
-                throw error;
-            });
+            return this.viewer.load(Object.values(this.tileSources), this.getCurrentTileSourceIndex()).then(
+                (image) => {
+                    if (_debug) console.log('loaded image with tilesources ', this.viewer.tileSources);
+                    this.sequence?.initialize(this.getCurrentTileSourceId());
+                    if (_debug) console.log('initializes sequence', this.sequence !== undefined);
+                    this.overlayGroups.forEach((group) => group.show());
+                    this.initWindowResize();
+                    this.exposeCanvas();
+                    return this;
+                },
+                (error) => {
+                    this.exposeCanvas();
+                    throw error;
+                }
+            );
         } else {
             return new Promise((resolve, reject) => {
                 reject('no image found');
@@ -236,19 +235,18 @@ export default class ZoomableImage {
 }
 
 function _initCanvasDownload(imageContainer, button, filename) {
-	if(imageContainer && button) {
-		if(_debug)console.log("init download of  ", imageContainer, " by ", button);
-		button.addEventListener("click", () => {
-			const canvas = imageContainer.querySelector("canvas");
-			if(_debug)console.log("download image ", filename, " of ", canvas);
-			const link = document.createElement('a');
-		    link.download = filename;
-		    link.href = canvas.toDataURL("image/jpeg");
-		    link.click();
-		    link.remove();
-		})
-				
-	}
+    if (imageContainer && button) {
+        if (_debug) console.log('init download of  ', imageContainer, ' by ', button);
+        button.addEventListener('click', () => {
+            const canvas = imageContainer.querySelector('canvas');
+            if (_debug) console.log('download image ', filename, ' of ', canvas);
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = canvas.toDataURL('image/jpeg');
+            link.click();
+            link.remove();
+        });
+    }
 }
 
 function _drawPageAreas(image) {
@@ -303,12 +301,8 @@ function initControls(zoom, rotation) {
     if (document.querySelector(_config.elementSelectors.controls.zoomSlider)) {
         zoom.setSlider(_config.elementSelectors.controls.zoomSlider, 3);
     }
-    document
-        .querySelectorAll(_config.elementSelectors.controls.rotateLeft)
-        .forEach((button) => button.addEventListener('click', (e) => rotation.rotateLeft()));
-    document
-        .querySelectorAll(_config.elementSelectors.controls.rotateRight)
-        .forEach((button) => button.addEventListener('click', (e) => rotation.rotateRight()));
+    document.querySelectorAll(_config.elementSelectors.controls.rotateLeft).forEach((button) => button.addEventListener('click', (e) => rotation.rotateLeft()));
+    document.querySelectorAll(_config.elementSelectors.controls.rotateRight).forEach((button) => button.addEventListener('click', (e) => rotation.rotateRight()));
     document.querySelectorAll(_config.elementSelectors.controls.reset).forEach((button) =>
         button.addEventListener('click', (e) => {
             rotation.rotateTo(0);
@@ -322,42 +316,38 @@ function createZoomableImageConfig(imageElement) {
         element: imageElement,
         fittingMode: getFittingMode(document.querySelector(_config.elementSelectors.data.pageType)?.textContent),
         margins: {
-            bottom: Number(
-                document.querySelector(_config.elementSelectors.data.footer)?.dataset[
-                    _config.datasets.data.footerHeight
-                ]
-            ),
+            bottom: Number(document.querySelector(_config.elementSelectors.data.footer)?.dataset[_config.datasets.data.footerHeight]),
         },
         zoom: {
             enabled: imageElement.dataset[_config.datasets.image.allowZoom] !== 'false',
-			max: parseInt(imageElement.dataset[_config.datasets.image.maxZoom]),
+            max: parseInt(imageElement.dataset[_config.datasets.image.maxZoom]),
         },
         sequence: getSequenceSettings(imageElement.dataset[_config.datasets.image.viewMode]),
         navigator: {
             enabled: imageElement.dataset[_config.datasets.image.showNavigator] === 'true',
-			position: "BOTTOM_RIGHT"
+            position: 'BOTTOM_RIGHT',
         },
     };
 }
 
 function getSequenceSettings(viewMode) {
     let columns;
-	switch ((viewMode || '').toLowerCase()) {
+    switch ((viewMode || '').toLowerCase()) {
         case 'double':
             columns = 2;
-			break;
+            break;
         case 'sequence':
         case 'single':
         default:
-           columns = 1;
+            columns = 1;
     }
-	return {
-		columns: columns,
-		useWindowing: true,
-		windowSize: _sequenceWindowSize,
-		windowExpandThreshold: _expandThreshold,
-		windowExpandSize: _expandBatchSize
-	}
+    return {
+        columns: columns,
+        useWindowing: true,
+        windowSize: _sequenceWindowSize,
+        windowExpandThreshold: _expandThreshold,
+        windowExpandSize: _expandBatchSize,
+    };
 }
 
 function getFittingMode(pageType) {

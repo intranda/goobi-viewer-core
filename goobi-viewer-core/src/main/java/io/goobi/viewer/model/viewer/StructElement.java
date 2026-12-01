@@ -416,6 +416,16 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     }
 
     /**
+     *
+     * @return true if the record has pages and a mimeType which can be displayed in ViewObject (images, audio, video, 3d-objects and embedded media)
+     */
+    @Override
+    public boolean isHasMedia() {
+        return getMimeType().isMediaType() && getNumPages() > 0;
+    }
+
+    /**
+     * 
      * Sets the anchor document that {@link #getParent()} uses instead of querying Solr.
      *
      * @param anchorDoc Solr document of the anchor; null if the anchor does not exist
@@ -423,15 +433,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     public void setPreloadedAnchorDoc(SolrDocument anchorDoc) {
         this.preloadedAnchorDoc = anchorDoc;
         this.anchorDocPreloaded = true;
-    }
 
-    /**
-     * 
-     * @return true if the record has pages and a mimeType which can be displayed in ViewObject (images, audio, video, 3d-objects and embedded media)
-     */
-    @Override
-    public boolean isHasMedia() {
-        return getMimeType().isMediaType() && getNumPages() > 0;
     }
 
     /**
