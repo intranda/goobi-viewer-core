@@ -54,13 +54,16 @@ import org.apache.logging.log4j.Logger;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
-import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
+import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.AdminLoggedInBinding;
@@ -83,6 +86,9 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
  * Serves temporarily uploaded media images to administrators through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as
  * original gif, and deletes uploaded files.
  *
+ * <p>The requested file is resolved in its temp media folder by the media file resolution filter before a delivering method runs (see
+ * {@link MediaFileBinding}); those methods only deliver the resolved file.
+ *
  * @author Florian Alpers
  */
 @jakarta.ws.rs.Path(TEMP_MEDIA_FILES_FILE_IMAGE)
@@ -93,18 +99,16 @@ public class TempMediaImageResource {
 
     private static final Logger logger = LogManager.getLogger(TempMediaImageResource.class);
 
-    private static final String DESCRIPTION_400 = "Invalid filename or IIIF parameter";
+    private static final String DESCRIPTION_400 = "Invalid file name or IIIF parameter";
     private static final String DESCRIPTION_401 = "Not authenticated as administrator";
     private static final String DESCRIPTION_403 =
             "Always returned at present: temporary media has no record context for the PDF access check, so the PDF request filter denies"
                     + " every request";
     private static final String DESCRIPTION_404 = "Temporary image not found or expired";
 
+    private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
-
-    private URI imageURI;
-    private URI resourceURI;
-    private ContentLibException initializationException;
+    private final AbstractApiUrlManager urls;
 
     /**
      * Creates a new TempMediaImageResource instance.
@@ -121,23 +125,18 @@ public class TempMediaImageResource {
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Parameter(description = "Temp folder name",
                     schema = @Schema(pattern = "^[A-Za-z0-9_-]+$")) @PathParam("folder") String folder,
-            @Parameter(description = "Filename of the image",
-                    schema = @Schema(pattern = "^[A-Za-z0-9_.-]+$")) @PathParam("filename") String filename,
+            @Parameter(description = "Name of the file in the temporary folder (URL-encoded)") @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
-        try {
-            this.imageURI = ImageLocator.resolveImageUri("", ImageLocator.decode(getMediaFileUrl(folder, filename).toString()));
-        } catch (IllegalRequestException e) {
-            this.initializationException = e;
-        }
+        this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
-        AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
-        if (this.imageURI != null) {
-            request.setAttribute("filename", this.imageURI.toString());
-        }
+        this.urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
+        // The image request filter runs before the media file resolution and exempts the public temp media folder from the size limits
+        Path tempMediaFolder = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
+                DataManager.getInstance().getConfiguration().getTempMediaFolder());
+        request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, PathConverter.toURI(tempMediaFolder).toString());
         String requestUrl = request.getRequestURI();
         String baseImageUrl = urls != null ? urls.path(ApiUrls.TEMP_MEDIA_FILES, ApiUrls.TEMP_MEDIA_FILES_FILE).params(folder, filename).build() : "";
         String imageRequestPath = requestUrl.replace(baseImageUrl, "");
-        this.resourceURI = URI.create(baseImageUrl);
 
         List<String> parts = Arrays.stream(imageRequestPath.split("/")).filter(StringUtils::isNotBlank).collect(Collectors.toList());
         if (parts.size() == 4) {
@@ -154,28 +153,13 @@ public class TempMediaImageResource {
     }
 
     /**
-     * Returns the file uri of the given file within the temp media directory.
-     *
-     * @param foldername name of the subfolder within the temp media directory
-     * @param filename name of the file within the folder
-     * @return {@link URI}
-     */
-    private static URI getMediaFileUrl(String foldername, String filename) {
-        Path folder =
-                Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
-                        DataManager.getInstance().getConfiguration().getTempMediaFolder(),
-                        Paths.get(foldername).getFileName().toString());
-        Path file = folder.resolve(Paths.get(filename).getFileName());
-        return PathConverter.toURI(file);
-    }
-
-    /**
      * Redirects to the canonical {@code info.json} url of this temporary image resource.
      *
      * @return a 303 redirect response
      * @throws ContentLibException if the image uri could not be built
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.TEMP_MEDIA)
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
     @ImageInfoBinding
     @Operation(tags = { "iiif" },
@@ -189,31 +173,35 @@ public class TempMediaImageResource {
     @ApiResponse(responseCode = "404", description = "Not returned by the redirect itself; the information document it points to answers 404 for a"
             + " missing temporary image")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        throwInitializationException();
-        return support.redirectToInfo(resourceURI);
+        MediaFiles.requireForInfo(context);
+        return support.redirectToInfo(getResourceURI());
     }
 
     /**
      * Streams the temporary image file unchanged, as an original gif.
      *
      * @return streaming output that copies the source file
-     * @throws ContentLibException if the source file cannot be found or read
+     * @throws ContentLibException if the source file cannot be read
+     * @should return 404 for jpeg and gif bytes for gif
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.TEMP_MEDIA)
     @jakarta.ws.rs.Path("/full.gif")
     @Produces("image/gif")
     @ImageBinding
     @Operation(tags = { "iiif" }, summary = "Returns the temporary image file of the given filename unchanged as gif",
             description = "Delivers the source file of the temporary image byte for byte, without any IIIF transformation. Intended for"
-                    + " animated gif files, whose animation a IIIF image request would lose. Requires a logged-in administrator.")
+                    + " animated gif files, whose animation a IIIF image request would lose; other files are not found. Requires a logged-in"
+                    + " administrator.")
     @ApiResponse(responseCode = "200", description = "The unchanged image file",
             content = @Content(mediaType = "image/gif", schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getGif() throws ContentLibException {
-        throwInitializationException();
-        return support.originalFile(imageURI);
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        ImageDeliverySupport.requireGif(resolved);
+        return support.originalFile(ImageDeliverySupport.imageSourceURI(resolved));
     }
 
     /**
@@ -223,6 +211,7 @@ public class TempMediaImageResource {
      * @throws ContentLibException if the source file cannot be found or rendering fails
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.TEMP_MEDIA)
     @jakarta.ws.rs.Path("/full.pdf")
     @Produces("application/pdf")
     @PdfBinding
@@ -237,8 +226,7 @@ public class TempMediaImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getPdf() throws ContentLibException {
-        throwInitializationException();
-        return support.pdf(imageURI);
+        return support.pdf(MediaFiles.require(context));
     }
 
     /**
@@ -251,8 +239,10 @@ public class TempMediaImageResource {
      * @param format image format
      * @return a response streaming the image, or 304 if the client holds the current representation
      * @throws ContentLibException if a parameter is invalid or the image does not exist
+     * @should reject attack names for administrators and answer others with 401
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.TEMP_MEDIA)
     @jakarta.ws.rs.Path("/{region}/{size}/{rotation}/{quality}.{format}")
     @Produces({ "image/jpeg", "image/png", "image/tif" })
     @ImageBinding
@@ -273,17 +263,19 @@ public class TempMediaImageResource {
             @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
             @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
-        throwInitializationException();
-        return support.image(imageURI, new IiifImageParameters(region, size, rotation, quality, format));
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        return support.image(ImageDeliverySupport.imageSourceURI(resolved), new IiifImageParameters(region, size, rotation, quality, format));
     }
 
     /**
      * Returns the IIIF image information of the temporary image.
      *
      * @return IIIF image information
-     * @throws ContentLibException if the image cannot be found or read
+     * @throws ContentLibException if the image cannot be read
+     * @should return info with tiles for administrator when unzoomed image width is limited
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.TEMP_MEDIA)
     @jakarta.ws.rs.Path("/info.json")
     @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
     @ImageInfoBinding
@@ -298,8 +290,8 @@ public class TempMediaImageResource {
     @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformation(imageURI, resourceURI);
+        ResolvedMediaFile resolved = MediaFiles.requireForInfo(context);
+        return support.imageInformation(ImageDeliverySupport.imageSourceURI(resolved), getResourceURI());
     }
 
     /**
@@ -309,6 +301,7 @@ public class TempMediaImageResource {
      * @throws ContentLibException if the image cannot be found or read
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.TEMP_MEDIA)
     @jakarta.ws.rs.Path("/info.xml")
     @Produces(MediaType.APPLICATION_XML)
     @ImageInfoBinding
@@ -321,26 +314,23 @@ public class TempMediaImageResource {
     @ApiResponse(responseCode = "401", description = DESCRIPTION_401)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformationForXml(imageURI, resourceURI);
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        return support.imageInformationForXml(ImageDeliverySupport.imageSourceURI(resolved), getResourceURI());
     }
 
     /**
-     * Returns the source image uri of the temporary file.
+     * Returns the public uri of this image resource, built from the folder and file name the media file resolution resolved for the request.
      *
-     * @return the image uri, or null if it could not be resolved
-     */
-    public URI getImageURI() {
-        return imageURI;
-    }
-
-    /**
-     * Returns the public uri of this image resource.
-     *
-     * @return the resource uri
+     * @return the resource uri; empty if no API url is configured
+     * @should build uri from resolved folder and file name
      */
     public URI getResourceURI() {
-        return resourceURI;
+        if (urls == null) {
+            return URI.create("");
+        }
+        // The resolved name of a temp file is "<folder>/<file name>"
+        String[] names = MediaFiles.requireForInfo(context).indexedNames().get(0).split("/", 2);
+        return URI.create(urls.path(ApiUrls.TEMP_MEDIA_FILES, ApiUrls.TEMP_MEDIA_FILES_FILE).params(names[0], names[1]).build());
     }
 
     /**
@@ -362,6 +352,9 @@ public class TempMediaImageResource {
     public Response deleteUploadedFile(
             @Parameter(description = "Temp folder name") @PathParam("folder") String folder,
             @Parameter(description = "Filename to delete") @PathParam("filename") String filename) {
+        if (!TempMediaFileResource.hasValidNames(folder, filename)) {
+            return Response.status(Status.BAD_REQUEST).entity(TempMediaFileResource.errorMessage(TempMediaFileResource.MSG_INVALID_NAME)).build();
+        }
         try {
             CreateRecordBean bean = BeanUtils.getCreateRecordBean();
             if (bean == null) {
@@ -385,12 +378,6 @@ public class TempMediaImageResource {
         } catch (IOException e) {
             logger.error("Error deleting uploaded file {} in folder {}", filename, folder, e);
             return Response.status(Status.INTERNAL_SERVER_ERROR).entity(TempMediaFileResource.errorMessage("Unknown error")).build();
-        }
-    }
-
-    private void throwInitializationException() throws ContentLibException {
-        if (initializationException != null) {
-            throw initializationException;
         }
     }
 

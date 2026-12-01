@@ -1,14 +1,23 @@
 package io.goobi.viewer.managedbeans;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.*;
 import jakarta.faces.context.FacesContext;
 import org.junit.jupiter.api.*;
+import org.apache.commons.lang3.reflect.FieldUtils;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.omnifaces.util.Faces;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.administration.configeditor.BackupRecord;
+import io.goobi.viewer.model.administration.configeditor.FileRecord;
 import io.goobi.viewer.model.administration.configeditor.VimSwapFile;
 
 class AdminConfigEditorBeanTest extends AbstractTest {
@@ -249,5 +258,92 @@ class AdminConfigEditorBeanTest extends AbstractTest {
         assertFalse(result.contains("developer"));
         assertFalse(result.contains("configEditor"));
         assertTrue(result.contains("<viewer"));
+    }
+
+    /**
+     * @see AdminConfigEditorBean#isDownloadAllowed()
+     * @verifies return false if config editor disabled
+     */
+    @Test
+    void isDownloadAllowed_shouldReturnFalseIfConfigEditorDisabled() {
+        injectConfigEditorEnabled(false);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
+            assertFalse(AdminConfigEditorBean.isDownloadAllowed());
+        }
+    }
+
+    /**
+     * @see AdminConfigEditorBean#isDownloadAllowed()
+     * @verifies return false if user is not admin
+     */
+    @Test
+    void isDownloadAllowed_shouldReturnFalseIfUserIsNotAdmin() {
+        injectConfigEditorEnabled(true);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
+            assertFalse(AdminConfigEditorBean.isDownloadAllowed());
+        }
+        try (MockedStatic<BeanUtils> beanUtils = Mockito.mockStatic(BeanUtils.class)) {
+            beanUtils.when(BeanUtils::getUserBean).thenReturn(null);
+            assertFalse(AdminConfigEditorBean.isDownloadAllowed());
+        }
+    }
+
+    /**
+     * @see AdminConfigEditorBean#isDownloadAllowed()
+     * @verifies return true if config editor enabled and user is admin
+     */
+    @Test
+    void isDownloadAllowed_shouldReturnTrueIfConfigEditorEnabledAndUserIsAdmin() {
+        injectConfigEditorEnabled(true);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
+            assertTrue(AdminConfigEditorBean.isDownloadAllowed());
+        }
+    }
+
+    /**
+     * @see AdminConfigEditorBean#download(Path)
+     * @verifies not send file if download not allowed
+     */
+    @Test
+    void download_shouldNotSendFileIfDownloadNotAllowed() throws IOException {
+        injectConfigEditorEnabled(true);
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false); MockedStatic<Faces> faces = Mockito.mockStatic(Faces.class)) {
+            new AdminConfigEditorBean().download(testFile);
+            faces.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * @see AdminConfigEditorBean#downloadFile(BackupRecord)
+     * @verifies not send file if download not allowed
+     */
+    @Test
+    void downloadFile_shouldNotSendFileIfDownloadNotAllowed() throws IOException, IllegalAccessException {
+        injectConfigEditorEnabled(true);
+        AdminConfigEditorBean bean = new AdminConfigEditorBean();
+        // A selected file with a backup, so that only the permission check keeps the method from writing the response
+        FieldUtils.writeField(bean, "currentFileRecord", new FileRecord(testFile, 0), true);
+        FieldUtils.writeField(bean, "backupFiles", new File[] { testFile.toFile() }, true);
+        FacesContext facesContext = ContextMocker.mockFacesContext();
+        try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
+            assertEquals("", bean.downloadFile(new BackupRecord("backup", 0)));
+            Mockito.verifyNoInteractions(facesContext);
+        } finally {
+            facesContext.release();
+        }
+    }
+
+    private static void injectConfigEditorEnabled(boolean enabled) {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(enabled).when(config).isConfigEditorEnabled();
+        DataManager.getInstance().injectConfiguration(config);
+    }
+
+    private static MockedStatic<BeanUtils> mockUserBean(boolean admin) {
+        UserBean userBean = Mockito.mock(UserBean.class);
+        Mockito.when(userBean.isAdmin()).thenReturn(admin);
+        MockedStatic<BeanUtils> beanUtils = Mockito.mockStatic(BeanUtils.class);
+        beanUtils.when(BeanUtils::getUserBean).thenReturn(userBean);
+        return beanUtils;
     }
 }

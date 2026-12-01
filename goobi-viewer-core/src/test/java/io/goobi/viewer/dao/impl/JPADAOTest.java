@@ -1114,7 +1114,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void getRecordLicenseTypes_shouldOnlyReturnNonOpenAccessLicenseTypes() throws Exception {
         List<LicenseType> licenseTypes = DataManager.getInstance().getDao().getRecordLicenseTypes();
-        assertEquals(5, licenseTypes.size());
+        assertEquals(6, licenseTypes.size());
         assertEquals(Long.valueOf(1), licenseTypes.get(0).getId());
         assertEquals(Long.valueOf(6), licenseTypes.get(4).getId());
     }
@@ -1799,7 +1799,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         List<LicenseType> ret = DataManager.getInstance().getDao().getLicenseTypes(0, 2, "name", true, null);
         assertEquals(2, ret.size());
         assertEquals(Long.valueOf(6), ret.get(0).getId());
-        assertEquals(Long.valueOf(4), ret.get(1).getId());
+        assertEquals(Long.valueOf(7), ret.get(1).getId());
         // desc
         ret = DataManager.getInstance().getDao().getLicenseTypes(0, 2, "name", false, null);
         assertEquals(2, ret.size());
@@ -3583,6 +3583,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void deleteViewerMessagesBefore_shouldDeleteViewerMessagesBeforeDate() throws DAOException {
         IDAO dao = DataManager.getInstance().getDao();
+        long before = dao.getViewerMessageCount(Collections.emptyMap());
 
         ViewerMessage task1 = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
         task1.setMessageId("ID:florian-test:0.0.0");
@@ -3615,11 +3616,11 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         dao.addViewerMessage(task3);
         dao.addViewerMessage(task4);
 
-        assertEquals(4, dao.getViewerMessageCount(Collections.emptyMap()));
+        assertEquals(before + 4, dao.getViewerMessageCount(Collections.emptyMap()));
         int deleted = dao.deleteViewerMessagesBefore(LocalDateTime.of(2023, 1, 3, 11, 00));
         assertEquals(2, deleted);
         assertEquals(null, dao.getViewerMessageByMessageID("ID:florian-test:0.0.0"));
-        assertEquals(2, dao.getViewerMessageCount(Collections.emptyMap()));
+        assertEquals(before + 2, dao.getViewerMessageCount(Collections.emptyMap()));
     }
 
     /**

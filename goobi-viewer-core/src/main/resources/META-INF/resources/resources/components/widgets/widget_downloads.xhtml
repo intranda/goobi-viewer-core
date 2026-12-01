@@ -605,7 +605,7 @@
                         visibility-class="widget-element"
                         rendered="#{displayConditions.matchPage('{pageType:[viewObject, viewFullscreen], contentType:[AUDIO], accessCondition:DOWNLOAD_IMAGES}')}">
                         <a
-                            href="#{request.contextPath}/api/v1/records/#{activeDocumentBean.viewManager.pi}/files/media/#{activeDocumentBean.viewManager.currentPage.getFileForType('AUDIO')}"
+                            href="#{activeDocumentBean.viewManager.currentPage.getDownloadUrlForType('AUDIO')}"
                             id="downloadAudio"
                             class="badge badge-dark widget-downloads__media-audio-download-link"
                             title="#{msg.action__download_audio__tooltip}"
@@ -622,7 +622,7 @@
                         visibility-class="widget-element"
                         rendered="#{displayConditions.matchPage('{pageType:[viewObject, viewFullscreen], contentType:[VIDEO], accessCondition:DOWNLOAD_IMAGES}')}">
                         <a
-                            href="#{request.contextPath}/api/v1/records/#{activeDocumentBean.viewManager.pi}/files/media/#{activeDocumentBean.viewManager.currentPage.getFileForType('VIDEO')}"
+                            href="#{activeDocumentBean.viewManager.currentPage.getDownloadUrlForType('VIDEO')}"
                             id="downloadVideo"
                             class="badge badge-dark widget-downloads__media-video-download-link"
                             title="#{msg.action__download_video__tooltip}"
@@ -639,7 +639,7 @@
                         visibility-class="widget-element"
                         rendered="#{displayConditions.matchPage('{pageType:[viewObject, viewFullscreen], contentType:[MODEL], accessCondition:DOWNLOAD_IMAGES}')}">
                         <a
-                            href="#{request.contextPath}/api/v1/records/#{activeDocumentBean.viewManager.pi}/files/media/#{activeDocumentBean.viewManager.currentPage.getFileForType('MODEL')}"
+                            href="#{activeDocumentBean.viewManager.currentPage.getDownloadUrlForType('MODEL')}"
                             id="downloadModel"
                             class="badge badge-dark widget-downloads__media-model-download-link"
                             title="#{msg.action__download_model__tooltip}"

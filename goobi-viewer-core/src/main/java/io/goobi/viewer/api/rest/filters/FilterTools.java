@@ -25,14 +25,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotImplementedException;
-import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.media.MediaAccessDecider;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -125,30 +122,16 @@ public final class FilterTools {
     }
 
     /**
-     * Check if the request contains a size and region parameter (and is this a IIIF image request) and if so whether they describe a request for a
-     * full image not larger than {@link Configuration#getThumbnailImageAccessMaxWidth()}.
+     * Checks whether the request is a IIIF image request for a thumbnail, as decided by
+     * {@link MediaAccessDecider#isThumbnailRequest(String, String, int)} with {@link Configuration#getThumbnailImageAccessMaxWidth()}.
      *
      * @param servletRequest The servlet request for the resource
      * @return true if the request is for a IIIF image resource which is considered a thumbnail
      */
     public static boolean isThumbnail(HttpServletRequest servletRequest) {
-
         String size = (String) servletRequest.getAttribute("iiif-size");
         String region = (String) servletRequest.getAttribute("iiif-region");
-
-        if (StringUtils.isAnyBlank(size, region)) {
-            return false;
-        }
-
-        int imageWidth = Integer.MAX_VALUE;
-        try {
-            Scale scale = Scale.getScaleMethod(size);
-            imageWidth = Integer.parseInt(scale.getWidth());
-        } catch (NumberFormatException | IllegalRequestException | NullPointerException | ServiceNotImplementedException e) {
-            //no image width, assume large image
-        }
-
-        return "full".equalsIgnoreCase(region) && imageWidth <= DataManager.getInstance().getConfiguration().getThumbnailImageAccessMaxWidth();
+        return MediaAccessDecider.isThumbnailRequest(region, size, DataManager.getInstance().getConfiguration().getThumbnailImageAccessMaxWidth());
     }
 
     /**
@@ -187,62 +170,6 @@ public final class FilterTools {
         }
         for (String privilege : privileges) {
             if (!check.check(privilege).isGranted()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Splits a file name value that may contain several file names separated by {@link #FILE_NAME_SEPARATOR} (e.g. the pages of a page range PDF)
-     * into the individual file names.
-     *
-     * @param fileNames single file name or list of file names separated by {@link #FILE_NAME_SEPARATOR}
-     * @return List of non-blank file names; empty list if fileNames is blank
-     * @should return single file name
-     * @should split multiple file names
-     * @should skip blank file names
-     * @should return empty list if blank
-     */
-    public static List<String> splitFileNames(String fileNames) {
-        if (StringUtils.isBlank(fileNames)) {
-            return Collections.emptyList();
-        }
-        return Arrays.stream(StringUtils.split(fileNames, FILE_NAME_SEPARATOR)).filter(StringUtils::isNotBlank).toList();
-    }
-
-    /**
-     * Access check for a single content file.
-     */
-    @FunctionalInterface
-    public interface FileCheck {
-        /**
-         * @param fileName content file name to check
-         * @return {@link AccessPermission} for fileName
-         * @throws IndexUnreachableException
-         * @throws DAOException
-         */
-        AccessPermission check(String fileName) throws IndexUnreachableException, DAOException;
-    }
-
-    /**
-     * Checks whether access is granted for all given files. Stops at the first file for which access is not granted.
-     *
-     * @param fileNames files which must all be accessible
-     * @param check access check to perform for each file
-     * @return true if fileNames is not empty and access is granted for all files; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @should grant if all files are granted
-     * @should deny if any file is denied
-     * @should deny if no files given
-     */
-    public static boolean isGrantedForAllFiles(List<String> fileNames, FileCheck check) throws IndexUnreachableException, DAOException {
-        if (fileNames == null || fileNames.isEmpty()) {
-            return false;
-        }
-        for (String fileName : fileNames) {
-            if (!check.check(fileName).isGranted()) {
                 return false;
             }
         }

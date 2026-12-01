@@ -39,17 +39,17 @@ class AdminLicenseBeanTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see AdminLicenseBean#getGroupedLicenseTypeSelectItems()
-     * @verifies return two select item groups with 1 core and 5 non core license types
+     * @verifies return two select item groups with 1 core and 6 non core license types
      */
     @Test
-    void getGroupedLicenseTypeSelectItems_shouldReturnTwoSelectItemGroupsWith1CoreAnd5NonCoreLicenseTypes() throws Exception {
+    void getGroupedLicenseTypeSelectItems_shouldReturnTwoSelectItemGroupsWith1CoreAnd6NonCoreLicenseTypes() throws Exception {
         AdminLicenseBean bean = new AdminLicenseBean();
         bean.init();
 
         List<SelectItem> items = bean.getGroupedLicenseTypeSelectItems();
         Assertions.assertEquals(2, items.size());
         Assertions.assertEquals(1, ((SelectItemGroup) items.get(0)).getSelectItems().length);
-        Assertions.assertEquals(5, ((SelectItemGroup) items.get(1)).getSelectItems().length);
+        Assertions.assertEquals(6, ((SelectItemGroup) items.get(1)).getSelectItems().length);
     }
 
     /**

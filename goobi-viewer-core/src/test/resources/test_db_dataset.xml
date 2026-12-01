@@ -75,6 +75,10 @@
         description="restricted records"
         open_access="false" core="false" moving_wall="true" />
 
+    <license_types license_type_id="7" name="moving wall"
+        description="moving wall records"
+        open_access="false" core="false" moving_wall="true" />
+
 	<license_types_overriding license_type_id="4" overriding_license_type_id="1" />
 	<license_types_overriding license_type_id="1" overriding_license_type_id="4" />
 

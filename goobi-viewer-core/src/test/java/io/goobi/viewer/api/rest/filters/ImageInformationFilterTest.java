@@ -23,9 +23,11 @@ package io.goobi.viewer.api.rest.filters;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 
@@ -35,8 +37,13 @@ import org.mockito.Mockito;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.core.MultivaluedHashMap;
@@ -83,6 +90,45 @@ class ImageInformationFilterTest extends AbstractTest {
         for (Field field : ImageInformationFilter.class.getDeclaredFields()) {
             assertFalse("pageType".equals(field.getName()) || "imageType".equals(field.getName()), field.getName());
         }
+    }
+
+    /**
+     * @see ImageInformationFilter#filter(ContainerRequestContext, ContainerResponseContext)
+     * @verifies take zoom decision from resolved media file
+     */
+    @Test
+    void filter_shouldTakeZoomDecisionFromResolvedMediaFile() throws IOException {
+        Mockito.doReturn(2).when(DataManager.getInstance().getConfiguration()).getUnzoomedImageAccessMaxWidth();
+
+        ImageInformation zoomable = info();
+        ContainerRequestContext zoomRequest = request("viewFullscreen");
+        Mockito.when(zoomRequest.getProperty(MediaFiles.PROPERTY)).thenReturn(resolved(true));
+        filter.filter(zoomRequest, response(zoomable));
+        assertFalse(zoomable.getTiles() == null || zoomable.getTiles().isEmpty());
+
+        ImageInformation unzoomable = info();
+        ContainerRequestContext noZoomRequest = request("viewFullscreen");
+        Mockito.when(noZoomRequest.getProperty(MediaFiles.PROPERTY)).thenReturn(resolved(false));
+        filter.filter(noZoomRequest, response(unzoomable));
+        assertNull(unzoomable.getTiles());
+        assertEquals(List.of(2), widths(unzoomable));
+    }
+
+    /**
+     * @see ImageInformationFilter#filter(ContainerRequestContext, ContainerResponseContext)
+     * @verifies not allow zooming without resolved media file
+     */
+    @Test
+    void filter_shouldNotAllowZoomingWithoutResolvedMediaFile() throws IOException {
+        Mockito.doReturn(2).when(DataManager.getInstance().getConfiguration()).getUnzoomedImageAccessMaxWidth();
+        ImageInformation info = info();
+        filter.filter(request("viewFullscreen"), response(info));
+        assertNull(info.getTiles());
+    }
+
+    private static ResolvedMediaFile resolved(boolean zoomAllowed) {
+        return new ResolvedMediaFile("PPN123", MediaFileKind.PAGE_IMAGE, List.of("00000001.tif"), List.of(Paths.get("/data/00000001.tif")), null,
+                AccessPermission.granted(), RequiredPrivileges.of(), zoomAllowed);
     }
 
     private static ImageInformation info() {

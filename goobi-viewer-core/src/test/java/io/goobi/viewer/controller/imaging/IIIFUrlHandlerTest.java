@@ -21,6 +21,9 @@
  */
 package io.goobi.viewer.controller.imaging;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 
@@ -76,13 +79,26 @@ class IIIFUrlHandlerTest extends AbstractTest {
 
     /**
      * @see IIIFUrlHandler#getIIIFImageUrl(String, String, String, String, String, String, String)
-     * @verifies return empty string for local url
+     * @verifies pass direct image url unchanged
      */
     @Test
-    void getIIIFImageUrl_shouldReturnEmptyStringForLocalUrl() {
+    void getIIIFImageUrl_shouldPassDirectImageUrlUnchanged() {
         for (String url : Arrays.asList("http://localhost/image/filename.tif", "http://127.0.0.1/image/filename.jpg",
-                "http://10.0.0.5/image/filename.jpg", "http://169.254.169.254/latest/meta-data/x.jpg", "http://[::1]/image/filename.jpg",
-                "https://viewer.goobi.io/viewer/api/v1/records/PPN123/files/source/00000001.tif")) {
+                "http://10.0.0.5/image/filename.jpg", "http://[::1]/image/filename.jpg",
+                "https://viewer.goobi.io/viewer/api/v1/records/PPN123/files/source/00000001.tif",
+                "https://example.com/images/100%25_scan.jpg", "https://example.com/images/a%C3%28b.jpg")) {
+            Assertions.assertEquals(url, handler.getIIIFImageUrl(url, pi, region, size, rotation, quality, format), url);
+        }
+    }
+
+    /**
+     * @see IIIFUrlHandler#getIIIFImageUrl(String, String, String, String, String, String, String)
+     * @verifies reject invalid url delivered through the external image endpoint
+     */
+    @Test
+    void getIIIFImageUrl_shouldRejectInvalidUrlDeliveredThroughTheExternalImageEndpoint() {
+        for (String url : Arrays.asList("http://exteral/restricted/100%25_scan.tif", "http://exteral/restricted/a%C3%28b.tif",
+                "http://exteral/restricted/../secret.tif", "file:///etc/filename.tif")) {
             Assertions.assertEquals("", handler.getIIIFImageUrl(url, pi, region, size, rotation, quality, format), url);
         }
     }
@@ -127,11 +143,16 @@ class IIIFUrlHandlerTest extends AbstractTest {
      * @verifies url from local file url
      */
     @Test
-    void getIIIFImageUrl_shouldUrlFromLocalFileUrl() {
+    void getIIIFImageUrl_shouldUrlFromLocalFileUrl() throws IOException {
         fileUrl = cmsMediaFileUrl("filename.tif");
-        String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
-        Assertions.assertEquals("/api/v1/images/external/" + StringTools.escapeCriticalUrlChracters(fileUrl, false) + "/full/max/0/default.jpg",
-                url);
+        Path file = createCmsMediaFile("filename.tif");
+        try {
+            String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
+            Assertions.assertEquals(
+                    "/api/v1/images/external/" + StringTools.escapeCriticalUrlChracters(fileUrl, false) + "/full/max/0/default.jpg", url);
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     /**
@@ -139,11 +160,16 @@ class IIIFUrlHandlerTest extends AbstractTest {
      * @verifies url from local file url with space
      */
     @Test
-    void getIIIFImageUrl_shouldUrlFromLocalFileUrlWithSpace() {
+    void getIIIFImageUrl_shouldUrlFromLocalFileUrlWithSpace() throws IOException {
         fileUrl = cmsMediaFileUrl("filename 01.tif");
-        String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
-        Assertions.assertTrue(url.startsWith("/api/v1/images/external/file:U002FU002FU002F"), url);
-        Assertions.assertTrue(url.endsWith("U002Ffilename%2001.tif/full/max/0/default.jpg"), url);
+        Path file = createCmsMediaFile("filename 01.tif");
+        try {
+            String url = handler.getIIIFImageUrl(fileUrl, pi, region, size, rotation, quality, format);
+            Assertions.assertTrue(url.startsWith("/api/v1/images/external/file:U002FU002FU002F"), url);
+            Assertions.assertTrue(url.endsWith("U002Ffilename%2001.tif/full/max/0/default.jpg"), url);
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     /**
@@ -201,8 +227,17 @@ class IIIFUrlHandlerTest extends AbstractTest {
         Assertions.assertEquals("https://viewer.goobi.io/viewer/rest/image/1234/filename.tif/full/max/0/default.jpg",
                 plain.getIIIFImageUrl(api, fileUrl, pi, region, size, rotation, quality, format));
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, fileUrl, "-", region, size, rotation, quality, format));
-        Assertions.assertEquals("", plain.getIIIFImageUrl(api, "http://127.0.0.1/filename.jpg", pi, region, size, rotation, quality, format));
+        Assertions.assertEquals("http://127.0.0.1/filename.jpg",
+                plain.getIIIFImageUrl(api, "http://127.0.0.1/filename.jpg", pi, region, size, rotation, quality, format));
         Assertions.assertEquals("", plain.getIIIFImageUrl(api, "file:///etc/filename.tif", pi, region, size, rotation, quality, format));
+    }
+
+    /**
+     * Creates a file in the CMS media folder; only files that exist there are delivered as external images.
+     */
+    private static Path createCmsMediaFile(String fileName) throws IOException {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        return Files.writeString(Paths.get(config.getViewerHome(), config.getCmsMediaFolder(), fileName), "x");
     }
 
     private static String cmsMediaFileUrl(String fileName) {
@@ -251,4 +286,28 @@ class IIIFUrlHandlerTest extends AbstractTest {
         Assertions.assertEquals(nonIiifUrl, result);
     }
 
+    /**
+     * @see IIIFUrlHandler#isValidRecordFileName(String)
+     * @verifies reject path separators and dot segments
+     */
+    @Test
+    void isValidRecordFileName_shouldRejectPathSeparatorsAndDotSegments() {
+        for (String filename : new String[] { "..U002FPPN_CLOSEDU002F00000001.tif", "..U002F..U002FetcU002Fx.jpg", "U002FetcU002Fx.jpg",
+                "..U005Cx.jpg", "../x.jpg", "a/b.jpg", "a\\b.jpg", "..", ".", "http:U002FU002F127.0.0.1U002Fx.jpg",
+                "U0025U0032eU0025U0032eU002Fx.jpg", "%2e%2e%2fx.jpg", "a:b.jpg", "a$b.jpg", "aU007Cb.jpg", "", " ", null }) {
+            Assertions.assertFalse(IIIFUrlHandler.isValidRecordFileName(filename), String.valueOf(filename));
+        }
+    }
+
+    /**
+     * @see IIIFUrlHandler#isValidRecordFileName(String)
+     * @verifies accept regular filenames
+     */
+    @Test
+    void isValidRecordFileName_shouldAcceptRegularFilenames() {
+        for (String filename : new String[] { "00000001.tif", "IMG+20200322+144253.jpg", "file name with spaces.jpg", "a..b.jpg",
+                "00000001" }) {
+            Assertions.assertTrue(IIIFUrlHandler.isValidRecordFileName(filename), filename);
+        }
+    }
 }

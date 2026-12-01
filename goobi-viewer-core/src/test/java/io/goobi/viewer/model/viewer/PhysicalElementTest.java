@@ -27,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +45,9 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.RestApiManager;
 import io.goobi.viewer.managedbeans.ContextMocker;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.solr.SolrConstants;
@@ -54,6 +58,7 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
+import jakarta.servlet.http.HttpServletRequest;
 
 class PhysicalElementTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -410,4 +415,50 @@ class PhysicalElementTest extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.verify(spy, Mockito.never()).search(Mockito.anyString());
     }
 
+    /**
+     * @see PhysicalElement#getDownloadUrlForType(String)
+     * @verifies encode file name exactly once
+     */
+    @Test
+    void getDownloadUrlForType_shouldEncodeFileNameExactlyOnce() {
+        PhysicalElement page =
+                new PhysicalElement("PHYS_0001", "Ton (1)+a b.mp3", 1, "Seite 1", "urn:234235:3423", "http://purl", "1234", "audio/mpeg", null);
+        String url = page.getDownloadUrlForType("AUDIO");
+        Assertions.assertTrue(url.endsWith("/records/1234/files/media/Ton%20(1)%2Ba%20b.mp3"), url);
+        String segment = url.substring(url.lastIndexOf('/') + 1);
+        Assertions.assertEquals("Ton (1)+a b.mp3", URLDecoder.decode(segment, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * @see PhysicalElement#getDownloadUrlForType(String)
+     * @verifies return empty string if page has no file of the type
+     */
+    @Test
+    void getDownloadUrlForType_shouldReturnEmptyStringIfPageHasNoFileOfTheType() {
+        PhysicalElement page =
+                new PhysicalElement("PHYS_0001", "00000001.tif", 1, "Seite 1", "urn:234235:3423", "http://purl", "1234", "image/tiff", null);
+        Assertions.assertEquals("", page.getDownloadUrlForType("VIDEO"));
+    }
+
+    /**
+     * @see PhysicalElement#getDownloadUrlForType(String)
+     * @verifies return context relative path if no data api url is configured
+     */
+    @Test
+    void getDownloadUrlForType_shouldReturnContextRelativePathIfNoDataApiUrlIsConfigured() {
+        Configuration config = Mockito.mock(Configuration.class);
+        Mockito.when(config.getRestApiUrl()).thenReturn("http://localhost:8080/viewer/rest/");
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
+        Mockito.when(FacesContext.getCurrentInstance().getExternalContext().getRequest()).thenReturn(request);
+        RestApiManager restApiManager = DataManager.getInstance().getRestApiManager();
+        DataManager.getInstance().setRestApiManager(new RestApiManager(config));
+        try {
+            PhysicalElement page =
+                    new PhysicalElement("PHYS_0001", "Ton (1)+a b.mp3", 1, "Seite 1", "urn:234235:3423", "http://purl", "1234", "audio/mpeg", null);
+            Assertions.assertEquals("/viewer/api/v1/records/1234/files/media/Ton%20(1)%2Ba%20b.mp3", page.getDownloadUrlForType("AUDIO"));
+        } finally {
+            DataManager.getInstance().setRestApiManager(restApiManager);
+        }
+    }
 }

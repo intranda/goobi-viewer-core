@@ -182,7 +182,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(
                 " +(ACCESSCONDITION:\"OPENACCESS\""
                         + " ACCESSCONDITION:\"license type 2 name\""
-                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + "))",
+                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + ")"
+                        + " (+ACCESSCONDITION:\"moving wall\" +" + SearchHelper.getMovingWallQuery() + "))",
                 suffix);
     }
 
@@ -219,7 +220,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
                     " +(ACCESSCONDITION:\"OPENACCESS\""
                             + " ACCESSCONDITION:\"license type 2 name\""
                             + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + ")"
-                            + " ACCESSCONDITION:\"restriction on access\")",
+                            + " ACCESSCONDITION:\"restriction on access\""
+                            + " (+ACCESSCONDITION:\"moving wall\" +" + SearchHelper.getMovingWallQuery() + "))",
                     suffix);
         }
     }
@@ -235,7 +237,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(
                 " +(ACCESSCONDITION:\"OPENACCESS\""
                         + " ACCESSCONDITION:\"license type 2 name\""
-                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + "))",
+                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + ")"
+                        + " (+ACCESSCONDITION:\"moving wall\" +" + SearchHelper.getMovingWallQuery() + "))",
                 suffix);
     }
 
