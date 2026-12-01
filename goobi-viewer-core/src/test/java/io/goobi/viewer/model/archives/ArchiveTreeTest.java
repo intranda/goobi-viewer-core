@@ -352,4 +352,54 @@ class ArchiveTreeTest extends AbstractTest {
         Assertions.assertEquals(3, sessionTree2.getFlatView().size());
         Assertions.assertTrue(sessionTree2.isEntryVisible(folder.getSubEntryList().get(0)));
     }
+
+    /**
+     * @see ArchiveTree#getViewForGroup(String)
+     * @verifies return null if group has not been generated
+     */
+    @Test
+    void getViewForGroup_shouldReturnNullIfGroupHasNotBeenGenerated() {
+        Assertions.assertNull(new ArchiveTree().getViewForGroup(ArchiveTree.DEFAULT_GROUP));
+    }
+
+    /**
+     * @see ArchiveTree#getTreeViewForGroup(String)
+     * @verifies return null if group has not been generated
+     */
+    @Test
+    void getTreeViewForGroup_shouldReturnNullIfGroupHasNotBeenGenerated() {
+        Assertions.assertNull(new ArchiveTree().getTreeViewForGroup(ArchiveTree.DEFAULT_GROUP));
+    }
+
+    /**
+     * @see ArchiveTree#getRootElement(String)
+     * @verifies return null if group has not been generated
+     */
+    @Test
+    void getRootElement_shouldReturnNullIfGroupHasNotBeenGenerated() {
+        ArchiveTree tree = new ArchiveTree();
+        tree.getEntryMap().put("other", new ArrayList<>());
+        Assertions.assertNull(tree.getRootElement(ArchiveTree.DEFAULT_GROUP));
+        Assertions.assertNull(tree.getRootElement("other"));
+    }
+
+    /**
+     * @see ArchiveTree#expandAll()
+     * @verifies do nothing if tree has not been generated
+     */
+    @Test
+    void expandAll_shouldDoNothingIfTreeHasNotBeenGenerated() {
+        ArchiveTree tree = new ArchiveTree();
+        Assertions.assertDoesNotThrow(tree::expandAll);
+    }
+
+    /**
+     * @see ArchiveTree#collapseAll(boolean)
+     * @verifies do nothing if tree has not been generated
+     */
+    @Test
+    void collapseAll_shouldDoNothingIfTreeHasNotBeenGenerated() {
+        ArchiveTree tree = new ArchiveTree();
+        Assertions.assertDoesNotThrow(() -> tree.collapseAll(true));
+    }
 }
