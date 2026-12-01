@@ -830,7 +830,7 @@ public class MediaFileResolver {
             return text;
         }
         String altoName = MediaIndexLookup.altoNameForPlainText(name);
-        if (altoName != null && match.documents().stream().anyMatch(doc -> hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName))) {
+        if (altoName != null && match.documents().stream().anyMatch(doc -> MediaIndexLookup.listsAlto(doc, pi, altoName))) {
             return locateInFolders(pi, MediaFileKind.ALTO.folderNames(config), altoName);
         }
         return Optional.empty();
