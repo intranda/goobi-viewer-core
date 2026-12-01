@@ -131,7 +131,7 @@ public class MessageQueueManager {
     private RMIConnectorServer rmiServer = null;
     private Registry rmiRegistry = null;
     private BrokerService broker = null;
-    private List<DefaultQueueListener> listeners = new ArrayList<>();
+    private final List<DefaultQueueListener> listeners = new ArrayList<>();
     @Inject
     private BeanManager beanManager;
     private CreationalContext<MessageHandler<MessageStatus>> creationalContext;

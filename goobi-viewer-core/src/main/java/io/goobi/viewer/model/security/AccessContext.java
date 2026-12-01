@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.model.security;
 
+import java.util.Objects;
 import java.util.Optional;
 
 import io.goobi.viewer.controller.NetTools;
@@ -50,7 +51,7 @@ public record AccessContext(HttpSession session, User user, String ipAddress, Op
      * @param client client application requesting access; may be null
      */
     public AccessContext {
-        client = client != null ? client : Optional.empty();
+        client = Objects.requireNonNullElseGet(client, Optional::empty);
     }
 
     /**

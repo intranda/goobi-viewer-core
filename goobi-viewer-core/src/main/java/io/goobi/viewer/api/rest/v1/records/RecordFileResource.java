@@ -98,8 +98,8 @@ public class RecordFileResource {
 
     private static final Logger logger = LogManager.getLogger(RecordFileResource.class);
     private static final String MIME_TYPE_ZIP = "application/zip";
-    private HttpServletRequest servletRequest;
-    private HttpServletResponse servletResponse;
+    private final HttpServletRequest servletRequest;
+    private final HttpServletResponse servletResponse;
     @Context
     private Configuration config;
     @Context
@@ -396,7 +396,7 @@ public class RecordFileResource {
     @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public Response getSourceFile(
             @Parameter(description = "Name of the file in the record's source folder (URL-encoded)") @PathParam("filename") String filename) {
-        Path path = MediaFiles.require(requestContext).path();
+        Path path = MediaFiles.require(requestContext).requiredPath();
         String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
             mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, path.getFileName().toString(), path,
@@ -498,13 +498,13 @@ public class RecordFileResource {
             if (companions.isEmpty()) {
                 return null;
             }
-            files.add(model.path());
+            files.add(model.requiredPath());
             files.addAll(companions);
         } catch (IOException e) {
             logger.error("Companion files of a 3d file of record {} cannot be listed: {}", pi, e.getMessage());
             return null;
         }
-        String zipName = FileTools.replaceExtension(model.path().getFileName(), "zip").toString();
+        String zipName = FileTools.replaceExtension(model.requiredPath().getFileName(), "zip").toString();
         new MediaResourceHelper(config).setGeneratedContentHeaders(servletResponse, zipName, MIME_TYPE_ZIP);
         StreamingOutput so = out -> {
             try (ZipOutputStream zip = new ZipOutputStream(out)) {
@@ -599,7 +599,7 @@ public class RecordFileResource {
     public Response getDownloadedResource(
             @Parameter(description = "download resource task id") @PathParam("taskId") String taskId,
             @Parameter(description = "Path of the file below the folder of the task (URL-encoded)") @PathParam("path") String path) {
-        Path resourceFile = MediaFiles.require(requestContext).path();
+        Path resourceFile = MediaFiles.require(requestContext).requiredPath();
         String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
             mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, resourceFile.getFileName().toString(),

@@ -94,7 +94,7 @@ public class CMSTemplateManager implements Serializable {
     @Inject
     private transient ServletContext servletContext;
 
-    private String filesystemPath;
+    private final String filesystemPath;
     private String themeRootPath;
 
     public CMSTemplateManager() {

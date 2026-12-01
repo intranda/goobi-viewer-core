@@ -89,7 +89,7 @@ public class IIIFSearchBuilder {
 
     private final String query;
     private final String pi;
-    private SearchResultConverter converter;
+    private final SearchResultConverter converter;
     private List<String> motivation = new ArrayList<>();
     private String user = null;
     private String date = null;
@@ -97,7 +97,7 @@ public class IIIFSearchBuilder {
     private String scope = null;
     private int page = 1;
     private int hitsPerPage = 20;
-    private AbstractApiUrlManager urls;
+    private final AbstractApiUrlManager urls;
     private final HttpServletRequest request;
 
     /**

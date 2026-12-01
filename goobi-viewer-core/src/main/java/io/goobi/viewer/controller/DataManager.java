@@ -94,7 +94,7 @@ public final class DataManager {
 
     private AuthResponseListener<HttpAuthenticationProvider> authResponseListener;
 
-    private IURLBuilder defaultUrlBuilder = new DefaultURLBuilder();
+    private final IURLBuilder defaultUrlBuilder = new DefaultURLBuilder();
 
     private Map<String, List<Campaign>> recordCampaignMap = null;
 
@@ -108,7 +108,7 @@ public final class DataManager {
 
     private TimeAnalysis timing = new TimeAnalysis();
 
-    private FileResourceManager fileResourceManager = null;
+    private final FileResourceManager fileResourceManager = null;
 
     private final TaskManager restApiJobManager;
 

@@ -134,7 +134,7 @@ public class AdminBean implements Serializable {
 
     private transient Part uploadedAvatarFile;
 
-    private CacheUtils cacheUtils = new CacheUtils(ContentServerCacheManager.getInstance());
+    private final CacheUtils cacheUtils = new CacheUtils(ContentServerCacheManager.getInstance());
 
     /**
      * Creates a new AdminBean instance.

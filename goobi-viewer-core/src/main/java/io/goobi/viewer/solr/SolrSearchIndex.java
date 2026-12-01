@@ -104,9 +104,9 @@ public class SolrSearchIndex implements java.io.Closeable {
     private volatile long lastPing = 0;
 
     /** Application-scoped map containing already looked up data repository names of records. */
-    private Map<String, String> dataRepositoryNames = new HashMap<>();
+    private final Map<String, String> dataRepositoryNames = new HashMap<>();
     /** Timestamps of when each data repository name was last fetched from Solr. */
-    private Map<String, Long> dataRepositoryTimestamps = new HashMap<>();
+    private final Map<String, Long> dataRepositoryTimestamps = new HashMap<>();
 
     /** volatile: read unsynchronized by every query method, so a replacement must become visible without a lock. */
     private volatile SolrClient client; //NOSONAR S3077: SolrClient is thread-safe; volatile only publishes the replaced reference
@@ -1532,7 +1532,7 @@ public class SolrSearchIndex implements java.io.Closeable {
 
     private class TermWeightComparator implements Comparator<String> {
 
-        private Map<String, Long> weightMap;
+        private final Map<String, Long> weightMap;
 
         public TermWeightComparator(Map<String, Long> weightMap) {
             this.weightMap = weightMap;

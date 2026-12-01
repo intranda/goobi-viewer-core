@@ -203,7 +203,7 @@ public class SearchBean implements SearchInterface, Serializable {
     private int currentHitIndex = -1;
     /** Number by which currentHitIndex shall be increased or decreased. */
     private int hitIndexOperand = 0;
-    private SearchFacets facets = new SearchFacets();
+    private final SearchFacets facets = new SearchFacets();
     /** User-selected Solr field name by which the search results shall be sorted. A leading exclamation mark means descending sorting. */
     private SearchSortingOption searchSortingOption;
     /** Keep lists of select values, once generated, for performance reasons. */
@@ -238,7 +238,7 @@ public class SearchBean implements SearchInterface, Serializable {
     private String filterQuery = "";
 
     /** Reusable Random object. */
-    private Random random = new SecureRandom();
+    private final Random random = new SecureRandom();
 
     /**
      * Random sort field generated for the currently active search, cached and reused (instead of re-rolled on every request) so that reloading,

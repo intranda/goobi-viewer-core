@@ -113,6 +113,21 @@ public record ResolvedMediaFile(String pi, MediaFileKind kind, List<String> inde
     }
 
     /**
+     * Returns the first resolved path for routes that only deliver a local file which must exist.
+     *
+     * @return the first path
+     * @throws IllegalStateException if no local path was resolved, e.g. for an external image
+     * @should return first path
+     * @should throw when no path was resolved
+     */
+    public Path requiredPath() {
+        if (paths.isEmpty()) {
+            throw new IllegalStateException("No local path was resolved for this media file");
+        }
+        return paths.get(0);
+    }
+
+    /**
      * Returns the external url as the source to fetch, together with the restriction it is fetched under.
      *
      * @return the source of the external image; null for local files

@@ -85,7 +85,7 @@ public class ViewerSectionPDFResource {
     private final String divId;
 
     private final boolean usePdfSource;
-    private String filename;
+    private final String filename;
 
     private final HttpServletRequest request;
     private final HttpServletResponse response;

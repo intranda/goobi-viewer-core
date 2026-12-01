@@ -86,7 +86,7 @@ public class CMSMediaImageResource3 {
     private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
 
-    private URI resourceURI;
+    private final URI resourceURI;
 
     /**
      * Creates a new CMSMediaImageResource3 instance.

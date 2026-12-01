@@ -56,7 +56,7 @@ public class AdminThemesBean implements Serializable {
 
     private final String mainThemeName;
     private final List<String> subThemeNames;
-    private List<ThemeConfiguration> configuredThemes;
+    private final List<ThemeConfiguration> configuredThemes;
     private String currentSubThemeName = null;
 
     public AdminThemesBean() {

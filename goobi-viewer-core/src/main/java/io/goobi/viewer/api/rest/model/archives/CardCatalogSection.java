@@ -34,7 +34,7 @@ public class CardCatalogSection {
     private int from;
     private int to;
     private int entryCount;
-    private List<CardItem> items = new ArrayList<>();
+    private final List<CardItem> items = new ArrayList<>();
 
     public static class CardItem {
 

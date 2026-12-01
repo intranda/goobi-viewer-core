@@ -25,6 +25,8 @@ import java.awt.Dimension;
 import java.io.FileNotFoundException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
@@ -228,7 +230,8 @@ public class ImageHandler {
         } else {
             //create internal imageInformation uri
             // URLEncoder writes a space as '+'; %20 keeps the identifier readable, and a literal '+' is already %2B
-            String encodedName = StringTools.encodeUrl(Paths.get(page.getFilepath()).getFileName().toString()).replace("+", "%20");
+            String fileName = Paths.get(page.getFilepath()).getFileName().toString();
+            String encodedName = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
             apiUri = urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(StringTools.encodeUrl(page.getPi()), encodedName).buildURI();
         }
 

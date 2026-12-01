@@ -223,9 +223,9 @@ public class ActiveDocumentBean implements Serializable {
 
     private String selectedDownloadOptionLabel;
     /* Previous docstruct URL cache. TODO Implement differently once other views beside full-screen are used. */
-    private Map<String, String> prevDocstructUrlCache = new HashMap<>();
+    private final Map<String, String> prevDocstructUrlCache = new HashMap<>();
     /* Next docstruct URL cache. TODO Implement differently once other views beside full-screen are used. */
-    private Map<String, String> nextDocstructUrlCache = new HashMap<>();
+    private final Map<String, String> nextDocstructUrlCache = new HashMap<>();
 
     // volatile for double-checked locking in getGroupMembershipDetails()
     private volatile List<GroupMemberDetail> groupMembershipDetails; //NOSONAR S3077: DCL; list is built then published, never mutated after

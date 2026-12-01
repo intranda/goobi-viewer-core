@@ -24,6 +24,7 @@ package io.goobi.viewer.api.rest.media;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -59,5 +60,27 @@ class ResolvedMediaFileTest {
         assertEquals(URL, source.uri());
         assertNull(new ResolvedMediaFile("PPN1", MediaFileKind.PAGE_IMAGE, List.of("1.tif"), List.of(Path.of("/data/1.tif")), null,
                 AccessPermission.granted(), RequiredPrivileges.of(), true).externalSource());
+    }
+
+    /**
+     * @see ResolvedMediaFile#requiredPath()
+     * @verifies return first path
+     */
+    @Test
+    void requiredPath_shouldReturnFirstPath() {
+        ResolvedMediaFile resolved = new ResolvedMediaFile("PPN1", MediaFileKind.PAGE_IMAGE, List.of("1.tif", "2.tif"),
+                List.of(Path.of("/data/1.tif"), Path.of("/data/2.tif")), null, AccessPermission.granted(), RequiredPrivileges.of(), true);
+        assertEquals(Path.of("/data/1.tif"), resolved.requiredPath());
+    }
+
+    /**
+     * @see ResolvedMediaFile#requiredPath()
+     * @verifies throw when no path was resolved
+     */
+    @Test
+    void requiredPath_shouldThrowWhenNoPathWasResolved() {
+        ResolvedMediaFile external = new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(), List.of(), URL,
+                AccessPermission.granted(), RequiredPrivileges.of(), true);
+        assertThrows(IllegalStateException.class, external::requiredPath);
     }
 }

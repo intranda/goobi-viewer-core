@@ -70,7 +70,7 @@ public class CustomWidgetEditBean implements Serializable {
 
     private static final long serialVersionUID = 4892069370268036814L;
     private CustomSidebarWidget widget = null;
-    private String returnUrl = BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + "/" + PageType.adminCmsSidebarWidgets.getName();
+    private final String returnUrl = BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + "/" + PageType.adminCmsSidebarWidgets.getName();
     private transient HtmlPanelGroup previewGroup = null;
     private Map<CMSPage, Boolean> cmsPageMap;
 

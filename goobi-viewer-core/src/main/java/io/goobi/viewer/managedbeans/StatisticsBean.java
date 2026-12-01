@@ -68,7 +68,7 @@ public class StatisticsBean implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(StatisticsBean.class);
 
-    private transient Map<String, StatisticsSummary> recordUsageStatisticsMap = new ConcurrentHashMap<>();
+    private final transient Map<String, StatisticsSummary> recordUsageStatisticsMap = new ConcurrentHashMap<>();
 
     /**
      * getCoreVersion.
