@@ -1167,6 +1167,10 @@
 							    the Jest run; trivially worth it.
 							-->
 							<arguments>test -- --ci --coverage</arguments>
+							<!-- Jest highlights code frames even without a terminal; build logs show the escape codes verbatim -->
+							<environmentVariables combine.children="append">
+								<FORCE_COLOR>0</FORCE_COLOR>
+							</environmentVariables>
 							<!--
 							    The plugin auto-skips any `npm` execution whose
 							    arguments contain "test" when -DskipTests is

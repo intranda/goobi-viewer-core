@@ -49,7 +49,7 @@ describe("Integration Tests", () => {
 
   describe("Git Staging Detection", () => {
     test("detects only staged files, not unstaged ones", () => {
-      execSync("git init", { cwd: tempDir });
+      execSync("git init -q -b main", { cwd: tempDir });
       execSync("git config user.email 'test@test.com'", { cwd: tempDir });
       execSync("git config user.name 'Test'", { cwd: tempDir });
 
@@ -113,7 +113,7 @@ describe("Integration Tests", () => {
     (prettierAvailable ? test : test.skip)(
       "filters files correctly by extension",
       () => {
-        execSync("git init", { cwd: tempDir });
+        execSync("git init -q -b main", { cwd: tempDir });
         execSync("git config user.email 'test@test.com'", { cwd: tempDir });
         execSync("git config user.name 'Test'", { cwd: tempDir });
 
@@ -152,7 +152,7 @@ describe("Integration Tests", () => {
       "formats staged files and re-stages them",
       () => {
         // Setup Git repo
-        execSync("git init", { cwd: tempDir });
+        execSync("git init -q -b main", { cwd: tempDir });
         execSync("git config user.email 'test@test.com'", { cwd: tempDir });
         execSync("git config user.name 'Test'", { cwd: tempDir });
 
@@ -207,7 +207,7 @@ describe("Integration Tests", () => {
 
   describe("Hook Installation", () => {
     test("creates executable hook file", () => {
-      execSync("git init", { cwd: tempDir });
+      execSync("git init -q -b main", { cwd: tempDir });
 
       const hookPath = path.join(tempDir, ".git", "hooks", "pre-commit");
       fs.writeFileSync(hookPath, "#!/bin/sh\necho test", { mode: 0o755 });
