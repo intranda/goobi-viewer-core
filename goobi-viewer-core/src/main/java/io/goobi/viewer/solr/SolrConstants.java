@@ -292,6 +292,8 @@ public final class SolrConstants {
 
     /** Constant <code>PREFIX_BOOL="BOOL_"</code>. */
     public static final String PREFIX_BOOL = "BOOL_";
+    /** Constant <code>PREFIX_BOOST="BOOST_"</code>. */
+    public static final String PREFIX_BOOST = "BOOST_";
     /** Constant <code>PREFIX_FACET="FACET_"</code>. */
     public static final String PREFIX_FACET = "FACET_";
     /** Constant <code>PREFIX_MDNUM="MDNUM_"</code>. */

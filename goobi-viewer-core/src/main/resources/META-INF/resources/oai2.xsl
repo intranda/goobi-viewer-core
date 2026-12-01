@@ -184,9 +184,7 @@ p.intro {
                         href="http://software.eprints.org"
                     >GNU EPrints system</a>, and is freely redistributable under the <a href="http://www.gnu.org">GPL</a>.</p><p
                 >If you want to use the XSL file on your own OAI interface you may but due to the way XSLT works you must install the XSL file on the same server as the OAI script, you can't just link to this copy.</p><p
-                >For more information or to download the XSL file please see the <a
-                        href="http://software.eprints.org/xslt.php"
-                    >OAI to XHTML XSLT homepage</a>.</p>
+                >For more information or to download the XSL file please see the <a href="http://software.eprints.org/xslt.php">OAI to XHTML XSLT homepage</a>.</p>
 
   </body>
 </html>
@@ -467,9 +465,9 @@ p.intro {
 <xsl:template match="oai:ListMetadataFormats">
   <xsl:choose>
     <xsl:when test="$identifier">
-      <p>This is a list of metadata formats available for the record "<xsl:value-of
-                        select='$identifier'
-                    />". Use these links to view the metadata: <xsl:apply-templates select="oai:metadataFormat/oai:metadataPrefix" /></p>
+      <p>This is a list of metadata formats available for the record "<xsl:value-of select='$identifier' />". Use these links to view the metadata: <xsl:apply-templates
+                        select="oai:metadataFormat/oai:metadataPrefix"
+                    /></p>
     </xsl:when>
     <xsl:otherwise>
       <p>This is a list of metadata formats available from this archive.</p>
@@ -561,9 +559,7 @@ p.intro {
    <p>There are more results.</p>
    <table class="values">
      <tr><td class="key">resumptionToken:</td>
-     <td class="value"><xsl:value-of select="." /> (List size: <xsl:value-of select="@completeListSize" /> / Cursor:  <xsl:value-of
-                        select="@cursor"
-                    />)
+     <td class="value"><xsl:value-of select="." /> (List size: <xsl:value-of select="@completeListSize" /> / Cursor:  <xsl:value-of select="@cursor" />)
 <xsl:text> </xsl:text>
 <a class="link" href="?verb={/oai:OAI-PMH/oai:request/@verb}&amp;resumptionToken={.}">Resume</a></td></tr>
    </table>
@@ -664,9 +660,7 @@ p.intro {
 <xsl:template match="text()" mode='xmlMarkup'><span class="xmlText"><xsl:value-of select='.' /></span></xsl:template>
 
 <xsl:template match="@*" mode='xmlMarkup'>
-  <xsl:text> </xsl:text><span class="xmlAttrName"><xsl:value-of select='name()' /></span>="<span class="xmlAttrValue"><xsl:value-of
-                select='.'
-            /></span>"
+  <xsl:text> </xsl:text><span class="xmlAttrName"><xsl:value-of select='name()' /></span>="<span class="xmlAttrValue"><xsl:value-of select='.' /></span>"
 </xsl:template>
 
 <xsl:template name="xmlstyle">

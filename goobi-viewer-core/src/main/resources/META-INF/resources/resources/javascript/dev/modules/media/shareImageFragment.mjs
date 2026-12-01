@@ -54,11 +54,7 @@ export default class ShareImageFragment {
 
         // init area select
         try {
-            let styles = viewerJS.helper.getCss('image-fragment', [
-                'borderTopColor',
-                'borderTopWidth',
-                'background-color',
-            ]);
+            let styles = viewerJS.helper.getCss('image-fragment', ['borderTopColor', 'borderTopWidth', 'background-color']);
             var fragmentSelectConfig = {
                 removeOldAreas: true,
                 drawCondition: (event) => this.active && this.fragmentSelect?.currentOverlay == undefined,
@@ -87,8 +83,7 @@ export default class ShareImageFragment {
         if (this.fragmentSelect) {
             this.fragmentSelect.finishedHook.subscribe((area) => {
                 var areaString = this.getAreaString(area);
-                var pageUrl =
-                    window.location.origin + window.location.pathname + window.location.search + '#xywh=' + areaString;
+                var pageUrl = window.location.origin + window.location.pathname + window.location.search + '#xywh=' + areaString;
                 var imageUrl = this.getRegionUrl(area);
                 if (_debug) console.log('set area data ', pageUrl, imageUrl);
                 $('[data-fragment-link="page"]').attr('data-copy-share-image', pageUrl);
@@ -103,14 +98,7 @@ export default class ShareImageFragment {
 
     getAreaString(area) {
         if (area && area.x != undefined && area.y != undefined && area.width != undefined && area.height != undefined) {
-            var areaString =
-                area.x.toFixed(0) +
-                ',' +
-                area.y.toFixed(0) +
-                ',' +
-                area.width.toFixed(0) +
-                ',' +
-                area.height.toFixed(0);
+            var areaString = area.x.toFixed(0) + ',' + area.y.toFixed(0) + ',' + area.width.toFixed(0) + ',' + area.height.toFixed(0);
             return areaString;
         } else {
             return 'full';
@@ -191,10 +179,7 @@ export default class ShareImageFragment {
     }
 
     toggleImageShare($panel) {
-        if (
-            $panel.closest('.fullscreen__view-sidebar-accordeon-panel').hasClass('share-image-area') &&
-            $panel.hasClass('in')
-        ) {
+        if ($panel.closest('.fullscreen__view-sidebar-accordeon-panel').hasClass('share-image-area') && $panel.hasClass('in')) {
             this.startFragmentSelect();
         } else {
             //            this.endFragmentSelect();

@@ -707,7 +707,7 @@ public class AdminConfigEditorBean implements Serializable {
         }
 
         // refresh the backup metadata
-        backupFiles = backupFolder.listFiles();
+        backupFiles = listFiles(backupFolder);
         int length = backupFiles.length;
         if (length > 0) {
             // Sort by date (descending)
@@ -725,7 +725,7 @@ public class AdminConfigEditorBean implements Serializable {
                         logger.error(e.getMessage(), e);
                     }
                 }
-                backupFiles = backupFolder.listFiles();
+                backupFiles = listFiles(backupFolder);
                 if (backupFiles.length > 1) {
                     sortFilesByDateModified(backupFiles);
                 }
@@ -743,6 +743,17 @@ public class AdminConfigEditorBean implements Serializable {
         }
 
         backupRecordsModel = new ListDataModel<>(backupRecords);
+    }
+
+    /**
+     * Returns the files in the given folder.
+     *
+     * @param folder directory to list
+     * @return the files in the folder; an empty array if the folder cannot be read
+     */
+    private static File[] listFiles(File folder) {
+        File[] files = folder.listFiles();
+        return files != null ? files : new File[0];
     }
 
     /**

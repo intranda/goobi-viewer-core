@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -204,7 +203,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies return empty suffix for localhost and include access conditions for regular IP range with listing privilege
      */
     @Test
-    void getPersonalFilterQuerySuffix_shouldReturnEmptySuffixForLocalhostAndIncludeAccessConditionsForRegularIPRangeWithListingPrivilege() throws Exception {
+    void getPersonalFilterQuerySuffix_shouldReturnEmptySuffixForLocalhostAndIncludeAccessConditionsForRegularIPRangeWithListingPrivilege()
+            throws Exception {
         {
             // Localhost with full access enabled
             String suffix = SearchHelper.getPersonalFilterQuerySuffix(DataManager.getInstance().getDao().getRecordLicenseTypes(), null, "127.0.0.1",
@@ -886,6 +886,26 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchHelper#boostifyField(String)
+     * @verifies convert MD field to BOOST field
+     */
+    @Test
+    void boostifyField_shouldConvertMdFieldToBoostField() {
+        Assertions.assertEquals("BOOST_TITLE", SearchHelper.boostifyField("MD_TITLE"));
+        Assertions.assertEquals("BOOST_TITLE", SearchHelper.boostifyField("MD_TITLE_UNTOKENIZED"));
+    }
+
+    /**
+     * @see SearchHelper#boostifyField(String)
+     * @verifies leave non MD field unchanged
+     */
+    @Test
+    void boostifyField_shouldLeaveNonMdFieldUnchanged() {
+        Assertions.assertEquals(SolrConstants.FULLTEXT, SearchHelper.boostifyField(SolrConstants.FULLTEXT));
+        Assertions.assertEquals("BOOST_TITLE", SearchHelper.boostifyField("BOOST_TITLE"));
+    }
+
+    /**
      * @verifies strip _UNTOKENIZED suffix from field name
      * @see SearchHelper#normalizeField(String)
      */
@@ -980,10 +1000,9 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Regression test for the security fix preventing AccessCondition bypass on sessionless
-     * REST calls (e.g. POST /api/v1/index/query without a JSESSIONID cookie). Before the fix
-     * getFilterQuerySuffix returned null in this case, which caused getAllSuffixes() to silently
-     * skip the AccessCondition filter, leaking protected records.
+     * Regression test for the security fix preventing AccessCondition bypass on sessionless REST calls (e.g. POST /api/v1/index/query without a
+     * JSESSIONID cookie). Before the fix getFilterQuerySuffix returned null in this case, which caused getAllSuffixes() to silently skip the
+     * AccessCondition filter, leaking protected records.
      *
      * @see SearchHelper#getFilterQuerySuffix(HttpServletRequest, String)
      * @verifies compute personal filter suffix on the fly when no session is available
@@ -1006,8 +1025,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Companion regression test verifying the bypass is closed at the higher-level entry point
-     * actually used by REST endpoints (getAllSuffixes), not just the package-private helper.
+     * Companion regression test verifying the bypass is closed at the higher-level entry point actually used by REST endpoints (getAllSuffixes), not
+     * just the package-private helper.
      *
      * @see SearchHelper#getAllSuffixes(HttpServletRequest, boolean, boolean, boolean, String)
      * @verifies include AccessCondition filter in suffix when request has no session
@@ -2448,6 +2467,118 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("PI", "287831965_F75a"));
         Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE:* OR PI", "287831965_F75a"));
         Assertions.assertEquals(0, SearchHelper.getGroupMemberCount("GROUPID_CONVOLUTE", " "));
+    }
+
+    /**
+     * <<<<<<< HEAD
+     * 
+     * @see SearchHelper#generateQueryParams(String)
+     * @verifies build boost query from configured fields and factor
+     */
+    @Test
+    void generateQueryParams_shouldBuildBoostQueryFromConfiguredFieldsAndFactor() {
+        // config_viewer.test.xml: boosting enabled, factor 15.5, MD_TITLE^10, MD_AUTHOR^2
+        Map<String, String> params = SearchHelper.generateQueryParams("foo bar");
+        Assertions.assertEquals("edismax", params.get("defType"));
+        Assertions.assertEquals("* _query_", params.get("uf"));
+        // ClientUtils.escapeQueryChars escapes whitespace in the term query, as in the original implementation.
+        // Configured MD_ fields are mapped to their norm-free BOOST_ twins via boostifyField.
+        // MD_AUTHOR carries a condition="ISANCHOR:true" in config_viewer.test.xml; MD_TITLE uses the default PI:* condition.
+        Assertions.assertEquals("(+PI:* +BOOST_TITLE:(foo\\ bar))^155.0 (+ISANCHOR:true +BOOST_AUTHOR:(foo\\ bar))^31.0", params.get("bq"));
+    }
+
+    /**
+     * @see SearchHelper#generateQueryParams(String)
+     * @verifies not add boost query for empty term query
+     */
+    @Test
+    void generateQueryParams_shouldNotAddBoostQueryForEmptyTermQuery() {
+        Map<String, String> params = SearchHelper.generateQueryParams("");
+        Assertions.assertEquals("edismax", params.get("defType"));
+        Assertions.assertFalse(params.containsKey("bq"));
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies return unchanged when text search term present
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReturnUnchangedWhenTextSearchTermPresent() {
+        List<StringPair> sortFields = new ArrayList<>(List.of(new StringPair(SolrConstants.SORT_RELEVANCE, "asc")));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(sortFields, sortFields, true, "!SORT_DATEUPDATED");
+        Assertions.assertSame(sortFields, result);
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies return unchanged when empty search sort not configured
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReturnUnchangedWhenEmptySearchSortNotConfigured() {
+        List<StringPair> sortFields = new ArrayList<>(List.of(new StringPair(SolrConstants.SORT_RELEVANCE, "asc")));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(sortFields, sortFields, false, "");
+        Assertions.assertSame(sortFields, result);
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies return unchanged when user chose explicit sort
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReturnUnchangedWhenUserChoseExplicitSort() {
+        List<StringPair> sortFields = new ArrayList<>(List.of(new StringPair("SORT_TITLE", "asc")));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(sortFields, sortFields, false, "!SORT_DATEUPDATED");
+        Assertions.assertSame(sortFields, result);
+    }
+
+    /**
+     * @see SearchHelper#applyEmptySearchSortFallback(List, List, boolean, String)
+     * @verifies replace relevance with fallback sort when no text terms and no explicit sort
+     */
+    @Test
+    void applyEmptySearchSortFallback_shouldReplaceRelevanceWithFallbackSortWhenNoTextTermsAndNoExplicitSort() {
+        // static field prepended by getAllSortFields, then the RELEVANCE no-op
+        List<StringPair> all = new ArrayList<>(List.of(new StringPair("BOOL_PRIORITIZE", "desc"),
+                new StringPair(SolrConstants.SORT_RELEVANCE, "asc")));
+        List<StringPair> userSortFields = List.of(new StringPair(SolrConstants.SORT_RELEVANCE, "asc"));
+        List<StringPair> result = SearchHelper.applyEmptySearchSortFallback(all, userSortFields, false, "!SORT_DATEUPDATED");
+        Assertions.assertEquals(2, result.size());
+        // static field preserved, RELEVANCE replaced by the descending fallback
+        Assertions.assertEquals("BOOL_PRIORITIZE", result.get(0).getOne());
+        Assertions.assertEquals("SORT_DATEUPDATED", result.get(1).getOne());
+        Assertions.assertEquals("desc", result.get(1).getTwo());
+    }
+
+    private static SearchQueryItem andItem(String field, String value) {
+        SearchQueryItem item = new SearchQueryItem();
+        item.setField(field);
+        item.setValue(value);
+        item.setOperator(SearchQueryItem.SearchItemOperator.AND);
+        return item;
+    }
+
+    /**
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(List, float)
+     * @verifies build join boost query for multiple metadata group fields
+     */
+    @Test
+    void buildGroupCooccurrenceBoostQuery_shouldBuildJoinBoostQueryForMultipleMetadataGroupFields() {
+        List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"), andItem("MD_CITY", "Bern"));
+        String result = SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f);
+        Assertions.assertTrue(result.startsWith("{!join from=PI_TOPSTRUCT to=PI}(+DOCTYPE:METADATA"), result);
+        Assertions.assertTrue(result.contains("MD_STREET:"), result);
+        Assertions.assertTrue(result.contains("MD_CITY:"), result);
+        Assertions.assertTrue(result.endsWith(")^100.0"), result);
+    }
+
+    /**
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(List, float)
+     * @verifies return empty string for fewer than two metadata fields
+     */
+    @Test
+    void buildGroupCooccurrenceBoostQuery_shouldReturnEmptyStringForFewerThanTwoMetadataFields() {
+        List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"));
+        Assertions.assertEquals("", SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f));
     }
 
     /**

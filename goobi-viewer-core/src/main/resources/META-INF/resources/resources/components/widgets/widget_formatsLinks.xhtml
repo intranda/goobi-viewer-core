@@ -12,7 +12,7 @@
         <div
             jsf:id="widgetFormatLinks"
             class="widget widget-format-links"
-            rendered="#{displayConditions.getTag('widgetFormatLinks').getChildCount('widget-element') > 0}">
+            jsf:rendered="#{displayConditions.getTag('widgetFormatLinks').getChildCount('widget-element') > 0}">
             <div
                 class="widget__topbar widget-format-links__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'formats-links') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'formats-links') ? 'in' : ''}">
                 <h2 class="widget__title widget-format-links__title">
@@ -51,7 +51,7 @@
                 <!-- FORMATS -->
                 <div
                     jsf:id="widgetSectionFormats"
-                    rendered="#{displayConditions.getTag('widgetSectionFormats').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('widgetSectionFormats').getChildCount('widget-element') > 0}"
                     class="widget-format-links__work-downloads widget__badge-container">
                     <h3
                         id="titleFormats"
@@ -213,7 +213,7 @@
                 <div
                     jsf:id="widgetSectionLinks"
                     class="widget-format-links__work-downloads widget__badge-container"
-                    rendered="#{displayConditions.getTag('widgetSectionLinks').getChildCount('widget-element') > 0}">
+                    jsf:rendered="#{displayConditions.getTag('widgetSectionLinks').getChildCount('widget-element') > 0}">
                     <h3
                         id="titleLinks"
                         class="widget-format-links__subtitle widget__badge-container-heading">

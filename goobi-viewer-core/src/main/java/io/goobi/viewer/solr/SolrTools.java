@@ -86,7 +86,7 @@ public final class SolrTools {
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(SolrTools.class);
 
-    private static final int MIN_SCHEMA_VERSION = 20240625;
+    private static final int MIN_SCHEMA_VERSION = 20260903;
     private static final String SCHEMA_VERSION_PREFIX = "goobi_viewer-";
 
     private static final String MULTILANGUAGE_FIELD_REGEX = "(\\w+)_LANG_(\\w{2,3})";
@@ -1042,7 +1042,7 @@ public final class SolrTools {
     }
 
     private static String placeholderFor(int index) {
-        return PLACEHOLDER_PREFIX + index + " ";
+        return PLACEHOLDER_PREFIX + index + "\u0000";
     }
 
     private static String stripBraceBlocks(String s) {

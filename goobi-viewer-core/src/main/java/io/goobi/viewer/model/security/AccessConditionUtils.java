@@ -1129,8 +1129,9 @@ public final class AccessConditionUtils {
                 throw new RecordNotFoundException(identifier);
             }
             if (results.size() > 1) {
-                // A LOGID must identify exactly one structure element; never let an arbitrary match decide (GVC-2026-31)
-                logger.warn("More than one structure element found for {}/{}, denying access.", identifier, logId);
+                // A LOGID must identify exactly one structure element; never let an arbitrary match decide
+                logger.warn("More than one structure element found for {}/{}, denying access.", StringTools.stripPatternBreakingChars(identifier),
+                        StringTools.stripPatternBreakingChars(logId));
                 return AccessPermission.denied();
             }
 

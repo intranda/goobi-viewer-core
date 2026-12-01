@@ -63,6 +63,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
+import org.jdom2.Document;
 import org.json.JSONObject;
 
 import de.intranda.api.annotation.IAnnotationCollection;
@@ -79,6 +80,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.bindings.AccessRightsBinding;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.ApiPath;
 import io.goobi.viewer.api.rest.bindings.AuthorizationBinding;
@@ -103,9 +105,11 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
 import io.goobi.viewer.controller.IndexerTools;
 import io.goobi.viewer.controller.JsonTools;
+import io.goobi.viewer.controller.MetsFilter;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.controller.XmlTools;
 import io.goobi.viewer.controller.json.JsonMetadataConfiguration;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -384,38 +388,59 @@ public class RecordResource {
      * Returns the record's metadata source file (e.g. METS or LIDO) as originally delivered to the indexer.
      *
      * <p>The source format is taken from the record's indexed metadata and defaults to METS if none is set; the file is
-     * read from the record's data repository on disk rather than regenerated from the index.
+     * read from the record's data repository on disk rather than regenerated from the index. The caller needs the metadata download privilege
+     * for the record ({@link AccessRightsBinding}). METS files are filtered with {@link MetsFilter} for everyone except superusers, as in
+     * {@link io.goobi.viewer.servlets.MetsResolver}.
      *
      * @return the source file content as XML
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no record is indexed for the given identifier,
      *             or if no source file exists on disk for the record
+     * @throws PresentationException if the METS file cannot be filtered
+     * @should return non null result
+     * @should return 403 if metadata download is not allowed
+     * @should filter METS for non superuser
+     * @should return 500 if METS filter fails
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_METADATA_SOURCE)
     @Produces({ MediaType.TEXT_XML })
+    @AccessRightsBinding({ IPrivilegeHolder.PRIV_DOWNLOAD_METADATA })
     @Operation(tags = { "records" }, summary = "Get record metadata source file",
             description = "The source format (e.g. METS or LIDO) is read from the record's indexed metadata and defaults to METS when"
-                    + " unset; the file is served from the record's data repository on disk rather than regenerated from the index.")
+                    + " unset; the file is served from the record's data repository on disk rather than regenerated from the index."
+                    + " Requires the metadata download privilege for the record. METS files are delivered without the metadata that the"
+                    + " installation's METS filter removes, unless the caller is a superuser.")
     @ApiResponse(responseCode = "200", description = "Metadata source file content",
             content = @Content(mediaType = MediaType.TEXT_XML, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
+    @ApiResponse(responseCode = "403", description = "Metadata download not allowed for the record, or no record found for the given identifier")
     @ApiResponse(responseCode = "404", description = "No source file found for the given record")
+    @ApiResponse(responseCode = "500", description = "The METS file could not be filtered")
     public StreamingOutput getSource() throws ContentNotFoundException, PresentationException, IndexUnreachableException {
 
         StructElement se = getStructElement(pi);
 
-        String format = se.getSourceDocFormat();
+        String format = StringUtils.isNotBlank(se.getSourceDocFormat()) ? se.getSourceDocFormat().toUpperCase(Locale.ROOT)
+                : SolrConstants.SOURCEDOCFORMAT_METS;
         String dataRepository = se.getDataRepository();
 
-        String filePath =
-                DataFileTools.getSourceFilePath(pi + ".xml", dataRepository,
-                        format != null ? format.toUpperCase() : SolrConstants.SOURCEDOCFORMAT_METS);
-        Path path = Paths.get(filePath);
+        Path path = Paths.get(DataFileTools.getSourceFilePath(pi + ".xml", dataRepository, format));
+        if (!Files.isRegularFile(path)) {
+            throw new ContentNotFoundException("No source file found for " + pi);
+        }
 
-        if (Files.isRegularFile(path)) {
+        if (MetsFilter.isFilterRequired(format, servletRequest)) {
+            // Filter before the response starts, so that a failure delivers nothing instead of the unfiltered file
+            Document filtered;
+            try {
+                filtered = MetsFilter.filter(path);
+            } catch (IOException e) {
+                logger.error("Cannot filter the METS file of record {}: {}", pi, e.getMessage());
+                throw new PresentationException("Cannot deliver the source file of " + pi);
+            }
             return out -> {
-                try (FileInputStream in = new FileInputStream(path.toFile())) {
-                    FileTools.copyStream(out, in);
+                try {
+                    XmlTools.getXMLOutputter().output(filtered, out);
                 } catch (IOException e) {
                     logger.trace(e.getMessage(), e);
                 } finally {
@@ -425,7 +450,16 @@ public class RecordResource {
             };
         }
 
-        throw new ContentNotFoundException("No source file found for " + pi);
+        return out -> {
+            try (FileInputStream in = new FileInputStream(path.toFile())) {
+                FileTools.copyStream(out, in);
+            } catch (IOException e) {
+                logger.trace(e.getMessage(), e);
+            } finally {
+                out.flush();
+                out.close();
+            }
+        };
     }
 
     /**

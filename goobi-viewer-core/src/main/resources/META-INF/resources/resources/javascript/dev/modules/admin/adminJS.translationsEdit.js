@@ -52,21 +52,12 @@ var adminJS = (function (admin) {
                     });
 
                     /* check if global msg key identical on msg key up*/
-                    var globalKey = $(this)
-                        .parents('.admin__translations-fields')
-                        .find('.admin__translations-global-key')
-                        .text();
+                    var globalKey = $(this).parents('.admin__translations-fields').find('.admin__translations-global-key').text();
 
                     if (globalKey != $(this).val() && globalKey != '') {
-                        $(this)
-                            .parents('.admin__translations-fields')
-                            .find('.admin__translations-global-hint')
-                            .fadeIn('fast');
+                        $(this).parents('.admin__translations-fields').find('.admin__translations-global-hint').fadeIn('fast');
                     } else {
-                        $(this)
-                            .parents('.admin__translations-fields')
-                            .find('.admin__translations-global-hint')
-                            .fadeOut('fast');
+                        $(this).parents('.admin__translations-fields').find('.admin__translations-global-hint').fadeOut('fast');
                     }
                 });
 
@@ -99,21 +90,12 @@ var adminJS = (function (admin) {
             /* check on any key up */
             $('.admin__translations-textarea').keyup(function () {
                 /* check if global msg key identical on msg key up*/
-                var globalKey = $(this)
-                    .parents('.admin__translations-fields')
-                    .find('.admin__translations-global-key')
-                    .text();
+                var globalKey = $(this).parents('.admin__translations-fields').find('.admin__translations-global-key').text();
 
                 if (globalKey != $(this).val() && globalKey != '') {
-                    $(this)
-                        .parents('.admin__translations-fields')
-                        .find('.admin__translations-global-hint')
-                        .fadeIn('fast');
+                    $(this).parents('.admin__translations-fields').find('.admin__translations-global-hint').fadeIn('fast');
                 } else {
-                    $(this)
-                        .parents('.admin__translations-fields')
-                        .find('.admin__translations-global-hint')
-                        .fadeOut('fast');
+                    $(this).parents('.admin__translations-fields').find('.admin__translations-global-hint').fadeOut('fast');
                 }
 
                 /* check if translations area contains zzz on msg key up*/

@@ -20,7 +20,7 @@
 /**
  * Card catalog view (Zettelkastenansicht) for archives flagged as card catalogs: drawer entry
  * points in the sidebar, KatZoom-style interval zoom with clickable gaps between boundary cards,
- * a full view with an inline OpenSeadragon stage and an endlessly scrolling thumbnail strip, and
+ * a full view with an inline zoomable image stage and an endlessly scrolling thumbnail strip, and
  * an optional computed from-to register. All data comes from the /api/v1/archives/{pi}/cardcatalog
  * endpoints; navigation state lives in the URL query so every view is deep-linkable and browser
  * back/forward work.
@@ -34,7 +34,6 @@ var viewerJS = (function (viewer, $) {
         pi: '',
         apiUrl: '',
         rootUrl: '',
-        osdScriptUrl: '',
         msg: {},
     };
 
@@ -111,7 +110,6 @@ var viewerJS = (function (viewer, $) {
         stageViewer: null,
         stageItem: null,
         stageSide: 'front',
-        osdPromise: null,
         renderSeq: 0,
         renderController: null,
         stripController: null,

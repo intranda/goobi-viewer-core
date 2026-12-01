@@ -16,7 +16,7 @@
         <div
             jsf:id="widgetDownloads"
             class="widget widget-downloads"
-            rendered="#{activeDocumentBean.viewManager != null and displayConditions.getTag('widgetDownloads').getChildCount('widget-element') > 0}">
+            jsf:rendered="#{activeDocumentBean.viewManager != null and displayConditions.getTag('widgetDownloads').getChildCount('widget-element') > 0}">
             <div
                 class="widget__topbar widget-downloads__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'downloads') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'downloads') ? 'in' : ''}">
                 <h2 class="widget__title widget-downloads__title">
@@ -75,7 +75,7 @@
                 <!-- WORK DOWNLOADS -->
                 <div
                     jsf:id="recordDownloads"
-                    rendered="#{displayConditions.getTag('recordDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('recordDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__work-downloads widget__badge-container">
                     <h3 class="widget-downloads__subtitle widget__badge-container-heading">
                         #{msg.widget__downloads__complete_record}
@@ -446,7 +446,7 @@
                 <!-- PAGE DOWNLOADS -->
                 <div
                     jsf:id="pageDownloads"
-                    rendered="#{activeDocumentBean.viewManager.currentPage != null and displayConditions.getTag('pageDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{activeDocumentBean.viewManager.currentPage != null and displayConditions.getTag('pageDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__page-downloads widget__badge-container">
                     <h3 class="widget-downloads__subtitle widget__badge-container-heading">
                         #{msg.widget__downloads__this_page}
@@ -594,7 +594,7 @@
                 <!-- MEDIA DOWNLOADS -->
                 <div
                     jsf:id="mediaDownloads"
-                    rendered="#{displayConditions.getTag('mediaDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('mediaDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__media widget__badge-container">
                     <h3
                         id="titleMedia"
@@ -657,7 +657,7 @@
                 <!-- PAGE RANGE DOWNLOADS -->
                 <div
                     jsf:id="pageRangeDownloads"
-                    rendered="#{displayConditions.getTag('pageRangeDownloads').getChildCount('widget-element') > 0}"
+                    jsf:rendered="#{displayConditions.getTag('pageRangeDownloads').getChildCount('widget-element') > 0}"
                     class="widget-downloads__page-range-downloads widget__badge-container">
                     <!-- PDF (PAGE RANGE) -->
                     <h3
@@ -669,7 +669,7 @@
                         class="widget-downloads__page-range-downloads-box"
                         data-target="pageRangeDownload">
                         <div
-                            rendered="#{configurationBean.pdfPageRangeEnabled and 
+                            jsf:rendered="#{configurationBean.pdfPageRangeEnabled and 
 										displayConditions.matchRecord('{pageType:[viewObject, viewFullscreen, cmsPage], contentType:[IMAGE], accessCondition:DOWNLOAD_PDF}')}"
                             jsf:id="pdfRangeDownloads"
                             visibility-class="widget-element"

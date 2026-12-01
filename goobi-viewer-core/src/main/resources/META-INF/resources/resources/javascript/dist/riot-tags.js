@@ -1019,42 +1019,23 @@ this.on("updated", () => {
 this.initSlider = function() {
 	let options = {
 			range: true,
-			isRTL: this.rtl,
 			min: 0,
 			max: this.yearList.length - 1,
-			values: [ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ],
+			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
 			slide: ( event, ui ) => {
+				let range = this.convertRange( ui.values );
+				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );
+				$( this.refs.inputEnd ).val( this.yearList[ range[ 1 ] ] );
 
-				$( this.refs.inputStart ).val( this.yearList[ ui.values[ 0 ] ] );
-				$( this.refs.inputEnd ).val( this.yearList[ ui.values[ 1 ] ] );
+    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
 
-				if (this.rtl) {
-
-					if ( ui.values[ 0 ] == ui.values[ 1 ] ) {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-right', '0px');
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '-10px');
-		        	}	else {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '0px');
-					}
-
-					$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-left', '-10px');
-
-				}
-				else {
-
-	    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
-
-	    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
-
-				}
+    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
 
 			},
 			change: ( event, ui ) => {
-				var startDate = parseInt( $( this.refs.inputStart ).val() );
-				var endDate = parseInt( $( this.refs.inputEnd ).val() );
-
-				startDate =  this.yearList[ui.values[0]];
-				endDate =  this.yearList[ui.values[1]];
+				let range = this.convertRange( ui.values );
+				var startDate =  this.yearList[range[0]];
+				var endDate =  this.yearList[range[1]];
 
 				if(endDate >= startDate) {
 
@@ -1074,22 +1055,8 @@ this.initSlider = function() {
 
 this.setHandlePositions = function() {
 
-	let firstHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:first" ).css('left') );
-	let lastHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:last" ).css('left') );
-
-	if (this.rtl) {
-
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', '-10px');
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '0px');
-
-    	if ( firstHandlePos == lastHandlePos ) {
-    		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '-10px');
-    	}
-
-	} else {
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
-	}
+	$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
+	$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
 }.bind(this)
 
 this.initChangeEvents = function() {
@@ -1099,7 +1066,7 @@ this.initChangeEvents = function() {
       if(!isNaN(value)) {
           let yearIndex = this.getClosestYearIndexAbove(value, this.yearList);
 
-          $(this.refs.slider).slider( "values", 0, yearIndex );
+          this.setRangeBound( 0, yearIndex );
       }
   })
   $(this.refs.inputEnd).on("change", (event) => {
@@ -1107,9 +1074,20 @@ this.initChangeEvents = function() {
       if(!isNaN(value)) {
           let yearIndex = this.getClosestYearIndexBelow(value, this.yearList);
 
-          $(this.refs.slider).slider( "values", 1, yearIndex );
+          this.setRangeBound( 1, yearIndex );
       }
   })
+}.bind(this)
+
+this.convertRange = function(values) {
+	return viewerJS.helper.mirrorRangeForRtl(values, 0, this.yearList.length - 1, this.rtl);
+}.bind(this)
+
+this.setRangeBound = function(bound, yearIndex) {
+	let range = this.convertRange( $(this.refs.slider).slider( "values" ) );
+	range[ bound ] = yearIndex;
+	let handleIndex = this.rtl ? 1 - bound : bound;
+	$(this.refs.slider).slider( "values", handleIndex, this.convertRange( range )[ handleIndex ] );
 }.bind(this)
 
 this.getClosestYearIndexAbove = function(value, years) {
@@ -3540,16 +3518,16 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 
 	        $slider.slider( {
 	            range: true,
-	            isRTL: rtl,
 	            min: minYear,
 	            max: maxYear,
-	            values: [ startYear, endYear ],
+	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
 	            slide: function( event, ui ) {
-	                $( this.refs.inputStartYear ).val( ui.values[ 0 ] ).change();
-	                this.startYear = parseInt( ui.values[ 0 ] );
-	                $( this.refs.inputEndYear ).val( ui.values[ 1 ] ).change();
-	                this.endYear = parseInt( ui.values[ 1 ] );
-	                this.setHandleValues( $slider, ui.values );
+	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
+	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
+	                this.startYear = parseInt( range[ 0 ] );
+	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
+	                this.endYear = parseInt( range[ 1 ] );
+	                this.setHandleValues( $slider, range, rtl );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();
@@ -3557,14 +3535,14 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	            }
 	        } );
 
-	        const handleLabels = [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ];
+	        const handleLabels = this.toHandleOrder( [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ], rtl );
 	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
 	            handle.setAttribute( 'role', 'slider' );
 	            handle.setAttribute( 'aria-label', handleLabels[ index ] );
 	            handle.setAttribute( 'aria-valuemin', minYear );
 	            handle.setAttribute( 'aria-valuemax', maxYear );
 	        } );
-	        this.setHandleValues( $slider, [ startYear, endYear ] );
+	        this.setHandleValues( $slider, [ startYear, endYear ], rtl );
 
 	        $slider.find( ".ui-slider-handle" ).on( 'mousedown', function() {
 	            $( '.ui-slider-handle' ).removeClass( 'top' );
@@ -3572,10 +3550,15 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	        } );
 	    }.bind(this)
 
-	    this.setHandleValues = function( $slider, values ) {
+	    this.setHandleValues = function( $slider, values, rtl ) {
+	        const handleValues = this.toHandleOrder( values, rtl );
 	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'aria-valuenow', values[ index ] );
+	            handle.setAttribute( 'aria-valuenow', handleValues[ index ] );
 	        } );
+	    }.bind(this)
+
+	    this.toHandleOrder = function( pair, rtl ) {
+	        return rtl ? [ pair[ 1 ], pair[ 0 ] ] : pair.slice();
 	    }.bind(this)
 
 	    this.translate = function(key) {
@@ -5380,23 +5363,6 @@ this.show = function() {
 }.bind(this)
 
 });
-riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link || undefined}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" ref="image" riot-src="{this.opts.image}" alt=""><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
-		this.on("mount", () => {
-			if(this.refs.description) {
-				   this.refs.description.innerHTML = this.opts.description;
-			}
-			this.setAltText();
-		});
-
-		this.setAltText = function() {
-			this.refs.image.setAttribute('alt', this.opts.alttext || '');
-		}.bind(this)
-});
-
-riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link || undefined}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
-});
-riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link || undefined}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
-});
 
 
 riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}__container slider-{this.sliderInstance}"><div class="swiper-wrapper slider-{this.styleName}__wrapper"><div each="{slide, index in slides}" class="swiper-slide slider-{this.styleName}__slide" ref="slide_{index}"></div></div><div if="{this.showStandardNav}" ref="navigation" class="slider-navigation-wrapper slider-navigation-wrapper-{this.styleName} slider-navigation-wrapper-{this.sliderInstance}"><div ref="navigationLeft" class="swiper-button-prev"></div><div ref="navigationRight" class="swiper-button-next"></div></div><div if="{this.showStandardPaginator}" ref="paginator" class="swiper-pagination swiper-pagination-wrapper slider-paginator-wrapper-{this.styleName} slider-pagination-{this.sliderInstance}"></div><button if="{this.hasAutoplay && this.slides && this.slides.length}" ref="autoplayToggle" type="button" class="slider-autoplay-toggle slider-{this.styleName}__autoplay-toggle" aria-label="{this.opts.autoplaypausemessage || \'Pause\'}" onclick="{toggleAutoplay}"></button></div>', '', '', function(opts) {
@@ -5682,4 +5648,21 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
     	return layout;
     }.bind(this)
 
+});
+riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link || undefined}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" ref="image" riot-src="{this.opts.image}" alt=""><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
+		this.on("mount", () => {
+			if(this.refs.description) {
+				   this.refs.description.innerHTML = this.opts.description;
+			}
+			this.setAltText();
+		});
+
+		this.setAltText = function() {
+			this.refs.image.setAttribute('alt', this.opts.alttext || '');
+		}.bind(this)
+});
+
+riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link || undefined}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
+});
+riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link || undefined}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
 });

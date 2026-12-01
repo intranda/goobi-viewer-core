@@ -163,8 +163,7 @@ var viewerJS = (function (viewer) {
         workList += '<ul class="list">';
         if (data && data.docs) {
             data.docs.forEach((item) => {
-                workListLink = item.url ||
-                    config.appUrl + 'image/' + item.PI_TOPSTRUCT + '/' + item.THUMBPAGENO + '/' + item.LOGID + '/';
+                workListLink = item.url || config.appUrl + 'image/' + item.PI_TOPSTRUCT + '/' + item.THUMBPAGENO + '/' + item.LOGID + '/';
 
                 workList += '<li>';
                 workList += '<a href="' + workListLink + '">';

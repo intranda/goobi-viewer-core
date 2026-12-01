@@ -133,9 +133,7 @@ var viewerJS = (function (viewer) {
             };
             title = $(this).attr('title');
 
-            textBox.append(
-                _renderNerPopover(data, _calculateNerPopoverPosition(triggerCoords, textBoxCoords), title, path)
-            );
+            textBox.append(_renderNerPopover(data, _calculateNerPopoverPosition(triggerCoords, textBoxCoords), title, path));
 
             if ($('.ner-popover')) {
                 $(this).find('.ner-popover-pointer').show();

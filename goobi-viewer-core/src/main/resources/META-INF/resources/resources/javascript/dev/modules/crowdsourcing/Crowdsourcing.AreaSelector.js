@@ -37,9 +37,7 @@ var Crowdsourcing = (function (crowdsourcing) {
 
         this.crowdsourcingItem = item;
         this.multiRect = multiple;
-        this.colors = colors
-            ? new ImageView.ColorIterator(colors)
-            : new ImageView.ColorIterator(ImageView.ColorIterator.randomColor);
+        this.colors = colors ? new ImageView.ColorIterator(colors) : new ImageView.ColorIterator(ImageView.ColorIterator.randomColor);
     };
 
     crowdsourcing.AreaSelector.prototype.init = function () {
@@ -123,11 +121,7 @@ var Crowdsourcing = (function (crowdsourcing) {
 
     crowdsourcing.AreaSelector.prototype.addOverlay = function (annotation, viewer) {
         if (annotation.getRegion()) {
-            let rect = ImageView.CoordinateConversion.scaleToOpenSeadragon(
-                annotation.getRegion(),
-                viewer.openseadragon,
-                viewer.openseadragon.world.getItemAt(0).source
-            );
+            let rect = ImageView.CoordinateConversion.scaleToOpenSeadragon(annotation.getRegion(), viewer.openseadragon, viewer.openseadragon.world.getItemAt(0).source);
             //rect = rect.rotate(-viewer.openseadragon.viewport.getRotation());
             const overlay = new ImageView.Overlay(rect, { style: this.getStyle() }, this.getNextId());
             annotation.setColor(overlay.config.style.borderColor);
@@ -179,11 +173,7 @@ var Crowdsourcing = (function (crowdsourcing) {
     function _getResultObject(overlay, image) {
         //let region = overlay.bounds.rotate(-image.getRotation());
         let region = overlay.bounds;
-        let scaledRegion = ImageView.CoordinateConversion.scaleToImage(
-            region,
-            image.openseadragon,
-            image.openseadragon.world.getItemAt(0).source
-        );
+        let scaledRegion = ImageView.CoordinateConversion.scaleToImage(region, image.openseadragon, image.openseadragon.world.getItemAt(0).source);
         scaledRegion.x = Math.max(0, scaledRegion.x);
         scaledRegion.y = Math.max(0, scaledRegion.y);
         let result = {

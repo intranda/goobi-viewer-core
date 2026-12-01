@@ -478,3 +478,23 @@ describe('viewerJS.getMapBoxToken', function () {
         expect(viewerJS.getMapBoxToken.call(viewerJS)).toBeUndefined();
     });
 });
+
+describe('viewerJS.helper.mirrorRangeForRtl', function () {
+    test('should return the range unchanged in a left-to-right layout', function () {
+        expect(viewerJS.helper.mirrorRangeForRtl([1910, 1960], 1900, 2000, false)).toEqual([1910, 1960]);
+    });
+
+    test('should return a copy in a left-to-right layout', function () {
+        const range = [1910, 1960];
+        expect(viewerJS.helper.mirrorRangeForRtl(range, 1900, 2000, false)).not.toBe(range);
+    });
+
+    test('should mirror and swap the bounds in a right-to-left layout', function () {
+        expect(viewerJS.helper.mirrorRangeForRtl([1910, 1960], 1900, 2000, true)).toEqual([1940, 1990]);
+    });
+
+    test('should restore the original range when applied twice in a right-to-left layout', function () {
+        const once = viewerJS.helper.mirrorRangeForRtl([1, 6], 0, 10, true);
+        expect(viewerJS.helper.mirrorRangeForRtl(once, 0, 10, true)).toEqual([1, 6]);
+    });
+});
