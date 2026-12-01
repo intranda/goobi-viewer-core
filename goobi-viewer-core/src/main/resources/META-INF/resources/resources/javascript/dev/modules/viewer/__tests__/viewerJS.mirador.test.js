@@ -207,6 +207,15 @@ describe('bookmark list URLs', () => {
  * later fix shows up as a failing test instead of passing silently.
  */
 describe('current behaviour without any parameters (known defect)', () => {
+    // Spans the whole block: the swallowed error is logged asynchronously, possibly after the test that caused it has finished
+    let consoleError;
+    beforeAll(() => {
+        consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterAll(() => {
+        consoleError.mockRestore();
+    });
+
     test('opens an empty Mirador instead of loading the session bookmark list', async () => {
         setLocation('', '/viewMirador.xhtml');
         const config = await initAndCaptureConfig();
@@ -224,5 +233,7 @@ describe('current behaviour without any parameters (known defect)', () => {
         // Mirador.viewer(); with this config that throws and the error is
         // swallowed by the surrounding catch.
         expect(config.manifests).toBeUndefined();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(consoleError).toHaveBeenCalledWith('ERROR - _getMiradorObjects: ', expect.any(TypeError));
     });
 });

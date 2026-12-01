@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import less from 'less';
+// Node build explicitly: under jsdom the package resolves to the browser build, which looks for stylesheets in the document
+import less from 'less/dist/less-node.cjs';
 import { PANEL_SHORTCUT_IDS } from '../ui/ivPanelsWiring.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

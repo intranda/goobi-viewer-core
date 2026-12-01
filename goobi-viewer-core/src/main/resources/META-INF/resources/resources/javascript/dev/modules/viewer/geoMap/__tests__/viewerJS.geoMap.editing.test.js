@@ -6,6 +6,19 @@ require('leaflet-draw');
 
 const viewerJS = require('./geomap-loader')([]);
 
+// Leaflet.draw still calls the deprecated L.LineUtil._flat, which warns on every editing.enable(); other warnings stay visible
+const originalWarn = console.warn;
+beforeAll(() => {
+    jest.spyOn(console, 'warn').mockImplementation((...args) => {
+        if (!String(args[0]).startsWith('Deprecated use of _flat')) {
+            originalWarn(...args);
+        }
+    });
+});
+afterAll(() => {
+    console.warn.mockRestore();
+});
+
 describe('keyboard editing of drawn shapes', () => {
     let map;
     let geoMap;

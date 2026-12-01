@@ -837,4 +837,23 @@ class FileToolsTest extends AbstractTest {
             return false;
         }
     }
+
+    /**
+     * @see FileTools#getPathFromUrlString(String)
+     * @verifies return path of url with protocol
+     */
+    @Test
+    void getPathFromUrlString_shouldReturnPathOfUrlWithProtocol() {
+        assertEquals(Path.of("/opt/digiverso/viewer/data/00000001.tif"), FileTools.getPathFromUrlString("file:///opt/digiverso/viewer/data/00000001.tif"));
+    }
+
+    /**
+     * @see FileTools#getPathFromUrlString(String)
+     * @verifies return plain path if string with colon is no valid url
+     */
+    @Test
+    void getPathFromUrlString_shouldReturnPlainPathIfStringWithColonIsNoValidUrl() {
+        String name = "a\"+ORDER:1+FILENAME:\"x.tif";
+        assertEquals(Path.of(name), FileTools.getPathFromUrlString(name));
+    }
 }

@@ -667,6 +667,8 @@ public final class FileTools {
      * @param urlString Relative or absolute path or URL, with or without protocol. If a URL parameter is in itself a complete URL, it must be escaped
      *            first!
      * @return Constructed Path
+     * @should return path of url with protocol
+     * @should return plain path if string with colon is no valid url
      */
     public static Path getPathFromUrlString(final String urlString) {
         if (StringUtils.isEmpty(urlString)) {
@@ -687,7 +689,7 @@ public final class FileTools {
                 }
                 path = Paths.get(uri.getPath());
             } catch (URISyntaxException | MalformedURLException e) {
-                logger.error(e.getMessage(), e);
+                logger.debug("Not a URL, using it as plain path: {}", e.getMessage());
             }
         }
         // URL without protocol
