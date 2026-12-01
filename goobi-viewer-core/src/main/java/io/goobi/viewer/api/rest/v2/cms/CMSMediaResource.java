@@ -325,7 +325,7 @@ public class CMSMediaResource {
     @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "Video media file not found")
     public void serveVideoContent(@Context ContainerRequestContext context) throws PresentationException, WebApplicationException {
-        serveMediaContent("video", MediaFiles.require(context).path());
+        serveMediaContent("video", MediaFiles.require(context).requiredPath());
     }
 
     @GET
@@ -336,7 +336,7 @@ public class CMSMediaResource {
     @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "Audio media file not found")
     public void serveAudioContent(@Context ContainerRequestContext context) throws PresentationException, WebApplicationException {
-        serveMediaContent("audio", MediaFiles.require(context).path());
+        serveMediaContent("audio", MediaFiles.require(context).requiredPath());
     }
 
     /**

@@ -251,7 +251,7 @@ public class RecordFilesResource {
     @Produces(MediaType.APPLICATION_OCTET_STREAM)
     public Response getSourceFile(
             @Parameter(description = "Name of the file in the record's source folder (URL-encoded)") @PathParam("filename") final String filename) {
-        Path path = MediaFiles.require(requestContext).path();
+        Path path = MediaFiles.require(requestContext).requiredPath();
         String mimeType = MediaType.APPLICATION_OCTET_STREAM;
         try {
             mimeType = new MediaResourceHelper(config).setContentHeaders(servletRequest, servletResponse, path.getFileName().toString(), path,

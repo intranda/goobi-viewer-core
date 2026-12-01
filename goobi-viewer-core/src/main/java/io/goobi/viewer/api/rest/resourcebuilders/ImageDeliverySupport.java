@@ -427,7 +427,7 @@ public class ImageDeliverySupport {
      * @should let the content server open exactly the resolved file
      */
     public static URI imageSourceURI(ResolvedMediaFile resolved) {
-        return resolved.path().toUri();
+        return resolved.requiredPath().toUri();
     }
 
     /**

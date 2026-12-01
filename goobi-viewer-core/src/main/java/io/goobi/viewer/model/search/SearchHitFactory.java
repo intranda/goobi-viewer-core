@@ -73,25 +73,25 @@ public class SearchHitFactory {
     /** Maximum number of PI values per anchor query. */
     static final int PI_CHUNK_SIZE = 500;
 
-    private Map<String, Set<String>> searchTerms;
+    private final Map<String, Set<String>> searchTerms;
     private String additionalMetadataListType;
-    private List<String> exportFields;
-    private List<StringPair> sortFields;
-    private Set<String> additionalMetadataIgnoreFields =
+    private final List<String> exportFields;
+    private final List<StringPair> sortFields;
+    private final Set<String> additionalMetadataIgnoreFields =
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataIgnoreFields());
-    private Set<String> additionalMetadataTranslateFields =
+    private final Set<String> additionalMetadataTranslateFields =
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataTranslateFields());
-    private Set<String> additionalMetadataOneLineFields =
+    private final Set<String> additionalMetadataOneLineFields =
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataOnelineFields());
-    private Set<String> additionalMetadataSnippetFields =
+    private final Set<String> additionalMetadataSnippetFields =
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataSnippetFields());
-    private Set<String> additionalMetadataNoHighlightFields =
+    private final Set<String> additionalMetadataNoHighlightFields =
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataNoHighlightFields());
-    private int proximitySearchDistance;
+    private final int proximitySearchDistance;
     private User user;
 
-    private ThumbnailHandler thumbnailHandler;
-    private Locale locale;
+    private final ThumbnailHandler thumbnailHandler;
+    private final Locale locale;
     private Map<String, List<SolrDocument>> preloadedShapeDocs = Collections.emptyMap();
     /** Anchor documents by PI; null if anchors were not preloaded and each hit loads its own anchor. */
     private Map<String, SolrDocument> preloadedAnchorDocs = null;

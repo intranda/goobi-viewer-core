@@ -60,10 +60,10 @@ public class ArchiveTree implements Serializable {
     private List<ArchiveEntry> flatEntryList;
 
     /** TOC element map. */
-    private Map<String, List<ArchiveEntry>> entryMap = HashMap.newHashMap(1);
+    private final Map<String, List<ArchiveEntry>> entryMap = HashMap.newHashMap(1);
 
-    private Map<String, Boolean> entryExpansionMap = new HashMap<>();
-    private Map<String, Boolean> entryVisiblilityMap = new HashMap<>();
+    private final Map<String, Boolean> entryExpansionMap = new HashMap<>();
+    private final Map<String, Boolean> entryVisiblilityMap = new HashMap<>();
 
     /**
      * IDs of entries whose children are contained in the generated entry list. Nodes are shared between the global tree and session copies, so

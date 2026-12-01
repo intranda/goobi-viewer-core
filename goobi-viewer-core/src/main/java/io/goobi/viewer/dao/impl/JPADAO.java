@@ -154,10 +154,10 @@ public class JPADAO implements IDAO {
      * EntityManagerFactory for the persistence context. Only build once at application startup
      */
     private final EntityManagerFactory factory;
-    private Object cmsRequestLock = new Object();
-    private Object crowdsourcingRequestLock = new Object();
+    private final Object cmsRequestLock = new Object();
+    private final Object crowdsourcingRequestLock = new Object();
     // Dedicated lock for ViewerMessage operations to prevent concurrent write deadlocks on mq_message_properties
-    private Object viewerMessageLock = new Object();
+    private final Object viewerMessageLock = new Object();
     /** Number of viewer messages deleted per batch by {@link #deleteViewerMessagesBefore(LocalDateTime)}. */
     static final int VIEWER_MESSAGE_DELETE_BATCH_SIZE = 1000;
 

@@ -160,7 +160,13 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
             sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid record identifier");
             return;
         }
-        ImageFileFormat format = ImageFileFormat.getImageFileFormatFromFileExtension(FilenameUtils.getExtension(fileName));
+        ImageFileFormat format;
+        try {
+            format = ImageFileFormat.getImageFileFormatFromFileExtension(FilenameUtils.getExtension(fileName));
+        } catch (IllegalArgumentException e) {
+            // On Windows, FilenameUtils rejects names with a colon, which would denote an NTFS alternate data stream
+            format = null;
+        }
         if (format == null) {
             sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported image format");
             return;

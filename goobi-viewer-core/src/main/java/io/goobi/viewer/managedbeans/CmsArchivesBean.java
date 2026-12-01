@@ -65,7 +65,7 @@ public class CmsArchivesBean implements Serializable {
 
     private TableDataProvider<ArchiveResourceWrapper> lazyModelArchiveConfigurations;
 
-    private Map<String, ArchiveResourceWrapper> archiveMap = new HashMap<>();
+    private final Map<String, ArchiveResourceWrapper> archiveMap = new HashMap<>();
 
     private CMSCollectionImageMode imageModeTile = CMSCollectionImageMode.NONE;
 

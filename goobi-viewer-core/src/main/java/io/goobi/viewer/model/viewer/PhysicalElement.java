@@ -138,7 +138,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     private final String filePath;
     private String filePathTiff;
     private String filePathJpeg;
-    private String fileName;
+    private final String fileName;
     private String fileIdRoot;
     private long fileSize = 0;
     /** Physical page number of this element in the list of all pages (this value is always 1 below the ORDER value in the METS file). */

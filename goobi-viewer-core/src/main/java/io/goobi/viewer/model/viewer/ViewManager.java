@@ -201,7 +201,7 @@ public class ViewManager implements Serializable {
     private static final String STYLE_CLASS_WORD_SEPARATOR = "_";
     private static final int MAX_STYLECLASS_LENGTH = 100;
 
-    private ImageDeliveryBean imageDeliveryBean;
+    private final ImageDeliveryBean imageDeliveryBean;
 
     /** IDDOC of the top level document. */
     private final String topStructElementIddoc;
@@ -280,7 +280,7 @@ public class ViewManager implements Serializable {
     private Pair<Optional<String>, Optional<String>> archiveTreeNeighbours = Pair.of(Optional.empty(), Optional.empty());
     private List<CopyrightIndicatorStatus> copyrightIndicatorStatuses = null;
     private CopyrightIndicatorLicense copyrightIndicatorLicense = null;
-    private Map<CitationLinkLevel, CitationList> citationLinks = new HashMap<>();
+    private final Map<CitationLinkLevel, CitationList> citationLinks = new HashMap<>();
     private ExternalResourceUrlService externalResourceUrlService = null;
     private List<PhysicalResource> downloadResources = null;
     private String meiUrl = null;

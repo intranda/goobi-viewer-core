@@ -108,7 +108,7 @@ public class UserAvatarResource {
     private final ImageDeliverySupport support;
     private final ContentServerCacheManager cacheManager;
 
-    private URI resourceURI;
+    private final URI resourceURI;
 
     /**
      * Creates a new UserAvatarResource instance.
