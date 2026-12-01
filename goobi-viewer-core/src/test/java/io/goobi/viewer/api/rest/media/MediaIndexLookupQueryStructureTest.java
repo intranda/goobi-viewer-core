@@ -32,10 +32,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +48,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrSearchIndex;
 
 /**
@@ -57,6 +61,8 @@ class MediaIndexLookupQueryStructureTest {
     private static final String BASE_NAME = "bad\"}{!prefix f=FILENAME}${x}$bn";
     /** Parameters that may carry client values; everything else must be built from constants only. */
     private static final Set<String> VALUE_PARAMS = Set.of("pi", "fn", "altofn", "gthumb", "gthumbp", "bn", "order", "logid");
+    /** Numbered parameters that carry the path form <code>&lt;folder&gt;/&lt;pi&gt;/&lt;name&gt;</code> of a client requested file. */
+    private static final Pattern PATH_VALUE_PARAM = Pattern.compile("a?pfv\\d+");
 
     private SolrSearchIndex index;
     private MediaIndexLookup lookup;
@@ -70,6 +76,14 @@ class MediaIndexLookupQueryStructureTest {
 
     static Stream<MediaFileKind> indexedKinds() {
         return Stream.of(MediaFileKind.values()).filter(MediaFileKind::indexed);
+    }
+
+    private static void putPathValues(Map<String, String> expected, String paramPrefix, MediaFileKind kind, String name) {
+        List<String> folders =
+                kind.folderNames(DataManager.getInstance().getConfiguration()).stream().filter(StringUtils::isNotBlank).distinct().toList();
+        for (int i = 0; i < folders.size(); i++) {
+            expected.put(paramPrefix + (i + 1), folders.get(i) + "/" + PI + "/" + name);
+        }
     }
 
     private SolrQuery capturedQuery() throws Exception {
@@ -86,7 +100,7 @@ class MediaIndexLookupQueryStructureTest {
         assertEquals(MediaIndexLookup.MAIN_QUERY, query.getQuery());
         assertTrue(query.getQuery().startsWith("{!cache=false}"));
         for (String param : query.getParameterNames()) {
-            if (VALUE_PARAMS.contains(param)) {
+            if (VALUE_PARAMS.contains(param) || PATH_VALUE_PARAM.matcher(param).matches()) {
                 continue;
             }
             for (String value : query.getParams(param)) {
@@ -98,6 +112,16 @@ class MediaIndexLookupQueryStructureTest {
         }
         for (String param : VALUE_PARAMS) {
             assertEquals(expectedValues.get(param), query.get(param), param);
+        }
+        for (String param : query.getParameterNames()) {
+            if (PATH_VALUE_PARAM.matcher(param).matches()) {
+                assertEquals(expectedValues.get(param), query.get(param), param);
+            }
+        }
+        for (Map.Entry<String, String> entry : expectedValues.entrySet()) {
+            if (PATH_VALUE_PARAM.matcher(entry.getKey()).matches()) {
+                assertEquals(entry.getValue(), query.get(entry.getKey()), entry.getKey());
+            }
         }
         assertNotNull(query.getFilterQueries());
         for (String fq : query.getFilterQueries()) {
@@ -127,6 +151,12 @@ class MediaIndexLookupQueryStructureTest {
             expected.put("fn", NAME);
             expected.put("altofn", altoName);
             expected.put("gthumb", groupThumbnail);
+            if (kind == MediaFileKind.ALTO || kind == MediaFileKind.PLAINTEXT) {
+                putPathValues(expected, "pfv", kind, NAME);
+            }
+            if (altoName != null) {
+                putPathValues(expected, "apfv", MediaFileKind.ALTO, altoName);
+            }
             assertStructure(query, expected, PI, NAME, "evil", "bad");
             assertEquals(String.valueOf(MediaIndexLookup.MAX_HITS + 1), query.get("rows"));
             for (String field : kind.indexFields()) {

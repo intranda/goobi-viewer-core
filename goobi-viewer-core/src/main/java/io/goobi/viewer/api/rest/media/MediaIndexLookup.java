@@ -38,6 +38,7 @@ import org.apache.solr.client.solrj.SolrQuery.ORDER;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
@@ -94,14 +95,17 @@ public class MediaIndexLookup {
     /**
      * Finds the index documents that list the given file of the given record.
      *
-     * <p>A document counts only if one of the file name fields of <code>kind</code> contains <code>canonicalName</code> exactly. In addition:
+     * <p>A document counts only if one of the file name fields of <code>kind</code> contains <code>canonicalName</code> exactly. Records
+     * indexed before the indexer wrote {@link SolrConstants#FILENAME_ALTO_SHORT} and {@link SolrConstants#FILENAME_FULLTEXT_SHORT} list ALTO
+     * and plain text files only in {@link SolrConstants#FILENAME_ALTO} and {@link SolrConstants#FILENAME_FULLTEXT}, as
+     * <code>&lt;folder&gt;/&lt;pi&gt;/&lt;name&gt;</code>; for these kinds, that value for each folder of the kind counts as well. In addition:
      * <ul>
      * <li>for {@link MediaFileKind#PAGE_IMAGE}, a {@link DocType#GROUP} document whose {@link SolrConstants#THUMBNAIL} is
      * <code>pi/canonicalName</code> (group image in the media folder of the record);</li>
      * <li>for {@link MediaFileKind#PAGE_IMAGE} thumbnail requests, the work document of the record if its {@link SolrConstants#THUMBNAIL} is
      * <code>canonicalName</code>;</li>
      * <li>for {@link MediaFileKind#PLAINTEXT}, the indexer does not list plain text files of pages that have ALTO. If no plain text field
-     * matches, the pages whose {@link SolrConstants#FILENAME_ALTO_SHORT} is the base name of the requested <code>.txt</code> file plus
+     * matches, the pages that list (see {@link #listsAlto(SolrDocument, String, String)}) the base name of the requested <code>.txt</code> file plus
      * <code>.xml</code>, or the requested <code>.xml</code> file itself (the viewer links the plain text of pages without plain text file by
      * their ALTO name), are returned; the {@link IndexMatch#indexedName()} is the requested name then.</li>
      * </ul>
@@ -125,6 +129,10 @@ public class MediaIndexLookup {
      * @should not use group thumbnail of other record
      * @should require exact name for audio
      * @should match alto by exact name
+     * @should match alto path of record without short file name fields
+     * @should match plain text path of record without short file name fields
+     * @should fall back to alto path for plain text of record without short file name fields
+     * @should not match path of other folder or record
      * @should fall back to alto name for plain text
      * @should match plain text requested by alto name
      * @should match download resource
@@ -156,10 +164,14 @@ public class MediaIndexLookup {
             query.set("f" + i, termQuery(field, PARAM_FILE_NAME));
             recordClauses.add("$f" + i);
         }
+        String pathField = pathField(kind);
+        List<String> pathValues = pathField != null ? pathValues(kind, pi, canonicalName) : List.of();
+        addTermClauses(query, recordClauses, "pf", pathField, pathValues);
         if (altoName != null) {
             query.set("alto", termQuery(SolrConstants.FILENAME_ALTO_SHORT, PARAM_ALTO_NAME));
             recordClauses.add("$alto");
             query.set(PARAM_ALTO_NAME, altoName);
+            addTermClauses(query, recordClauses, "apf", SolrConstants.FILENAME_ALTO, pathValues(MediaFileKind.ALTO, pi, altoName));
         }
         if (workThumbnail) {
             query.set("wthumb", "+" + termQuery(SolrConstants.PI, PARAM_PI) + " +" + termQuery(SolrConstants.THUMBNAIL, PARAM_FILE_NAME));
@@ -195,9 +207,10 @@ public class MediaIndexLookup {
         for (SolrDocument doc : hits) {
             boolean ownRecord = pi.equals(doc.getFirstValue(SolrConstants.PI_TOPSTRUCT));
             if (ownRecord && (kind.indexFields().stream().anyMatch(field -> hasValue(doc, field, canonicalName))
+                    || pathValues.stream().anyMatch(value -> hasValue(doc, pathField, value))
                     || workThumbnail && pi.equals(doc.getFirstValue(SolrConstants.PI)) && hasValue(doc, SolrConstants.THUMBNAIL, canonicalName))) {
                 fileDocs.add(doc);
-            } else if (ownRecord && altoName != null && hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName)) {
+            } else if (ownRecord && altoName != null && listsAlto(doc, pi, altoName)) {
                 altoDocs.add(doc);
             } else if (imageKind && DocType.GROUP.name().equals(doc.getFirstValue(SolrConstants.DOCTYPE))
                     && hasValue(doc, SolrConstants.THUMBNAIL, groupThumbnailValue)) {
@@ -447,6 +460,54 @@ public class MediaIndexLookup {
         return joiner.toString();
     }
 
+    /**
+     * Checks whether the document lists the given ALTO file of the record, by its short name or, for records indexed without short file name
+     * fields, by its path in one of the ALTO folders.
+     *
+     * @param doc index document; must have been fetched with {@link SolrConstants#FILENAME_ALTO_SHORT} and {@link SolrConstants#FILENAME_ALTO}
+     * @param pi record identifier
+     * @param altoName ALTO file name without folder
+     * @return true if the document lists the file
+     */
+    static boolean listsAlto(SolrDocument doc, String pi, String altoName) {
+        return hasValue(doc, SolrConstants.FILENAME_ALTO_SHORT, altoName)
+                || pathValues(MediaFileKind.ALTO, pi, altoName).stream().anyMatch(value -> hasValue(doc, SolrConstants.FILENAME_ALTO, value));
+    }
+
+    /**
+     * Returns the field that lists files of the kind as <code>&lt;folder&gt;/&lt;pi&gt;/&lt;name&gt;</code> in records indexed without short
+     * file name fields.
+     */
+    private static String pathField(MediaFileKind kind) {
+        return switch (kind) {
+            case ALTO -> SolrConstants.FILENAME_ALTO;
+            case PLAINTEXT -> SolrConstants.FILENAME_FULLTEXT;
+            default -> null;
+        };
+    }
+
+    private static List<String> pathValues(MediaFileKind kind, String pi, String name) {
+        return kind.folderNames(DataManager.getInstance().getConfiguration())
+                .stream()
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .map(folder -> folder + "/" + pi + "/" + name)
+                .toList();
+    }
+
+    /**
+     * Adds one term clause per value to the record clauses; the values are passed as separate request parameters.
+     */
+    private static void addTermClauses(SolrQuery query, List<String> recordClauses, String prefix, String field, List<String> values) {
+        int i = 0;
+        for (String value : values) {
+            i++;
+            query.set(prefix + i, termQuery(field, prefix + "v" + i));
+            query.set(prefix + "v" + i, value);
+            recordClauses.add("$" + prefix + i);
+        }
+    }
+
     private static boolean hasValue(SolrDocument doc, String field, String value) {
         Collection<Object> values = doc.getFieldValues(field);
         return values != null && values.stream().anyMatch(value::equals);
@@ -455,8 +516,12 @@ public class MediaIndexLookup {
     private static Set<String> fieldList(MediaFileKind kind) {
         Set<String> fields = new LinkedHashSet<>(List.of(SolrConstants.IDDOC, SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE,
                 SolrConstants.ACCESSCONDITION, SolrConstants.ORDER, SolrConstants.THUMBNAIL, SolrConstants.FILENAME_ALTO_SHORT,
-                SolrConstants.MIMETYPE));
+                SolrConstants.FILENAME_ALTO, SolrConstants.MIMETYPE));
         fields.addAll(kind.indexFields());
+        String pathField = pathField(kind);
+        if (pathField != null) {
+            fields.add(pathField);
+        }
         return fields;
     }
 }

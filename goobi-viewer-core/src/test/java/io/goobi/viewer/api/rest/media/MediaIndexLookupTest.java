@@ -50,6 +50,11 @@ import io.goobi.viewer.solr.SolrSearchIndex;
 
 class MediaIndexLookupTest extends AbstractSolrEnabledTest {
 
+    /** Record of the test index that lists its ALTO files only in FILENAME_ALTO, as <code>alto/&lt;pi&gt;/&lt;name&gt;</code>. */
+    private static final String LEGACY_ALTO_PI = "PPN743674162";
+    /** Record of the test index that lists its plain text files only in FILENAME_FULLTEXT, as <code>fulltext/&lt;pi&gt;/&lt;name&gt;</code>. */
+    private static final String LEGACY_FULLTEXT_PI = "khi_escidoc_7101";
+
     private MediaIndexLookup lookup;
 
     @Override
@@ -201,6 +206,58 @@ class MediaIndexLookupTest extends AbstractSolrEnabledTest {
         assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "Seite 01.xml", false).isEmpty());
         assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "alto/mediatest_open/seite 01.xml", false).isEmpty());
         assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, MediaTestRecords.NAME_SPACE, false).isEmpty());
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies match alto path of record without short file name fields
+     */
+    @Test
+    void find_shouldMatchAltoPathOfRecordWithoutShortFileNameFields() throws Exception {
+        Optional<IndexMatch> match = lookup.find(LEGACY_ALTO_PI, MediaFileKind.ALTO, "00000010.xml", false);
+        assertTrue(match.isPresent());
+        assertEquals("00000010.xml", match.get().indexedName());
+        assertEquals(1, match.get().documents().size());
+        assertEquals(10, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies match plain text path of record without short file name fields
+     */
+    @Test
+    void find_shouldMatchPlainTextPathOfRecordWithoutShortFileNameFields() throws Exception {
+        Optional<IndexMatch> match = lookup.find(LEGACY_FULLTEXT_PI, MediaFileKind.PLAINTEXT, "flb000017_0001.txt", false);
+        assertTrue(match.isPresent());
+        assertEquals("flb000017_0001.txt", match.get().indexedName());
+        assertEquals(1, match.get().documents().size());
+        assertEquals(1, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies fall back to alto path for plain text of record without short file name fields
+     */
+    @Test
+    void find_shouldFallBackToAltoPathForPlainTextOfRecordWithoutShortFileNameFields() throws Exception {
+        Optional<IndexMatch> match = lookup.find(LEGACY_ALTO_PI, MediaFileKind.PLAINTEXT, "00000010.txt", false);
+        assertTrue(match.isPresent());
+        assertEquals("00000010.txt", match.get().indexedName());
+        assertEquals(1, match.get().documents().size());
+        assertEquals(10, match.get().documents().get(0).getFirstValue(SolrConstants.ORDER));
+        assertTrue(MediaIndexLookup.listsAlto(match.get().documents().get(0), LEGACY_ALTO_PI, "00000010.xml"));
+    }
+
+    /**
+     * @see MediaIndexLookup#find(String, MediaFileKind, String, boolean)
+     * @verifies not match path of other folder or record
+     */
+    @Test
+    void find_shouldNotMatchPathOfOtherFolderOrRecord() throws Exception {
+        assertTrue(lookup.find(LEGACY_FULLTEXT_PI, MediaFileKind.ALTO, "flb000017_0001.txt", false).isEmpty());
+        assertTrue(lookup.find(LEGACY_FULLTEXT_PI, MediaFileKind.ALTO, "00000010.xml", false).isEmpty());
+        assertTrue(lookup.find(LEGACY_FULLTEXT_PI, MediaFileKind.PLAINTEXT, "00000010.txt", false).isEmpty());
+        assertTrue(lookup.find(MediaTestRecords.OPEN_PI, MediaFileKind.ALTO, "00000010.xml", false).isEmpty());
     }
 
     /**
