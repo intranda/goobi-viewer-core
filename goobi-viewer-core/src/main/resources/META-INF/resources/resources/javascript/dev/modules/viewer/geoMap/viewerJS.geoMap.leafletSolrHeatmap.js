@@ -611,8 +611,22 @@ if (typeof L !== 'undefined') {
             return this.facetHeatmap.maxY - this.lengthY * row;
         },
 
+        /**
+         * Tells whether the map has a size. A map without size has no region to request data for.
+         *
+         * @returns {Boolean} false while the map has no width or height
+         */
+        _hasUsableRegion() {
+            const map = this._map ? this._map : this._mapToAdd;
+            if (!map) {
+                return true;
+            }
+            const size = map.getSize();
+            return size.x > 0 && size.y > 0;
+        },
+
         _getData: function () {
-            if (this.visible) {
+            if (this.visible && this._hasUsableRegion()) {
                 var _this = this;
                 var startTime = Date.now();
                 var options = _this.queryAdapter.ajaxOptions();

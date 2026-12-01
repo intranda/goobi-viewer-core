@@ -65,4 +65,17 @@ class SearchFunctionalityTest extends AbstractSolrEnabledTest {
         String result = sf.getUrlPrefix();
         Assertions.assertEquals("https://example.com/search/monographs/FOO%3Abar/", result);
     }
+
+    /**
+     * @see SearchFunctionality#getSearchStringInternal()
+     * @verifies return the query of the search bean
+     */
+    @Test
+    void getSearchStringInternal_shouldReturnTheQueryOfTheSearchBean() {
+        SearchFunctionality sf = new SearchFunctionality(null, "https://example.com/search/");
+        SearchBean sb = new SearchBean();
+        sb.setExactSearchString("PI%3AAC16139576");
+        sf.setSearchBean(sb);
+        Assertions.assertEquals("PI:AC16139576", sf.getSearchStringInternal());
+    }
 }

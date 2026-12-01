@@ -233,6 +233,13 @@ public interface SearchInterface {
      */
     public String getCurrentSearchUrlRoot();
 
+    /**
+     * Returns the parsed Solr query of the current search, as the search export endpoint expects it.
+     *
+     * @return the parsed Solr query of the current search
+     */
+    public String getSearchStringInternal();
+
     public boolean hasGeoLocationHits();
 
     public GeoMap getHitsMap();

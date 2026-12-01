@@ -31,6 +31,7 @@ import static org.mockito.Mockito.times;
 
 import java.awt.Dimension;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -42,6 +43,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.apache.solr.common.SolrDocument;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1373,5 +1375,68 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     void getGroupToc_shouldReturnCachedToc() throws Exception {
         ViewManager viewManager = createViewManagerForGroupMember();
         Assertions.assertSame(viewManager.getGroupToc("GROUPID_CONVOLUTE"), viewManager.getGroupToc("GROUPID_CONVOLUTE"));
+    }
+
+    private static ViewManager viewManagerWithNeighbours(Optional<String> left, Optional<String> right) throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        Field field = ViewManager.class.getDeclaredField("archiveTreeNeighbours");
+        field.setAccessible(true);
+        field.set(viewManager, Pair.of(left, right));
+        return viewManager;
+    }
+
+    /**
+     * @see ViewManager#getArchiveTreeNeighbourLeft()
+     * @verifies return null when no neighbour exists
+     */
+    @Test
+    void getArchiveTreeNeighbourLeft_shouldReturnNullWhenNoNeighbourExists() throws Exception {
+        Assertions.assertNull(viewManagerWithNeighbours(Optional.empty(), Optional.empty()).getArchiveTreeNeighbourLeft());
+    }
+
+    /**
+     * @see ViewManager#getArchiveTreeNeighbourLeft()
+     * @verifies return neighbour PI when present
+     */
+    @Test
+    void getArchiveTreeNeighbourLeft_shouldReturnNeighbourPIWhenPresent() throws Exception {
+        assertEquals("PI1", viewManagerWithNeighbours(Optional.of("PI1"), Optional.empty()).getArchiveTreeNeighbourLeft());
+    }
+
+    /**
+     * @see ViewManager#getArchiveTreeNeighbourLeft()
+     * @verifies return null when neighbour is blank
+     */
+    @Test
+    void getArchiveTreeNeighbourLeft_shouldReturnNullWhenNeighbourIsBlank() throws Exception {
+        Assertions.assertNull(viewManagerWithNeighbours(Optional.of(" "), Optional.empty()).getArchiveTreeNeighbourLeft());
+    }
+
+    /**
+     * @see ViewManager#getArchiveTreeNeighbourRight()
+     * @verifies return null when no neighbour exists
+     */
+    @Test
+    void getArchiveTreeNeighbourRight_shouldReturnNullWhenNoNeighbourExists() throws Exception {
+        Assertions.assertNull(viewManagerWithNeighbours(Optional.empty(), Optional.empty()).getArchiveTreeNeighbourRight());
+    }
+
+    /**
+     * @see ViewManager#getArchiveTreeNeighbourRight()
+     * @verifies return neighbour PI when present
+     */
+    @Test
+    void getArchiveTreeNeighbourRight_shouldReturnNeighbourPIWhenPresent() throws Exception {
+        assertEquals("PI2", viewManagerWithNeighbours(Optional.empty(), Optional.of("PI2")).getArchiveTreeNeighbourRight());
+    }
+
+    /**
+     * @see ViewManager#getArchiveTreeNeighbourRight()
+     * @verifies return null when neighbour is blank
+     */
+    @Test
+    void getArchiveTreeNeighbourRight_shouldReturnNullWhenNeighbourIsBlank() throws Exception {
+        Assertions.assertNull(viewManagerWithNeighbours(Optional.empty(), Optional.of("")).getArchiveTreeNeighbourRight());
     }
 }

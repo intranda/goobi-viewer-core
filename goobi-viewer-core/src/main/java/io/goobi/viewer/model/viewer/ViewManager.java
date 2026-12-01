@@ -346,6 +346,30 @@ public class ViewManager implements Serializable {
     }
 
     /**
+     * Returns the PI of the record preceding this one in the linked archive.
+     *
+     * @return PI of the previous neighbour; null if there is none
+     * @should return null when no neighbour exists
+     * @should return neighbour PI when present
+     * @should return null when neighbour is blank
+     */
+    public String getArchiveTreeNeighbourLeft() {
+        return archiveTreeNeighbours.getLeft().filter(StringUtils::isNotBlank).orElse(null);
+    }
+
+    /**
+     * Returns the PI of the record following this one in the linked archive.
+     *
+     * @return PI of the next neighbour; null if there is none
+     * @should return null when no neighbour exists
+     * @should return neighbour PI when present
+     * @should return null when neighbour is blank
+     */
+    public String getArchiveTreeNeighbourRight() {
+        return archiveTreeNeighbours.getRight().filter(StringUtils::isNotBlank).orElse(null);
+    }
+
+    /**
      * @return true if the archive containing this record's linked EAD node is flagged as a card catalog
      */
     public boolean isCardCatalogArchive() {

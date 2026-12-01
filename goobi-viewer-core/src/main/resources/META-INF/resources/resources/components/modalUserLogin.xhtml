@@ -303,7 +303,16 @@
                                                 id="loginTypeCreateAccount"
                                                 class="user-login-modal__body-login-type create">
                                                 <p class="user-login-modal__create-account-info">#{msg.login__create_new_account__info}:</p>
-                                                <h:form id="loginTypeCreateAccountForm">
+                                                <h:form
+                                                    id="loginTypeCreateAccountForm"
+                                                    pt:data-reopen-on-error="true"
+                                                    pt:data-error-reveal="[data-open='create-account']">
+                                                    <!-- CREATE ACCOUNT ERROR -->
+                                                    <div
+                                                        id="#{cc.attrs.id}:createAccountError"
+                                                        class="alert alert-danger user-login-modal__error"
+                                                        data-form-errors="true"
+                                                        hidden="hidden" />
                                                     <div class="form-group form-row no-gutters lastname">
                                                         <label
                                                             for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountLastName"

@@ -112,7 +112,6 @@
                             pt:aria-required="true"
                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                             pt:aria-describedby="#{component.valid ? null : cc.clientId.concat(':feedbackForm:feedbackEmailMessages')}"
-                            immediate="true"
                             required="true"
                             requiredMessage="#{msg.errFeedbackEmailRequired}"
                             value="#{cc.attrs.bean.feedback.senderAddress}"

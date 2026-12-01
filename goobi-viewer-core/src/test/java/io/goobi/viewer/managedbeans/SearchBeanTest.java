@@ -1174,6 +1174,16 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchBean#getSearchStringInternal()
+     * @verifies return the query parsed from the exact search string
+     */
+    @Test
+    void getSearchStringInternal_shouldReturnTheQueryParsedFromTheExactSearchString() {
+        searchBean.setExactSearchString("SUPERDEFAULT%3A%28berlin%29");
+        assertEquals("SUPERDEFAULT:(berlin)", searchBean.getSearchStringInternal());
+    }
+
+    /**
      * @see SearchBean#getExactSearchString()
      * @verifies url escape string
      */

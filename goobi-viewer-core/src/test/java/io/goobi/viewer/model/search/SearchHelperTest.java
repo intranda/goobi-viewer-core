@@ -49,6 +49,7 @@ import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
@@ -142,6 +143,52 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
                 .containsAll(Arrays.asList("item", "musical_notation", "monograph", "letter", "3dobject", "video")));
         assertTrue(collections.get("dcimage.many").getFacetValues().containsAll(Arrays.asList("volume")));
 
+    }
+
+    /**
+     * @see SearchHelper#findAllCollectionsFromField(String,String,String,boolean,boolean,String)
+     * @verifies omit blacklisted collections when grouping
+     */
+    @Test
+    void findAllCollectionsFromField_shouldOmitBlacklistedCollectionsWhenGrouping() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(Collections.singletonList("dcauthoritydata")).when(config).getCollectionBlacklist(SolrConstants.DC);
+        DataManager.getInstance().injectConfiguration(config);
+
+        Map<String, CollectionResult> collections =
+                SearchHelper.findAllCollectionsFromField(SolrConstants.DC, SolrConstants.DOCSTRCT, null, true, true, ".");
+        Assertions.assertFalse(collections.containsKey("dcauthoritydata"));
+        Assertions.assertFalse(collections.containsKey("dcauthoritydata.provenance"));
+        assertTrue(collections.get("dcmultimedia").getFacetValues().containsAll(Arrays.asList("video", "Audio")));
+        assertTrue(collections.get("dcimage.many").getFacetValues().containsAll(Arrays.asList("volume")));
+    }
+
+    /**
+     * @see SearchHelper#removeBlacklistedCollections(Map,List,String)
+     * @verifies remove the blacklisted collection and its subcollections
+     */
+    @Test
+    void removeBlacklistedCollections_shouldRemoveTheBlacklistedCollectionAndItsSubcollections() {
+        Map<String, CollectionResult> collections = new HashMap<>();
+        for (String name : Arrays.asList("a", "a.b", "a.b.c", "x")) {
+            collections.put(name, new CollectionResult(name));
+        }
+        SearchHelper.removeBlacklistedCollections(collections, Collections.singletonList("a"), ".");
+        assertEquals(Collections.singleton("x"), collections.keySet());
+    }
+
+    /**
+     * @see SearchHelper#removeBlacklistedCollections(Map,List,String)
+     * @verifies keep collections that only share a prefix
+     */
+    @Test
+    void removeBlacklistedCollections_shouldKeepCollectionsThatOnlyShareAPrefix() {
+        Map<String, CollectionResult> collections = new HashMap<>();
+        for (String name : Arrays.asList("a", "ab", "ab.c")) {
+            collections.put(name, new CollectionResult(name));
+        }
+        SearchHelper.removeBlacklistedCollections(collections, Collections.singletonList("a"), ".");
+        assertEquals(new HashSet<>(Arrays.asList("ab", "ab.c")), collections.keySet());
     }
 
     /**

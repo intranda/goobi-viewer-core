@@ -1640,11 +1640,13 @@ public class SearchBean implements SearchInterface, Serializable {
     }
 
     /**
-     * For unit tests.
-     * 
-     * 
+     * Returns the parsed Solr query of the current search, as the search export endpoint expects it.
+     *
+     * @return the parsed Solr query of the current search
+     * @should return the query parsed from the exact search string
      */
-    String getSearchStringInternal() {
+    @Override
+    public String getSearchStringInternal() {
         return searchStringInternal;
     }
 

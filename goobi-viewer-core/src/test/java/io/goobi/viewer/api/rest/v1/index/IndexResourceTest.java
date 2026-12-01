@@ -370,4 +370,35 @@ class IndexResourceTest extends AbstractRestApiTest {
         // Same list reference => served from the cache snapshot, not recomputed.
         assertSame(first, second, "second call within TTL must return the cached list");
     }
+
+    /**
+     * @see IndexResource#isEmptyWktRange(String)
+     * @verifies return true for range with zero area
+     */
+    @Test
+    void isEmptyWktRange_shouldReturnTrueForRangeWithZeroArea() {
+        assertTrue(IndexResource.isEmptyWktRange("[\"0 0\" TO \"0 0\"]"));
+        assertTrue(IndexResource.isEmptyWktRange("[\"-10 5\" TO \"20 5\"]"));
+        assertTrue(IndexResource.isEmptyWktRange("[\"+0 0\" TO \"+0 0\"]"));
+    }
+
+    /**
+     * @see IndexResource#isEmptyWktRange(String)
+     * @verifies return false for range with positive area
+     */
+    @Test
+    void isEmptyWktRange_shouldReturnFalseForRangeWithPositiveArea() {
+        assertFalse(IndexResource.isEmptyWktRange("[\"-180 -90\" TO \"180 90\"]"));
+        assertFalse(IndexResource.isEmptyWktRange("[\"170 -10\" TO \"-170 10\"]"));
+    }
+
+    /**
+     * @see IndexResource#isEmptyWktRange(String)
+     * @verifies return false for non-range region
+     */
+    @Test
+    void isEmptyWktRange_shouldReturnFalseForNonRangeRegion() {
+        assertFalse(IndexResource.isEmptyWktRange("POINT(1 1)"));
+        assertFalse(IndexResource.isEmptyWktRange(null));
+    }
 }
