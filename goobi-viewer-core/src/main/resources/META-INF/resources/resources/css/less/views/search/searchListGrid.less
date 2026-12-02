@@ -50,8 +50,15 @@
                 margin: 0;
                 padding: 0;
                 overflow: hidden;
-                .row,
-                [class*='col-'] {
+
+                /* AN OPEN BOOKMARK POPUP REACHES BEYOND THE TILE */
+                &:has(.bookmark-popup) {
+                    z-index: 3;
+                    overflow: visible;
+                }
+
+                .row:not(:where(.bookmark-popup *)),
+                [class*='col-']:not(:where(.bookmark-popup *)) {
                     float: none;
                     width: auto;
                     margin: 0;
@@ -60,7 +67,7 @@
                 }
             }
             .search-list__hit-header {
-                .row {
+                .row:not(:where(.bookmark-popup *)) {
                     display: flex;
                     flex-direction: column;
                 }
