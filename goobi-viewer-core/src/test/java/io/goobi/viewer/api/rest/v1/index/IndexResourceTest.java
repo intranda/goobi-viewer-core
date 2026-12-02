@@ -53,6 +53,7 @@ import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.api.rest.model.RecordsRequestParameters;
 import io.goobi.viewer.api.rest.model.index.SolrFieldInfo;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrConstants;
 
 /**
@@ -369,5 +370,28 @@ class IndexResourceTest extends AbstractRestApiTest {
         List<SolrFieldInfo> second = resource.getAllIndexFields();
         // Same list reference => served from the cache snapshot, not recomputed.
         assertSame(first, second, "second call within TTL must return the cached list");
+    }
+
+    /**
+     * @see IndexResource#getRecordsForQuery(RecordsRequestParameters)
+     * @verifies limit count to configured maximum
+     */
+    @Test
+    void getRecordsForQuery_shouldLimitCountToConfiguredMaximum() {
+        DataManager.getInstance().getConfiguration().overrideValue("webapi.maxResultRows", 3);
+        params.setOffset(0);
+        params.setCount(-1);
+        params.setJsonFormat("recordcentric");
+        params.setQuery("PI:*");
+        Entity<RecordsRequestParameters> entity = Entity.entity(params, MediaType.APPLICATION_JSON);
+        try (Response response = target(urls.path(INDEX, INDEX_QUERY).build())
+                .request()
+                .accept(MediaType.APPLICATION_JSON)
+                .post(entity)) {
+            assertEquals(200, response.getStatus(), "Should return status 200");
+            JSONObject answer = new JSONObject(response.readEntity(String.class));
+            assertEquals(3, answer.getJSONArray("docs").length());
+            assertTrue(answer.getInt("numFound") > 3);
+        }
     }
 }

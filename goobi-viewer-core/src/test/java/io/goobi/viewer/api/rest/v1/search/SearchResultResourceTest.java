@@ -21,8 +21,8 @@
  */
 package io.goobi.viewer.api.rest.v1.search;
 
-import java.util.List;
-import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
-import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.controller.DataManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.core.Response;
@@ -49,14 +49,22 @@ class SearchResultResourceTest extends AbstractDatabaseEnabledTest {
     }
 
     /**
-     * @verifies return HTTP 200 for RIS file export
+     * @see SearchResultResource#getSearchResultsAsXml(String, String, int)
+     * @verifies limit rows to configured maximum
      */
     @Test
-    void getRISAsFile_shouldReturnHttp200ForRisFileExport() throws Exception {
-        TestUtils.mockFacesContext();
-        
+    void getSearchResultsAsXml_shouldLimitRowsToConfiguredMaximum() {
+        DataManager.getInstance().getConfiguration().overrideValue("webapi.maxResultRows", 2);
+
         SearchResultResource resource = new SearchResultResource(this.servletRequest, this.servletResponse);
-        Response response = resource.getRISAsFile("PI:AC13451894", "", "", 0);
-        Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+        try (Response response = resource.getSearchResultsAsXml("PI:*", "", 1000000)) {
+            Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+            Matcher m = Pattern.compile("<doc>").matcher((String) response.getEntity());
+            int docs = 0;
+            while (m.find()) {
+                docs++;
+            }
+            Assertions.assertEquals(2, docs);
+        }
     }
 }

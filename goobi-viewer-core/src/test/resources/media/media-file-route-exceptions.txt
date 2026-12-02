@@ -62,7 +62,6 @@ v1 GET /records/{pi}/toc # table of contents generated from index fields, delive
 v1 GET /records/{pi}/webarchives.json # web archive list of the record built from index fields, delivers no stored file (RecordWebArchiveResource#getWebarchiveJson)
 v1 GET /search/export/xml # generated search result export, no stored file (SearchResultResource#getSearchResultsAsXml)
 v1 GET /search/export/{format} # generated search result export, no stored file (SearchResultResource#getSearchResultsAsFormat)
-v1 GET /search/ris # RIS export of a search generated from index fields, delivers no stored file (SearchResultResource#getRISAsFile)
 v1 GET /statistics/movingwall/{year} # moving wall statistics generated from the index as CSV, delivers no stored file (MovingWallStatisticsResource#getStatisticsForYear)
 v1 GET /statistics/usage/{date} # usage statistics summary generated from the collected statistics data, delivers no stored file (UsageStatisticsResource#getStatisticsForDay)
 v1 GET /statistics/usage/{startDate}/{endDate} # usage statistics summary generated from the collected statistics data, delivers no stored file (UsageStatisticsResource#getStatisticsListForDates)

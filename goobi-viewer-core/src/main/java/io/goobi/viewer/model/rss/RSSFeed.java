@@ -48,6 +48,7 @@ import com.rometools.rome.io.SyndFeedOutput;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.ResultRowLimits;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
@@ -117,6 +118,19 @@ public final class RSSFeed {
     }
 
     /**
+     * Limits the number of feed items to the configured maximum result rows; a negative value falls back to the configured number of feed
+     * items.
+     *
+     * @param maxItems requested number of feed items
+     * @return the number of feed items to fetch
+     * @should limit items to configured maximum
+     * @should return configured feed items for negative value
+     */
+    static int limitItems(int maxItems) {
+        return ResultRowLimits.clamp(maxItems, DataManager.getInstance().getConfiguration().getRssFeedItems());
+    }
+
+    /**
      * getFieldsWithTranslation.
      *
      * @param locale locale whose language suffix is appended to each field name
@@ -180,7 +194,7 @@ public final class RSSFeed {
         logger.trace("RSS query: {}", StringTools.stripPatternBreakingChars(query)); //NOSONAR Output is cleaned up prior to logging
         SolrDocumentList docs = DataManager.getInstance()
                 .getSearchIndex()
-                .search(query, 0, maxItems,
+                .search(query, 0, limitItems(maxItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
                         getFieldsWithTranslation(locale), filterQueries, null)
                 .getResults();
@@ -497,7 +511,7 @@ public final class RSSFeed {
 
         SolrDocumentList docs = DataManager.getInstance()
                 .getSearchIndex()
-                .search(query, 0, rssFeedItems,
+                .search(query, 0, limitItems(rssFeedItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
                         getFieldsWithTranslation(locale), filterQueries, null)
                 .getResults();

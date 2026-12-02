@@ -77,7 +77,6 @@ import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.metadata.MetadataParameter;
 import io.goobi.viewer.model.metadata.MetadataParameter.MetadataParameterType;
-import io.goobi.viewer.model.metadata.MetadataTools;
 import io.goobi.viewer.model.metadata.MetadataValue;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
@@ -173,8 +172,6 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
     @JsonIgnore
     private String contextObject;
     private String url;
-    @JsonIgnore
-    private String risExport;
     @JsonIgnore
     private String sidebarPrevUrl;
     @JsonIgnore
@@ -386,21 +383,6 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
         }
         if (hierarchy.top() != null && hierarchy.top().isLidoRecord()) {
             populateEvents(hierarchy.top(), searchTerms);
-        }
-        if (DataManager.getInstance().getConfiguration().isSearchRisExportEnabled()) {
-            // This runs before initCoreFields() sets anchor/pi, so getNumVolumes() can't be used yet. Count from the struct element and pre-fill
-            // the numVolumes cache, so a later getNumVolumes() call for display reuses this query.
-            Long liveNumVolumes = null;
-            if (structElement.isAnchor()) {
-                try {
-                    liveNumVolumes = SearchHelper.getVolumeCount(structElement.getPi());
-                    numVolumes = liveNumVolumes;
-                    numVolumesComputed = true;
-                } catch (IndexUnreachableException | PresentationException e) {
-                    logger.warn("Could not count volumes for anchor '{}', omitting NV from RIS export: {}", structElement.getPi(), e.getMessage());
-                }
-            }
-            risExport = MetadataTools.generateRIS(structElement.getDocStructType(), structElement.getMetadataFields(), liveNumVolumes);
         }
     }
 
@@ -1404,10 +1386,6 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
         }
 
         return sb.toString();
-    }
-
-    public String getRisExport() {
-        return risExport;
     }
 
     /**

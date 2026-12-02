@@ -149,6 +149,9 @@ public class Configuration extends AbstractConfiguration {
     public static final String METADATA_LIST_TYPE_PAGE = "page";
     public static final String METADATA_LIST_TYPE_SEARCH_HIT = "searchHit";
 
+    /** Default for {@link #getWebApiMaxResultRows()}. */
+    public static final int DEFAULT_WEBAPI_MAX_RESULT_ROWS = 1000;
+
     private static final String XML_PATH_ATTRIBUTE_CONDITION = "[@condition]";
     private static final String XML_PATH_ATTRIBUTE_DEFAULT = "[@default]";
     private static final String XML_PATH_ATTRIBUTE_DESCRIPTION = "[@description]";
@@ -6142,16 +6145,6 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
-     * isSearchRisExportEnabled.
-     *
-     * @should return correct value
-     * @return true if RIS export of search results is enabled, false otherwise
-     */
-    public boolean isSearchRisExportEnabled() {
-        return getLocalBoolean("search.export.ris[@enabled]", false);
-    }
-
-    /**
      * Returns all export format definitions configured under {@code <export><format>} in {@code config_viewer.xml}. Both XSLT-based formats (with an
      * {@code xslt} attribute) and Java field-mapped formats (with {@code <field>} children, e.g. excel/csv) are returned.
      *
@@ -6386,6 +6379,18 @@ public class Configuration extends AbstractConfiguration {
      */
     public int getSearchExportTimeout() {
         return getLocalInt("search.export[@timeout]", 120);
+    }
+
+    /**
+     * Upper limit for the number of results a single public API request may return or process. Applies to the search result exports, the
+     * RSS feeds, the record list and the index query API. Read from {@code <webapi><maxResultRows>}.
+     *
+     * @return the configured maximum number of result rows per request; 1000 if not set or not positive
+     * @should return correct value
+     */
+    public int getWebApiMaxResultRows() {
+        int value = getLocalInt("webapi.maxResultRows", DEFAULT_WEBAPI_MAX_RESULT_ROWS);
+        return value > 0 ? value : DEFAULT_WEBAPI_MAX_RESULT_ROWS;
     }
 
     /**

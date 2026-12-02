@@ -49,7 +49,8 @@ public class RecordsRequestParameters {
     @Schema(description = "If this has the value 'datecentric', the results will be grouped by their import date in their JSON representation",
             example = "recordcentric")
     private String jsonFormat = "";
-    @Schema(description = "The maximum number of results to return. Negative values don't set a limit", example = "10")
+    @Schema(description = "The maximum number of results to return, at most webapi.maxResultRows. Negative values return that maximum",
+            example = "10")
     private int count = -1;
     // Maximum is 2^31-1 because the field is stored as Java int; larger values cause Jackson to throw
     // a deserialization error which results in HTTP 400 instead of a meaningful response.

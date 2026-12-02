@@ -4868,4 +4868,13 @@ class ConfigurationTest extends AbstractTest {
     void getTokenExpirationDays_shouldReturnDefaultValueOf7WhenNotConfigured() {
         assertEquals(7, DataManager.getInstance().getConfiguration().getTokenExpirationDays());
     }
+
+    /**
+     * @see Configuration#getWebApiMaxResultRows()
+     * @verifies return correct value
+     */
+    @Test
+    void getWebApiMaxResultRows_shouldReturnCorrectValue() {
+        assertEquals(1500, DataManager.getInstance().getConfiguration().getWebApiMaxResultRows());
+    }
 }
