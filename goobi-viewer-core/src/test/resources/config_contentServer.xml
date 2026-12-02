@@ -38,9 +38,9 @@
         <type name="jp2" format="jp2">
             <settings scaleWithScalr="true" allowSubSampling="true"></settings>
         </type>
-    	<default>
+    	<type format="default" colorType="default" compression="default" embeddedColorProfile="both" minSize="0" maxSize="0">
     		<settings allowRenderWithJAI="false" allowSubSampling="true" scaleWithScalr="false" mergeWithJAI="false" forceConvertToBuffered="false" forceConvertToRGB="true" forwardDirectlyIfPossible="false"></settings>
-    	</default>
+    	</type>
     </imageTypeSettings>
     
     <!--~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ * default 

@@ -96,8 +96,6 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
      * @param queueManager message queue manager
      * @return the status of the message
      * @should render pdfs for all images and return finish
-     * @should use the configuration installed when the message is handled
-     * @should return error if no configuration is installed
      * @should render exactly the image file whose name contains percent or hash
      */
     @Override

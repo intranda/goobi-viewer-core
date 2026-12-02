@@ -62,7 +62,6 @@ import com.lowagie.text.pdf.PdfDictionary;
 import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfReader;
 
-import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -96,6 +95,9 @@ public final class RecordImageApiChecks {
     public static final String ROOT = "";
 
     private static final Path DEFAULT_CONTENT_SERVER_CONFIG = Path.of("src/test/resources/config_contentServer.xml");
+
+    /** Local layer named in the default configuration; its values take precedence over those of the default configuration. */
+    private static final String LOCAL_CONTENT_SERVER_CONFIG = "src/test/resources/localConfig/config_contentServer.xml";
 
     private static final Set<String> VIEW_PRIVILEGES = Set.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_VIEW_THUMBNAILS);
 
@@ -476,8 +478,9 @@ public final class RecordImageApiChecks {
         Files.writeString(serverConfig, Files.readString(DEFAULT_CONTENT_SERVER_CONFIG, StandardCharsets.UTF_8)
                 .replace("<watermark use=\"false\" scale=\"true\" convertColorSpace=\"false\" scaleToPercent=\"6\"",
                         "<watermark use=\"true\" scale=\"true\" convertColorSpace=\"false\" scaleToPercent=\"100\"")
-                .replace("file:///opt/digiverso/viewer/config/config_imageFooter.xml", footerConfig.toUri().toString()), StandardCharsets.UTF_8);
-        ContentServerConfiguration.install(ContentServerConfiguration.fromFiles(serverConfig, footerConfig));
+                .replace("file:///opt/digiverso/viewer/config/config_imageFooter.xml", footerConfig.toUri().toString())
+                .replace(LOCAL_CONTENT_SERVER_CONFIG, serverConfig.toString()), StandardCharsets.UTF_8);
+        AbstractTest.install(serverConfig.toString(), footerConfig.toString());
         try {
             String imagePath = path(MediaTestRecords.OPEN_PI, encode(MediaTestRecords.NAME_TIF), IMAGE);
             Answer plain = get(baseUri, imagePath);
