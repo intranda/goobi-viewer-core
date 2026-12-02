@@ -94,13 +94,22 @@
 /* BREAKPOINT FOR SMARTPHONES */
 @media screen and (max-width: @xSmallBreakpoint) {
     .search-standard {
-        &__input-slim:not(.-with-filters) {
+        /* SCOPE SELECT ON ITS OWN LINE, FIELD AND BUTTON SHARE THE NEXT */
+        &__input-slim:not(.-with-filters):has(.search-standard__filter-select) {
             flex-wrap: wrap;
-            .search-standard__filter-select,
-            .search-standard__input-autocomplete,
-            #submitSearch {
+
+            .search-standard__filter-select {
                 flex: 0 0 100%;
                 max-width: 100%;
+            }
+
+            .search-standard__input-autocomplete {
+                flex: 1 1 12rem;
+                min-width: 0;
+            }
+
+            .search-standard__submit-button {
+                flex: 0 0 auto;
             }
         }
         &__filter-select select {
