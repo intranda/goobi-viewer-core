@@ -5,94 +5,56 @@
 /* MY SEARCHES */
 .my-searches {
     /* TABLE */
-    &__table,
-    .user-backend-table tbody tr td {
-        border-left: 0;
-        border-right: 0;
-        border-top: 0;
-        border-bottom: 0;
-
-        &.user-backend-table thead tr th,
-        thead tr th {
-            border-left: 0;
-            border-right: 0;
-            border-top: 0;
-            border-bottom: 0;
-        }
-
-        &__actions {
-            display: flex;
-            a,
-            button {
-                opacity: 0;
-                transition: opacity 0.2s ease;
-                background: transparent;
-                border: 0;
-                &:focus,
-                &:hover,
-                &:active {
-                    text-decoration: none;
-                    opacity: 1;
-                    transition: opacity 0.2s ease;
-                }
-            }
-        }
-        tr {
-            &:hover {
-                .my-searches__table__actions {
-                    a,
-                    button {
-                        opacity: 1;
-                        transition: opacity 0.2s ease;
-                    }
-                }
-            }
-        }
-        thead {
-            border-bottom: 1px solid var(--border-contrast) !important;
-            tr {
-                th {
-                    &:nth-child(3) {
-                        text-align: center;
-                    }
-                }
-            }
-        }
-        tbody {
-            tr {
-                &:hover {
-                    background: var(--bg-subtle);
-                }
-                td {
-                    &:nth-child(3) {
-                        text-align: center;
-                    }
-                }
-            }
-        }
+    .data-table__row {
+        grid-template-columns: minmax(0, 1fr) 16rem;
     }
+
+    /* NAME */
+    &__name {
+        align-self: flex-start;
+        font-weight: 600;
+    }
+
     /* ACTIONS */
-    &__action,
-    &__delete-button {
-        display: inline-block;
-        padding: 0 5px;
-        text-decoration: none;
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 1.6rem;
+    }
+
+    &__action {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        min-height: 2.4rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--fg-link);
+        font-size: var(--font-size-body-small);
+        cursor: pointer;
+
         &:hover,
-        &:active,
         &:focus {
-            text-decoration: none;
+            color: var(--fg-link-hover);
+            text-decoration: underline;
         }
-        &:first-child {
-            padding-left: 0;
+
+        &.-danger {
+            color: var(--fg-danger);
+
+            &:hover,
+            &:focus {
+                color: var(--fg-danger);
+            }
         }
     }
-}
 
-/* KEYBOARD USERS */
-.using-keyboard .my-searches__table__actions {
-    a,
-    button {
-        opacity: 1;
+    &__action-icon-svg {
+        width: 1.6rem;
+        height: 1.6rem;
+        color: currentColor;
     }
 }
 
