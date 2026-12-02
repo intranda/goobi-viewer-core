@@ -159,6 +159,11 @@ body:has([id='sidebar']):not(:has([id='sidebar'] :not(.sidebar__inner, [id='side
 
 /* BREAKPOINT FOR TABLETS */
 @media screen and (max-width: @smallBreakpoint) {
+    /* MOBILE SIDEBAR BELOW THE ADMIN TOPBAR */
+    body:has(.admin__topbar-frontend) [id='sidebar'] {
+        top: @adminTopbarFrontendHeight;
+        max-height: calc(100% - @adminTopbarFrontendHeight);
+    }
 }
 
 /* BREAKPOINT FOR SMARTPHONES */
