@@ -56,6 +56,7 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 class DownloadBeanTest {
 
@@ -336,6 +337,46 @@ class DownloadBeanTest {
 
         try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
             assertFalse(DownloadBean.isDownloadAllowed(msg));
+        }
+    }
+
+    /**
+     * @see DownloadBean#isPdfDownloadAllowed(String,String)
+     * @verifies return false when download ticket required and session has no ticket
+     */
+    @Test
+    void isPdfDownloadAllowed_shouldReturnFalseWhenDownloadTicketRequiredAndSessionHasNoTicket() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+
+        try (MockedStatic<BeanUtils> beanUtils = mockStatic(BeanUtils.class);
+                MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            beanUtils.when(BeanUtils::getRequest).thenReturn(request);
+            acu.when(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(anyString(), any(), anyString(), any()))
+                    .thenReturn(AccessPermission.granted().setDownloadTicketRequired(true));
+            acu.when(() -> AccessConditionUtils.isHasDownloadTicket("PPN123", session)).thenReturn(false);
+            assertFalse(DownloadBean.isPdfDownloadAllowed("PPN123", null));
+        }
+    }
+
+    /**
+     * @see DownloadBean#isPdfDownloadAllowed(String,String)
+     * @verifies return true when download ticket required and session has ticket
+     */
+    @Test
+    void isPdfDownloadAllowed_shouldReturnTrueWhenDownloadTicketRequiredAndSessionHasTicket() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+
+        try (MockedStatic<BeanUtils> beanUtils = mockStatic(BeanUtils.class);
+                MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            beanUtils.when(BeanUtils::getRequest).thenReturn(request);
+            acu.when(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(anyString(), any(), anyString(), any()))
+                    .thenReturn(AccessPermission.granted().setDownloadTicketRequired(true));
+            acu.when(() -> AccessConditionUtils.isHasDownloadTicket("PPN123", session)).thenReturn(true);
+            assertTrue(DownloadBean.isPdfDownloadAllowed("PPN123", null));
         }
     }
 
