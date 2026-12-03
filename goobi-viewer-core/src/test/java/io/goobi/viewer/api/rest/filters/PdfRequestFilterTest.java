@@ -48,6 +48,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -139,6 +140,28 @@ class PdfRequestFilterTest extends AbstractDatabaseAndSolrEnabledTest {
         filter.filter(context);
 
         Mockito.verify(context).abortWith(Mockito.any());
+    }
+
+    /**
+     * @see PdfRequestFilter#filterForAccessConditions(String,String,String)
+     * @verifies not change the cached access permission when the download ticket is missing
+     */
+    @Test
+    void filterForAccessConditions_shouldNotChangeTheCachedAccessPermissionWhenTheDownloadTicketIsMissing() throws Exception {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        AccessPermission cached = AccessPermission.granted().setDownloadTicketRequired(true);
+
+        try (MockedStatic<AccessConditionUtils> acu = Mockito.mockStatic(AccessConditionUtils.class)) {
+            String priv = IPrivilegeHolder.PRIV_DOWNLOAD_PDF;
+            acu.when(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId("PPN123", null, priv, request)).thenReturn(cached);
+            acu.when(() -> AccessConditionUtils.isHasDownloadTicket("PPN123", session)).thenReturn(false);
+
+            PdfRequestFilter filter = new PdfRequestFilter(request);
+            Assertions.assertThrows(ServiceNotAllowedException.class, () -> filter.filterForAccessConditions("PPN123", null, priv));
+            Assertions.assertTrue(cached.isGranted());
+        }
     }
 
     /**
