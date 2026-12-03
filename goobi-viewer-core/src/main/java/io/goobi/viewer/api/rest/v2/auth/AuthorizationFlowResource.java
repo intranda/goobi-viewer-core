@@ -128,7 +128,7 @@ public class AuthorizationFlowResource {
 
     /**
      * Allowed client-generated message IDs: letters, digits and {@code . _ : -}, up to 128 characters. Covers counters, timestamps and UUIDs while
-     * keeping markup and quotes out of the HTML page that echoes the ID (GVC-2026-42).
+     * keeping markup and quotes out of the HTML page that echoes the ID.
      */
     private static final Pattern VALID_MESSAGE_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
@@ -181,7 +181,7 @@ public class AuthorizationFlowResource {
      * Token service. Issues a bearer token, if conditions are met.
      * 
      * @param messageId Client-generated message ID; Must be included in the response. Must match {@link #VALID_MESSAGE_ID}, because it is echoed
-     *            in an HTML page (GVC-2026-42)
+     *            in an HTML page
      * @param origin Mandatory origin parameter from the client
      * @return {@link Response}; 400 if origin or messageId are malformed
      * @throws JsonProcessingException
@@ -189,6 +189,7 @@ public class AuthorizationFlowResource {
      * @should return 400 for message id with markup and valid origin
      * @should echo valid message id in invalid request response
      * @should echo valid message id in invalid origin response
+     * @should set frame ancestors policy on missing aspect and invalid origin pages
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_ACCESS_TOKEN)
@@ -206,7 +207,7 @@ public class AuthorizationFlowResource {
             logger.debug("origin invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "origin invalid").build();
         }
-        // messageId is echoed in an HTML page with an inline script (GVC-2026-42)
+        // messageId is echoed in an HTML page with an inline script
         if (StringUtils.isNotEmpty(messageId) && !isValidMessageId(messageId)) {
             logger.debug("messageId invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "messageId invalid").build();
@@ -218,10 +219,9 @@ public class AuthorizationFlowResource {
             // Validate origin
             if (!origin.equals(getOriginFromSession())) {
                 logger.debug("Invalid origin, expected: {}", getOriginFromSession());
-                return Response
-                        .ok(getTokenServiceResponseBody(JsonTools.getAsJson(new AuthAccessTokenError2(messageId, Profile.INVALID_ORIGIN)), origin),
-                                MediaType.TEXT_HTML)
-                        .build();
+                return generateOkResponseWithoutCookie(
+                        getTokenServiceResponseBody(JsonTools.getAsJson(new AuthAccessTokenError2(messageId, Profile.INVALID_ORIGIN)), origin),
+                        MediaType.TEXT_HTML, origin);
             }
 
             // Check whether someone actually logged in
@@ -231,7 +231,7 @@ public class AuthorizationFlowResource {
                 for (Locale locale : ViewerResourceBundle.getAllLocales()) {
                     error.getHeading().put(locale.getLanguage(), ViewerResourceBundle.getTranslation("notLoggedIn", locale));
                 }
-                return Response.ok(getTokenServiceResponseBody(JsonTools.getAsJson(error), origin), MediaType.TEXT_HTML).build();
+                return generateOkResponseWithoutCookie(getTokenServiceResponseBody(JsonTools.getAsJson(error), origin), MediaType.TEXT_HTML, origin);
             }
 
             //            if (sessionId.equals(servletRequest.getSession().getId())) {
@@ -247,7 +247,7 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it (GVC-2026-42).
+     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it.
      *
      * @param jsonMsg JSON content
      * @param origin Client origin
@@ -785,7 +785,7 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/" + pi + "/section/" + logId + "/privilege/" + privilege + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
-            // Malformed identifiers must not reach the Solr access check query (GVC-2026-31)
+            // Malformed identifiers must not reach the Solr access check query
             if (!PIValidator.validatePi(pi) || !LogIdValidator.validateLogId(logId)) {
                 logger.debug("Invalid record or section identifier in probe request");
                 return false;
@@ -875,6 +875,22 @@ public class AuthorizationFlowResource {
     private Response generateOkResponse(Object entity, String mediaType, String origin) {
         return Response.ok(entity, mediaType)
                 .header("Set-Cookie", generateCookie())
+                .header("Content-Security-Policy", "frame-ancestors 'self' " + origin)
+                .build();
+    }
+
+    /**
+     * Generates a 200 response that the client may embed in a frame on the given origin, without a session cookie.
+     *
+     * <p>The explicit Content-Security-Policy keeps the API's sandbox policy off the page, so its postMessage script can run.
+     *
+     * @param entity Response entity
+     * @param mediaType Response mime type
+     * @param origin Client origin; must already be validated against {@link #VALID_ORIGIN}
+     * @return {@link Response}
+     */
+    private static Response generateOkResponseWithoutCookie(Object entity, String mediaType, String origin) {
+        return Response.ok(entity, mediaType)
                 .header("Content-Security-Policy", "frame-ancestors 'self' " + origin)
                 .build();
     }

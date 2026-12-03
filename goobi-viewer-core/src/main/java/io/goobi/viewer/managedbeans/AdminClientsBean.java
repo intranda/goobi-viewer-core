@@ -404,7 +404,7 @@ public class AdminClientsBean implements Serializable {
 
     /**
      * The admin area also admits CMS editors, campaign owners and comment moderators (LoginFilter), so changes to client applications check the
-     * role here (GVC-2026-50). Read-only methods stay open: some are used outside the admin area.
+     * role here. Read-only methods stay open: some are used outside the admin area.
      *
      * @return true if the current user is a superuser; false otherwise
      */

@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * LoginFilter admits every user with a backend role (CMS editors, campaign owners, comment moderators) to /admin, so each superuser-only admin
- * view must check the role itself (GVC-2026-50). This test fails when a view in resources/admin/views has no such check and is not listed as
+ * view must check the role itself. This test fails when a view in resources/admin/views has no such check and is not listed as
  * meant for other backend roles.
  */
 class AdminViewsSuperuserGuardTest {

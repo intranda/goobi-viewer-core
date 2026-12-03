@@ -102,7 +102,7 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
      */
     @Test
     void requireValidLogId_shouldThrowBadRequestExceptionIfDivIdContainsQuerySyntax() {
-        // GVC-2026-31: Solr + XPath injection via the section ID
+        // Solr + XPath injection via the section ID
         assertThrows(BadRequestException.class,
                 () -> ViewerSectionPDFResource.requireValidLogId("* OR x' or @ID='LOG_0003' or @ID='y"));
         assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId("x'or'1'='1"));

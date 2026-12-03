@@ -17,5 +17,4 @@ faces AnnotationBean#downloadAnnotations # excel sheet of annotations generated 
 faces Autocomplete#handleAutocomplete # writes search term suggestions as json, delivers no file
 faces DownloadBean#downloadFileAction # delivers the pdf or epub that a download job generated, located by the job from the database, no requested file name; checks access to the record before streaming
 faces MyExceptionHandler#handle # writes the error message of a failed ajax request, delivers no file
-faces SearchBean#exportSearchAsRisAction # RIS export of a search generated from index fields, delivers no stored file
 faces ViewManager#generatePageRangePdf # pdf of the selected page range, no requested file name; access is decided as on the page pdf route of the image api: pdf api enabled, every page of the range granted by the media file resolver, required download ticket held, pdf download quota of the record not exhausted; the pdf is built from exactly the resolved page files

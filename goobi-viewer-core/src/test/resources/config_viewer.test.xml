@@ -1536,6 +1536,7 @@
            <!-- If @use is 'true' add a Access-Control-Allow-Origin Header with this value to all REST-api calls
                 referencing the @CORSBinding annotation -->        
            <cors enabled="true">*</cors>
+           <maxResultRows>1500</maxResultRows>
 	</webapi>
 
     <embedding>

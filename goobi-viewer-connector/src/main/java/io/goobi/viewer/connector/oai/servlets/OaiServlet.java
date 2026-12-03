@@ -310,7 +310,7 @@ public class OaiServlet extends HttpServlet {
             if (isClientAbort(e)) {
                 // Use the container-resolved remote address. X-Forwarded-For is attacker-controlled and must
                 // not be trusted in application code; the reverse proxy's RemoteIpValve resolves the real
-                // client IP into getRemoteAddr() (see GVC-2026-12).
+                // client IP into getRemoteAddr().
                 logger.debug("Client {} disconnected during OAI response for '{}': {}",
                         request.getRemoteAddr(), request.getQueryString(), e.getMessage());
             } else {

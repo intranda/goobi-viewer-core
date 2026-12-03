@@ -50,6 +50,7 @@ import io.goobi.viewer.model.maps.GeoMap;
 import io.goobi.viewer.model.search.FilterQueryParser;
 import io.goobi.viewer.model.search.SearchFacets;
 import io.goobi.viewer.model.search.SearchFilter;
+import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.search.SearchInterface;
 import io.goobi.viewer.model.urlresolution.ViewHistory;
 import io.goobi.viewer.model.urlresolution.ViewerPath;
@@ -267,7 +268,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
      */
     public String getUrlSuffix(String solrSortFields) {
         StringBuilder sb = new StringBuilder();
-        sb.append(solrSortFields).append("/");
+        sb.append(SearchHelper.encodeSortStringForUrl(solrSortFields)).append("/");
         sb.append(getFacetString()).append("/");
         return sb.toString();
     }
@@ -408,7 +409,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
         path = ViewerPathBuilder.resolve(path, getActiveContext());
         path = ViewerPathBuilder.resolve(path, queryString);
         path = ViewerPathBuilder.resolve(path, Integer.toString(getPageNo()));
-        path = ViewerPathBuilder.resolve(path, getSortString());
+        path = ViewerPathBuilder.resolve(path, getSortStringEncoded());
         path = ViewerPathBuilder.resolve(path, getFacetString());
         return path;
     }
@@ -462,7 +463,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
         path = path.resolve(getActiveContext());
         path = path.resolve(getQueryString());
         path = path.resolve(Integer.toString(getPageNo()));
-        path = path.resolve(getSortString());
+        path = path.resolve(getSortStringEncoded());
         path = path.resolve(facetString);
         return path.toString();
     }

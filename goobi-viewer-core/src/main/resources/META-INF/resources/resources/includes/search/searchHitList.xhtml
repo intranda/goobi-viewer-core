@@ -116,7 +116,7 @@
                 itemCount="#{search.lastPage}"
                 itemActive="#{search.currentPage}"
                 urlPrefix="#{search.currentSearchUrlRoot}/#{searchBean.activeContext}/#{search.exactSearchString}/"
-                urlSuffix="#{search.sortString}/#{search.facets.activeFacetString}/" />
+                urlSuffix="#{search.sortStringEncoded}/#{search.facets.activeFacetString}/" />
         </div>
     </h:panelGroup>
 
@@ -362,7 +362,7 @@
                     <ui:fragment rendered="#{groupPreviewMode and searchBean.activeContext eq '-' and resultGroup.displayExpandUrl}">
                         <a
                             class="search-list__expand-group-link"
-                            href="#{navigationHelper.getSearchUrl(searchBean.activeSearchType)}/#{resultGroup.name}/#{searchBean.exactSearchString}/#{searchBean.currentPage}/#{searchBean.sortString}/#{searchBean.facets.activeFacetString}/">
+                            href="#{navigationHelper.getSearchUrl(searchBean.activeSearchType)}/#{resultGroup.name}/#{searchBean.exactSearchString}/#{searchBean.currentPage}/#{searchBean.sortStringEncoded}/#{searchBean.facets.activeFacetString}/">
                             #{msg.search__all_records}: #{msg[resultGroup.name]}
                             <util:icon icon="caret-right" />
                         </a>
@@ -380,7 +380,7 @@
             itemCount="#{search.lastPage}"
             itemActive="#{search.currentPage}"
             urlPrefix="#{search.currentSearchUrlRoot}/#{searchBean.activeContext}/#{search.exactSearchString}/"
-            urlSuffix="#{search.sortString}/#{search.facets.activeFacetString}/" />
+            urlSuffix="#{search.sortStringEncoded}/#{search.facets.activeFacetString}/" />
     </ui:fragment>
 
     <!-- SEARCH HELP MODAL -->

@@ -49,7 +49,7 @@ class AuthorityResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getIdentity_shouldReturn400ForInternalUrl() {
-        // GVC-2026-41: refused before any outbound request is made
+        // Refused before any outbound request is made
         assertEquals(400, getStatus("http://localhost:8983/solr/current/stream?expr=update(current,tuple(id=x))"));
         assertEquals(400, getStatus("http://127.0.0.1:8983/solr/admin/info/system"));
     }

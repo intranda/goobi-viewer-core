@@ -463,17 +463,20 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      * @param privName name of the privilege required for access
      * @throws ServiceNotAllowedException
      * @throws IndexUnreachableException
+     * @should not change the cached access permission when the download ticket is missing
      */
-    private void filterForAccessConditions(String pi, String divId, String privName) throws ServiceNotAllowedException {
+    void filterForAccessConditions(String pi, String divId, String privName) throws ServiceNotAllowedException {
         logger.trace("filterForAccessConditions: session:{} pi:{} priv:{}",
                 Optional.ofNullable(servletRequest.getSession(false)).map(s -> s.getId()).orElse("[no session]"), pi, privName);
-        AccessPermission access = AccessPermission.denied();
+        boolean granted = false;
         try {
-            access = AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, divId, privName, servletRequest);
-            if (access.isGranted() && access.isDownloadTicketRequired()
+            // The permission object is cached in the session and shared with later requests; it must not be modified here
+            AccessPermission access = AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, divId, privName, servletRequest);
+            granted = access.isGranted();
+            if (granted && access.isDownloadTicketRequired()
                     && !AccessConditionUtils.isHasDownloadTicket(pi, servletRequest.getSession(false))) {
                 logger.trace("Agent has no download ticket for PI: {}", pi);
-                access.setGranted(false);
+                granted = false;
             }
         } catch (IndexUnreachableException | DAOException e) {
             throw new ServiceNotAllowedException("Serving this image is currently impossibe due to ");
@@ -481,7 +484,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
             throw new ServiceNotAllowedException("Record not found in index: " + pi);
         }
 
-        if (!access.isGranted()) {
+        if (!granted) {
             logger.trace("Access denied for {}/{}", pi, privName);
             throw new ServiceNotAllowedException("Serving this content is restricted due to access conditions");
         }

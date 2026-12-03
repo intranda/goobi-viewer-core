@@ -872,10 +872,13 @@ public class ConfigurationBean implements Serializable {
     /**
      * isSearchRisExportEnabled.
      *
-     * @return true if exporting search results in RIS format is enabled, false otherwise
+     * @return always false
+     * @deprecated The legacy RIS export of search results was removed; RIS is the "ris" format of {@code /api/v1/search/export/{format}}.
+     *             Kept only so that themes still referring to it render without errors.
      */
+    @Deprecated(since = "26.04", forRemoval = true)
     public boolean isSearchRisExportEnabled() {
-        return DataManager.getInstance().getConfiguration().isSearchRisExportEnabled();
+        return false;
     }
 
     /**

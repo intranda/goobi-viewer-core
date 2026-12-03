@@ -83,7 +83,7 @@ public class RecordSectionsResource {
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
             @Parameter(description = "Identifier of the section",
                     schema = @Schema(pattern = LogIdValidator.LOGID_REGEX)) @PathParam("divId") String divId) {
-        // Reject malformed identifiers (HTTP 400) before the IIIF presentation filter uses them in the Solr access check query (GVC-2026-31)
+        // Reject malformed identifiers (HTTP 400) before the IIIF presentation filter uses them in the Solr access check query
         if (!PIValidator.validatePi(pi)) {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }

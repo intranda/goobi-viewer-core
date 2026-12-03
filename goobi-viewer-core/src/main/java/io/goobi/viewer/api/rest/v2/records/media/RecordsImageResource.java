@@ -81,7 +81,7 @@ public class RecordsImageResource {
     public RecordsImageResource(
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi) {
-        // Validate the PI before it is used in Solr queries and in the internal forward URL (GVC-2026-33)
+        // Validate the PI before it is used in Solr queries and in the internal forward URL
         if (!PIValidator.validatePi(pi)) {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }
@@ -131,7 +131,7 @@ public class RecordsImageResource {
     @ApiResponse(responseCode = "404", description = "Record or representative image not found")
     public String getImageInfo() throws PresentationException, IndexUnreachableException, ServletException, IOException, ContentNotFoundException {
         String filename = RepresentativeImageForward.getRepresentativeFilename(pi);
-        // params() percent-encodes the values, so they cannot add a query string or change the path of the internal forward (GVC-2026-33)
+        // params() percent-encodes the values, so they cannot add a query string or change the path of the internal forward
         String forwardUrl = new ApiUrls(ApiUrls.API).path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_INFO).params(pi, filename).build();
         RequestDispatcher dispatcher =
                 servletRequest.getRequestDispatcher(RepresentativeImageForward.requireSafeForwardUrl(forwardUrl, ApiUrls.API + "/records/"));
@@ -174,7 +174,7 @@ public class RecordsImageResource {
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format)
             throws PresentationException, IndexUnreachableException, ServletException, IOException, ContentNotFoundException {
         // JAX-RS has already decoded the path parameters, so "%3F" arrives as "?" and "%252F" as "%2F". Inserted unchecked into the forward URL,
-        // they would add a query string (ContentServer source parameters) or leave the API path (GVC-2026-33).
+        // they would add a query string (ContentServer source parameters) or leave the API path.
         RepresentativeImageForward.requireValidImageParameters(region, size, rotation, quality, format);
         String filename = RepresentativeImageForward.getRepresentativeFilename(pi);
         String forwardUrl = new ApiUrls(ApiUrls.API).path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_IIIF)

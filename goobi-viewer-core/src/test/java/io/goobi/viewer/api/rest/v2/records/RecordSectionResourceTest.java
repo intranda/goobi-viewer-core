@@ -91,7 +91,7 @@ class RecordSectionResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getRange_shouldReturn400ForInvalidSectionIdentifier() {
-        // GVC-2026-31: section IDs must not carry Solr query syntax
+        // Section IDs must not carry Solr query syntax
         String url = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_RANGE).params(PI, "x'or'1'='1").build();
         try (Response response = target(url)
                 .request()

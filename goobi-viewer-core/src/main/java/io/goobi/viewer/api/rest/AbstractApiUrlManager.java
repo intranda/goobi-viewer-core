@@ -129,7 +129,7 @@ public abstract class AbstractApiUrlManager {
 
         /**
          * Fills the path placeholders with the given values. Each value is percent-encoded as a single path segment, so that it can neither add a
-         * query string or fragment ({@code ?}, {@code #}) nor change the path ({@code /}, {@code ;}, {@code %}); see GVC-2026-33.
+         * query string or fragment ({@code ?}, {@code #}) nor change the path ({@code /}, {@code ;}, {@code %}).
          *
          * @param params raw (unencoded) values for the placeholders, in order
          * @return {@link ApiPathParams}

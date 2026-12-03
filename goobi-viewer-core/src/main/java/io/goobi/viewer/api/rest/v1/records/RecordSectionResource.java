@@ -101,7 +101,7 @@ public class RecordSectionResource {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }
         // Enforce the divId pattern documented in the OpenAPI spec (LOGID/NCName characters, no leading hyphen or period).
-        // Values like "-3.349e+52" or "* OR x" would cause Solr syntax errors or change the access check query (GVC-2026-31).
+        // Values like "-3.349e+52" or "* OR x" would cause Solr syntax errors or change the access check query.
         if (!LogIdValidator.validateLogId(divId)) {
             throw new BadRequestException("Invalid section identifier");
         }
