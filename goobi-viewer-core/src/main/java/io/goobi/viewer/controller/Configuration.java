@@ -7537,7 +7537,7 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
-     * Returns the host names from which authority data records may be fetched through the authority resolver (GVC-2026-41). Host names are
+     * Returns the host names from which authority data records may be fetched through the authority resolver. Host names are
      * matched exactly; if none are configured, {@link #DEFAULT_AUTHORITY_DATA_ALLOWED_HOSTS} applies.
      *
      * @return the list of host names allowed as authority data sources

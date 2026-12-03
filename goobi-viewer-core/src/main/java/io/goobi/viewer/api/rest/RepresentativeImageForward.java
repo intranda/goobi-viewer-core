@@ -41,7 +41,7 @@ import jakarta.ws.rs.BadRequestException;
  * <p>
  * The forward target is a path string that {@code ServletRequest#getRequestDispatcher(String)} splits at the first {@code ?} into path and
  * query string, and whose path it decodes once more. Client values must therefore never reach it unchecked: the IIIF parameters are validated
- * against a character whitelist, and {@link AbstractApiUrlManager.ApiPath#params(Object...)} percent-encodes all values (GVC-2026-33).
+ * against a character whitelist, and {@link AbstractApiUrlManager.ApiPath#params(Object...)} percent-encodes all values.
  */
 public final class RepresentativeImageForward {
 

@@ -207,7 +207,7 @@ class SearchTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void setSortString_shouldIgnoreInvalidSortString() {
         Search search = new Search();
-        search.setSortString("strdist(\"-gvc45-\",PI_TOPSTRUCT,edit)");
+        search.setSortString("strdist(\"-sortmarker-\",PI_TOPSTRUCT,edit)");
         Assertions.assertNull(search.getSortString());
         Assertions.assertTrue(search.getSortFields().isEmpty());
 

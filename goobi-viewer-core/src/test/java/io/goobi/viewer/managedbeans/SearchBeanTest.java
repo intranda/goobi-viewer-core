@@ -1732,7 +1732,7 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
         SearchBean defaultBean = new SearchBean();
         defaultBean.setSortString("-");
 
-        searchBean.setSortString("strdist(\"-gvc45-\",PI_TOPSTRUCT,edit)");
+        searchBean.setSortString("strdist(\"-sortmarker-\",PI_TOPSTRUCT,edit)");
         Assertions.assertEquals(defaultBean.getSortString(), searchBean.getSortString());
         Assertions.assertFalse(searchBean.getSortString().contains("\""));
         Assertions.assertTrue(searchBean.getSearchSortingOption() == null || searchBean.getSearchSortingOption().isDefaultOption());

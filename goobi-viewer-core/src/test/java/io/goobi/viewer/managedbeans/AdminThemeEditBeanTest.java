@@ -37,10 +37,10 @@ class AdminThemeEditBeanTest extends AbstractDatabaseEnabledTest {
     void setCurrentThemeName_shouldLoadThemeForSuperuser() throws Exception {
         AdminThemeEditBean bean = new AdminThemeEditBean();
         try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
-            bean.setCurrentThemeName("gvc50load");
+            bean.setCurrentThemeName("testthemeload");
         }
         assertNotNull(bean.getCurrentTheme());
-        assertEquals("gvc50load", bean.getCurrentThemeName());
+        assertEquals("testthemeload", bean.getCurrentThemeName());
     }
 
     /**
@@ -51,7 +51,7 @@ class AdminThemeEditBeanTest extends AbstractDatabaseEnabledTest {
     void setCurrentThemeName_shouldNotLoadThemeForNonSuperuser() throws Exception {
         AdminThemeEditBean bean = new AdminThemeEditBean();
         try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
-            bean.setCurrentThemeName("gvc50load");
+            bean.setCurrentThemeName("testthemeload");
         }
         assertNull(bean.getCurrentTheme());
     }
@@ -64,12 +64,12 @@ class AdminThemeEditBeanTest extends AbstractDatabaseEnabledTest {
     void saveTheme_shouldSaveThemeForSuperuser() throws Exception {
         AdminThemeEditBean bean = new AdminThemeEditBean();
         try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
-            bean.setCurrentThemeName("gvc50save");
+            bean.setCurrentThemeName("testthemesave");
             bean.getCurrentTheme().setJavascript("let a = 1;");
             bean.saveTheme();
         }
-        assertNotNull(DataManager.getInstance().getDao().getTheme("gvc50save"));
-        assertEquals("let a = 1;", DataManager.getInstance().getDao().getTheme("gvc50save").getJavascript());
+        assertNotNull(DataManager.getInstance().getDao().getTheme("testthemesave"));
+        assertEquals("let a = 1;", DataManager.getInstance().getDao().getTheme("testthemesave").getJavascript());
     }
 
     /**
@@ -80,7 +80,7 @@ class AdminThemeEditBeanTest extends AbstractDatabaseEnabledTest {
     void saveTheme_shouldNotSaveThemeForNonSuperuser() throws Exception {
         AdminThemeEditBean bean = new AdminThemeEditBean();
         try (MockedStatic<BeanUtils> beanUtils = mockUserBean(true)) {
-            bean.setCurrentThemeName("gvc50nosave");
+            bean.setCurrentThemeName("testthemenosave");
         }
         bean.getCurrentTheme().setJavascript("let a = 1;");
         try (MockedStatic<BeanUtils> beanUtils = mockUserBean(false)) {
@@ -91,7 +91,7 @@ class AdminThemeEditBeanTest extends AbstractDatabaseEnabledTest {
             beanUtils.when(BeanUtils::getUserBean).thenReturn(null);
             bean.saveTheme();
         }
-        assertNull(DataManager.getInstance().getDao().getTheme("gvc50nosave"));
+        assertNull(DataManager.getInstance().getDao().getTheme("testthemenosave"));
     }
 
     /**

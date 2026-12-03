@@ -32,8 +32,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Note: {@code X-Forwarded-For} trust is handled at the container level by Tomcat's {@code RemoteIpValve} (see the shipped {@code server.xml}), which
- * resolves the real client IP into {@code request.getRemoteAddr()}. Application code must never re-introduce {@code X-Forwarded-For} parsing (see
- * GVC-2026-12); the tests below assert that the header is ignored.
+ * resolves the real client IP into {@code request.getRemoteAddr()}. Application code must never re-introduce {@code X-Forwarded-For} parsing,
+ * because clients can set the header freely; the tests below assert that the header is ignored.
  */
 class NetToolsTest extends AbstractTest {
 

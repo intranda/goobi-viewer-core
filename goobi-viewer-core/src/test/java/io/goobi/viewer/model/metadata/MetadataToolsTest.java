@@ -279,7 +279,7 @@ class MetadataToolsTest extends AbstractSolrEnabledTest {
      */
     @Test
     void isAuthorityDataUrlAllowed_shouldRejectInternalHosts() {
-        // GVC-2026-41: index write and collection deletion through the default unauthenticated Solr
+        // Internal hosts such as the default unauthenticated Solr would allow index writes and collection deletion
         for (String url : new String[] { "http://localhost:8983/solr/current/stream?expr=update(current,tuple(id=x))", "http://localhost/",
                 "http://127.0.0.1:8983/solr", "http://[::1]/", "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/" }) {
             Assertions.assertFalse(MetadataTools.isAuthorityDataUrlAllowed(url, AUTHORITY_HOSTS), url);

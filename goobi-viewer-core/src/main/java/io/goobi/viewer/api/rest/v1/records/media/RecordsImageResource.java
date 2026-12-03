@@ -128,7 +128,7 @@ public class RecordsImageResource {
     @ApiResponse(responseCode = "500", description = "Internal error reading image or querying index")
     public String getImageInfo() throws PresentationException, IndexUnreachableException, ServletException, IOException, ContentNotFoundException {
         String filename = RepresentativeImageForward.getRepresentativeFilename(pi);
-        // params() percent-encodes the values, so they cannot add a query string or change the path of the internal forward (GVC-2026-33)
+        // params() percent-encodes the values, so they cannot add a query string or change the path of the internal forward
         String forwardUrl = new ApiUrls(ApiUrls.API).path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_INFO).params(pi, filename).build();
         RequestDispatcher dispatcher =
                 servletRequest.getRequestDispatcher(RepresentativeImageForward.requireSafeForwardUrl(forwardUrl, ApiUrls.API + "/records/"));
@@ -163,7 +163,7 @@ public class RecordsImageResource {
             @PathParam("format") String format)
             throws PresentationException, IndexUnreachableException, ServletException, IOException, ContentNotFoundException {
         // JAX-RS has already decoded the path parameters, so "%3F" arrives as "?" and "%252F" as "%2F". Inserted unchecked into the forward URL,
-        // they would add a query string (ContentServer source parameters) or leave the API path (GVC-2026-33).
+        // they would add a query string (ContentServer source parameters) or leave the API path.
         RepresentativeImageForward.requireValidImageParameters(region, size, rotation, quality, format);
         String filename = RepresentativeImageForward.getRepresentativeFilename(pi);
         String forwardUrl = new ApiUrls(ApiUrls.API).path(ApiUrls.RECORDS_FILES_IMAGE, ApiUrls.RECORDS_FILES_IMAGE_IIIF)

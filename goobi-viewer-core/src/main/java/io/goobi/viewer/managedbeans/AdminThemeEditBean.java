@@ -56,7 +56,7 @@ public class AdminThemeEditBean implements Serializable {
 
     /**
      * Loads the theme with the given name for editing, or creates a new, unsaved theme configuration with that name. Only superusers may edit
-     * themes: the theme's Quick JS and Quick CSS are included in every page (GVC-2026-50).
+     * themes: the theme's Quick JS and Quick CSS are included in every page.
      *
      * @param themeName name of the theme to edit
      * @throws DAOException
@@ -99,7 +99,7 @@ public class AdminThemeEditBean implements Serializable {
     }
 
     /**
-     * Saves the current theme configuration. Only superusers may save themes (GVC-2026-50).
+     * Saves the current theme configuration. Only superusers may save themes.
      *
      * @return Navigation outcome
      * @throws DAOException

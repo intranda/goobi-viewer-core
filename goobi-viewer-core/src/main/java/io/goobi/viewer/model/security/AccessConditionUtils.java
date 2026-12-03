@@ -827,7 +827,7 @@ public final class AccessConditionUtils {
      */
     public static boolean isAllPagesGrantedForPdf(String pi, String logId, HttpServletRequest request) {
         StructurePagePermissions permissions = getStructurePagePermissions(pi, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request);
-        // An unknown LOGID must not pass just because it is not in the denied set (GVC-2026-31)
+        // An unknown LOGID must not pass just because it is not in the denied set
         return isKnownLogId(permissions.knownLogIds(), logId) && isAllPagesGranted(permissions.deniedLogIds(), logId);
     }
 

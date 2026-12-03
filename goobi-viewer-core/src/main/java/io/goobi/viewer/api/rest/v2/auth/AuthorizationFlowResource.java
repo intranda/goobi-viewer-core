@@ -128,7 +128,7 @@ public class AuthorizationFlowResource {
 
     /**
      * Allowed client-generated message IDs: letters, digits and {@code . _ : -}, up to 128 characters. Covers counters, timestamps and UUIDs while
-     * keeping markup and quotes out of the HTML page that echoes the ID (GVC-2026-42).
+     * keeping markup and quotes out of the HTML page that echoes the ID.
      */
     private static final Pattern VALID_MESSAGE_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
@@ -181,7 +181,7 @@ public class AuthorizationFlowResource {
      * Token service. Issues a bearer token, if conditions are met.
      * 
      * @param messageId Client-generated message ID; Must be included in the response. Must match {@link #VALID_MESSAGE_ID}, because it is echoed
-     *            in an HTML page (GVC-2026-42)
+     *            in an HTML page
      * @param origin Mandatory origin parameter from the client
      * @return {@link Response}; 400 if origin or messageId are malformed
      * @throws JsonProcessingException
@@ -207,7 +207,7 @@ public class AuthorizationFlowResource {
             logger.debug("origin invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "origin invalid").build();
         }
-        // messageId is echoed in an HTML page with an inline script (GVC-2026-42)
+        // messageId is echoed in an HTML page with an inline script
         if (StringUtils.isNotEmpty(messageId) && !isValidMessageId(messageId)) {
             logger.debug("messageId invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "messageId invalid").build();
@@ -247,7 +247,7 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it (GVC-2026-42).
+     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it.
      *
      * @param jsonMsg JSON content
      * @param origin Client origin
@@ -785,7 +785,7 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/" + pi + "/section/" + logId + "/privilege/" + privilege + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
-            // Malformed identifiers must not reach the Solr access check query (GVC-2026-31)
+            // Malformed identifiers must not reach the Solr access check query
             if (!PIValidator.validatePi(pi) || !LogIdValidator.validateLogId(logId)) {
                 logger.debug("Invalid record or section identifier in probe request");
                 return false;

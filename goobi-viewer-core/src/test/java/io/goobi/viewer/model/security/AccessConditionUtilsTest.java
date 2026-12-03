@@ -1890,7 +1890,7 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void isAllPagesGrantedForPdf_shouldReturnFalseForUnknownLogId() {
         assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "LOG_9999", null));
-        // GVC-2026-31 payload: never contained in the denied set, must still be denied
+        // Injection payload: never contained in the denied set, must still be denied
         assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "* OR x' or @ID='LOG_0002' or @ID='y", null));
     }
 
@@ -1951,7 +1951,7 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void checkAccessPermissionByIdentifierAndLogId_shouldThrowRecordNotFoundExceptionIfLogIdContainsQuerySyntax() {
-        // Unescaped, "* OR x" would turn the LOGID clause into an optional one and let the first structure element decide (GVC-2026-31)
+        // Unescaped, "* OR x" would turn the LOGID clause into an optional one and let the first structure element decide
         Assertions.assertThrows(RecordNotFoundException.class, () -> AccessConditionUtils
                 .checkAccessPermissionByIdentifierAndLogId(PI_KLEIUNIV, "* OR x", IPrivilegeHolder.PRIV_DOWNLOAD_PDF, null));
     }

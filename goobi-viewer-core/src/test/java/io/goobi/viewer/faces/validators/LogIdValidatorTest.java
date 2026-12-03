@@ -71,7 +71,7 @@ class LogIdValidatorTest {
      */
     @Test
     void validateLogId_shouldReturnFalseIfLogIdContainsQuerySyntax() {
-        // Solr / XPath payload from GVC-2026-31
+        // Solr / XPath injection payload via the section ID
         assertFalse(LogIdValidator.validateLogId("* OR x' or @ID='LOG_0003' or @ID='y"));
         assertFalse(LogIdValidator.validateLogId("x'or'1'='1"));
         assertFalse(LogIdValidator.validateLogId("*"));

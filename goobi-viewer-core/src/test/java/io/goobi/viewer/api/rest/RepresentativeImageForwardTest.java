@@ -52,7 +52,7 @@ class RepresentativeImageForwardTest {
      */
     @Test
     void requireValidImageParameters_shouldThrowBadRequestExceptionIfAParameterContainsAQueryOrPathDelimiter() {
-        // GVC-2026-33: JAX-RS has already decoded "%3F" to "?" and "%252F" to "%2F"
+        // JAX-RS has already decoded "%3F" to "?" and "%252F" to "%2F"
         String[] payloads = { "full.pdf?images=file:%2F%2F%2Fetc%2Fhostname%3F.pdf&x=", "%2E%2E%2F%2E%2E%2FWEB-INF%2Fweb.xml?", "a/b", "a;b",
                 "a#b", "a b", "a\\b", "a%3Fb" };
         for (String payload : payloads) {

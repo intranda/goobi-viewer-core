@@ -111,8 +111,7 @@ public class ViewerSectionPDFResource {
                     schema = @Schema(type = "boolean")) @QueryParam(PdfRequestFilter.PARAM_USE_PDF_SOURCE) String usePdfSource)
             throws ContentLibException {
         // Validate PI and section ID before they reach the access check (Solr query), the download quota query and the
-        // ContentServer (METS file path, section selection); see GVC-2026-31. BadRequestException maps to HTTP 400 before any
-        // request filter runs.
+        // ContentServer (METS file path, section selection). BadRequestException maps to HTTP 400 before any request filter runs.
         this.pi = requireValidPi(pi);
         this.divId = requireValidLogId(divId);
         this.request = request;

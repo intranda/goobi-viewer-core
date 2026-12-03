@@ -51,7 +51,7 @@ class RecordsImageResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getImage_shouldReturn400ForQueryStringInIiifParameter() {
-        // GVC-2026-33: "%3F" is decoded by JAX-RS and would start the query string of the internal forward
+        // "%3F" is decoded by JAX-RS and would start the query string of the internal forward
         assertEquals(400, getStatus(PI, "full.pdf%3Fimages=file:x.pdf%26x="));
     }
 

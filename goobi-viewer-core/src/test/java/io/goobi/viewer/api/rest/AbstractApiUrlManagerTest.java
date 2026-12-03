@@ -45,7 +45,7 @@ class AbstractApiUrlManagerTest extends AbstractTest {
      */
     @Test
     void replaceApiPathParams_shouldEncodeQueryFragmentAndPathDelimiters() {
-        // GVC-2026-33: JAX-RS hands over decoded path parameters; inserted raw, "?" would start a query string in the built URL
+        // JAX-RS hands over decoded path parameters; inserted raw, "?" would start a query string in the built URL
         Assertions.assertEquals("/records/PPN1/files/images/x/full.pdf%3Fimages=file:%2F%2F%2Fetc%2Fhostname/max/0/default.jpg",
                 AbstractApiUrlManager.replaceApiPathParams("/records/{pi}/files/images/{filename}/{region}/{size}/{rotation}/{quality}.{format}",
                         new Object[] { "PPN1", "x", "full.pdf?images=file:///etc/hostname", "max", "0", "default", "jpg" }));

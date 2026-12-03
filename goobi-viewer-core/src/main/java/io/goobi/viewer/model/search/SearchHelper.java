@@ -4025,7 +4025,7 @@ public final class SearchHelper {
 
     /**
      * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending
-     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected (GVC-2026-45).
+     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
      *
      * @param sortString semicolon-separated sort field string
      * @return true if every sort field is a plain field name; false otherwise

@@ -1647,7 +1647,7 @@ public class SearchBean implements SearchInterface, Serializable {
      *
      * <p>
      * The sort string comes from the URL. Values that are not plain sort fields (see {@link SearchHelper#isValidSortString(String)}) are replaced
-     * with the default sort (GVC-2026-45).
+     * with the default sort.
      *
      * @should use default sort for invalid sort string
      * @should keep valid descending sort string
@@ -1844,7 +1844,7 @@ public class SearchBean implements SearchInterface, Serializable {
 
     /**
      * Sets the active advanced search template. The value comes from the URL (search context), so only configured template names are accepted;
-     * anything else is treated like "-", i.e. the default template (GVC-2026-45).
+     * anything else is treated like "-", i.e. the default template.
      *
      * @param advancedSearchFieldTemplate Template name for advanced search fields
      * @should set configured template name

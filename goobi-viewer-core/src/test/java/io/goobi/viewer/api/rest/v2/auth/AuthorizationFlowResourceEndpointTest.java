@@ -40,11 +40,11 @@ import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.v2.AbstractRestApiTest;
 
 /**
- * Endpoint tests for the IIIF Auth 2.0 token service of {@link AuthorizationFlowResource} (GVC-2026-42).
+ * Endpoint tests for the IIIF Auth 2.0 token service of {@link AuthorizationFlowResource}.
  */
 class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
 
-    private static final String SCRIPT_PAYLOAD = "</script><script>document.title='gvc42'</script>";
+    private static final String SCRIPT_PAYLOAD = "</script><script>document.title='xss-marker'</script>";
 
     private Response requestToken(String messageId, String origin) {
         String url = urls.path(AUTH, AUTH_ACCESS_TOKEN).build();
@@ -177,7 +177,7 @@ class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
             try (Response response = target(url).queryParam("origin", "https://client.example")
                     .property(ClientProperties.FOLLOW_REDIRECTS, false)
                     .request()
-                    .cookie("JSESSIONID", "gvc89-cookie-value")
+                    .cookie("JSESSIONID", "test-cookie-value")
                     .get()) {
                 assertEquals(307, response.getStatus());
                 setCookie[0] = response.getHeaderString("Set-Cookie");
@@ -185,7 +185,7 @@ class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
         });
 
         assertTrue(log.contains("loginService"), log);
-        assertFalse(log.contains("gvc89-cookie-value"), log);
+        assertFalse(log.contains("test-cookie-value"), log);
         String sessionId = setCookie[0].substring("JSESSIONID=".length()).split(";")[0];
         assertFalse(sessionId.isEmpty(), setCookie[0]);
         assertFalse(log.contains(sessionId), log);

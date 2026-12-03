@@ -239,7 +239,7 @@ class IndexResourceTest extends AbstractRestApiTest {
 
     /**
      * An invalid Solr field name on the spatial-search endpoint must be rejected with 400
-     * before reaching Solr (GVC-2026-20).
+     * before reaching Solr.
      */
     @Test
     void getGeoJsonResuls_shouldReturn400WhenInvalidSolrField() {
@@ -255,12 +255,12 @@ class IndexResourceTest extends AbstractRestApiTest {
 
     /**
      * A region parameter containing characters outside WKT syntax (e.g. ':' or '*') must be
-     * rejected with 400 to prevent Solr query injection (GVC-2026-20).
+     * rejected with 400 to prevent Solr query injection.
      */
     @Test
     void getGeoJsonResuls_shouldReturn400WhenRegionContainsSpecialChars() {
         String path = urls.path(INDEX, INDEX_SPATIAL_SEARCH).params("WKT_COORDS").build();
-        // "*:*) OR (*:*" — the PoC payload from the GVC-2026-20 advisory.
+        // "*:*) OR (*:*" would widen the spatial query to all documents.
         java.net.URI uri = java.net.URI.create(target(path).getUri().toString()
                 + "?region=" + "*%3A*)+OR+(*%3A*");
         try (Response response = client().target(uri)
@@ -273,7 +273,7 @@ class IndexResourceTest extends AbstractRestApiTest {
 
     /**
      * A region parameter starting with a Solr local-param prefix must be rejected with 400
-     * to prevent local-param injection (GVC-2026-20).
+     * to prevent local-param injection.
      */
     @Test
     void getGeoJsonResuls_shouldReturn400WhenRegionContainsLocalParam() {
@@ -290,7 +290,7 @@ class IndexResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * The default WKT range literal must continue to pass validation after GVC-2026-20.
+     * The default WKT range literal must pass the region validation.
      */
     @Test
     void getGeoJsonResuls_shouldAcceptDefaultWktRange() {
@@ -308,7 +308,7 @@ class IndexResourceTest extends AbstractRestApiTest {
 
     /**
      * A region parameter containing Solr-syntax characters on the heatmap endpoint must be
-     * rejected with 400 (GVC-2026-25).
+     * rejected with 400.
      */
     @Test
     void getHeatmap_shouldReturn400WhenInvalidRegion() {
@@ -326,7 +326,7 @@ class IndexResourceTest extends AbstractRestApiTest {
     /**
      * A {@code {!join}}-prefixed query on the heatmap endpoint must not bypass the
      * access-condition suffix; the endpoint must return 200 and the join prefix must not
-     * cause a 400 either (GVC-2026-25 — regression check for the bypass branch removal).
+     * cause a 400 either.
      */
     @Test
     void getHeatmap_joinPrefixedQueryShouldNotReturn400() {
