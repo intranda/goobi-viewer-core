@@ -189,6 +189,7 @@ public class AuthorizationFlowResource {
      * @should return 400 for message id with markup and valid origin
      * @should echo valid message id in invalid request response
      * @should echo valid message id in invalid origin response
+     * @should set frame ancestors policy on missing aspect and invalid origin pages
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_ACCESS_TOKEN)
@@ -218,10 +219,9 @@ public class AuthorizationFlowResource {
             // Validate origin
             if (!origin.equals(getOriginFromSession())) {
                 logger.debug("Invalid origin, expected: {}", getOriginFromSession());
-                return Response
-                        .ok(getTokenServiceResponseBody(JsonTools.getAsJson(new AuthAccessTokenError2(messageId, Profile.INVALID_ORIGIN)), origin),
-                                MediaType.TEXT_HTML)
-                        .build();
+                return generateOkResponseWithoutCookie(
+                        getTokenServiceResponseBody(JsonTools.getAsJson(new AuthAccessTokenError2(messageId, Profile.INVALID_ORIGIN)), origin),
+                        MediaType.TEXT_HTML, origin);
             }
 
             // Check whether someone actually logged in
@@ -231,7 +231,7 @@ public class AuthorizationFlowResource {
                 for (Locale locale : ViewerResourceBundle.getAllLocales()) {
                     error.getHeading().put(locale.getLanguage(), ViewerResourceBundle.getTranslation("notLoggedIn", locale));
                 }
-                return Response.ok(getTokenServiceResponseBody(JsonTools.getAsJson(error), origin), MediaType.TEXT_HTML).build();
+                return generateOkResponseWithoutCookie(getTokenServiceResponseBody(JsonTools.getAsJson(error), origin), MediaType.TEXT_HTML, origin);
             }
 
             //            if (sessionId.equals(servletRequest.getSession().getId())) {
@@ -875,6 +875,22 @@ public class AuthorizationFlowResource {
     private Response generateOkResponse(Object entity, String mediaType, String origin) {
         return Response.ok(entity, mediaType)
                 .header("Set-Cookie", generateCookie())
+                .header("Content-Security-Policy", "frame-ancestors 'self' " + origin)
+                .build();
+    }
+
+    /**
+     * Generates a 200 response that the client may embed in a frame on the given origin, without a session cookie.
+     *
+     * <p>The explicit Content-Security-Policy keeps the API's sandbox policy off the page, so its postMessage script can run.
+     *
+     * @param entity Response entity
+     * @param mediaType Response mime type
+     * @param origin Client origin; must already be validated against {@link #VALID_ORIGIN}
+     * @return {@link Response}
+     */
+    private static Response generateOkResponseWithoutCookie(Object entity, String mediaType, String origin) {
+        return Response.ok(entity, mediaType)
                 .header("Content-Security-Policy", "frame-ancestors 'self' " + origin)
                 .build();
     }
