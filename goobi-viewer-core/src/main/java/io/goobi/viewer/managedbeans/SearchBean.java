@@ -566,12 +566,12 @@ public class SearchBean implements SearchInterface, Serializable {
             case StringConstants.PRETTY_SEARCHTERM5:
             case StringConstants.PRETTY_NEWSEARCH5:
                 return PrettyUrlTools.getAbsolutePageUrl(prettyUrl, getActiveContext(), getExactSearchString(),
-                        getCurrentPage(), getSortString(), getFacets().getActiveFacetString()) + subThemeParam;
+                        getCurrentPage(), getSortStringEncoded(), getFacets().getActiveFacetString()) + subThemeParam;
             case StringConstants.PRETTY_CMSSEARCH6:
                 Optional<ViewerPath> oPath = ViewHistory.getCurrentView(BeanUtils.getRequest());
                 return oPath.map(pagePath -> {
                     return PrettyUrlTools.getAbsolutePageUrl(prettyUrl, pagePath.getCmsPage().getId(),
-                            getActiveContext(), this.getExactSearchString(), pagePath.getCmsPage().getListPage(), this.getSortString(),
+                            getActiveContext(), this.getExactSearchString(), pagePath.getCmsPage().getListPage(), this.getSortStringEncoded(),
                             this.getFacets().getActiveFacetString());
                 }).orElse("");
             default:
@@ -2060,7 +2060,7 @@ public class SearchBean implements SearchInterface, Serializable {
         Optional<ViewerPath> oPath = ViewHistory.getCurrentView(BeanUtils.getRequest());
         if (oPath.isPresent() && oPath.get().isCmsPage()) {
             String url = PrettyUrlTools.getAbsolutePageUrl(StringConstants.PRETTY_CMSSEARCH6, oPath.get().getCmsPage().getId(),
-                    getActiveContext(), this.getExactSearchString(), oPath.get().getCmsPage().getListPage(), this.getSortString(),
+                    getActiveContext(), this.getExactSearchString(), oPath.get().getCmsPage().getListPage(), this.getSortStringEncoded(),
                     this.getFacets().getActiveFacetString());
             logger.trace("redirecting to url: {}", url);
             PrettyUrlTools.redirectToUrl(url);
@@ -2945,7 +2945,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 .append('/')
                 .append(getCurrentPage())
                 .append('/')
-                .append(getSortString())
+                .append(getSortStringEncoded())
                 .append('/')
                 .append(facets.getActiveFacetString())
                 .append('/')
@@ -2993,7 +2993,7 @@ public class SearchBean implements SearchInterface, Serializable {
         String exactSearchString = getExactSearchString();
         ret = ViewerPathBuilder.resolve(ret, exactSearchString);
         ret = ViewerPathBuilder.resolve(ret, Integer.toString(getCurrentPage()));
-        ret = ViewerPathBuilder.resolve(ret, getSortString());
+        ret = ViewerPathBuilder.resolve(ret, getSortStringEncoded());
         ret = ViewerPathBuilder.resolve(ret, StringTools.encodeUrl(getFacets().getActiveFacetString()));
 
         return ret;
@@ -3534,7 +3534,7 @@ public class SearchBean implements SearchInterface, Serializable {
                         getActiveContext(),
                         getExactSearchString(),
                         getCurrentPage(),
-                        getSortString(),
+                        getSortStringEncoded(),
                         facets.getActiveFacetString());
             case SearchHelper.SEARCH_TYPE_TERMS:
                 return PrettyUrlTools.getAbsolutePageUrl(
@@ -3542,7 +3542,7 @@ public class SearchBean implements SearchInterface, Serializable {
                         getActiveContext(),
                         getExactSearchString(),
                         getCurrentPage(),
-                        getSortString(),
+                        getSortStringEncoded(),
                         facets.getActiveFacetString());
             default:
                 return PrettyUrlTools.getAbsolutePageUrl(
@@ -3550,7 +3550,7 @@ public class SearchBean implements SearchInterface, Serializable {
                         getActiveContext(),
                         getExactSearchString(),
                         getCurrentPage(),
-                        getSortString(),
+                        getSortStringEncoded(),
                         facets.getActiveFacetString());
         }
     }

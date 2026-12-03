@@ -1750,6 +1750,17 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchBean#getSortStringEncoded()
+     * @verifies encode semicolons between sort fields
+     */
+    @Test
+    void getSortStringEncoded_shouldEncodeSemicolonsBetweenSortFields() {
+        searchBean.setSortString("SORT_TITLE;!SORT_CREATOR");
+        Assertions.assertEquals("SORT_TITLE;!SORT_CREATOR", searchBean.getSortString());
+        Assertions.assertEquals("SORT_TITLE%3B!SORT_CREATOR", searchBean.getSortStringEncoded());
+    }
+
+    /**
      * @see SearchBean#setAdvancedSearchFieldTemplate(String)
      * @verifies set configured template name
      */

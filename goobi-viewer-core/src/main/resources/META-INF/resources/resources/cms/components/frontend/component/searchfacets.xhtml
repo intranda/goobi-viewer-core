@@ -29,7 +29,7 @@
                                     <ui:fragment>
                                         <h:outputLink
                                             styleClass="content-component__search-facets-link #{searchBean.facets.isFacetCurrentlyUsed(facet) ? '-active' : ''}"
-                                            value="#{cmsBean.currentPage.pageUrl}#{searchBean.activeContext}/#{searchBean.exactSearchString}/#{searchBean.currentPage}/#{searchBean.sortString}/#{facet.urlEscapedLink}/">
+                                            value="#{cmsBean.currentPage.pageUrl}#{searchBean.activeContext}/#{searchBean.exactSearchString}/#{searchBean.currentPage}/#{searchBean.sortStringEncoded}/#{facet.urlEscapedLink}/">
                                             #{facet.label}
                                             <f:passThroughAttribute
                                                 name="aria-label"
@@ -41,7 +41,7 @@
                             <h:outputLink
                                 rendered="#{not empty searchBean.facets.activeFacets}"
                                 styleClass="content-component__search-facets-reset"
-                                value="#{cmsBean.currentPage.pageUrl}#{searchBean.activeContext}/#{searchBean.exactSearchString}/#{searchBean.currentPage}/#{searchBean.sortString}/-/">
+                                value="#{cmsBean.currentPage.pageUrl}#{searchBean.activeContext}/#{searchBean.exactSearchString}/#{searchBean.currentPage}/#{searchBean.sortStringEncoded}/-/">
                                 #{msg.reset}
                             </h:outputLink>
                         </ul>
