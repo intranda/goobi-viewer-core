@@ -48,16 +48,19 @@
 								value="{getValue(metadata)}"
 								oninput="{this.updateMetadata}"/>
 						</div>
-						<div>
-							<button type="button" class="btn btn--clean"
-								data-toggle="helptext" for="help_{metadata.property}">
-								<svg class="admin-cms-media__upload-icon" viewBox="0 0 24 24" width="200" height="200" aria-hidden="true">
-									<use riot-href="{getIconHref('help')}"></use>
-								</svg>
+						<div class="input_form__option_help">
+							<button if="{metadata.helptext}" type="button" class="btn btn--clean"
+								onclick="{toggleHelptext}" aria-controls="help_{metadata.property}"
+								aria-expanded="{metadata.showHelptext ? 'true' : 'false'}" aria-label="inline help icon">
+								<span class="icon-wrapper" aria-hidden="true">
+									<svg class="icon-svg" aria-hidden="true" focusable="false">
+										<use riot-href="{getIconHref('help')}"></use>
+									</svg>
+								</span>
 							</button>
 						</div>
 						<div if="{metadata.helptext}" id="help_{metadata.property}"
-							class="input_form__option_control_helptext">{metadata.helptext}</div>
+							class="input_form__option_control_helptext {metadata.showHelptext ? 'in' : ''}">{metadata.helptext}</div>
 					</div>
 					<div class="admin__geomap-edit-delete-wrapper">
 						<a if="{this.opts.deleteListener}" disabled="{this.mayDelete() ? '' : 'disabled' }" class="btn btn--clean -redlink" onclick="{this.notifyDelete}">{this.opts.deleteLabel}</a>
@@ -127,6 +130,10 @@
  	    this.update();
  	}
  	
+ 	toggleHelptext(event) {
+ 	    event.item.metadata.showHelptext = !event.item.metadata.showHelptext;
+ 	}
+ 	
  	notifyDelete() {
  	    this.opts.deleteListener.next();
  	}
@@ -136,7 +143,7 @@
  	}
  	
  	mayDelete() {
- 	    editable = this.metadataList.find( md => this.isEditable(md));
+ 	    let editable = (this.metadataList || []).find( md => this.isEditable(md));
  	    return editable !== undefined;
  	}
  
