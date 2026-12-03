@@ -395,6 +395,38 @@ class BrowseElementTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see BrowseElement#initThumbnail(StructElement, ThumbnailHandler, io.goobi.viewer.model.security.user.User)
+     * @verifies not change image number of anchor in first volume thumbnail mode
+     */
+    @Test
+    void initThumbnail_shouldNotChangeImageNumberOfAnchorInFirstVolumeThumbnailMode() throws Exception {
+        Assertions.assertEquals("FIRSTVOLUME", DataManager.getInstance().getConfiguration().getAnchorThumbnailMode());
+
+        StructElement volume = new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "2",
+                SolrConstants.ISWORK, "true",
+                SolrConstants.PI, "PPN_VOLUME",
+                SolrConstants.PI_TOPSTRUCT, "PPN_VOLUME",
+                SolrConstants.DOCSTRCT, "PeriodicalVolume",
+                SolrConstants.THUMBPAGENO, "3",
+                SolrConstants.THUMBNAIL, "00000003.tif")));
+        StructElement anchor = Mockito.spy(new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "1",
+                SolrConstants.ISANCHOR, "true",
+                SolrConstants.PI, "PPN_ANCHOR",
+                SolrConstants.PI_TOPSTRUCT, "PPN_ANCHOR",
+                SolrConstants.DOCSTRCT, "Periodical"))));
+        Mockito.doReturn(volume).when(anchor).getFirstVolume(Mockito.anyList());
+        Mockito.doReturn(volume).when(anchor).getFirstVolume(Mockito.anyList(), Mockito.anyList());
+        assertTrue(anchor.isAnchor());
+
+        BrowseElement be = new BrowseElement(anchor, Collections.singletonMap(Configuration.METADATA_LIST_TYPE_SEARCH_HIT, new ArrayList<>()),
+                Locale.ENGLISH, null, null, new ThumbnailHandler(new IIIFUrlHandler(), "https://example.com/viewer/"));
+        // The first volume's THUMBPAGENO must not end up in the anchor hit's URL
+        assertEquals(1, be.getImageNo());
+    }
+
+    /**
      * @see BrowseElement#getThumbnailFileName(StructElement)
      * @verifies return FILENAME for page documents
      */
