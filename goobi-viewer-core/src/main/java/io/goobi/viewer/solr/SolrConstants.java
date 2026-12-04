@@ -346,6 +346,12 @@ public final class SolrConstants {
     public static final String ANNOTATION_GENERATOR = AnnotationIndexFields.ANNOTATION_GENERATOR;
     /** Constant <code>ANNOTATION_CREATOR</code>. */
     public static final String ANNOTATION_CREATOR = AnnotationIndexFields.ANNOTATION_CREATOR;
+    /** Constant <code>ANNOTATION_CREATOR_ID</code>. */
+    public static final String ANNOTATION_CREATOR_ID = AnnotationIndexFields.ANNOTATION_CREATOR_ID;
+    /** Constant <code>ANNOTATION_CAMPAIGN_ID</code>. */
+    public static final String ANNOTATION_CAMPAIGN_ID = AnnotationIndexFields.ANNOTATION_CAMPAIGN_ID;
+    /** Constant <code>ANNOTATION_QUESTION_ID</code>. */
+    public static final String ANNOTATION_QUESTION_ID = AnnotationIndexFields.ANNOTATION_QUESTION_ID;
     /** Constant <code>ANNOTATION_TEXT</code>. */
     public static final String ANNOTATION_TEXT = AnnotationIndexFields.ANNOTATION_TEXT;
     /** Constant <code>ANNOTATION_COORDS</code>. */

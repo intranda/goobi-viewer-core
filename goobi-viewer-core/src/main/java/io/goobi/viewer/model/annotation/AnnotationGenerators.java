@@ -23,13 +23,11 @@ package io.goobi.viewer.model.annotation;
 
 import java.net.URI;
 
-import io.goobi.viewer.controller.DataManager;
-
 /**
  * Generator URIs that identify which part of the Goobi viewer created an annotation.
  * <p>
- * Comments carry the fixed {@link #COMMENTS} generator. Campaign annotations carry the URI of the question they were created with, which starts
- * with {@link #campaignGeneratorPrefix()}.
+ * Comments carry the fixed {@link #COMMENTS} generator. Campaign annotations carry the URI of the question they were created with; the index
+ * stores the campaign and question ids extracted from it.
  */
 public final class AnnotationGenerators {
 
@@ -45,12 +43,5 @@ public final class AnnotationGenerators {
      */
     public static boolean isComments(URI generator) {
         return COMMENTS.equals(generator);
-    }
-
-    /**
-     * @return the prefix shared by the URIs of all campaign questions
-     */
-    public static String campaignGeneratorPrefix() {
-        return DataManager.getInstance().getConfiguration().getRestApiUrl() + "crowdsourcing/campaigns/";
     }
 }

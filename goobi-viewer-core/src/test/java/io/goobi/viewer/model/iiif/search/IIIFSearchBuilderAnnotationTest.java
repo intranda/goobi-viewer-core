@@ -83,7 +83,8 @@ class IIIFSearchBuilderAnnotationTest {
 
         String q = query.getValue();
         Assertions.assertTrue(q.contains("+ANNOTATION_STATUS:PUBLISHED +ANNOTATION_TEXT:(hello)"), q);
-        Assertions.assertTrue(q.contains("+DOCTYPE:ANNOTATION +ANNOTATION_GENERATOR:"), q);
+        Assertions.assertTrue(q.contains("+DOCTYPE:ANNOTATION +ANNOTATION_CAMPAIGN_ID:[* TO *]"), q);
+        Assertions.assertFalse(q.contains("ANNOTATION_GENERATOR"), q);
         Assertions.assertTrue(q.contains("+PI_TOPSTRUCT:\"PPN1\""), q);
         Assertions.assertTrue(q.contains("+DOCTYPE:UGC +UGCTERMS:(hello)"), q);
     }

@@ -21,11 +21,13 @@
  */
 package io.goobi.viewer.model.annotation.serialization;
 
-import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_CREATOR;
+import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_CAMPAIGN_ID;
+import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_CREATOR_ID;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_GENERATOR;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_ID;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_JSON;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_MOTIVATION;
+import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_QUESTION_ID;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_STATUS;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_TEXT;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.DATECREATED;
@@ -36,7 +38,6 @@ import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ORDER;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.PI_TOPSTRUCT;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.STATUS_PUBLISHED;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -69,7 +70,6 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
-import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrSearchIndex;
 
@@ -135,13 +135,17 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " +" + ANNOTATION_GENERATOR + ":" + quote(AnnotationGenerators.COMMENTS.toString());
     }
 
+    /**
+     * Campaign annotations are recognized by their campaign id, which the indexer extracts from the generator URI. Comments have none.
+     *
+     * @return query selecting all campaign annotation documents
+     */
     public static String campaignAnnotationsQuery() {
-        return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " +" + ANNOTATION_GENERATOR + ":"
-                + ClientUtils.escapeQueryChars(AnnotationGenerators.campaignGeneratorPrefix()) + "*";
+        return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " +" + ANNOTATION_CAMPAIGN_ID + ":[* TO *]";
     }
 
     /**
-     * Use the given DAO instead of the one of the {@link DataManager} (for campaign and question lookups).
+     * Use the given DAO instead of the one of the {@link DataManager} (for campaign lookups by title).
      *
      * @param dao the DAO to use
      * @return this
@@ -186,21 +190,40 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         return count(query(targetClauses(pi, page)));
     }
 
+    /**
+     * @param campaign campaign whose current questions select the annotations
+     * @param pi record identifier
+     * @return the annotations of the current questions of the campaign on the record
+     * @should return empty for campaign without questions
+     * @should not return annotations of removed questions
+     */
     public List<T> getAnnotationsForCampaignAndWork(Campaign campaign, String pi) {
         return getAnnotationsForCampaignAndTarget(campaign, pi, false, null);
     }
 
+    /**
+     * @param campaign campaign whose current questions select the annotations
+     * @param pi record identifier
+     * @param page page order; null for annotations on the record itself
+     * @return the annotations of the current questions of the campaign on the target
+     * @should query question id of campaign
+     * @should query ids of all current questions
+     */
     public List<T> getAnnotationsForCampaignAndTarget(Campaign campaign, String pi, Integer page) {
         return getAnnotationsForCampaignAndTarget(campaign, pi, true, page);
     }
 
+    /**
+     * Lists the annotations of the current questions of the given campaign. Annotations of questions which were removed from the campaign are not
+     * listed, so that callers synchronizing the annotations of a campaign item do not touch them.
+     */
     private List<T> getAnnotationsForCampaignAndTarget(Campaign campaign, String pi, boolean pageLevel, Integer page) {
-        List<URI> generators = getQuestionURIs(campaign);
-        if (generators.isEmpty()) {
+        List<Long> questionIds = getQuestionIds(campaign);
+        if (questionIds.isEmpty()) {
             return Collections.emptyList();
         }
         List<String> clauses = new ArrayList<>();
-        clauses.add("+" + anyOf(ANNOTATION_GENERATOR, generators.stream().map(URI::toString).toList()));
+        clauses.add("+" + anyOfIds(ANNOTATION_QUESTION_ID, questionIds));
         clauses.addAll(pageLevel ? targetClauses(pi, page) : List.of(clause(PI_TOPSTRUCT, pi)));
         return list(query(clauses), 0, null, null, false);
     }
@@ -215,11 +238,11 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
      * @throws IndexUnreachableException if the search index cannot be reached
      */
     public List<T> getAllAnnotationsForUserStrict(Long userId) throws PresentationException, IndexUnreachableException {
-        return listStrict(query(clause(ANNOTATION_CREATOR, User.getIdAsURI(userId).toString())), null, 0, null, null, false);
+        return listStrict(query(creatorClause(userId)), null, 0, null, null, false);
     }
 
     public List<T> getAnnotationsForUser(Long userId, Integer maxResults, String sortField, boolean descending) {
-        return list(query(clause(ANNOTATION_CREATOR, User.getIdAsURI(userId).toString())), 0, maxResults, sortField, descending);
+        return list(query(creatorClause(userId)), 0, maxResults, sortField, descending);
     }
 
     /**
@@ -271,7 +294,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     }
 
     public long getNumRecordsWithAnnotations(Long userId) {
-        String query = userId != null ? query(clause(ANNOTATION_CREATOR, User.getIdAsURI(userId).toString())) : query(List.of());
+        String query = userId != null ? query(creatorClause(userId)) : query(List.of());
         try {
             QueryResponse response = getIndex().searchFacetsAndStatistics(query, null, List.of(PI_TOPSTRUCT), 1, false);
             FacetField facet = response.getFacetField(PI_TOPSTRUCT);
@@ -349,6 +372,24 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
+    /**
+     * @return a required clause matching annotations created by the given user (by id, independent of the host in the creator URI)
+     */
+    private static String creatorClause(Long userId) {
+        return "+" + ANNOTATION_CREATOR_ID + ":" + Objects.requireNonNull(userId, "userId");
+    }
+
+    /**
+     * @return a clause matching any of the given ids in the given numeric field
+     */
+    private static String anyOfIds(String field, Collection<Long> ids) {
+        List<Long> values = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (values.size() == 1) {
+            return field + ":" + values.get(0);
+        }
+        return field + ":(" + values.stream().map(String::valueOf).collect(Collectors.joining(" ")) + ")";
+    }
+
     private static String anyOf(String field, Collection<String> values) {
         return field + ":(" + values.stream().map(SolrAnnotationLister::quote).collect(Collectors.joining(" ")) + ")";
     }
@@ -362,11 +403,11 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         return List.of(clause(PI_TOPSTRUCT, pi), page != null ? "+" + ORDER + ":" + page : "-" + ORDER + ":[* TO *]");
     }
 
-    private List<URI> getQuestionURIs(Campaign campaign) {
+    private static List<Long> getQuestionIds(Campaign campaign) {
         if (campaign == null || campaign.getQuestions() == null) {
             return Collections.emptyList();
         }
-        return campaign.getQuestions().stream().map(Question::getIdAsURI).toList();
+        return campaign.getQuestions().stream().filter(Objects::nonNull).map(Question::getId).filter(Objects::nonNull).toList();
     }
 
     /**
@@ -382,17 +423,17 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
             clauses.add("+" + anyOf(ANNOTATION_MOTIVATION, motivations));
         }
         if (generators != null && !generators.isEmpty()) {
-            List<String> uris = new ArrayList<>();
-            for (Long questionId : generators) {
-                getQuestion(questionId).map(Question::getIdAsURI).map(URI::toString).ifPresent(uris::add);
-            }
-            if (uris.isEmpty()) {
+            // generators are question ids
+            if (generators.stream().allMatch(Objects::isNull)) {
                 return Optional.empty();
             }
-            clauses.add("+" + anyOf(ANNOTATION_GENERATOR, uris));
+            clauses.add("+" + anyOfIds(ANNOTATION_QUESTION_ID, generators));
         }
         if (creators != null && !creators.isEmpty()) {
-            clauses.add("+" + anyOf(ANNOTATION_CREATOR, creators.stream().map(id -> User.getIdAsURI(id).toString()).toList()));
+            if (creators.stream().allMatch(Objects::isNull)) {
+                return Optional.empty();
+            }
+            clauses.add("+" + anyOfIds(ANNOTATION_CREATOR_ID, creators));
         }
         if (StringUtils.isNotBlank(targetPi)) {
             clauses.add(clause(PI_TOPSTRUCT, targetPi));
@@ -401,15 +442,6 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
             clauses.add("+" + ORDER + ":" + targetPage);
         }
         return Optional.of(clauses);
-    }
-
-    private Optional<Question> getQuestion(Long id) {
-        try {
-            return Optional.ofNullable(getDao().getQuestion(id));
-        } catch (DAOException e) {
-            logger.error("Error loading question {}: {}", id, e.toString());
-            return Optional.empty();
-        }
     }
 
     /**
@@ -436,7 +468,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
             }
         }
         if (creatorId != null) {
-            clauses.add(clause(ANNOTATION_CREATOR, User.getIdAsURI(creatorId).toString()));
+            clauses.add(creatorClause(creatorId));
         }
         return Optional.of(clauses);
     }
@@ -477,39 +509,39 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
             case "reviewerId":
                 // reviewers are not stored in annotations; reviewerId also filters by creator
                 if (isNull) {
-                    return Optional.of(missing(ANNOTATION_CREATOR));
+                    // means "not created by a viewer user": also matches external annotations and creator URIs not recognized as viewer users
+                    return Optional.of(missing(ANNOTATION_CREATOR_ID));
                 }
                 try {
-                    return Optional.of(ANNOTATION_CREATOR + ":" + quote(User.getIdAsURI(Long.valueOf(value)).toString()));
+                    return Optional.of(ANNOTATION_CREATOR_ID + ":" + Long.parseLong(value));
                 } catch (NumberFormatException e) {
                     return Optional.empty();
                 }
             case "generatorId":
                 if (isNull) {
+                    // kept unchanged; practically never matches, since the base query already requires a generator or campaign id
                     return Optional.of(missing(ANNOTATION_GENERATOR));
                 }
+                // generatorId filters by campaign id
                 try {
-                    return generatorClause(getQuestionURIs(getDao().getCampaign(Long.valueOf(value))));
+                    return Optional.of(ANNOTATION_CAMPAIGN_ID + ":" + Long.parseLong(value));
                 } catch (NumberFormatException e) {
-                    return Optional.empty();
-                } catch (DAOException e) {
-                    logger.error("Error loading campaign {}: {}", value, e.toString());
                     return Optional.empty();
                 }
             case "campaign":
                 try {
                     String search = value.toUpperCase(Locale.ROOT);
-                    List<URI> uris = new ArrayList<>();
+                    List<Long> campaignIds = new ArrayList<>();
                     for (Campaign campaign : getDao().getAllCampaigns()) {
                         boolean matches = campaign.getTranslations()
                                 .stream()
                                 .anyMatch(t -> "title".equals(t.getTag()) && t.getTranslationValue() != null
                                         && t.getTranslationValue().toUpperCase(Locale.ROOT).contains(search));
-                        if (matches) {
-                            uris.addAll(getQuestionURIs(campaign));
+                        if (matches && campaign.getId() != null) {
+                            campaignIds.add(campaign.getId());
                         }
                     }
-                    return generatorClause(uris);
+                    return campaignIds.isEmpty() ? Optional.empty() : Optional.of(anyOfIds(ANNOTATION_CAMPAIGN_ID, campaignIds));
                 } catch (DAOException e) {
                     logger.error("Error loading campaigns: {}", e.toString());
                     return Optional.empty();
@@ -524,13 +556,6 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
                 logger.debug("Unsupported annotation filter key: {}", key);
                 return Optional.empty();
         }
-    }
-
-    private static Optional<String> generatorClause(List<URI> uris) {
-        if (uris.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(anyOf(ANNOTATION_GENERATOR, uris.stream().map(URI::toString).toList()));
     }
 
     private static List<StringPair> sortFields(String sortField, boolean descending) {

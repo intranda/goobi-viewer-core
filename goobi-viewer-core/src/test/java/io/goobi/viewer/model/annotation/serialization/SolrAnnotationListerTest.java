@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,6 +54,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import de.intranda.api.annotation.AgentType;
+import de.intranda.api.annotation.wa.Agent;
+import de.intranda.api.annotation.wa.WebAnnotation;
 import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -172,8 +178,8 @@ class SolrAnnotationListerTest extends AbstractTest {
         campaignAnnotations.getAnnotations(0, 10, null, false, Map.of("motivation", "NULL", "creatorId", "7"), java.util.Set.of("PPN1"));
         String query = capturedQuery();
         assertTrue(query.contains("-ANNOTATION_MOTIVATION:[* TO *]"), query);
-        assertTrue(query.contains("+(ANNOTATION_CREATOR:\"" + DataManager.getInstance().getConfiguration().getRestApiUrl() + "users/7\")"),
-                query);
+        assertTrue(query.contains("+(ANNOTATION_CREATOR_ID:7)"), query);
+        assertFalse(query.contains("ANNOTATION_CREATOR:"), query);
         assertFalse(query.contains("PI_TOPSTRUCT:(\"PPN1\")"), query);
         assertEquals(List.of("{!terms f=PI_TOPSTRUCT}PPN1"), capturedFilterQueries());
     }
@@ -239,24 +245,82 @@ class SolrAnnotationListerTest extends AbstractTest {
     }
 
     /**
-     * @verifies map campaign id to question uris
+     * @verifies map campaign id to campaign id field
      */
     @Test
-    void getAnnotations_shouldMapCampaignIdToQuestionUris() throws Exception {
-        Campaign campaign = new Campaign(Locale.ENGLISH);
-        campaign.setId(5L);
-        Question q1 = new Question(campaign);
-        q1.setId(11L);
-        Question q2 = new Question(campaign);
-        q2.setId(12L);
-        campaign.setQuestions(new ArrayList<>(List.of(q1, q2)));
-        IDAO dao = mock(IDAO.class);
-        when(dao.getCampaign(5L)).thenReturn(campaign);
-
-        campaignAnnotations.withDao(dao).getAnnotations(0, 10, null, false, Map.of("generatorId", "5"), null);
+    void getAnnotations_shouldMapCampaignIdToCampaignIdField() throws Exception {
+        campaignAnnotations.getAnnotations(0, 10, null, false, Map.of("generatorId", "5"), null);
 
         String query = capturedQuery();
-        assertTrue(query.contains("ANNOTATION_GENERATOR:(\"" + q1.getIdAsURI() + "\" \"" + q2.getIdAsURI() + "\")"), query);
+        assertTrue(query.contains("+(ANNOTATION_CAMPAIGN_ID:5)"), query);
+        assertFalse(query.contains("ANNOTATION_GENERATOR"), query);
+    }
+
+    /**
+     * @verifies map campaign title to campaign id field
+     */
+    @Test
+    void getAnnotations_shouldMapCampaignTitleToCampaignIdField() throws Exception {
+        Campaign match = new Campaign(Locale.ENGLISH);
+        match.setId(5L);
+        match.setTitle("Transkription Briefe");
+        Campaign other = new Campaign(Locale.ENGLISH);
+        other.setId(6L);
+        other.setTitle("Andere");
+        Campaign match2 = new Campaign(Locale.ENGLISH);
+        match2.setId(7L);
+        match2.setTitle("Briefe II");
+        IDAO dao = mock(IDAO.class);
+        when(dao.getAllCampaigns()).thenReturn(List.of(match, other, match2));
+
+        campaignAnnotations.withDao(dao).getAnnotations(0, 10, null, false, Map.of("campaign", "briefe"), null);
+
+        String query = capturedQuery();
+        assertTrue(query.contains("+(ANNOTATION_CAMPAIGN_ID:(5 7))"), query);
+        assertFalse(query.contains("ANNOTATION_GENERATOR"), query);
+    }
+
+    /**
+     * @verifies map null creator to missing creator id
+     */
+    @Test
+    void getAnnotations_shouldMapNullCreatorToMissingCreatorId() throws Exception {
+        comments.getAnnotations(0, 10, null, false, Map.of("creatorId", "NULL"), null);
+        String query = capturedQuery();
+        assertTrue(query.contains("-ANNOTATION_CREATOR_ID:[* TO *]"), query);
+        assertFalse(query.contains("ANNOTATION_CREATOR:"), query);
+    }
+
+    /**
+     * @verifies query question and creator id fields
+     */
+    @Test
+    void getAnnotations_shouldQueryQuestionAndCreatorIdFields() throws Exception {
+        campaignAnnotations.getAnnotations(0, 10, null, List.of(), List.of(11L), List.of(42L), null, null, null, false);
+        String query = capturedQuery();
+        assertTrue(query.contains("+ANNOTATION_QUESTION_ID:11"), query);
+        assertTrue(query.contains("+ANNOTATION_CREATOR_ID:42"), query);
+        assertFalse(query.contains("ANNOTATION_GENERATOR"), query);
+        assertFalse(query.contains("ANNOTATION_CREATOR:"), query);
+    }
+
+    /**
+     * @verifies combine several question and creator ids
+     */
+    @Test
+    void getAnnotationCount_shouldCombineSeveralQuestionAndCreatorIds() throws Exception {
+        campaignAnnotations.getAnnotationCount(null, null, List.of(11L, 12L), List.of(42L, 43L), null, null);
+        String query = capturedQuery();
+        assertTrue(query.contains("+ANNOTATION_QUESTION_ID:(11 12)"), query);
+        assertTrue(query.contains("+ANNOTATION_CREATOR_ID:(42 43)"), query);
+    }
+
+    /**
+     * @verifies query campaign id field
+     */
+    @Test
+    void campaignAnnotationsQuery_shouldQueryCampaignIdField() {
+        assertEquals("+DOCTYPE:ANNOTATION +ANNOTATION_CAMPAIGN_ID:[* TO *]", SolrAnnotationLister.campaignAnnotationsQuery());
     }
 
     /**
@@ -267,20 +331,131 @@ class SolrAnnotationListerTest extends AbstractTest {
         Campaign campaign = new Campaign(Locale.ENGLISH);
         campaign.setId(5L);
         assertEquals(List.of(), campaignAnnotations.getAnnotationsForCampaignAndWork(campaign, "PPN1"));
+        assertEquals(List.of(), campaignAnnotations.getAnnotationsForCampaignAndTarget(campaign, "PPN1", 3));
+        // questions without id do not count either
+        campaign.setQuestions(new ArrayList<>(List.of(new Question(campaign))));
+        assertEquals(List.of(), campaignAnnotations.getAnnotationsForCampaignAndWork(campaign, "PPN1"));
         verifyNoInteractions(index);
     }
 
     /**
-     * @verifies query question uris of campaign
+     * @verifies not return annotations of questions removed from the campaign
      */
     @Test
-    void getAnnotationsForCampaignAndTarget_shouldQueryQuestionUris() throws Exception {
+    void getAnnotationsForCampaignAndWork_shouldNotReturnAnnotationsOfRemovedQuestions() throws Exception {
+        Question q11 = question(5, 11);
+        Campaign campaign = q11.getOwner();
+        campaign.setQuestions(new ArrayList<>(List.of(q11)));
+        // annotation of question 12 of the same campaign; question 12 no longer belongs to the campaign
+        Comment source = new Comment();
+        source.setAnnotationId("orphan");
+        source.setText("verwaist");
+        source.setTarget(DataManager.getInstance().getConfiguration().getRestApiUrl() + "records/PPN1/");
+        source.setTargetPI("PPN1");
+        WebAnnotation wa = converter.getAsWebAnnotation(source);
+        wa.setGenerator(new Agent(question(5, 12).getIdAsURI(), AgentType.SOFTWARE, null));
+        SolrDocument doc = new SolrDocument();
+        doc.setField(AnnotationIndexFields.ANNOTATION_JSON, converter.getMapper().writeValueAsString(wa));
+        doc.setField(AnnotationIndexFields.ANNOTATION_CAMPAIGN_ID, 5L);
+        doc.setField(AnnotationIndexFields.ANNOTATION_QUESTION_ID, 12L);
+        doc.setField(AnnotationIndexFields.PI_TOPSTRUCT, "PPN1");
+        SolrDocumentList hits = new SolrDocumentList();
+        hits.add(doc);
+        QueryResponse hitResponse = mock(QueryResponse.class);
+        when(hitResponse.getResults()).thenReturn(hits);
+        // the index delivers the document to every query that does not restrict the question id
+        when(index.search(argThat(q -> q != null && !q.contains("ANNOTATION_QUESTION_ID:")), anyInt(), anyInt(), any(), any(), anyList(), any(),
+                any())).thenReturn(hitResponse);
+
+        List<CrowdsourcingAnnotation> list = campaignAnnotations.getAnnotationsForCampaignAndWork(campaign, "PPN1");
+
+        assertTrue(list.isEmpty(), "annotation of removed question must not be listed: " + list);
+        String query = capturedQuery();
+        assertTrue(query.contains("+ANNOTATION_QUESTION_ID:11"), query);
+    }
+
+    /**
+     * @verifies query ids of all current questions
+     */
+    @Test
+    void getAnnotationsForCampaignAndTarget_shouldQueryIdsOfAllCurrentQuestions() throws Exception {
+        Question q11 = question(5, 11);
+        Campaign campaign = q11.getOwner();
+        Question q12 = new Question(campaign);
+        q12.setId(12L);
+        campaign.setQuestions(new ArrayList<>(List.of(q11, new Question(campaign), q12)));
+        campaignAnnotations.getAnnotationsForCampaignAndTarget(campaign, "PPN1", 3);
+        String query = capturedQuery();
+        assertTrue(query.contains("+ANNOTATION_QUESTION_ID:(11 12)"), query);
+        assertTrue(query.contains("+ORDER:3"), query);
+    }
+
+    /**
+     * @verifies return empty for campaign without id
+     */
+    @Test
+    void getAnnotationsForCampaignAndWork_shouldReturnEmptyForCampaignWithoutId() throws Exception {
+        Campaign campaign = new Campaign(Locale.ENGLISH);
+        assertEquals(List.of(), campaignAnnotations.getAnnotationsForCampaignAndWork(campaign, "PPN1"));
+        assertEquals(List.of(), campaignAnnotations.getAnnotationsForCampaignAndWork(null, "PPN1"));
+        verifyNoInteractions(index);
+    }
+
+    /**
+     * @verifies query question id of campaign
+     */
+    @Test
+    void getAnnotationsForCampaignAndTarget_shouldQueryQuestionId() throws Exception {
         Question q = question(5, 11);
         q.getOwner().setQuestions(new ArrayList<>(List.of(q)));
         campaignAnnotations.getAnnotationsForCampaignAndTarget(q.getOwner(), "PPN1", 3);
         String query = capturedQuery();
-        assertTrue(query.contains("+ANNOTATION_GENERATOR:(\"" + q.getIdAsURI() + "\")"), query);
+        assertTrue(query.contains("+ANNOTATION_QUESTION_ID:11"), query);
+        assertFalse(query.contains("ANNOTATION_GENERATOR"), query);
         assertTrue(query.contains("+ORDER:3"), query);
+    }
+
+    /**
+     * @verifies find annotations of user with creator uri of other host
+     */
+    @Test
+    void getAllAnnotationsForUserStrict_shouldFindAnnotationsWithCreatorUriOfOtherHost() throws Exception {
+        Comment comment = new Comment();
+        comment.setAnnotationId("c-foreign");
+        comment.setText("fremd");
+        comment.setTarget(DataManager.getInstance().getConfiguration().getRestApiUrl() + "records/PPN1/pages/2/canvas/");
+        comment.setTargetPI("PPN1");
+        WebAnnotation wa = converter.getAsWebAnnotation(comment);
+        wa.setCreator(new Agent(URI.create("https://other-host.example.org/viewer/api/v1/users/42/"), AgentType.PERSON, null));
+        SolrDocument doc = new SolrDocument();
+        doc.setField(AnnotationIndexFields.ANNOTATION_JSON, converter.getMapper().writeValueAsString(wa));
+        doc.setField(AnnotationIndexFields.ANNOTATION_CREATOR_ID, 42L);
+        doc.setField(AnnotationIndexFields.PI_TOPSTRUCT, "PPN1");
+        SolrDocumentList hits = new SolrDocumentList();
+        hits.add(doc);
+        QueryResponse hitResponse = mock(QueryResponse.class);
+        when(hitResponse.getResults()).thenReturn(hits);
+        // the index only answers the query on the creator id
+        when(index.search(contains("+ANNOTATION_CREATOR_ID:42"), anyInt(), anyInt(), any(), any(), anyList(), any(), any())).thenReturn(hitResponse);
+
+        List<Comment> list = comments.getAllAnnotationsForUserStrict(42L);
+
+        assertEquals(1, list.size());
+        assertEquals("fremd", list.get(0).getText());
+        assertFalse(capturedQuery().contains("ANNOTATION_CREATOR:"));
+    }
+
+    /**
+     * @verifies query creator id
+     */
+    @Test
+    void getNumRecordsWithAnnotations_shouldQueryCreatorId() throws Exception {
+        when(index.searchFacetsAndStatistics(anyString(), any(), anyList(), anyInt(), any(Boolean.class))).thenReturn(mock(QueryResponse.class));
+        comments.getNumRecordsWithAnnotations(42L);
+        ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
+        verify(index).searchFacetsAndStatistics(query.capture(), any(), anyList(), eq(1), eq(false));
+        assertTrue(query.getValue().contains("+ANNOTATION_CREATOR_ID:42"), query.getValue());
+        assertFalse(query.getValue().contains("ANNOTATION_CREATOR:"), query.getValue());
     }
 
     /**
@@ -338,7 +513,9 @@ class SolrAnnotationListerTest extends AbstractTest {
         verify(index).search(anyString(), eq(0), eq(5), sort.capture(), any(), anyList(), any(), any());
         assertEquals("DATEUPDATED", sort.getValue().get(0).getOne());
         assertEquals("desc", sort.getValue().get(0).getTwo());
-        assertTrue(capturedQuery().contains("ANNOTATION_CREATOR:\"" + DataManager.getInstance().getConfiguration().getRestApiUrl() + "users/3\""));
+        String query = capturedQuery();
+        assertTrue(query.contains("+ANNOTATION_CREATOR_ID:3"), query);
+        assertFalse(query.contains("ANNOTATION_CREATOR:"), query);
     }
 
     /**
