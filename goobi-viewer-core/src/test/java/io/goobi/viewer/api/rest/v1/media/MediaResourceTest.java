@@ -29,6 +29,7 @@ import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 
 /**
@@ -37,8 +38,8 @@ import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
  */
 class MediaResourceTest extends AbstractRestApiTest {
 
-    private static final Object PI = "02008070428708";
-    private static final String FILENAME = "00000032";
+    private static final Object PI = MediaTestRecords.AV_PI;
+    private static final String FILENAME = "ton";
     private static final Object MIMETYPE = "mpeg3";
 
     /**

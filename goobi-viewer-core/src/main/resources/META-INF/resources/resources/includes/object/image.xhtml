@@ -11,14 +11,15 @@
         <div
             jsf:id="mainImage"
             class="view-object__image-map"
-            rendered="#{activeDocumentBean.viewManager.currentPage.accessPermissionImage}"
+            jsf:rendered="#{activeDocumentBean.viewManager.currentPage.accessPermissionImage}"
             data-image="zoomable"
             data-image-view-mode="#{activeDocumentBean.viewManager.pageNavigation.name().toLowerCase()}"
             data-image-show-navigator="#{configurationBean.showImageNavigator(navigationHelper.currentPage, activeDocumentBean.viewManager)}"
             data-allow-download="#{activeDocumentBean.viewManager.currentPage.accessPermissionImageDownload}"
             data-allow-zoom="#{activeDocumentBean.viewManager.currentPage.accessPermissionImageZoom}"
             data-max-zoom="#{activeDocumentBean.viewManager.currentPage.getMaxImageZoom(navigationHelper.currentPageType)}"
-            data-download-filename="#{activeDocumentBean.viewManager.currentPage.fileNameBase}.jpg">
+            data-download-filename="#{activeDocumentBean.viewManager.currentPage.fileNameBase}.jpg"
+            data-label-viewer="#{msg.viewImage}#{empty activeDocumentBean.titleBarLabel ? '' : ': '.concat(activeDocumentBean.titleBarLabel)}">
             <div
                 id="mainImageData"
                 class="d-none">
@@ -53,12 +54,12 @@
         <div
             jsf:id="mainImageForbidden"
             class="view-object__image-map"
-            rendered="#{!activeDocumentBean.viewManager.currentPage.accessPermissionImage}">
+            jsf:rendered="#{!activeDocumentBean.viewManager.currentPage.accessPermissionImage}">
             <div class="view-object__access-denied">
                 <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale) != null}">
                     <img
                         src="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale)}"
-                        alt="access denied" />
+                        alt="#{msg.errHttp403Title}" />
                 </ui:fragment>
                 <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.getAccessDeniedImageUrl(navigationHelper.locale) == null}">
                     <h:outputText

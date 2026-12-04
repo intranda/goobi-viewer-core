@@ -70,14 +70,14 @@ public class OpenIdProvider extends HttpAuthenticationProvider {
     public static final String TYPE_OPENID = "openId";
 
     /** Reusable Random object. */
-    private Random random = new SecureRandom();
+    private final Random random = new SecureRandom();
 
     /** OAuth discovery URI. */
     private String discoveryUri;
     /** OAuth client ID. */
-    private String clientId;
+    private final String clientId;
     /** OAuth client secret. */
-    private String clientSecret;
+    private final String clientSecret;
     /** Token endpoint URI. */
     private String tokenEndpoint;
     /** OpenID servlet URI. Not to be confused with <code>HttpAuthenticationProvider.redirectUrl</code> */
@@ -108,7 +108,7 @@ public class OpenIdProvider extends HttpAuthenticationProvider {
     /**
      * Locks to be opened once login is completed.
      */
-    private Object responseLock = new Object();
+    private final Object responseLock = new Object();
 
     /**
      * Creates a new OpenIdProvider instance.

@@ -14,79 +14,139 @@ const info = {
     ],
 };
 
-describe('viewerJS.cardCatalog stage ownership', function () {
-    test('should not open a stale image after leaving the stage', async function () {
-        document.body.innerHTML = '<div id="ccStageViewer"></div>';
-        cardCatalog.config = { osdScriptUrl: '/osd.js', msg: {} };
-        cardCatalog.$content = jQuery('<div>');
-        const original = window.OpenSeadragon;
-        window.OpenSeadragon = jest.fn();
-        let finishLoading;
-        jest.spyOn(cardCatalog, 'loadOpenSeadragon').mockImplementation(
-            () =>
-                new Promise((resolve) => {
-                    finishLoading = resolve;
-                })
-        );
-        cardCatalog.showStageImage({ imageUrl: '/iiif/full/!400,400/0/default.jpg', label: 'Old image' });
-        cardCatalog.resetContent();
-        finishLoading();
-        await Promise.resolve();
-        expect(window.OpenSeadragon).not.toHaveBeenCalled();
-        window.OpenSeadragon = original;
-        cardCatalog.config = null;
-        document.body.innerHTML = '';
-        jest.restoreAllMocks();
-    });
-});
-
-describe('viewerJS.cardCatalog stage image source', function () {
+describe('viewerJS.cardCatalog stage image', function () {
     const imageUrl = 'https://viewer.example/api/v1/records/c1/representative/full/!1200,1200/0/default.jpg';
-    const imageId = 'https://viewer.example/api/v1/records/c1/files/images/c1.png';
-    let originalOpenSeadragon;
+    const infoUrl = 'https://viewer.example/api/v1/records/c1/representative/info.json';
+    const info = {
+        '@context': 'http://iiif.io/api/image/2/context.json',
+        '@id': 'https://viewer.example/api/v1/records/c1/files/images/c1.tif',
+        width: 2192,
+        height: 3306,
+        tiles: [{ width: 512, height: 512, scaleFactors: [1, 32] }],
+    };
+    let originalImageView;
     let originalFetch;
+    let views;
+
+    function createView(config) {
+        const view = {
+            config,
+            load: jest.fn().mockResolvedValue({}),
+            close: jest.fn(),
+            openseadragon: { destroy: jest.fn(), forceResize: jest.fn() },
+        };
+        views.push(view);
+        return view;
+    }
+
+    async function settle() {
+        for (let i = 0; i < 10; i++) {
+            await Promise.resolve();
+        }
+    }
 
     beforeEach(function () {
         document.body.innerHTML = '<div id="ccStageViewer"></div>';
-        cardCatalog.config = { osdScriptUrl: '/osd.js', msg: {} };
+        cardCatalog.config = { msg: {} };
         cardCatalog.$content = jQuery('<div>');
         cardCatalog.stageViewer = null;
-        originalOpenSeadragon = window.OpenSeadragon;
+        views = [];
+        originalImageView = window.ImageView;
         originalFetch = global.fetch;
-        window.OpenSeadragon = jest.fn(() => ({ addOnceHandler: jest.fn(), destroy: jest.fn() }));
-        jest.spyOn(cardCatalog, 'loadOpenSeadragon').mockResolvedValue();
+        window.ImageView = { Image: jest.fn(createView) };
+        global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(info) });
     });
 
     afterEach(function () {
         cardCatalog.stageViewer = null;
-        window.OpenSeadragon = originalOpenSeadragon;
+        window.ImageView = originalImageView;
         global.fetch = originalFetch;
         cardCatalog.config = null;
         document.body.innerHTML = '';
         jest.restoreAllMocks();
     });
 
-    async function showWithInfo(info) {
-        global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(info) });
+    test('should load the fetched image information into an image view on the stage element', async function () {
         cardCatalog.showStageImage({ imageUrl, label: 'Card' });
-        for (let i = 0; i < 10; i++) {
-            await Promise.resolve();
-        }
-    }
+        await settle();
 
-    test('should open an untiled image as one zoomable image instead of passing its empty tile list to OpenSeadragon', async function () {
-        await showWithInfo({ '@id': imageId, width: 700, height: 813, sizes: [{ width: 2147483647, height: 2147483647 }], tiles: [] });
-
-        expect(global.fetch).toHaveBeenCalledWith('https://viewer.example/api/v1/records/c1/representative/info.json');
-        expect(window.OpenSeadragon).toHaveBeenCalledWith(expect.objectContaining({ tileSources: [{ type: 'image', url: imageId + '/full/max/0/default.jpg' }] }));
+        expect(global.fetch).toHaveBeenCalledWith(infoUrl);
+        expect(window.ImageView.Image).toHaveBeenCalledTimes(1);
+        expect(views[0].config.element).toBe(document.getElementById('ccStageViewer'));
+        expect(views[0].load).toHaveBeenCalledWith(info);
+        expect(cardCatalog.stageViewer).toBe(views[0]);
     });
 
-    test('should pass the information of a tiled image to OpenSeadragon without loading it a second time', async function () {
-        const info = { '@id': imageId, width: 2192, height: 3306, tiles: [{ width: 512, height: 512, scaleFactors: [1, 32] }] };
+    test('should show the whole card and zoom on click instead of the image view defaults', async function () {
+        cardCatalog.showStageImage({ imageUrl, label: 'Card' });
+        await settle();
 
-        await showWithInfo(info);
+        expect(views[0].config.openseadragon).toEqual(
+            expect.objectContaining({
+                homeFillsViewer: false,
+                showNavigationControl: false,
+                gestureSettingsMouse: { clickToZoom: true, dblClickToZoom: true },
+            })
+        );
+    });
 
-        expect(window.OpenSeadragon).toHaveBeenCalledWith(expect.objectContaining({ tileSources: [info] }));
+    test('should replace the image view of the previous card with a new one', async function () {
+        cardCatalog.showStageImage({ imageUrl, label: 'Card 1' });
+        await settle();
+        cardCatalog.showStageImage({ imageUrl, label: 'Card 2' });
+        await settle();
+
+        expect(views).toHaveLength(2);
+        expect(views[0].close).toHaveBeenCalled();
+        expect(views[0].openseadragon.destroy).toHaveBeenCalled();
+        expect(cardCatalog.stageViewer).toBe(views[1]);
+    });
+
+    test('should not open a stale image after leaving the stage', async function () {
+        let finishLoading;
+        global.fetch = jest.fn(
+            () =>
+                new Promise((resolve) => {
+                    finishLoading = resolve;
+                })
+        );
+        cardCatalog.showStageImage({ imageUrl, label: 'Old image' });
+        cardCatalog.resetContent();
+        finishLoading({ ok: true, json: () => Promise.resolve(info) });
+        await settle();
+
+        expect(window.ImageView.Image).not.toHaveBeenCalled();
+    });
+
+    test('should fall back to a plain image when the image view cannot open the image', async function () {
+        window.ImageView.Image = jest.fn((config) => {
+            const view = createView(config);
+            view.load = jest.fn().mockRejectedValue(new Error('open failed'));
+            return view;
+        });
+        cardCatalog.showStageImage({ imageUrl, label: 'Card' });
+        await settle();
+
+        expect(views[0].close).toHaveBeenCalled();
+        expect(cardCatalog.stageViewer).toBeNull();
+        expect(document.querySelector('#ccStageViewer img').getAttribute('src')).toBe(imageUrl);
+    });
+
+    test('should fall back to a plain image when the image information cannot be loaded', async function () {
+        global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 404 });
+        cardCatalog.showStageImage({ imageUrl, label: 'Card' });
+        await settle();
+
+        expect(window.ImageView.Image).not.toHaveBeenCalled();
+        expect(document.querySelector('#ccStageViewer img').getAttribute('src')).toBe(imageUrl);
+    });
+
+    test('should show a plain image when the image view script is not loaded', function () {
+        delete window.ImageView;
+        cardCatalog.showStageImage({ imageUrl, label: 'Card' });
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(document.querySelector('#ccStageViewer img').getAttribute('src')).toBe(imageUrl);
     });
 });
 

@@ -48,10 +48,23 @@
     <fulltextCrowdsourcingFolder>fulltext_crowd</fulltextCrowdsourcingFolder>
 	<!-- wcFolder: contains TEI word coordinate files -->
 	<wcFolder>wc</wcFolder>
+
+	<!-- altoLayoutTags: maps ALTO <LayoutTag> labels to fulltext markup (test values differ from code defaults) -->
+	<altoLayoutTags printedLabel="gr_printed_test">
+		<group key="test_marks" styleClass="test-marks" />
+		<wordTag label="gr_unterstrichen" styleClass="test-underline" type="underline" group="test_marks" />
+		<annotationTag label="gr_jacob_grimm" styleClass="test-jacob" name="Jacob (test)" />
+		<annotationTag label="gr_wilhelm_grimm_test" styleClass="test-wilhelm" />
+		<wordTag label="gr_durchgestrichen" styleClass="test-strike" type="strikethrough" group="test_marks" />
+		<wordTag label="test_angestrichen" type="mark" />
+		<annotationTag label="gr_jacob_oder_wilhelm_grimm" name="ADDRESS" />
+	</altoLayoutTags>
 	<!-- teiFolder: contains TEI metadata/fulltext files -->
 	<teiFolder>tei</teiFolder>
 	<!-- cmdiFolder: contains CMDI metadata/fulltext files -->
 	<cmdiFolder>cmdi</cmdiFolder>
+	<!-- transcriptFolder: contains JSON transcript files (e.g. of podcast episodes) -->
+	<transcriptFolder>transcript</transcriptFolder>
     <!-- annotationFolder: contains JSON files of annotations for indexing -->
     <annotationFolder>annotations</annotationFolder>
 	<!-- hotfolder: defines the hotfolder from the solr Indexer for indexing 
@@ -377,6 +390,7 @@
 			in the PageType enum. Sub-elements must have the same names as the enum values. -->
 		<pageTypes>
 			<viewImage>viewImage_value</viewImage>
+			<viewFullscreen useImmersive="alto">fullscreen</viewFullscreen>
 		</pageTypes>
 
         <!-- recordTargetPageTypes: Overrides the default target view URL for given publication types.
@@ -452,7 +466,7 @@
             <filter>filter_CMS_TEXT_ALL</filter>
 		</filters>
 		<!-- @enabled: if false, the option to sort search hits is hidden (since 2.0) -->
-        <sorting enabled="false">
+        <sorting enabled="false" emptySearchSort="!SORT_DATEUPDATED">
             <!-- field: Fields used for sorting. Fields must be configured as 'multiValued="false"' in the Solr schema. Multiple (escaped) semicolon-separated
                 fields can be used for  hierarchical sorting (e.g. <luceneField>SORT_FIELD1\;SORT_FIELD2\;SORT_FIELD3</luceneField>). -->
             <field>RELEVANCE</field>
@@ -470,6 +484,10 @@
                 <field>!BOOL_PRIORITIZE</field>
             </static>
 		</sorting>
+		<boosting enabled="true" factor="15.5" groupCooccurrence="true" groupCooccurrenceWeight="100.0">
+			<field weight="10">MD_TITLE</field>
+			<field weight="2" condition="ISANCHOR:true">MD_AUTHOR</field>
+		</boosting>
 		<facets style="combined">
 			<template name="_DEFAULT">
 				<field type="hierarchical" initialElementNumber=" 4" priorityValues="collection2;collection1" descriptionKey="facet_description_dc" alwaysApplyToUnfilteredHits="true">DC</field>
@@ -734,7 +752,7 @@
 					<param type="field" key="MD_CREATOR" />
 				</metadata>
 				<fold/>
-				<metadata label="MD_CATALOGIDSOURCE" value="LINK_CATALOGIDSOURCE" separator="; " topstructOnly="true">
+				<metadata label="MD_CATALOGIDSOURCE" value="LINK_CATALOGIDSOURCE" separator="; " topstructOnly="true" icon="IconInfoCircleFilled">
 					<param type="field" key="MD_CATALOGIDSOURCE" />
 					<param type="field" key="MD_CATALOGIDSOURCE" />
 				</metadata>
@@ -761,7 +779,7 @@
                     <param type="field" key="MD_CITATION_CATALOGUE" value="MASTERVALUE_CITATION_CATALOGUE" />
                     <param type="field" key="MD_CITATION_ILLUSTRATION" value="MASTERVALUE_CITATION_ILLUSTRATION" />
                     <param type="field" key="MD_VALUE" value="MASTERVALUE_CITATION_LINKTORECORD" condition="PI:{0}" />
-                    <metadata label="MD_ARTIST" value="MASTERVALUE_WIKINORM" sortField="SORT_NAME" singleString="false" group="true">
+                    <metadata label="MD_ARTIST" value="MASTERVALUE_WIKINORM" sortField="SORT_NAME" singleString="false" group="true" icon="user" iconFilled="true">
                         <param type="field" key="MD_NAME" />
                         <param type="field" key="MD_MATERIAL" />
                         <param type="field" key="MD_STARTDATE" />
@@ -960,6 +978,13 @@
                 <field>NORM_NAME</field>
             </template>
         </normdataList>
+
+        <authorityData>
+            <allowedHosts>
+                <host>d-nb.info</host>
+                <host>normdata.example.org</host>
+            </allowedHosts>
+        </authorityData>
 
 
 		<!-- browsingMenu: configuration of the browsing section (Stoebern) -->
@@ -1511,6 +1536,7 @@
            <!-- If @use is 'true' add a Access-Control-Allow-Origin Header with this value to all REST-api calls
                 referencing the @CORSBinding annotation -->        
            <cors enabled="true">*</cors>
+           <maxResultRows>1500</maxResultRows>
 	</webapi>
 
     <embedding>
@@ -1623,8 +1649,10 @@
     <activeMQ enabled="true" numberOfParallelMessages="2"/>
 
     <!-- settings for the developer backend page, allowing the download of instance-specific data for development purposes
-    and publishing the theme git repository to the viewer instance -->
-    <developer>
+    and publishing the theme git repository to the viewer instance.
+    The <developer> element cannot be changed through the config editor; edit it on the server.
+    developer/@enabled: If true, the developer page and its actions are available to superusers. Default is false. -->
+    <developer enabled="true">
         <!-- these scripts utilize a variable system using '{xyz}' expressions representing values from the viewer configuration file. The following variables are used:
         {config-folder-path}: The path to the viewer configuration folder, usually '/opt/digiverso/viewer/config/'
         {theme-path}: The path given by the configuration in viewer/theme/rootPath

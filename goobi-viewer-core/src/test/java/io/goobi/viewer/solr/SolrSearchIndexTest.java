@@ -24,7 +24,13 @@ package io.goobi.viewer.solr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,17 +41,28 @@ import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.SolrClient;
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrRequest.METHOD;
+import org.apache.solr.client.solrj.SolrServerException;
+import org.apache.solr.client.solrj.impl.BaseHttpSolrClient.RemoteSolrException;
 import org.apache.solr.client.solrj.response.FieldStatsInfo;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
+import org.apache.solr.common.params.SolrParams;
+import org.apache.solr.common.util.NamedList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.StringPair;
 
 class SolrSearchIndexTest extends AbstractSolrEnabledTest {
@@ -354,5 +371,123 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
         assertEquals(209, rows.getJSONArray(0).getInt(4));
         assertEquals(JSONObject.NULL, rows.get(2));
         assertEquals(JSONObject.NULL, rows.get(3));
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies pass local params unchanged
+     */
+    @Test
+    void searchWithLocalParams_shouldPassLocalParamsUnchanged() throws Exception {
+        SolrQuery query = new SolrQuery("*:*");
+        query.addFilterQuery("{!term f=" + SolrConstants.PI_TOPSTRUCT + " v=$pi}");
+        query.addFilterQuery("{!term f=" + SolrConstants.DOCTYPE + " v=$doctype}");
+        query.set("pi", PI_KLEIUNIV);
+        query.set("doctype", "PAGE");
+        query.setRows(5);
+        query.setFields(SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE);
+
+        SolrDocumentList result = DataManager.getInstance().getSearchIndex().searchWithLocalParams(query);
+        assertFalse(result.isEmpty());
+        assertTrue(result.getNumFound() > 5);
+        assertEquals(5, result.size());
+        for (SolrDocument doc : result) {
+            assertEquals(PI_KLEIUNIV, doc.getFirstValue(SolrConstants.PI_TOPSTRUCT));
+            assertEquals("PAGE", doc.getFirstValue(SolrConstants.DOCTYPE));
+        }
+        assertEquals("{!term f=" + SolrConstants.PI_TOPSTRUCT + " v=$pi}", query.getFilterQueries()[0]);
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies not expand macros in parameter values
+     */
+    @Test
+    void searchWithLocalParams_shouldNotExpandMacrosInParameterValues() throws Exception {
+        SolrQuery query = new SolrQuery("*:*");
+        query.addFilterQuery("{!term f=" + SolrConstants.PI + " v=$pi}");
+        query.set("pi", "${unknown:" + PI_KLEIUNIV + "}");
+        query.setRows(1);
+
+        assertTrue(DataManager.getInstance().getSearchIndex().searchWithLocalParams(query).isEmpty());
+        query.set("pi", PI_KLEIUNIV);
+        assertEquals(1, DataManager.getInstance().getSearchIndex().searchWithLocalParams(query).getNumFound());
+        query.set("pi", "${pi}");
+        assertTrue(DataManager.getInstance().getSearchIndex().searchWithLocalParams(query).isEmpty());
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies send expand macros false without changing the given query
+     */
+    @Test
+    void searchWithLocalParams_shouldSendExpandMacrosFalseWithoutChangingTheGivenQuery() throws Exception {
+        SolrClient client = mock(SolrClient.class);
+        QueryResponse response = mock(QueryResponse.class);
+        when(response.getResults()).thenReturn(new SolrDocumentList());
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenReturn(response);
+        SolrQuery query = new SolrQuery("{!cache=false}*:*");
+        query.addFilterQuery("{!term cache=false f=PI v=$pi}");
+        query.set("pi", "${x}");
+
+        new SolrSearchIndex(client).searchWithLocalParams(query);
+
+        ArgumentCaptor<SolrParams> captor = ArgumentCaptor.forClass(SolrParams.class);
+        verify(client).query(captor.capture(), any(METHOD.class));
+        assertEquals("false", captor.getValue().get("expandMacros"));
+        assertEquals("{!cache=false}*:*", captor.getValue().get("q"));
+        assertEquals("{!term cache=false f=PI v=$pi}", captor.getValue().get("fq"));
+        assertEquals("${x}", captor.getValue().get("pi"));
+        assertNull(query.get("expandMacros"));
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies throw if solr returns partial results
+     */
+    @Test
+    void searchWithLocalParams_shouldThrowIfSolrReturnsPartialResults() throws Exception {
+        SolrClient client = mock(SolrClient.class);
+        QueryResponse response = mock(QueryResponse.class);
+        SolrDocumentList results = new SolrDocumentList();
+        when(response.getResults()).thenReturn(results);
+        NamedList<Object> header = new NamedList<>();
+        header.add("partialResults", Boolean.TRUE);
+        Mockito.doReturn(header).when(response).getResponseHeader();
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenReturn(response);
+        SolrSearchIndex searchIndex = new SolrSearchIndex(client);
+        SolrQuery query = new SolrQuery("*:*");
+
+        assertThrows(IndexUnreachableException.class, () -> searchIndex.searchWithLocalParams(query));
+        header.setVal(0, Boolean.FALSE);
+        assertEquals(results, searchIndex.searchWithLocalParams(query));
+    }
+
+    /**
+     * @see SolrSearchIndex#searchWithLocalParams(SolrQuery)
+     * @verifies throw generic message if solr unreachable
+     */
+    @Test
+    void searchWithLocalParams_shouldThrowGenericMessageIfSolrUnreachable() throws Exception {
+        SolrClient client = mock(SolrClient.class);
+        SolrServerException cause = new SolrServerException("Server refused connection at: http://secret-host:8983/solr/current");
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenThrow(cause);
+        SolrSearchIndex searchIndex = new SolrSearchIndex(client);
+        SolrQuery query = new SolrQuery("*:*");
+
+        IndexUnreachableException e = assertThrows(IndexUnreachableException.class, () -> searchIndex.searchWithLocalParams(query));
+        assertFalse(e.getMessage().contains("secret-host"));
+        assertEquals(cause, e.getCause());
+
+        SolrServerException noMessage = new SolrServerException((String) null);
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenThrow(noMessage);
+        assertThrows(IndexUnreachableException.class, () -> searchIndex.searchWithLocalParams(query));
+
+        RemoteSolrException remote = new RemoteSolrException("http://secret-host:8983/solr/current", 400, "org.apache.solr.search.SyntaxError: ${fn}",
+                null);
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenThrow(remote);
+        PresentationException pe = assertThrows(PresentationException.class, () -> searchIndex.searchWithLocalParams(query));
+        assertFalse(pe.getMessage().contains("secret-host"));
+        assertFalse(pe.getMessage().contains("${fn}"));
     }
 }

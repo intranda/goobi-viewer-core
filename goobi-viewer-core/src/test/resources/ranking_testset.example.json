@@ -1,0 +1,46 @@
+[
+  {
+    "id": "title-match-orders-sensibly",
+    "description": "Baseline relevance case: a plain keyword search returns a stable relative ordering of two known records. Replace the PIs and query with a customer-judged case.",
+    "query": "MD_TITLE:example",
+    "sort": "RELEVANCE",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "expectedOrder": ["PI_THAT_SHOULD_RANK_HIGHER", "PI_THAT_SHOULD_RANK_LOWER"]
+  },
+  {
+    "id": "anchor-title-beats-work-title",
+    "description": "Conditional boost: with condition=ISANCHOR:true, an anchor whose title matches must rank above an ordinary work whose title matches equally. Remove the condition and the ordering should no longer be guaranteed.",
+    "query": "MD_TITLE:zeitschrift",
+    "sort": "RELEVANCE",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "boosting": {
+      "enabled": true,
+      "factor": 10.0,
+      "fields": [
+        { "field": "MD_TITLE", "weight": 1.0 },
+        { "field": "MD_TITLE", "weight": 3.0, "condition": "ISANCHOR:true" }
+      ]
+    },
+    "expectedOrder": ["PI_OF_THE_ANCHOR", "PI_OF_A_WORK"]
+  },
+  {
+    "id": "series-head-beats-member",
+    "description": "Conditional boost for loose (GROUPID_*) hierarchies: with condition=DOCTYPE:GROUP the series head ranks above its members.",
+    "query": "MD_TITLE:hauptstrasse",
+    "sort": "RELEVANCE",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "boosting": {
+      "enabled": true,
+      "factor": 10.0,
+      "fields": [
+        { "field": "MD_TITLE", "weight": 1.0 },
+        { "field": "MD_TITLE", "weight": 3.0, "condition": "DOCTYPE:GROUP" }
+      ]
+    },
+    "expectedOrder": ["PI_OF_THE_SERIES_GROUP_DOC", "PI_OF_A_SERIES_MEMBER"],
+    "mustContainTopK": { "k": 10, "pis": ["PI_OF_THE_SERIES_GROUP_DOC"] }
+  }
+]

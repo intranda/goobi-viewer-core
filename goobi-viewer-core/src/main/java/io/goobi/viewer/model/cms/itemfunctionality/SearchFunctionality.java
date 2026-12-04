@@ -50,6 +50,7 @@ import io.goobi.viewer.model.maps.GeoMap;
 import io.goobi.viewer.model.search.FilterQueryParser;
 import io.goobi.viewer.model.search.SearchFacets;
 import io.goobi.viewer.model.search.SearchFilter;
+import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.search.SearchInterface;
 import io.goobi.viewer.model.urlresolution.ViewHistory;
 import io.goobi.viewer.model.urlresolution.ViewerPath;
@@ -67,7 +68,8 @@ public class SearchFunctionality implements Functionality, SearchInterface {
 
     private static final String ERROR_SEARCHBEAN_NULL = "Cannot search: SearchBean is null";
 
-    private SearchBean searchBean = BeanUtils.getSearchBean();
+    // Looked up lazily: outside of JSF without session the lookup returns null, which must not stick to this instance
+    private SearchBean searchBean = null;
 
     /**
      * The current page of the search result list
@@ -201,7 +203,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
      */
     private String getCompleteFilterString(String subtheme) {
 
-        String filterString = new FilterQueryParser().getFilterQuery(searchBean.getHttpRequest()).map(queryFilter -> {
+        String filterString = new FilterQueryParser().getFilterQuery(getSearchBean().getHttpRequest()).map(queryFilter -> {
             String pageQuery = getPageFacetString();
             if (StringUtils.isNotBlank(pageQuery)) {
                 return "+(%s) +(%s)".formatted(queryFilter, pageQuery);
@@ -266,7 +268,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
      */
     public String getUrlSuffix(String solrSortFields) {
         StringBuilder sb = new StringBuilder();
-        sb.append(solrSortFields).append("/");
+        sb.append(SearchHelper.encodeSortStringForUrl(solrSortFields)).append("/");
         sb.append(getFacetString()).append("/");
         return sb.toString();
     }
@@ -296,6 +298,9 @@ public class SearchFunctionality implements Functionality, SearchInterface {
      * @return the SearchBean used by this search functionality
      */
     public SearchBean getSearchBean() {
+        if (searchBean == null) {
+            searchBean = BeanUtils.getSearchBean();
+        }
         return searchBean;
     }
 
@@ -404,7 +409,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
         path = ViewerPathBuilder.resolve(path, getActiveContext());
         path = ViewerPathBuilder.resolve(path, queryString);
         path = ViewerPathBuilder.resolve(path, Integer.toString(getPageNo()));
-        path = ViewerPathBuilder.resolve(path, getSortString());
+        path = ViewerPathBuilder.resolve(path, getSortStringEncoded());
         path = ViewerPathBuilder.resolve(path, getFacetString());
         return path;
     }
@@ -458,7 +463,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
         path = path.resolve(getActiveContext());
         path = path.resolve(getQueryString());
         path = path.resolve(Integer.toString(getPageNo()));
-        path = path.resolve(getSortString());
+        path = path.resolve(getSortStringEncoded());
         path = path.resolve(facetString);
         return path.toString();
     }

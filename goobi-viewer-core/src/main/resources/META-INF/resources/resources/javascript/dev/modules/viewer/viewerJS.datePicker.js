@@ -68,6 +68,129 @@ var viewerJS = (function (viewer) {
         dc.classList.toggle('--hide-last-row', allNextMonth);
     }
 
+    const _otherMonth = ':not(.prevMonthDay):not(.nextMonthDay)';
+
+    /**
+     * @param {Element} el element to test
+     * @returns {boolean} true for a day of the shown month that has data and can be opened
+     */
+    function _isDataDay(el) {
+        return Boolean(el?.matches?.(`.flatpickr-day.-has-data-${_otherMonth}`));
+    }
+
+    function _dataDays(container) {
+        return [...container.querySelectorAll(`.flatpickr-day.-has-data-${_otherMonth}`)];
+    }
+
+    /**
+     * Makes the given day the one day of the calendar that the Tab key reaches.
+     *
+     * @param {Element} container calendar container of the flatpickr instance
+     * @param {Element} day day element that becomes the tab stop
+     */
+    function _setDayTabStop(container, day) {
+        container.querySelectorAll('.flatpickr-day').forEach((d) => d.setAttribute('tabindex', d === day ? '0' : '-1'));
+    }
+
+    /**
+     * Turns the days with data of the shown month into buttons and picks the tab stop: the current issue, otherwise the first day with
+     * data. Runs again after every month change, because flatpickr renders the days anew.
+     *
+     * @param {Object} fp flatpickr instance of an inline calendar
+     */
+    function _updateDayFocus(fp) {
+        const container = fp.calendarContainer;
+        const days = _dataDays(container);
+        days.forEach((day) => {
+            day.setAttribute('role', 'button');
+            if (day.classList.contains('-has-multiple-')) {
+                day.setAttribute('aria-haspopup', 'menu');
+            }
+            if (day.classList.contains('-current-issue-')) {
+                day.setAttribute('aria-current', 'page');
+            }
+        });
+        const stop = container.querySelector(`.flatpickr-day.-current-issue-.-has-data-${_otherMonth}`) || days[0];
+        if (stop) {
+            _setDayTabStop(container, stop);
+        }
+    }
+
+    /**
+     * Finds the day with data the focus moves to: left and right go to the previous or next one, up and down to the nearest one in the
+     * same weekday column, Home and End to the first or last one of the month.
+     *
+     * @param {Element} container calendar container of the flatpickr instance
+     * @param {Element} day day that has the focus
+     * @param {string} key key of the keydown event
+     * @returns {Element|undefined|null} the target day, undefined if there is none in that direction, null for a key the days ignore
+     */
+    function _findDayTarget(container, day, key) {
+        const days = _dataDays(container);
+        const index = days.indexOf(day);
+        const jumps = { ArrowLeft: days[index - 1], ArrowRight: days[index + 1], Home: days[0], End: days[days.length - 1] };
+        if (key in jumps) {
+            return jumps[key];
+        }
+        if (key !== 'ArrowUp' && key !== 'ArrowDown') {
+            return null;
+        }
+        const all = [...container.querySelectorAll('.flatpickr-day')];
+        const step = key === 'ArrowUp' ? -7 : 7;
+        for (let i = all.indexOf(day) + step; i >= 0 && i < all.length; i += step) {
+            if (_isDataDay(all[i])) {
+                return all[i];
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * Moves the keyboard focus between the days with data.
+     *
+     * @param {Element} container calendar container of the flatpickr instance
+     * @param {KeyboardEvent} event keydown event from inside the days
+     */
+    function _moveDayFocus(container, event) {
+        if (!_isDataDay(event.target)) {
+            return;
+        }
+        if (event.key === 'Tab') {
+            if (event.shiftKey) {
+                event.stopPropagation();
+            }
+            return;
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+            event.stopPropagation();
+            return;
+        }
+        const target = _findDayTarget(container, event.target, event.key);
+        if (target === null) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (target) {
+            _setDayTabStop(container, target);
+            target.focus();
+        }
+    }
+
+    /**
+     * Keeps flatpickr's calendar key handling away from a header control, so the listed keys act natively.
+     *
+     * @param {Element|null} control month select or year input
+     * @param {string[]} keys keys the control handles itself
+     */
+    function _keepNativeKeys(control, keys) {
+        control?.addEventListener('keydown', (event) => {
+            if (keys.includes(event.key)) {
+                event.stopPropagation();
+            }
+        });
+    }
+
     function _wrapCallback(existing, extra) {
         if (!existing) return extra;
         if (Array.isArray(existing)) return existing.concat(extra);
@@ -86,6 +209,7 @@ var viewerJS = (function (viewer) {
         _escapeRegex: _escapeRegex,
         _convertByMap: _convertByMap,
         _wrapCallback: _wrapCallback,
+        _updateDayFocus,
         _javaToFp: _javaToFp,
         _fpToLuxon: _fpToLuxon,
 
@@ -347,7 +471,62 @@ var viewerJS = (function (viewer) {
             return { start: startInstance, end: endInstance };
         },
 
+        /**
+         * Makes an inline calendar usable with the keyboard: the month arrows become named buttons, the month selection joins the tab
+         * order, and the days with data form one tab stop that the arrow keys move along. Enter or Space opens a day through the global
+         * key handler for role="button".
+         *
+         * @param {Object} fp flatpickr instance of an inline calendar
+         * @param {Object} [labels] names for prevMonth, nextMonth, month and year
+         */
+        _enableInlineKeyboard(fp, labels) {
+            const names = { prevMonth: 'Previous month', nextMonth: 'Next month', month: 'Month', year: 'Year', ...labels };
+            const container = fp.calendarContainer;
+            [
+                ['.flatpickr-prev-month', names.prevMonth],
+                ['.flatpickr-next-month', names.nextMonth],
+            ].forEach(([selector, name]) => {
+                const arrow = container.querySelector(selector);
+                if (!arrow) {
+                    return;
+                }
+                arrow.setAttribute('role', 'button');
+                arrow.setAttribute('tabindex', '0');
+                arrow.setAttribute('aria-label', name);
+                arrow.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') {
+                        return;
+                    }
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (arrow.getAttribute('aria-disabled') !== 'true') {
+                        arrow.click();
+                    }
+                });
+            });
+            const month = container.querySelector('.flatpickr-monthDropdown-months');
+            if (month) {
+                month.setAttribute('tabindex', '0');
+                month.setAttribute('aria-label', names.month);
+                _keepNativeKeys(month, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter']);
+            }
+            const year = container.querySelector('.cur-year');
+            year?.setAttribute('aria-label', names.year);
+            _keepNativeKeys(year, ['ArrowLeft', 'ArrowRight']);
+            const days = container.querySelector('.flatpickr-days');
+            if (days) {
+                days.addEventListener('keydown', (event) => _moveDayFocus(container, event));
+                days.addEventListener('focusin', (event) => {
+                    if (_isDataDay(event.target)) {
+                        _setDayTabStop(container, event.target);
+                    }
+                });
+            }
+            _updateDayFocus(fp);
+        },
+
         createInlineCalendar: function (containerEl, opts) {
+            const self = this;
             var hasDataDates = opts.hasDataDates || [];
             var hasMultipleMap = opts.hasMultipleMap || {};
             var currentIssueDateStr = opts.currentIssueDate || null;
@@ -373,15 +552,20 @@ var viewerJS = (function (viewer) {
                 onChange: function (selectedDates, dStr, fp) {
                     if (!selectedDates || !selectedDates.length) return;
                     var dateStr = _toISODate(selectedDates[0]);
+                    _updateDayFocus(fp);
 
                     if (hasDataDates.indexOf(dateStr) !== -1 && onDayClickCb) {
                         var dayElem = fp.days.querySelector('.flatpickr-day.selected:not(.prevMonthDay):not(.nextMonthDay)');
+                        if (dayElem) {
+                            _setDayTabStop(fp.calendarContainer, dayElem);
+                        }
                         onDayClickCb(dateStr, selectedDates[0], dayElem);
                     }
                 },
             };
 
-            if (opts.onMonthChange) fpOpts.onMonthChange = opts.onMonthChange;
+            fpOpts.onReady = (selectedDates, dStr, fp) => self._enableInlineKeyboard(fp, opts.labels);
+            fpOpts.onMonthChange = _wrapCallback(opts.onMonthChange, (selectedDates, dStr, fp) => _updateDayFocus(fp));
             if (opts.onYearChange) fpOpts.onYearChange = opts.onYearChange;
 
             return this.create(containerEl, fpOpts);

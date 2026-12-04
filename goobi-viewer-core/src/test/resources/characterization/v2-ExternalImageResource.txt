@@ -1,0 +1,4 @@
+GET /images/external/{filename} [CORSBinding, ContentBinding, ImageInfoBinding, MediaFileBinding] [application/json, application/ld+json]
+GET /images/external/{filename}/info.json [CORSBinding, ContentBinding, ImageInfoBinding, MediaFileBinding] [application/ld+json, application/json]
+GET /images/external/{filename}/info.xml [CORSBinding, ContentBinding, ImageInfoBinding, MediaFileBinding] [application/xml]
+GET /images/external/{filename}/{region}/{size}/{rotation}/{quality}.{format} [CORSBinding, ContentBinding, ImageBinding, MediaFileBinding] [image/jpeg, image/png, image/tif]

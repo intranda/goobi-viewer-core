@@ -74,7 +74,7 @@ public class CacheResource {
     private HttpServletResponse servletResponse;
     @Context
     private ContentServerCacheManager cacheManager;
-    private ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new ObjectMapper();
 
     /**
      * Reports which of the content, PDF and thumbnail caches are enabled and their current status.

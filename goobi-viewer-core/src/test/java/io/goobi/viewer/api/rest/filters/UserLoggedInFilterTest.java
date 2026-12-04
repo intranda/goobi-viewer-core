@@ -40,10 +40,12 @@ import io.goobi.viewer.controller.BCrypt;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.SecurityManager;
 import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserToken;
 import io.goobi.viewer.controller.DateTools;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.core.Response;
 
 class UserLoggedInFilterTest extends AbstractRestApiTest {
@@ -240,5 +242,83 @@ class UserLoggedInFilterTest extends AbstractRestApiTest {
 
         Optional<UserToken> result = UserLoggedInFilter.getValidUserToken(mockRequest);
         assertFalse(result.isPresent());
+    }
+
+    /**
+     * Stores a bearer token for the given user.
+     *
+     * @param user token owner
+     * @return the plaintext token
+     * @throws DAOException
+     */
+    private static String addToken(User user) throws DAOException {
+        String plaintext = "current-user-token-" + System.nanoTime();
+        UserToken token = new UserToken();
+        token.setUser(user);
+        token.setTokenHash(SecurityManager.hashToken(plaintext));
+        token.setExpirationDate(DateTools.now().plusDays(1));
+        DataManager.getInstance().getDao().addUserToken(token);
+        return plaintext;
+    }
+
+    /**
+     * @see UserLoggedInFilter#getCurrentUser(HttpServletRequest)
+     * @verifies return token user for valid bearer token
+     */
+    @Test
+    void getCurrentUser_shouldReturnTokenUserForValidBearerToken() throws Exception {
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(mockRequest.getHeader("Authorization")).thenReturn("Bearer " + addToken(testUser));
+
+        Optional<User> result = UserLoggedInFilter.getCurrentUser(mockRequest);
+        assertTrue(result.isPresent());
+        assertEquals(testUser.getId(), result.get().getId());
+    }
+
+    /**
+     * @see UserLoggedInFilter#getCurrentUser(HttpServletRequest)
+     * @verifies return session user without bearer token
+     */
+    @Test
+    void getCurrentUser_shouldReturnSessionUserWithoutBearerToken() throws Exception {
+        UserBean userBean = Mockito.mock(UserBean.class);
+        Mockito.when(userBean.getUser()).thenReturn(testUser);
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute("userBean")).thenReturn(userBean);
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(mockRequest.getHeader("Authorization")).thenReturn(null);
+        Mockito.when(mockRequest.getSession(false)).thenReturn(session);
+
+        Optional<User> result = UserLoggedInFilter.getCurrentUser(mockRequest);
+        assertTrue(result.isPresent());
+        assertEquals(testUser, result.get());
+    }
+
+    /**
+     * @see UserLoggedInFilter#getCurrentUser(HttpServletRequest)
+     * @verifies return empty for inactive token user
+     */
+    @Test
+    void getCurrentUser_shouldReturnEmptyForInactiveTokenUser() throws Exception {
+        testUser.setActive(false);
+        DataManager.getInstance().getDao().updateUser(testUser);
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(mockRequest.getHeader("Authorization")).thenReturn("Bearer " + addToken(testUser));
+
+        assertFalse(UserLoggedInFilter.getCurrentUser(mockRequest).isPresent());
+    }
+
+    /**
+     * @see UserLoggedInFilter#getCurrentUser(HttpServletRequest)
+     * @verifies return empty without token and session
+     */
+    @Test
+    void getCurrentUser_shouldReturnEmptyWithoutTokenAndSession() throws Exception {
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(mockRequest.getHeader("Authorization")).thenReturn(null);
+        Mockito.when(mockRequest.getSession(false)).thenReturn(null);
+
+        assertFalse(UserLoggedInFilter.getCurrentUser(mockRequest).isPresent());
+        assertFalse(UserLoggedInFilter.getCurrentUser(null).isPresent());
     }
 }

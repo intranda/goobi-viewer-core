@@ -15,7 +15,7 @@
             class="view-object__webarchive-wrapper"
             data-access="#{activeDocumentBean.viewManager.isAccessPermission('VIEW_IMAGES')}"
             jsf:id="webArchiveArea"
-            rendered="#{activeDocumentBean.viewManager.webArchive and activeDocumentBean.viewManager.isAccessPermission('VIEW_IMAGES')}">
+            jsf:rendered="#{activeDocumentBean.viewManager.webArchive and activeDocumentBean.viewManager.isAccessPermission('VIEW_IMAGES')}">
             <div class="view-object__webarchive-inner">
                 <button
                     type="button"

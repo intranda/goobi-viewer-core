@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,7 +56,9 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -72,6 +75,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.managedbeans.ActiveDocumentBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -133,7 +137,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     private final String filePath;
     private String filePathTiff;
     private String filePathJpeg;
-    private String fileName;
+    private final String fileName;
     private String fileIdRoot;
     private long fileSize = 0;
     /** Physical page number of this element in the list of all pages (this value is always 1 below the ORDER value in the METS file). */
@@ -179,6 +183,10 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     private String altoText;
     /** ALTO file charset (determined when loading). */
     private String altoCharset;
+    /** Sanitized HTML rendering of the ALTO full-text — cached, as JSF evaluates the getter several times per render. */
+    private String altoFulltextHtml;
+    /** Locale the cached HTML was rendered for; the annotation author names in it are translated. */
+    private Locale altoFulltextHtmlLocale;
     /** Format of the loaded word coordinates XML document. */
     private CoordsFormat wordCoordsFormat = CoordsFormat.UNCHECKED;
     /** Data repository name for the record to which this page belongs. */
@@ -334,6 +342,37 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
     public String getFileForType(String type) {
         return getFileTypes().get(FileType.valueOf(type.toUpperCase()));
+    }
+
+    /**
+     * Returns the download url of the file of this page that has the given file type, with the file name encoded once as path segment.
+     *
+     * <p>If the configured API url is not a versioned API url, the path of the media download route relative to the context path of the current
+     * request is returned.
+     *
+     * @param type file type name, e.g. AUDIO, VIDEO or MODEL
+     * @return the url of the media download route; empty if the page has no such file
+     * @should encode file name exactly once
+     * @should return empty string if page has no file of the type
+     * @should return context relative path if no data api url is configured
+     */
+    public String getDownloadUrlForType(String type) {
+        String filename = getFileForType(type);
+        if (StringUtils.isBlank(filename)) {
+            return "";
+        }
+        return DataManager.getInstance()
+                .getRestApiManager()
+                .getDataApiManager()
+                .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_MEDIA).params(pi, filename).build())
+                .orElseGet(() -> getContextPath() + ApiUrls.API
+                        + ApiUrls.RECORDS_FILES.replace("{pi}", AbstractApiUrlManager.encodePathSegment(pi))
+                        + ApiUrls.RECORDS_FILES_MEDIA.replace("{filename}", AbstractApiUrlManager.encodePathSegment(filename)));
+    }
+
+    private static String getContextPath() {
+        HttpServletRequest request = BeanUtils.getRequest();
+        return request != null ? request.getContextPath() : "";
     }
 
     /**
@@ -992,22 +1031,28 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         }
         if (StringUtils.isNotEmpty(altoText)) {
             wordCoordsFormat = CoordsFormat.ALTO;
-            String text = ALTOTools.getFulltext(altoText, altoCharset, false);
-            if (StringUtils.isNotEmpty(text)) {
-                // Sanitize the ALTO-produced HTML (which carries NamedEntityEnricher button
-                // markup) through the dedicated allowlist that permits only the <button> tag
-                // and its known attribute set. No <mark> here because Solr-highlight placeholder
-                // substitution (SearchHelper.replaceHighlightingPlaceholders) only runs on the
-                // snippet path (BrowseElement.fulltext), not on page-level fulltext rendering.
-                // Log a warning when the sanitizer had to remove markup, matching the previous
-                // regex-based behavior.
-                String cleanText = HtmlSanitizer.cleanFulltextWithNamedEntities(text);
-                if (cleanText.length() < text.length()) {
-                    text = cleanText;
-                    logger.warn("Disallowed markup found and removed from full-text in {}, page {}", pi, getOrder());
+            Locale locale = BeanUtils.getLocale();
+            if (altoFulltextHtml == null || !Objects.equals(altoFulltextHtmlLocale, locale)) {
+                String text = ALTOTools.getFulltextHtml(altoText, altoCharset, locale);
+                if (StringUtils.isNotEmpty(text)) {
+                    // Sanitize the ALTO-produced HTML (which carries NamedEntityEnricher button
+                    // markup) through the dedicated allowlist that permits the <button> tag and the
+                    // structural layout markup (div/aside/p/span/br) with their known attribute
+                    // sets. No <mark> here because Solr-highlight placeholder substitution
+                    // (SearchHelper.replaceHighlightingPlaceholders) only runs on the snippet path
+                    // (BrowseElement.fulltext), not on page-level fulltext rendering. Log a warning
+                    // when the sanitizer had to remove markup, matching the previous regex-based
+                    // behavior.
+                    String cleanText = HtmlSanitizer.cleanFulltextWithNamedEntities(text);
+                    if (cleanText.length() < text.length()) {
+                        text = cleanText;
+                        logger.warn("Disallowed markup found and removed from full-text in {}, page {}", pi, getOrder());
+                    }
                 }
+                altoFulltextHtml = text;
+                altoFulltextHtmlLocale = locale;
             }
-            return text;
+            return altoFulltextHtml;
         }
         wordCoordsFormat = CoordsFormat.NONE;
         if (fullText == null) {
@@ -1253,7 +1298,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public String getImageToPdfUrl() throws IndexUnreachableException {
-        return BeanUtils.getImageDeliveryBean().getPdf().getPdfUrl(BeanUtils.getActiveDocumentBean().getCurrentElement(), this);
+        // ActiveDocumentBean is null outside of JSF if the request has no session
+        ActiveDocumentBean adb = BeanUtils.getActiveDocumentBean();
+        return BeanUtils.getImageDeliveryBean().getPdf().getPdfUrl(adb != null ? adb.getCurrentElement() : null, this);
     }
 
     /**
@@ -1470,6 +1517,21 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
             return "viewImage";
         }
 
+    }
+
+    /**
+     * Checks whether this page is a glTF model, the only 3D format the viewer can display.
+     *
+     * <p>The decision uses the file extension: indexed MIME types for the same glTF files vary between installations (model/gltf+json,
+     * object/glb, object, ...).
+     *
+     * @return true if the media type is a 3D model and the file extension is gltf or glb, false otherwise
+     * @should return true for gltf and glb files regardless of the 3D mime type
+     * @should return false for other 3D model files
+     * @should return false for gltf files with a non 3D mime type
+     */
+    public boolean isGltfModel() {
+        return getMediaType().is3DModel() && Strings.CI.equalsAny(FilenameUtils.getExtension(getFileName()), "gltf", "glb");
     }
 
     /**

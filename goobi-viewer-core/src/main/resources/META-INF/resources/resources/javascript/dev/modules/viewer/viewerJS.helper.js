@@ -294,11 +294,12 @@ var viewerJS = (function (viewer) {
              * from stacking up across multiple initBsFeatures() invocations (e.g.
              * after each JSF AJAX update).
              */
-            $('[data-toggle="tooltip"]')
+            const tooltipSelector = '[data-toggle="tooltip"], [data-trigger="bstooltip"]';
+            $(tooltipSelector)
                 .tooltip({ trigger: 'manual' })
                 .off('mouseenter.tooltip mouseleave.tooltip') // prevent accumulation
                 .on('mouseenter.tooltip', (event) => {
-                    $('[data-toggle="tooltip"]').tooltip('hide');
+                    $(tooltipSelector).tooltip('hide');
                     $(event.currentTarget).tooltip('show');
                     $('.tooltip').on('mouseleave', function () {
                         $(event.currentTarget).tooltip('hide');
@@ -330,14 +331,16 @@ var viewerJS = (function (viewer) {
                 });
 
             /* Listen for the "escape key" so tool tips can easily be hidden */
-            $('body').keydown((event) => {
-                if (event.keyCode === 27) {
-                    $('[data-toggle="tooltip"]').tooltip('hide');
-                }
-            });
+            $('body')
+                .off('keydown.tooltipescape')
+                .on('keydown.tooltipescape', (event) => {
+                    if (event.key === 'Escape') {
+                        $(tooltipSelector).tooltip('hide');
+                    }
+                });
 
             if (window.matchMedia('(max-width: 768px)').matches) {
-                $('[data-toggle="tooltip"]').tooltip('dispose');
+                $(tooltipSelector).tooltip('dispose');
             }
 
             // enable bootstrap popovers
@@ -462,6 +465,24 @@ var viewerJS = (function (viewer) {
                 paramList.push(key + '=' + value);
             });
             document.location.search = paramList.join('&');
+        },
+        /**
+         * Converts the [start, end] values of a range slider between reading order and the
+         * left-to-right order of jQuery UI sliders. jQuery UI has no right-to-left mode, so in a
+         * right-to-left layout the slider works on the mirrored scale (min + max - value) and the
+         * start of the range sits at the right end. The conversion is its own inverse.
+         *
+         * @param {Array<Number>} values The range [start, end].
+         * @param {Number} min The lowest value of the scale.
+         * @param {Number} max The highest value of the scale.
+         * @param {Boolean} rtl Whether the slider sits in a right-to-left layout.
+         * @returns {Array<Number>} The converted range.
+         */
+        mirrorRangeForRtl: function (values, min, max, rtl) {
+            if (!rtl) {
+                return values.slice();
+            }
+            return [min + max - values[1], min + max - values[0]];
         },
     };
 

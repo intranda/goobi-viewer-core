@@ -52,7 +52,7 @@ public class TableDataProvider<T> implements Serializable {
 
     private int currentPage = 0;
     private int entriesPerPage;
-    private TableDataSource<T> source;
+    private final TableDataSource<T> source;
     private String sortField = "";
     private SortOrder sortOrder = SortOrder.ASCENDING;
     private List<TableDataFilter> filters = new ArrayList<>();

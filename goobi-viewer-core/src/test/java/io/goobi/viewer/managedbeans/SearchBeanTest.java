@@ -1722,4 +1722,62 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
 
         Assertions.assertTrue(searchBean.isHasAvailableFacetFields());
     }
+
+    /**
+     * @see SearchBean#setSortString(String)
+     * @verifies use default sort for invalid sort string
+     */
+    @Test
+    void setSortString_shouldUseDefaultSortForInvalidSortString() {
+        SearchBean defaultBean = new SearchBean();
+        defaultBean.setSortString("-");
+
+        searchBean.setSortString("strdist(\"-sortmarker-\",PI_TOPSTRUCT,edit)");
+        Assertions.assertEquals(defaultBean.getSortString(), searchBean.getSortString());
+        Assertions.assertFalse(searchBean.getSortString().contains("\""));
+        Assertions.assertTrue(searchBean.getSearchSortingOption() == null || searchBean.getSearchSortingOption().isDefaultOption());
+    }
+
+    /**
+     * @see SearchBean#setSortString(String)
+     * @verifies keep valid descending sort string
+     */
+    @Test
+    void setSortString_shouldKeepValidDescendingSortString() {
+        searchBean.setSortString("!SORT_TITLE");
+        Assertions.assertEquals("!SORT_TITLE", searchBean.getSortString());
+        Assertions.assertFalse(searchBean.getSearchSortingOption().isDefaultOption());
+    }
+
+    /**
+     * @see SearchBean#getSortStringEncoded()
+     * @verifies encode semicolons between sort fields
+     */
+    @Test
+    void getSortStringEncoded_shouldEncodeSemicolonsBetweenSortFields() {
+        searchBean.setSortString("SORT_TITLE;!SORT_CREATOR");
+        Assertions.assertEquals("SORT_TITLE;!SORT_CREATOR", searchBean.getSortString());
+        Assertions.assertEquals("SORT_TITLE%3B!SORT_CREATOR", searchBean.getSortStringEncoded());
+    }
+
+    /**
+     * @see SearchBean#setAdvancedSearchFieldTemplate(String)
+     * @verifies set configured template name
+     */
+    @Test
+    void setAdvancedSearchFieldTemplate_shouldSetConfiguredTemplateName() {
+        searchBean.setAdvancedSearchFieldTemplate("person");
+        Assertions.assertEquals("person", searchBean.getAdvancedSearchFieldTemplate());
+    }
+
+    /**
+     * @see SearchBean#setAdvancedSearchFieldTemplate(String)
+     * @verifies ignore unknown template name
+     */
+    @Test
+    void setAdvancedSearchFieldTemplate_shouldIgnoreUnknownTemplateName() {
+        searchBean.setAdvancedSearchFieldTemplate("\"-alert(1)-\"");
+        Assertions.assertEquals(DataManager.getInstance().getConfiguration().getAdvancedSearchDefaultTemplateName(),
+                searchBean.getAdvancedSearchFieldTemplate());
+    }
 }

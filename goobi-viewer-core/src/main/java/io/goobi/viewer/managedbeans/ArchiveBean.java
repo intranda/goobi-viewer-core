@@ -40,6 +40,7 @@ import org.json.JSONObject;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.IndexerTools;
+import io.goobi.viewer.controller.JsonTools;
 import io.goobi.viewer.controller.PrettyUrlTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.ArchiveConnectionException;
@@ -211,6 +212,17 @@ public class ArchiveBean implements Serializable {
     }
 
     /**
+     * @return how the tree view shows the images of a record linked to an entry: the mode configured for the current archive resource, else the
+     *         structure gallery
+     */
+    public CMSArchiveConfig.LinkedRecordImageMode getLinkedRecordImageMode() {
+        if (archiveConfig != null && Objects.equals(archiveConfig.getPi(), currentResource)) {
+            return archiveConfig.getLinkedRecordImageMode();
+        }
+        return CMSArchiveConfig.LinkedRecordImageMode.STRUCTURE_GALLERY;
+    }
+
+    /**
      * Serializes the card catalog configuration for an inline script. Escaping the HTML-sensitive
      * characters after JSON serialization prevents a value such as {@code </script>} from ending
      * the script element before the browser parses the JSON value.
@@ -225,16 +237,10 @@ public class ArchiveBean implements Serializable {
         config.put("pi", currentResource);
         config.put("apiUrl", root + "/api/v1");
         config.put("rootUrl", root);
-        config.put("osdScriptUrl", root + "/resources/javascript/libs/openseadragon/openseadragon.min.js");
         boolean ownConfig = archiveConfig != null && Objects.equals(archiveConfig.getPi(), currentResource);
         config.put("catalogType", (ownConfig ? archiveConfig.getCatalogType() : CMSArchiveConfig.CatalogType.CARD).name());
         config.put("msg", new JSONObject(translations));
-        return config.toString()
-                .replace("&", "\\u0026")
-                .replace("<", "\\u003c")
-                .replace(">", "\\u003e")
-                .replace("\u2028", "\\u2028")
-                .replace("\u2029", "\\u2029");
+        return JsonTools.escapeForScriptElement(config.toString());
     }
 
     public void toggleEntryExpansion(ArchiveEntry entry) {

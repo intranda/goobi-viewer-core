@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.model.security;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.apache.commons.io.FilenameUtils;
@@ -66,6 +68,7 @@ import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
 import jakarta.faces.context.FacesContext;
@@ -79,8 +82,38 @@ public final class AccessConditionUtils {
 
     private static final Logger logger = LogManager.getLogger(AccessConditionUtils.class);
 
+    /** Session attribute holding the identifier of the record whose permissions are currently cached. */
+    private static final String SESSION_ATTRIBUTE_CURRENT_PI = "currentPi";
+
     /** Maximum number of identifiers per Solr terms query before chunking kicks in. */
     private static final int PERMISSION_BATCH_CHUNK_SIZE = 500;
+
+    /** Pseudo LOGID returned by {@link #getLogIdsWithDeniedPages} if the page permissions could not be determined; denies every PDF. */
+    static final String LOGID_ALL_PAGES_DENIED = "_ALL_PAGES_DENIED_";
+
+    /**
+     * Page-level permissions of a record, cached in the user session.
+     *
+     * @param knownLogIds LOGIDs of all structure elements of the record; empty if the record has no pages
+     * @param deniedLogIds LOGIDs of structure elements containing at least one denied page; contains
+     *            {@link AccessConditionUtils#LOGID_ALL_PAGES_DENIED} if the page permissions could not be determined
+     */
+    record StructurePagePermissions(Set<String> knownLogIds, Set<String> deniedLogIds) implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
+        /** Result for undeterminable page permissions; denies every PDF. */
+        static final StructurePagePermissions ALL_DENIED =
+                new StructurePagePermissions(Collections.emptySet(), Collections.singleton(LOGID_ALL_PAGES_DENIED));
+
+        StructurePagePermissions {
+            knownLogIds = Collections.unmodifiableSet(new HashSet<>(knownLogIds));
+            deniedLogIds = Collections.unmodifiableSet(new HashSet<>(deniedLogIds));
+        }
+    }
+
+    /** Extensions of image files that a group document (e.g. a podcast) may reference as its THUMBNAIL in a member record's media folder. */
+    private static final Set<String> GROUP_THUMBNAIL_EXTENSIONS = Set.of("tif", "tiff", "jpg", "jpeg", "png", "gif", "jp2");
 
     /**
      * Private constructor to prevent instantiation.
@@ -195,6 +228,10 @@ public final class AccessConditionUtils {
      * @should adapt basic alto file name
      * @should escape file name for wildcard search correctly
      * @should work correctly with urls
+     * @should use correct field names for json files
+     * @should use correct field names for vtt files
+     * @should escape file name
+     * @should build exactly escaped query for injection forms
      */
     static String generateAccessCheckQuery(String identifier, String fileName) {
         if (StringUtils.isEmpty(fileName)) {
@@ -203,14 +240,14 @@ public final class AccessConditionUtils {
 
         StringBuilder sbQuery = new StringBuilder();
         String useFileField = SolrConstants.FILENAME;
-        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
-        String baseFileName = FilenameUtils.getBaseName(simpleFileName);
-        sbQuery.append('+').append(SolrConstants.PI_TOPSTRUCT).append(':').append(identifier);
+        sbQuery.append('+').append(SolrConstants.PI_TOPSTRUCT).append(':').append(escapeTerm(identifier));
         //if fileName is an absolute http(s) url, assume that the filename is exactly the entire url
         if (fileName.matches("https?:\\/\\/.*")) {
-            sbQuery.append(" +").append(useFileField).append(":\"").append(fileName).append('"');
+            sbQuery.append(" +").append(useFileField).append(':').append(phrase(fileName));
             return sbQuery.toString();
         }
+        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
+        String baseFileName = FilenameUtils.getBaseName(simpleFileName);
         // Different media types have the file name in different fields
         String extension = FilenameUtils.getExtension(fileName).toLowerCase();
         switch (extension) {
@@ -223,60 +260,62 @@ public final class AccessConditionUtils {
             case "wav":
                 sbQuery.append(" +").append(useFileField).append(':');
                 // Escape whitespaces etc. for wildcard searches
-                sbQuery.append(ClientUtils.escapeQueryChars(baseFileName)).append(".*");
+                sbQuery.append(escapeTerm(baseFileName)).append(".*");
                 break;
             case "txt":
                 sbQuery.append(" +(")
                         .append(SolrConstants.FILENAME_FULLTEXT)
-                        .append(":\"")
-                        .append(fileName)
-                        .append("\" ")
+                        .append(':')
+                        .append(phrase(fileName))
+                        .append(' ')
                         .append(SolrConstants.FILENAME_FULLTEXT_SHORT)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "xml":
-                String altoFileName = "\"" + fileName + "\"";
-                if (!altoFileName.contains("/")) {
+                String altoFileName = phrase(fileName);
+                if (!fileName.contains("/")) {
                     // Basic file name with no alto folder path received
-                    altoFileName = "*/" + identifier + "/" + fileName;
+                    altoFileName = "*\\/" + escapeTerm(identifier) + "\\/" + escapeTerm(fileName);
                 }
                 sbQuery.append(" +(")
                         .append(SolrConstants.FILENAME_ALTO)
                         .append(':')
                         .append(altoFileName)
-                        .append(" ")
+                        .append(' ')
                         .append(SolrConstants.FILENAME_ALTO_SHORT)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
-            case "tif", "tiff":
+            case "tif", "tiff", "jpg", "jpeg", "png", "gif", "jp2":
+                // Image files are usually listed in FILENAME, but records whose main file is not an image (e.g. podcast episodes with a cover
+                // image) list them in the format specific field only
                 sbQuery.append(" +(")
                         .append(useFileField)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\" ")
-                        .append(SolrConstants.FILENAME)
-                        .append("_TIFF:\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(' ')
+                        .append(getImageFileNameField(extension))
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
-            case "jpg", "jpeg":
+            case "json", "vtt":
+                // Transcripts (e.g. of podcast episodes) are listed in FILENAME_JSON or FILENAME_VTT; FILENAME keeps the default behaviour
                 sbQuery.append(" +(")
                         .append(useFileField)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\" ")
+                        .append(':')
+                        .append(escapeTerm(simpleFileName))
+                        .append(".* ")
                         .append(SolrConstants.FILENAME)
-                        .append("_JPEG:\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append('_')
+                        .append(extension.toUpperCase())
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
-            case "png":
-            case "gif":
-            case "jp2":
             case "obj":
             case "gltf":
             case "glb":
@@ -284,16 +323,52 @@ public final class AccessConditionUtils {
             case "epub":
             case "warc":
             case "wacz":
-                sbQuery.append(" +").append(useFileField).append(":\"").append(simpleFileName).append('"');
+                sbQuery.append(" +").append(useFileField).append(':').append(phrase(simpleFileName));
                 break;
 
             default:
                 // Escape whitespaces etc. for wildcard searches
-                sbQuery.append(" +").append(useFileField).append(':').append(ClientUtils.escapeQueryChars(simpleFileName)).append(".*");
+                sbQuery.append(" +").append(useFileField).append(':').append(escapeTerm(simpleFileName)).append(".*");
                 break;
         }
 
         return sbQuery.toString();
+    }
+
+    /**
+     * Escapes a value for use as (part of) a Solr query term: query syntax characters and whitespace as by
+     * {@link ClientUtils#escapeQueryChars(String)}, and <code>$</code>, since Solr expands <code>${...}</code> macros in query parameters before
+     * parsing them.
+     *
+     * @param value raw value
+     * @return escaped value
+     */
+    private static String escapeTerm(String value) {
+        return ClientUtils.escapeQueryChars(value).replace("$", "\\$");
+    }
+
+    /**
+     * Returns a value as quoted Solr phrase, with backslashes, quotes and <code>$</code> (macro expansion) escaped.
+     *
+     * @param value raw value
+     * @return quoted and escaped value
+     */
+    private static String phrase(String value) {
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + '"';
+    }
+
+    /**
+     * Returns the Solr field that holds image files of the given format, e.g. FILENAME_PNG for png files.
+     *
+     * @param extension lower case file extension of an image file
+     * @return name of the format specific file name field
+     */
+    public static String getImageFileNameField(String extension) {
+        return switch (extension) {
+            case "tif" -> SolrConstants.FILENAME + "_TIFF";
+            case "jpg" -> SolrConstants.FILENAME + "_JPEG";
+            default -> SolrConstants.FILENAME + "_" + extension.toUpperCase();
+        };
     }
 
     /**
@@ -305,9 +380,57 @@ public final class AccessConditionUtils {
      * @param fileName Thumbnail file name or URL.
      * @return Generated Solr query
      * @should build valid query for url file name
+     * @should escape file name
      */
     static String generateThumbnailAccessCheckQuery(String identifier, String fileName) {
-        return "+%s:%s +%s:\"%s\"".formatted(SolrConstants.PI, ClientUtils.escapeQueryChars(identifier), SolrConstants.THUMBNAIL, fileName);
+        return "+%s:%s +%s:%s".formatted(SolrConstants.PI, escapeTerm(identifier), SolrConstants.THUMBNAIL, phrase(fileName));
+    }
+
+    /**
+     * Builds the Solr query for the access check of a content file. For image files, the query from {@link #generateAccessCheckQuery(String, String)}
+     * is extended by {@link #generateGroupThumbnailAccessCheckClause(String, String)}, so that the image of a group (e.g. a podcast) that is located
+     * in the media folder of a member record is found by the same single query.
+     *
+     * @param identifier Work identifier (PI).
+     * @param fileName Content file name.
+     * @return Generated Solr query
+     * @should add group thumbnail clause for image files
+     * @should not add group thumbnail clause for non image files
+     */
+    static String generateAccessCheckQueryWithGroupThumbnail(String identifier, String fileName) {
+        String query = generateAccessCheckQuery(identifier, fileName);
+        String groupThumbnailClause = generateGroupThumbnailAccessCheckClause(identifier, fileName);
+        if (query == null || groupThumbnailClause == null) {
+            return query;
+        }
+
+        return "(" + query + ") OR (" + groupThumbnailClause + ")";
+    }
+
+    /**
+     * Builds a Solr query clause matching a group document whose {@link SolrConstants#THUMBNAIL THUMBNAIL} is the given image file in the media
+     * folder of the given record (<code>&lt;identifier&gt;/&lt;file name&gt;</code>, as written by the indexer for images from the
+     * <code>&lt;GROUPSUFFIX&gt;-TEASER</code> file group).
+     *
+     * @param identifier Work identifier (PI) of the record whose media folder contains the file.
+     * @param fileName Image file name.
+     * @return Generated Solr query clause; null if fileName is not a local image file
+     * @should build clause for image file
+     * @should return null for non image file
+     * @should return null for url
+     * @should escape file name
+     */
+    static String generateGroupThumbnailAccessCheckClause(String identifier, String fileName) {
+        if (StringUtils.isEmpty(identifier) || StringUtils.isEmpty(fileName) || fileName.matches("https?:\\/\\/.*")) {
+            return null;
+        }
+        if (!GROUP_THUMBNAIL_EXTENSIONS.contains(FilenameUtils.getExtension(fileName).toLowerCase())) {
+            return null;
+        }
+
+        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
+        return "+%s:%s +%s:%s".formatted(SolrConstants.DOCTYPE, DocType.GROUP.name(), SolrConstants.THUMBNAIL,
+                phrase(identifier + "/" + simpleFileName));
     }
 
     /**
@@ -333,7 +456,7 @@ public final class AccessConditionUtils {
             return Collections.emptyMap();
         }
 
-        String query = generateAccessCheckQuery(identifier, fileName);
+        String query = generateAccessCheckQueryWithGroupThumbnail(identifier, fileName);
         // logger.trace("query: {}", query); //NOSONAR Sonar considers this log msg a security issue, so leave it commented out when not needed
         try {
             List<String> fields = Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.DOCTYPE);
@@ -381,7 +504,8 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address
      * @param client client application requesting access
      * @param query Solr query used to retrieve the hits (used for moving wall checks)
-     * @return First denied {@link AccessPermission}; otherwise the first granted one; denied if hits are empty
+     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege requires
+     *         one; denied if hits are empty
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @throws DAOException
@@ -391,11 +515,13 @@ public final class AccessConditionUtils {
      * @should deny if any hit is denied
      * @should require all privileges
      * @should deny if no hits
+     * @should require download ticket if any granted privilege requires one
      */
-    static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
+    public static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
             List<LicenseType> licenseTypes, User user, String ipAddress, Optional<ClientApplication> client, String query)
             throws IndexUnreachableException, PresentationException, DAOException {
         AccessPermission ret = null;
+        boolean downloadTicketRequired = false;
         for (SolrDocument doc : hits) {
             Collection<Object> fieldValues = doc.getFieldValues(SolrConstants.ACCESSCONDITION);
             if (fieldValues == null) {
@@ -419,10 +545,11 @@ public final class AccessConditionUtils {
                 if (ret == null) {
                     ret = access;
                 }
+                downloadTicketRequired |= access.isDownloadTicketRequired();
             }
         }
 
-        return ret != null ? ret : AccessPermission.denied();
+        return ret != null ? ret.setDownloadTicketRequired(downloadTicketRequired) : AccessPermission.denied();
     }
 
     /**
@@ -434,8 +561,17 @@ public final class AccessConditionUtils {
      * @should return user from direct session attribute
      * @should return null without session scan when cdi returns null user
      * @should return user via session scan when stored under non standard key
+     * @should not look up user bean via cdi if no session exists
+     * @should use session from faces context if given session is null
      */
-    public static User retrieveUserFromContext(HttpSession session) {
+    public static User retrieveUserFromContext(final HttpSession session) {
+        HttpSession effectiveSession = session != null ? session : getExistingSessionFromFacesContext();
+        if (effectiveSession == null) {
+            // Without an http session there can be no logged-in user. Looking up the @SessionScoped UserBean via CDI here would make Weld
+            // instantiate a new UserBean and thereby create a new http session (LazySessionBeanStore -> request.getSession(true)), e.g. for
+            // every sessionless IIIF image or info.json request.
+            return null;
+        }
         try {
             UserBean userBean = BeanUtils.getUserBean(); //CDI lookup, faster than scanning session
             if (userBean != null) {
@@ -449,7 +585,24 @@ public final class AccessConditionUtils {
         } catch (ContextNotActiveException e) {
             // No CDI context (background thread) — fall through to session scan as the only option
         }
-        return BeanUtils.getUserFromSession(session); //expensive scan of whole session. Only as fallback
+        return BeanUtils.getUserFromSession(effectiveSession); //expensive scan of whole session. Only as fallback
+    }
+
+    /**
+     * Returns the http session of the current JSF request, if a JSF request is active and a session already exists. Never creates a session.
+     *
+     * @return the existing session of the current faces context; null if there is no faces context or no session
+     */
+    private static HttpSession getExistingSessionFromFacesContext() {
+        try {
+            FacesContext facesContext = FacesContext.getCurrentInstance();
+            if (facesContext != null && facesContext.getExternalContext() != null) {
+                return (HttpSession) facesContext.getExternalContext().getSession(false);
+            }
+        } catch (IllegalStateException e) {
+            // Faces context already released
+        }
+        return null;
     }
 
     /**
@@ -672,6 +825,239 @@ public final class AccessConditionUtils {
     }
 
     /**
+     * Checks whether a PDF (or EPUB) of the given record or structure element may be delivered with regard to the access conditions of the contained
+     * pages. Such a PDF contains every page of the structure element and its descendants, and pages can be more restricted than the structure element
+     * itself (e.g. pages containing a restricted area or chapter). The access conditions of the structure element itself are not checked here.
+     *
+     * @param pi persistent identifier of the record
+     * @param logId LOGID of the structure element; blank or "-" for the entire record
+     * @param request HTTP servlet request providing session and IP address (may be null)
+     * @return true if {@link IPrivilegeHolder#PRIV_DOWNLOAD_PDF} is granted for all pages of the record or structure element; false otherwise
+     * @should return true for open access record
+     * @should return false for blank pi
+     * @should return true for known logId of open access record
+     * @should return false for unknown logId
+     */
+    public static boolean isAllPagesGrantedForPdf(String pi, String logId, HttpServletRequest request) {
+        StructurePagePermissions permissions = getStructurePagePermissions(pi, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request);
+        // An unknown LOGID must not pass just because it is not in the denied set
+        return isKnownLogId(permissions.knownLogIds(), logId) && isAllPagesGranted(permissions.deniedLogIds(), logId);
+    }
+
+    /**
+     * @param knownLogIds LOGIDs of all structure elements of a record (empty if the record has no pages)
+     * @param logId LOGID of the structure element; blank or "-" for the entire record
+     * @return true if logId refers to the entire record, or the record has no pages, or logId is contained in knownLogIds; false otherwise
+     * @should return true for entire record
+     * @should return true if no logIds known
+     * @should return true for known logId
+     * @should return false for unknown logId
+     */
+    static boolean isKnownLogId(Set<String> knownLogIds, String logId) {
+        if (StringUtils.isBlank(logId) || "-".equals(logId) || knownLogIds.isEmpty()) {
+            return true;
+        }
+
+        return knownLogIds.contains(logId);
+    }
+
+    /**
+     * @param logIdsWithDeniedPages result of {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}
+     * @param logId LOGID of the structure element; blank or "-" for the entire record
+     * @return true if the record or structure element contains no denied pages; false otherwise
+     * @should return true if no page is denied
+     * @should return false for record if any page is denied
+     * @should return false for structure element containing denied page
+     * @should return true for structure element not containing denied page
+     * @should return false if permissions could not be determined
+     */
+    public static boolean isAllPagesGranted(Set<String> logIdsWithDeniedPages, String logId) {
+        if (logIdsWithDeniedPages.contains(LOGID_ALL_PAGES_DENIED)) {
+            return false;
+        }
+        if (StringUtils.isBlank(logId) || "-".equals(logId)) {
+            // Every denied page also marks the top structure element, so any entry means the record contains a denied page
+            return logIdsWithDeniedPages.isEmpty();
+        }
+
+        return !logIdsWithDeniedPages.contains(logId);
+    }
+
+    /**
+     * Determines the LOGIDs of all structure elements of the given record that contain at least one page for which the given privilege is not
+     * granted. A page is mapped to its owning (lowest) structure element via IDDOC_OWNER and from there to all ancestors via IDDOC_PARENT. Structure
+     * elements that are only mapped to an area (mets:area) of a page contain that page's image as well; they are found via the SHAPE metadata
+     * documents, which carry the owning structure element and the page ORDER. The result is cached in the user session.
+     *
+     * @param pi persistent identifier of the record
+     * @param privilegeName access privilege name to verify for each page
+     * @param request HTTP servlet request providing session and IP address (may be null)
+     * @return Set of LOGIDs; contains {@link #LOGID_ALL_PAGES_DENIED} if the page permissions could not be determined
+     */
+    public static Set<String> getLogIdsWithDeniedPages(String pi, String privilegeName, HttpServletRequest request) {
+        return getStructurePagePermissions(pi, privilegeName, request).deniedLogIds();
+    }
+
+    /**
+     * Determines the LOGIDs of all structure elements of the given record, and the LOGIDs of those that contain at least one page for which the given
+     * privilege is not granted (see {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}). The result is cached in the user session.
+     *
+     * @param pi persistent identifier of the record
+     * @param privilegeName access privilege name to verify for each page
+     * @param request HTTP servlet request providing session and IP address (may be null)
+     * @return {@link StructurePagePermissions}; its denied LOGIDs contain {@link #LOGID_ALL_PAGES_DENIED} if the page permissions could not be
+     *         determined
+     */
+    static StructurePagePermissions getStructurePagePermissions(String pi, String privilegeName, HttpServletRequest request) {
+        if (StringUtils.isBlank(pi)) {
+            return StructurePagePermissions.ALL_DENIED;
+        }
+
+        String attributeName = IPrivilegeHolder.PREFIX_PRIV + "PAGES_" + privilegeName + "_" + pi;
+        HttpSession session = request != null ? request.getSession(false) : null;
+        if (getSessionPermission(attributeName, session) instanceof StructurePagePermissions cached) {
+            return cached;
+        }
+
+        StructurePagePermissions ret;
+        String pageQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
+        try {
+            SolrDocumentList pageDocs = DataManager.getInstance()
+                    .getSearchIndex()
+                    .search(pageQuery, SolrSearchIndex.MAX_HITS, null,
+                            Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ACCESSCONDITION, SolrConstants.ORDER));
+            if (pageDocs == null || pageDocs.isEmpty()) {
+                ret = new StructurePagePermissions(new HashSet<>(), new HashSet<>());
+            } else {
+                SolrDocumentList docstructDocs = DataManager.getInstance()
+                        .getSearchIndex()
+                        .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT,
+                                SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.IDDOC, SolrConstants.IDDOC_PARENT, SolrConstants.LOGID));
+
+                // Evaluate each distinct combination of access conditions only once
+                List<LicenseType> licenseTypes = DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes();
+                User user = retrieveUserFromContext(session);
+                String ipAddress = NetTools.getIpAddress(request);
+                Optional<ClientApplication> client = ClientApplicationManager.getClientFromRequest(request);
+                Map<Set<String>, Boolean> grantedMap = new HashMap<>();
+                for (SolrDocument pageDoc : pageDocs) {
+                    Set<String> accessConditions = getAccessConditions(pageDoc);
+                    if (!grantedMap.containsKey(accessConditions)) {
+                        grantedMap.put(accessConditions,
+                                checkAccessPermission(licenseTypes, accessConditions, privilegeName, user, ipAddress, client, pageQuery).isGranted());
+                    }
+                }
+                // Areas only matter if they lie on a denied page, so only load them in that case
+                List<SolrDocument> shapeDocs = Collections.emptyList();
+                if (grantedMap.containsValue(false)) {
+                    shapeDocs = DataManager.getInstance()
+                            .getSearchIndex()
+                            .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.METADATA + " +"
+                                    + SolrConstants.METADATATYPE + ":" + MetadataGroupType.SHAPE, SolrSearchIndex.MAX_HITS, null,
+                                    Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ORDER));
+                }
+                Set<String> knownLogIds = new HashSet<>();
+                for (SolrDocument doc : docstructDocs) {
+                    String docLogId = SolrTools.getSingleFieldStringValue(doc, SolrConstants.LOGID);
+                    if (docLogId != null) {
+                        knownLogIds.add(docLogId);
+                    }
+                }
+                ret = new StructurePagePermissions(knownLogIds,
+                        collectLogIdsWithDeniedPages(pageDocs, docstructDocs, shapeDocs, c -> Boolean.TRUE.equals(grantedMap.get(c))));
+            }
+        } catch (PresentationException | IndexUnreachableException | DAOException e) {
+            logger.error("Failed to check page access conditions for PI '{}', denying access: {}", pi, e.getMessage());
+            // Do not cache, so that the next request tries again
+            return StructurePagePermissions.ALL_DENIED;
+        }
+
+        addSessionPermission(attributeName, ret, session);
+        return ret;
+    }
+
+    /**
+     * Collects the LOGIDs of all structure elements that own a denied page or an area on a denied page, either directly or via a descendant.
+     *
+     * @param pageDocs page documents with IDDOC_OWNER, ACCESSCONDITION and ORDER
+     * @param docstructDocs structure element documents of the same record with IDDOC, IDDOC_PARENT and LOGID
+     * @param shapeDocs SHAPE metadata documents of the same record with IDDOC_OWNER and ORDER (of the page containing the area)
+     * @param granted returns true if the given set of access conditions is granted
+     * @return Set of LOGIDs of structure elements containing denied pages
+     * @should mark owner and all ancestors of denied page
+     * @should not mark anything if all pages granted
+     * @should mark top element for denied page without known owner
+     * @should mark owner and all ancestors of area on denied page
+     * @should not mark owner of area on granted page
+     */
+    static Set<String> collectLogIdsWithDeniedPages(List<SolrDocument> pageDocs, List<SolrDocument> docstructDocs, List<SolrDocument> shapeDocs,
+            Predicate<Set<String>> granted) {
+        Map<String, String> logIdMap = new HashMap<>();
+        Map<String, String> parentMap = new HashMap<>();
+        Set<String> rootIddocs = new HashSet<>();
+        for (SolrDocument doc : docstructDocs) {
+            String iddoc = SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC);
+            if (iddoc == null) {
+                continue;
+            }
+            logIdMap.put(iddoc, SolrTools.getSingleFieldStringValue(doc, SolrConstants.LOGID));
+            String parentIddoc = SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC_PARENT);
+            if (StringUtils.isNotEmpty(parentIddoc)) {
+                parentMap.put(iddoc, parentIddoc);
+            } else {
+                rootIddocs.add(iddoc);
+            }
+        }
+
+        // Owners of denied pages, plus owners of areas on denied pages (their PDF contains the image of the whole page)
+        List<String> deniedOwnerIddocs = new ArrayList<>();
+        Set<Integer> deniedOrders = new HashSet<>();
+        for (SolrDocument pageDoc : pageDocs) {
+            if (!granted.test(getAccessConditions(pageDoc))) {
+                deniedOwnerIddocs.add(SolrTools.getSingleFieldStringValue(pageDoc, SolrConstants.IDDOC_OWNER));
+                Integer order = SolrTools.getSingleFieldIntegerValue(pageDoc, SolrConstants.ORDER);
+                if (order != null) {
+                    deniedOrders.add(order);
+                }
+            }
+        }
+        for (SolrDocument shapeDoc : shapeDocs) {
+            if (deniedOrders.contains(SolrTools.getSingleFieldIntegerValue(shapeDoc, SolrConstants.ORDER))) {
+                deniedOwnerIddocs.add(SolrTools.getSingleFieldStringValue(shapeDoc, SolrConstants.IDDOC_OWNER));
+            }
+        }
+
+        Set<String> ret = new HashSet<>();
+        Set<String> markedIddocs = new HashSet<>();
+        for (String ownerIddoc : deniedOwnerIddocs) {
+            // Pages or areas without a known owner belong to the record as a whole
+            Collection<String> startIddocs = ownerIddoc != null && logIdMap.containsKey(ownerIddoc) ? Collections.singleton(ownerIddoc) : rootIddocs;
+            for (String startIddoc : startIddocs) {
+                // Walk up to the top element; markedIddocs also guards against cycles
+                String iddoc = startIddoc;
+                while (iddoc != null && markedIddocs.add(iddoc)) {
+                    String logId = logIdMap.get(iddoc);
+                    if (logId != null) {
+                        ret.add(logId);
+                    }
+                    iddoc = parentMap.get(iddoc);
+                }
+            }
+        }
+
+        return ret;
+    }
+
+    /**
+     * @param doc Solr document
+     * @return Set of ACCESSCONDITION values of the given doc; empty set if none
+     */
+    private static Set<String> getAccessConditions(SolrDocument doc) {
+        Collection<Object> acValues = doc.getFieldValues(SolrConstants.ACCESSCONDITION);
+        return acValues != null ? acValues.stream().map(Object::toString).collect(Collectors.toSet()) : Collections.emptySet();
+    }
+
+    /**
      * Checks whether the client may access an image (by PI + file name).
      *
      * @param request Calling HttpServiceRequest.
@@ -710,6 +1096,8 @@ public final class AccessConditionUtils {
      * @return {@link AccessPermission}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should check access conditions of page document
+     * @should deny access if page not found
      */
     public static AccessPermission checkAccessPermissionByIdentifierAndPageOrder(String pi, Integer pageOrder, String privilegeName,
             HttpServletRequest request) throws IndexUnreachableException, DAOException {
@@ -725,9 +1113,11 @@ public final class AccessConditionUtils {
             SolrDocumentList results = DataManager.getInstance()
                     .getSearchIndex()
                     .search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
-            if (results.size() > 0) {
-                Set<String> accessConditions =
-                        results.getFirst().getFieldValues(SolrConstants.ACCESSCONDITION).stream().map(Object::toString).collect(Collectors.toSet());
+            if (results != null && !results.isEmpty()) {
+                Collection<Object> acValues = results.getFirst().getFieldValues(SolrConstants.ACCESSCONDITION);
+                Set<String> accessConditions = acValues != null
+                        ? acValues.stream().map(Object::toString).collect(Collectors.toSet())
+                        : Collections.emptySet();
                 return checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(), accessConditions,
                         privilegeName, user, NetTools.getIpAddress(request), ClientApplicationManager.getClientFromRequest(request), query);
             }
@@ -751,31 +1141,90 @@ public final class AccessConditionUtils {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws RecordNotFoundException
+     * @should escape identifier and logId in query
+     * @should throw RecordNotFoundException if logId contains query syntax
+     * @should deny access if more than one structure element matches
      */
     public static AccessPermission checkAccessPermissionByIdentifierAndLogId(String identifier, String logId, String privilegeName,
             HttpServletRequest request) throws IndexUnreachableException, DAOException, RecordNotFoundException {
-        // logger.trace("checkAccessPermissionByIdentifierAndLogId({}, {}, {})", identifier, logId, privilegeName); //NOSONAR Debug
+        if (StringUtils.isEmpty(identifier)) {
+            return AccessPermission.denied();
+        }
+        return checkAccessPermissionByIdentifierAndLogIdInContext(identifier, logId, privilegeName, AccessContext.of(request));
+    }
+
+    /**
+     * Checks whether the user, client and IP address of the given access context have the given access permission to the element with the given
+     * identifier and LOGID. The outcome is cached in the session of the context, under the same key as
+     * {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}.
+     *
+     * @param identifier The PI to check.
+     * @param logId The LOGID to check (optional).
+     * @param privilegeName Particular privilege for which to check the permission.
+     * @param context user, client, IP address and session on whose behalf the permission is checked
+     * @return {@link AccessPermission}
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if the license types cannot be loaded
+     * @throws RecordNotFoundException if no element with the given identifier and LOGID exists
+     * @should use user of context
+     * @should throw RecordNotFoundException if record not found
+     */
+    public static AccessPermission checkAccessPermissionByIdentifierAndLogIdInContext(String identifier, String logId, String privilegeName,
+            AccessContext context) throws IndexUnreachableException, DAOException, RecordNotFoundException {
         if (StringUtils.isEmpty(identifier)) {
             return AccessPermission.denied();
         }
 
         String attributeName = IPrivilegeHolder.PREFIX_PRIV + privilegeName + "_" + identifier + "_" + logId;
-        AccessPermission ret = (AccessPermission) getSessionPermission(attributeName, request != null ? request.getSession(false) : null);
-        if (ret != null) {
-            // logger.trace("Permission '{}' already in session: {}", attributeName, ret.isGranted()); //NOSONAR Debug
-            return ret;
+        if (getSessionPermission(attributeName, context.session()) instanceof AccessPermission cached) {
+            return cached;
         }
 
-        String query;
+        String query = buildAccessCheckQueryForIdentifierAndLogId(identifier, logId);
+        // Fetch two rows so that an ambiguous LOGID can be detected
+        int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
+        try {
+            SolrDocumentList results = DataManager.getInstance()
+                    .getSearchIndex()
+                    .search(query, rows, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
+            if (results == null || results.isEmpty()) {
+                throw new RecordNotFoundException(identifier);
+            }
+            if (results.size() > 1) {
+                // A LOGID must identify exactly one structure element; never let an arbitrary match decide
+                logger.warn("More than one structure element found for {}/{}, denying access.", StringTools.stripPatternBreakingChars(identifier),
+                        StringTools.stripPatternBreakingChars(logId));
+                return AccessPermission.denied();
+            }
+
+            AccessPermission ret = checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
+                    getAccessConditions(results.get(0)), privilegeName, context.user(), context.ipAddress(), context.client(), query);
+            addSessionPermission(attributeName, ret, context.session());
+            return ret;
+        } catch (PresentationException e) {
+            logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
+            return AccessPermission.denied();
+        }
+    }
+
+    /**
+     * Builds the query for {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}. Both values are escaped,
+     * so that neither can change the structure of the query.
+     *
+     * @param identifier record identifier
+     * @param logId LOGID of the structure element (optional)
+     * @return Solr query matching the structure element with the given LOGID, or the top document if logId is empty
+     */
+    static String buildAccessCheckQueryForIdentifierAndLogId(String identifier, String logId) {
         if (StringUtils.isNotEmpty(logId)) {
             // Sub-docstruct
-            query = new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
+            return new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                     .append(':')
-                    .append(identifier)
+                    .append(ClientUtils.escapeQueryChars(identifier))
                     .append(" +")
                     .append(SolrConstants.LOGID)
                     .append(':')
-                    .append(logId)
+                    .append(ClientUtils.escapeQueryChars(logId))
                     .append(" +")
                     .append(SolrConstants.DOCTYPE)
                     .append(":(")
@@ -784,29 +1233,10 @@ public final class AccessConditionUtils {
                     .append(DocType.ARCHIVE)
                     .append(')')
                     .toString();
-        } else {
-            // Top document
-            query = new StringBuilder("+").append(SolrConstants.PI).append(':').append(identifier).toString();
         }
 
-        try {
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
-            if (results == null || results.isEmpty()) {
-                throw new RecordNotFoundException(identifier);
-            }
-
-            ret = checkAccessPermissionBySolrDoc(results.get(0), query, privilegeName, request);
-
-            // Add permission check outcome to user session
-            addSessionPermission(attributeName, ret, request != null ? request.getSession(false) : null);
-
-            return ret;
-        } catch (PresentationException e) {
-            logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
-            return AccessPermission.denied();
-        }
+        // Top document
+        return new StringBuilder("+").append(SolrConstants.PI).append(':').append(ClientUtils.escapeQueryChars(identifier)).toString();
     }
 
     /**
@@ -1439,16 +1869,7 @@ public final class AccessConditionUtils {
         }
         // logger.debug("Permissions found, " + permissions.size() + " items."); //NOSONAR Debug
         // new pi -> remove PRIV_ caches tied to the previous pi so they do not accumulate
-        if (session != null && !pi.equals(session.getAttribute("currentPi"))) {
-            // Remove only PRIV_ keys that refer to the old pi, capturing it before currentPi is
-            // overwritten. Removing just the current attributeName would leave stale
-            // PRIV_VIEW_IMAGES_<oldPi>_* and similar entries accumulating in the session; removing all
-            // PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
-            String oldPi = (String) session.getAttribute("currentPi");
-            session.setAttribute("currentPi", pi);
-            if (oldPi != null) {
-                removePrivAttributesForPi(session, oldPi);
-            }
+        if (switchCurrentRecord(session, pi)) {
             session.removeAttribute(attributeName);
             permissions = new HashMap<>();
             // logger.trace("PI has changed, old-pi PRIV_ attributes purged."); //NOSONAR Debug
@@ -2122,13 +2543,39 @@ public final class AccessConditionUtils {
     }
 
     /**
+     * Stores the given pi as the current record of the session and removes the cached permissions of the previous record if the record changed.
+     *
+     * <p>
+     * Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
+     * PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
+     *
+     * @param session HTTP session; may be null
+     * @param pi persistent identifier of the record that is accessed now
+     * @return true if the current record of the session changed; false otherwise
+     * @should remove permissions of previous record on change
+     * @should keep permissions if record unchanged
+     */
+    public static boolean switchCurrentRecord(HttpSession session, String pi) {
+        if (session == null || pi == null || pi.equals(session.getAttribute(SESSION_ATTRIBUTE_CURRENT_PI))) {
+            return false;
+        }
+        String oldPi = (String) session.getAttribute(SESSION_ATTRIBUTE_CURRENT_PI);
+        session.setAttribute(SESSION_ATTRIBUTE_CURRENT_PI, pi);
+        if (oldPi != null) {
+            removePrivAttributesForPi(session, oldPi);
+        }
+        return true;
+    }
+
+    /**
      * Removes all PRIV_* session attributes whose key references the given pi. The key schemes used in this class are
      * <ul>
      * <li>{@code PRIV_<privilegeType>_<pi>_<fileName>} (see line 1113),</li>
      * <li>{@code PRIV_<privilegeName>_<identifier>} (see line 756),</li>
-     * <li>{@code PRIV_DOWNLOAD_ORIGINAL_CONTENT_<identifier>} (see line 828).</li>
+     * <li>{@code PRIV_DOWNLOAD_ORIGINAL_CONTENT_<identifier>} (see line 828),</li>
+     * <li>{@code PRIV_MEDIA|<kind>|<privileges>|<pi length>:<pi>|<fileName>} (media file resolutions).</li>
      * </ul>
-     * The middle-match catches the first scheme, the suffix-match catches the other two.
+     * The middle-match catches the first scheme, the suffix-match the second and third, the length-prefixed match the last.
      *
      * <p>
      * Package-private so the unit test can exercise it in isolation from the Solr/DB-backed permission pipeline.
@@ -2137,6 +2584,7 @@ public final class AccessConditionUtils {
      * @param pi persistent identifier whose cached PRIV_* attributes should be removed
      * @return number of attributes removed
      * @should remove only PRIV_ attributes of the given pi
+     * @should remove media resolutions of the given pi only
      */
     static int removePrivAttributesForPi(HttpSession session, String pi) {
         if (session == null || pi == null) {
@@ -2151,10 +2599,11 @@ public final class AccessConditionUtils {
         Set<String> toRemove = new HashSet<>();
         String middle = "_" + pi + "_";
         String suffix = "_" + pi;
+        String lengthPrefixed = "|" + pi.length() + ":" + pi + "|";
         while (attributeNames.hasMoreElements()) {
             String name = attributeNames.nextElement();
             if (name.startsWith(IPrivilegeHolder.PREFIX_PRIV)
-                    && (name.contains(middle) || name.endsWith(suffix))) {
+                    && (name.contains(middle) || name.endsWith(suffix) || name.contains(lengthPrefixed))) {
                 toRemove.add(name);
             }
         }

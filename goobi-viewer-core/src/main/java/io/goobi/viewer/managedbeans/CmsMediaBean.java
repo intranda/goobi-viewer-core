@@ -670,6 +670,21 @@ public class CmsMediaBean implements Serializable {
         return String.format("(%s)|(%s)|(%s)|(%s)", getImageFilter(), getVideoFilter(), getAudioFilter(), getDocumentFilter());
     }
 
+    /**
+     * Checks whether the given file name has an extension accepted for CMS media uploads.
+     *
+     * <p>This is the server-side counterpart of the upload widget's {@link #getMediaFilter()} check.
+     *
+     * @param fileName file name without path
+     * @return true if the extension is one of the supported image, video, audio or document types; false otherwise
+     * @should accept supported media types
+     * @should reject html and other unsupported types
+     * @should return false for blank input
+     */
+    public static boolean isSupportedMediaFileName(String fileName) {
+        return StringUtils.isNotBlank(fileName) && fileName.matches(getMediaFilter());
+    }
+
     public static String getImageTypes() {
         return Stream.of(IMAGE_FILE_TYPES).collect(Collectors.joining(", "));
     }

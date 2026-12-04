@@ -38,6 +38,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.glassfish.jersey.client.ClientProperties;
+import org.glassfish.jersey.uri.UriComponent;
 
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientBuilder;
@@ -126,8 +127,29 @@ public abstract class AbstractApiUrlManager {
             this.paths = paths;
         }
 
+        /**
+         * Fills the path placeholders with the given values. Each value is percent-encoded as a single path segment, so that it can neither add a
+         * query string or fragment ({@code ?}, {@code #}) nor change the path ({@code /}, {@code ;}, {@code %}).
+         *
+         * @param params raw (unencoded) values for the placeholders, in order
+         * @return {@link ApiPathParams}
+         * @should encode values when query parameters are added
+         */
         public ApiPathParams params(Object... params) {
-            return new ApiPathParams(this, params);
+            return new ApiPathParams(this, params, true);
+        }
+
+        /**
+         * Fills the path placeholders with the given values without encoding them. Only for values that the caller has already encoded for use in
+         * a URL path (e.g. with {@link URLEncoder} or {@link URI#toString()}), or that deliberately span several path segments. Never pass raw
+         * request or index values to this method; use {@link #params(Object...)} instead.
+         *
+         * @param params already encoded values for the placeholders, in order
+         * @return {@link ApiPathParams}
+         * @should insert values unchanged
+         */
+        public ApiPathParams paramsEncoded(Object... params) {
+            return new ApiPathParams(this, params, false);
         }
 
         public ApiPathQueries query(String key, Object value) {
@@ -151,15 +173,32 @@ public abstract class AbstractApiUrlManager {
     public static class ApiPathParams extends ApiPath {
 
         private final Object[] params;
+        /** If true, each parameter value is percent-encoded as a path segment before it is inserted. */
+        private final boolean encode;
 
+        /**
+         * @param path path template
+         * @param params raw values for the placeholders; they are percent-encoded as path segments
+         */
         public ApiPathParams(ApiPath path, Object[] params) {
+            this(path, params, true);
+        }
+
+        /**
+         * @param path path template
+         * @param params values for the placeholders
+         * @param encode if true, the values are percent-encoded as path segments; if false, they are inserted unchanged and must already be
+         *            encoded
+         */
+        public ApiPathParams(ApiPath path, Object[] params, boolean encode) {
             super(path.paths);
             this.params = params;
+            this.encode = encode;
         }
 
         @Override
         public String build() {
-            return replacePathParams(super.build(), this.params);
+            return replacePathParams(super.build(), this.params, this.encode);
         }
 
         @Override
@@ -171,9 +210,10 @@ public abstract class AbstractApiUrlManager {
          *
          * @param url URL template containing `{placeholder}` path parameters
          * @param pathParams values to substitute for the placeholders in order
+         * @param encode if true, each value is percent-encoded as a single path segment before it is inserted
          * @return urlSting with replacements
          */
-        static String replacePathParams(final String url, Object[] pathParams) {
+        static String replacePathParams(final String url, Object[] pathParams, boolean encode) {
             Matcher matcher = Pattern.compile("\\{\\w+\\}").matcher(url);
             Iterator<Object> i = new ArrayIterator<>(pathParams);
             String urlString = url;
@@ -182,8 +222,7 @@ public abstract class AbstractApiUrlManager {
                 if (i.hasNext()) {
                     Object o = i.next();
                     if (o != null) {
-                        String replacement = o.toString();
-                        // Escape URLs and colons
+                        String replacement = encode ? encodePathSegment(o.toString()) : o.toString();
                         urlString = urlString.replace(group, replacement);
                     }
                 } else {
@@ -208,9 +247,30 @@ public abstract class AbstractApiUrlManager {
      * @param pathParams values to substitute for placeholders
      * @return urlString with replacements
      * @should remove trailing slash if file name contains period
+     * @should encode query fragment and path delimiters
+     * @should leave regular values unchanged
      */
     static String replaceApiPathParams(String urlString, Object[] pathParams) {
-        return ApiPathParams.replacePathParams(urlString, pathParams);
+        return ApiPathParams.replacePathParams(urlString, pathParams, true);
+    }
+
+    /**
+     * Percent-encodes a value as a single URL path segment. Encodes {@code ?}, {@code #}, {@code /}, {@code ;}, {@code %}, {@code +}, whitespace
+     * and non-ASCII characters; keeps the other characters that are legal in a path segment, such as {@code !}, {@code ,}, {@code :} and
+     * {@code $}, so that IIIF parameters like {@code !200,200} stay readable.
+     *
+     * <p>The plus sign is encoded because the media file routes decode their file name parameter once like a form value, which reads a literal
+     * {@code +} as a space; JAX-RS decodes {@code %2B} of other path parameters to the same {@code +}.
+     *
+     * @param value raw value
+     * @return the encoded value
+     * @should encode query fragment and path delimiters
+     * @should keep iiif parameter syntax
+     * @should encode plus sign
+     * @should produce links that the media file routes resolve
+     */
+    public static String encodePathSegment(String value) {
+        return UriComponent.encode(value, UriComponent.Type.PATH_SEGMENT).replace("+", "%2B");
     }
 
     public static class ApiPathQueries extends ApiPathParams {
@@ -219,8 +279,12 @@ public abstract class AbstractApiUrlManager {
 
         public ApiPathQueries(ApiPath path) {
 
-            super(path, initParams(path));
+            super(path, initParams(path), initEncode(path));
             this.queries = new LinkedHashMap<>();
+        }
+
+        private static boolean initEncode(ApiPath path) {
+            return !(path instanceof ApiPathParams) || ((ApiPathParams) path).encode;
         }
 
         private static Object[] initParams(ApiPath path) {

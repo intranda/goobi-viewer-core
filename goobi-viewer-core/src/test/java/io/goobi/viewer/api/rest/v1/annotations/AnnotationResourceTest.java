@@ -21,26 +21,26 @@
  */
 package io.goobi.viewer.api.rest.v1.annotations;
 
-import static io.goobi.viewer.api.rest.v1.ApiUrls.*;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_ALTO;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_ANNOTATION;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PAGES;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PAGES_CANVAS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-
-import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
 
 import de.intranda.api.annotation.AgentType;
 import de.intranda.api.annotation.IAnnotation;
@@ -68,6 +68,9 @@ import io.goobi.viewer.model.security.user.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 /**
  * @author florian
@@ -340,8 +343,9 @@ class AnnotationResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Verifies that an ALTO annotation URL with a non-existent PI returns 404 and does not throw
-     * a NumberFormatException (which would have caused a 500 before this fix).
+     * Verifies that an ALTO annotation URL with a non-existent PI returns 404 and does not throw a NumberFormatException (which would have caused a
+     * 500 before this fix).
+     * 
      * @verifies handle not found case
      * @see AnnotationResource#getAltoAnnotation
      */
@@ -357,8 +361,9 @@ class AnnotationResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Verifies that an existing ALTO element can be resolved as a Web Annotation.
-     * Uses PPN648829383 which has ALTO data in the testing Solr and test resources.
+     * Verifies that an existing ALTO element can be resolved as a Web Annotation. Uses PPN648829383 which has ALTO data in the testing Solr and test
+     * resources.
+     * 
      * @verifies return result when found
      * @see AnnotationResource#getAltoAnnotation
      */
@@ -378,8 +383,8 @@ class AnnotationResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Verifies that a valid PI/page with a non-existent element ID returns 404.
-     * Uses PPN648829383 page 1 which has a real ALTO file.
+     * Verifies that a valid PI/page with a non-existent element ID returns 404. Uses PPN648829383 page 1 which has a real ALTO file.
+     * 
      * @verifies handle not found when element
      * @see AnnotationResource#getAltoAnnotation
      */
@@ -393,4 +398,25 @@ class AnnotationResourceTest extends AbstractRestApiTest {
             assertEquals(404, response.getStatus(), "Non-existent element ID should return 404");
         }
     }
+
+    /**
+     * @return JSON of an annotation with a plain text body on page 1 of a record
+     */
+    private static String annotationJson() {
+        String canvas = DataManager.getInstance().getConfiguration().getRestApiUrl() + "records/PPN123/pages/1/canvas/";
+        return "{\"type\":\"Annotation\",\"motivation\":\"commenting\",\"body\":{\"type\":\"TextualBody\",\"format\":\"text/plain\","
+                + "\"value\":\"anonymous\"},\"target\":{\"id\":\"" + canvas + "\",\"type\":\"Canvas\"}}";
+    }
+
+    /**
+     * @see AnnotationResource#addAnnotation(de.intranda.api.annotation.IncomingAnnotation)
+     * @verifies return 401 for anonymous request
+     */
+    @Test
+    void addAnnotation_shouldReturn401ForAnonymousRequest() {
+        try (Response response = target(urls.path(ANNOTATIONS).build()).request().post(Entity.json(annotationJson()))) {
+            assertEquals(401, response.getStatus(), response.readEntity(String.class));
+        }
+    }
+
 }

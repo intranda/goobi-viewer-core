@@ -89,7 +89,7 @@ public class ArchiveEntry implements Serializable {
 
     private boolean containsImage = false;
 
-    private SolrDocument doc;
+    private final SolrDocument doc;
 
     private boolean childrenFound = false;
 

@@ -68,10 +68,7 @@ var viewerJS = (function (viewer) {
                 isRTL: rtl,
                 min: 0,
                 max: _defaults.yearList.length - 1,
-                values: [
-                    _defaults.yearList.indexOf(_defaults.currentMinRangeValue),
-                    _defaults.yearList.indexOf(_defaults.currentMaxRangeValue),
-                ],
+                values: [_defaults.yearList.indexOf(_defaults.currentMinRangeValue), _defaults.yearList.indexOf(_defaults.currentMaxRangeValue)],
                 slide: function (event, ui) {
                     $('.chronology-slider-start input').val(_defaults.yearList[ui.values[0]]);
                     $('.chronology-slider-end input').val(_defaults.yearList[ui.values[1]]);
@@ -101,19 +98,13 @@ var viewerJS = (function (viewer) {
                             .last()
                             .css(
                                 'margin-left',
-                                -1 *
-                                    $('#chronoSlider .ui-slider-handle').last().width() *
-                                    ($('#chronoSlider').slider('values', 1) /
-                                        $('#chronoSlider').slider('option', 'max'))
+                                -1 * $('#chronoSlider .ui-slider-handle').last().width() * ($('#chronoSlider').slider('values', 1) / $('#chronoSlider').slider('option', 'max'))
                             );
                         $('#chronoSlider .ui-slider-handle')
                             .first()
                             .css(
                                 'margin-left',
-                                -1 *
-                                    $('#chronoSlider .ui-slider-handle').first().width() *
-                                    ($('#chronoSlider').slider('values', 0) /
-                                        $('#chronoSlider').slider('option', 'max'))
+                                -1 * $('#chronoSlider .ui-slider-handle').first().width() * ($('#chronoSlider').slider('values', 0) / $('#chronoSlider').slider('option', 'max'))
                             );
                     }
                 },
@@ -176,25 +167,18 @@ var viewerJS = (function (viewer) {
                     .last()
                     .css(
                         'margin-left',
-                        -1 *
-                            $('#chronoSlider .ui-slider-handle').last().width() *
-                            ($('#chronoSlider').slider('values', 1) / $('#chronoSlider').slider('option', 'max'))
+                        -1 * $('#chronoSlider .ui-slider-handle').last().width() * ($('#chronoSlider').slider('values', 1) / $('#chronoSlider').slider('option', 'max'))
                     );
                 $('#chronoSlider .ui-slider-handle')
                     .first()
                     .css(
                         'margin-left',
-                        -1 *
-                            $('#chronoSlider .ui-slider-handle').first().width() *
-                            ($('#chronoSlider').slider('values', 0) / $('#chronoSlider').slider('option', 'max'))
+                        -1 * $('#chronoSlider .ui-slider-handle').first().width() * ($('#chronoSlider').slider('values', 0) / $('#chronoSlider').slider('option', 'max'))
                     );
             }
 
             // reset slider
-            if (
-                _defaults.startValue > _defaults.yearList[0] ||
-                _defaults.endValue < _defaults.yearList[_defaults.yearList.length - 1]
-            ) {
+            if (_defaults.startValue > _defaults.yearList[0] || _defaults.endValue < _defaults.yearList[_defaults.yearList.length - 1]) {
                 $('.chronology-slider-action-reset').addClass('active');
                 $('[data-reset="chrono-slider"]').on('click', function () {
                     _resetChronoSlider(_defaults.yearList);

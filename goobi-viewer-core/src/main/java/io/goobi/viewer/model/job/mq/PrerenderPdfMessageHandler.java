@@ -30,6 +30,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -61,18 +62,42 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
     private static final String ALTO = "alto";
 
     private final ProcessDataResolver processDataResolver;
-    private final ContentServerConfiguration contentServerConfiguration;
+    /**
+     * Supplies the content server configuration when a message is handled, not when the handler is created: the {@link MessageQueueManager}
+     * creates its handlers while the servlet listeners are instantiated, before the viewer has installed the configuration in ICS, and a
+     * configuration reloaded later must reach the handler as well.
+     */
+    private final Supplier<ContentServerConfiguration> contentServerConfiguration;
 
+    /**
+     * Creates a handler that uses whichever content server configuration is installed when a message is handled.
+     */
     public PrerenderPdfMessageHandler() {
-        this.processDataResolver = new ProcessDataResolver();
-        this.contentServerConfiguration = ContentServerConfiguration.getInstance();
+        this(new ProcessDataResolver(), ContentServerConfiguration::getInstance);
     }
 
+    /**
+     * @param processDataResolver resolves the data folders of a record
+     * @param contentServerConfiguration the content server configuration to use for every message
+     */
     public PrerenderPdfMessageHandler(ProcessDataResolver processDataResolver, ContentServerConfiguration contentServerConfiguration) {
+        this(processDataResolver, () -> contentServerConfiguration);
+    }
+
+    PrerenderPdfMessageHandler(ProcessDataResolver processDataResolver, Supplier<ContentServerConfiguration> contentServerConfiguration) {
         this.processDataResolver = processDataResolver;
         this.contentServerConfiguration = contentServerConfiguration;
     }
 
+    /**
+     * Renders the pdf of every page image of the record named in the message into the pdf folder of the record.
+     *
+     * @param ticket message with the record identifier, the pdf configuration variant and the force flag
+     * @param queueManager message queue manager
+     * @return the status of the message
+     * @should render pdfs for all images and return finish
+     * @should render exactly the image file whose name contains percent or hash
+     */
     @Override
     public MessageStatus call(ViewerMessage ticket, MessageQueueManager queueManager) {
 
@@ -81,9 +106,16 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         boolean force = Boolean.parseBoolean(ticket.getProperties().get("force"));
 
         if (StringUtils.isNotBlank(pi)) {
-            logger.trace("Starting task to prerender pdf files for PI {}, using config {}; force = {}", pi, this.contentServerConfiguration, force);
+            ContentServerConfiguration config;
             try {
-                if (!createPdfFiles(pi, configVariant, force)) {
+                config = this.contentServerConfiguration.get();
+            } catch (IllegalStateException e) {
+                logger.error("Cannot prerender pdf files for PI {}: {}", pi, e.getMessage());
+                return MessageStatus.ERROR;
+            }
+            logger.trace("Starting task to prerender pdf files for PI {}, using config {}; force = {}", pi, config, force);
+            try {
+                if (!createPdfFiles(pi, configVariant, force, config)) {
                     return MessageStatus.ERROR;
                 }
             } catch (IndexUnreachableException | PresentationException e) {
@@ -94,7 +126,8 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         return MessageStatus.FINISH;
     }
 
-    private boolean createPdfFiles(String pi, String configVariant, boolean force) throws PresentationException, IndexUnreachableException {
+    private boolean createPdfFiles(String pi, String configVariant, boolean force, ContentServerConfiguration config)
+            throws PresentationException, IndexUnreachableException {
         Map<String, Path> dataFolders = processDataResolver.getDataFolders(pi, MEDIA, PDF, ALTO);
         Path imageFolder = dataFolders.get(MEDIA);
         Path pdfFolder = dataFolders.get(PDF);
@@ -104,13 +137,14 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
             if (imageFiles.isEmpty()) {
                 logger.trace("No images in {}. Abandoning task", imageFolder);
             } else {
-                return createPdfFiles(configVariant, pdfFolder, altoFolder, imageFiles, force);
+                return createPdfFiles(configVariant, pdfFolder, altoFolder, imageFiles, force, config);
             }
         }
         return true;
     }
 
-    private boolean createPdfFiles(String configVariant, Path pdfFolder, Path altoFolder, List<Path> imageFiles, boolean force) {
+    private boolean createPdfFiles(String configVariant, Path pdfFolder, Path altoFolder, List<Path> imageFiles, boolean force,
+            ContentServerConfiguration config) {
         if (!Files.exists(pdfFolder)) {
             try {
                 Files.createDirectories(pdfFolder);
@@ -121,7 +155,7 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         }
         for (Path imagePath : imageFiles) {
             try {
-                createPdfFile(imagePath, pdfFolder, altoFolder, configVariant, force);
+                createPdfFile(imagePath, pdfFolder, altoFolder, configVariant, force, config);
             } catch (PresentationException e) {
                 logger.error("Error creating pdf for {}. Abandoning task", imagePath);
                 return false;
@@ -130,7 +164,8 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         return true;
     }
 
-    private boolean createPdfFile(Path imagePath, Path pdfFolder, Path altoFolder, String configVariant, boolean force) throws PresentationException {
+    private boolean createPdfFile(Path imagePath, Path pdfFolder, Path altoFolder, String configVariant, boolean force,
+            ContentServerConfiguration config) throws PresentationException {
         Map<String, String> params = Map.of(
                 "config", configVariant,
                 "ignoreCache", "true",
@@ -139,8 +174,8 @@ public class PrerenderPdfMessageHandler implements MessageHandler<MessageStatus>
         Path pdfPath = pdfFolder.resolve(FileTools.replaceExtension(imagePath.getFileName(), "pdf"));
         if (force || !Files.exists(pdfPath) || FileTools.isYoungerThan(imagePath, pdfPath)) {
             try (OutputStream out = Files.newOutputStream(pdfPath, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                SinglePdfRequest request = new SinglePdfRequest(imagePath.getFileName().toString(), params);
-                new GetPdfAction().writePdf(request, this.contentServerConfiguration, out);
+                SinglePdfRequest request = new SinglePdfRequest(0L, List.of(imagePath.toAbsolutePath().toUri()), params);
+                new GetPdfAction().writePdf(request, config, out);
             } catch (ContentLibException | IOException | URISyntaxException e) {
                 throw new PresentationException("Failed to create pdf file {} from {}. Reason: {}", pdfPath, imagePath, e.toString());
             }

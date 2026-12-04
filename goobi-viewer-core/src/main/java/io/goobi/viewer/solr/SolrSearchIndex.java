@@ -58,6 +58,7 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.client.solrj.response.SolrPingResponse;
 import org.apache.solr.client.solrj.response.json.HeatmapJsonFacet;
 import org.apache.solr.client.solrj.response.json.NestableJsonFacet;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.SolrException;
@@ -86,6 +87,11 @@ import io.goobi.viewer.solr.SolrConstants.DocType;
 public class SolrSearchIndex implements java.io.Closeable {
 
     private static final METHOD DEFAULT_QUERY_METHOD = METHOD.POST;
+    /** Solr request parameter that controls the expansion of <code>${name}</code> macros in parameter values. */
+    private static final String PARAM_EXPAND_MACROS = "expandMacros";
+    /** Response header entry Solr sets when a result is incomplete, e.g. because a time limit was hit. */
+    private static final String PARAM_PARTIAL_RESULTS = "partialResults";
+    private static final String MSG_SEARCH_INDEX_UNAVAILABLE = "Search index unavailable.";
 
     private static final Logger logger = LogManager.getLogger(SolrSearchIndex.class);
 
@@ -99,9 +105,9 @@ public class SolrSearchIndex implements java.io.Closeable {
     private volatile long lastPing = 0;
 
     /** Application-scoped map containing already looked up data repository names of records. */
-    private Map<String, String> dataRepositoryNames = new HashMap<>();
+    private final Map<String, String> dataRepositoryNames = new HashMap<>();
     /** Timestamps of when each data repository name was last fetched from Solr. */
-    private Map<String, Long> dataRepositoryTimestamps = new HashMap<>();
+    private final Map<String, Long> dataRepositoryTimestamps = new HashMap<>();
 
     /** volatile: read unsynchronized by every query method, so a replacement must become visible without a lock. */
     private volatile SolrClient client; //NOSONAR S3077: SolrClient is thread-safe; volatile only publishes the replaced reference
@@ -506,6 +512,54 @@ public class SolrSearchIndex implements java.io.Closeable {
     }
 
     /**
+     * Executes the given query as it is, without {@link SolrTools#cleanUpQuery(String)}, so that Solr local params such as
+     * <code>{!term f=FILENAME v=$fn}</code> stay intact.
+     *
+     * <p>Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as
+     * <code>$name</code>; never for queries that contain client values in the query strings themselves. The sole caller is
+     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Log entries and exception messages contain neither parameter values nor the Solr
+     * URL; the Solr exception is attached as cause.
+     *
+     * <p>Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value
+     * could pull in other parameter values or defaults of its own.
+     *
+     * @param query complete Solr query including rows, field list and parameters
+     * @return {@link SolrDocumentList}
+     * @throws PresentationException if Solr rejects the query
+     * @throws IndexUnreachableException if Solr cannot be reached or returns partial results (e.g. after a time limit)
+     * @should pass local params unchanged
+     * @should not expand macros in parameter values
+     * @should send expand macros false without changing the given query
+     * @should throw generic message if solr unreachable
+     * @should throw if solr returns partial results
+     */
+    public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
+        SolrQuery request = query.getCopy();
+        request.set(PARAM_EXPAND_MACROS, false);
+        QueryResponse response;
+        try {
+            response = client.query(request, DEFAULT_QUERY_METHOD);
+        } catch (RemoteSolrException e) {
+            // Solr error messages can echo parameter values (client input) and contain the Solr URL; both stay out of the log and the message
+            if (SolrTools.isQuerySyntaxError(e)) {
+                logger.warn("Solr rejected a local params query (HTTP {}); Query: {}", e.code(), query.getQuery());
+                throw new PresentationException("Bad query.", e);
+            }
+            logger.error("Solr returned an error for a local params query (HTTP {}); Query: {}", e.code(), query.getQuery());
+            throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE, e);
+        } catch (SolrServerException | IOException e) {
+            logger.warn("Solr not reachable for a local params query ({}); Query: {}", e.getClass().getSimpleName(), query.getQuery());
+            throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE, e);
+        }
+        // Callers decide access over all returned documents; an incomplete result would silently drop documents from that decision
+        if (response.getResponseHeader() != null && "true".equals(String.valueOf(response.getResponseHeader().get(PARAM_PARTIAL_RESULTS)))) {
+            logger.warn("Solr returned partial results for a local params query; Query: {}", query.getQuery());
+            throw new IndexUnreachableException(MSG_SEARCH_INDEX_UNAVAILABLE);
+        }
+        return response.getResults();
+    }
+
+    /**
      * Retrieves the first document found by the given query.
      *
      * @param query Solr query string to execute
@@ -609,7 +663,8 @@ public class SolrSearchIndex implements java.io.Closeable {
         SolrDocument ret = null;
         if (StringUtils.isNoneBlank(pi, divId)) {
             // logger.trace("getDocumentByIddoc: {}", iddoc); //NOSONAR Debug
-            String query = SolrConstants.PI_TOPSTRUCT + ":" + pi + SolrConstants.SOLR_QUERY_AND + SolrConstants.LOGID + ":" + divId;
+            String query = SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + SolrConstants.SOLR_QUERY_AND + SolrConstants.LOGID
+                    + ":" + ClientUtils.escapeQueryChars(divId);
             SolrDocumentList hits = search(query, 0, 1, null, null, null).getResults();
             if (hits != null && !hits.isEmpty()) {
                 ret = hits.get(0);
@@ -1239,71 +1294,6 @@ public class SolrSearchIndex implements java.io.Closeable {
     }
 
     /**
-     * Catches the filename of the page with the given order under the given ip.
-     *
-     * @param pi The topstruct pi
-     * @param order The page order (1-based
-     * @return An optíonal containing the filename of the page with the given order under the given ip. Or an empty optional if no matching page was
-     *         found.
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     */
-    public Optional<String> getFilename(String pi, int order) throws PresentationException, IndexUnreachableException {
-        StringBuilder sbQuery = new StringBuilder();
-        sbQuery.append(SolrConstants.DOCTYPE)
-                .append(":")
-                .append(DocType.PAGE.name())
-                .append(SolrConstants.SOLR_QUERY_AND)
-                .append(SolrConstants.PI_TOPSTRUCT)
-                .append(":")
-                .append(pi)
-                .append(SolrConstants.SOLR_QUERY_AND)
-                .append(SolrConstants.ORDER)
-                .append(":")
-                .append(order);
-
-        SolrDocumentList hits = search(sbQuery.toString(), Collections.singletonList(SolrConstants.FILENAME));
-        if (hits.isEmpty()) {
-            return Optional.empty();
-        }
-
-        return Optional.ofNullable((String) (hits.get(0).getFirstValue(SolrConstants.FILENAME)));
-    }
-
-    /**
-     * Catches the filename of the page with the given basename under the given ip. Used in case a filename is requested without the file extension
-     *
-     * @param pi The topstruct pi
-     * @param basename The filename of the image without the extension (everything before the last dot)
-     * @return An optíonal containing the filename of the page with the given order under the given ip. Or an empty optional if no matching page was
-     *         found.
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     */
-    public Optional<String> getFilename(String pi, String basename) throws PresentationException, IndexUnreachableException {
-        StringBuilder sbQuery = new StringBuilder();
-        sbQuery.append(SolrConstants.DOCTYPE)
-                .append(":")
-                .append(DocType.PAGE.name())
-                .append(SolrConstants.SOLR_QUERY_AND)
-                .append(SolrConstants.PI_TOPSTRUCT)
-                .append(":")
-                .append(pi)
-                .append(SolrConstants.SOLR_QUERY_AND)
-                .append(SolrConstants.FILENAME)
-                .append(":")
-                .append(basename)
-                .append(".*");
-
-        SolrDocumentList hits = search(sbQuery.toString(), Collections.singletonList(SolrConstants.FILENAME));
-        if (hits.isEmpty()) {
-            return Optional.empty();
-        }
-
-        return Optional.ofNullable((String) (hits.get(0).getFirstValue(SolrConstants.FILENAME)));
-    }
-
-    /**
      *
      * @param field Solr field name whose values are to be looked up
      * @param labelField Solr field name that contains the human-readable label
@@ -1543,7 +1533,7 @@ public class SolrSearchIndex implements java.io.Closeable {
 
     private class TermWeightComparator implements Comparator<String> {
 
-        private Map<String, Long> weightMap;
+        private final Map<String, Long> weightMap;
 
         public TermWeightComparator(Map<String, Long> weightMap) {
             this.weightMap = weightMap;

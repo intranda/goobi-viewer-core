@@ -25,7 +25,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -136,6 +135,15 @@ public class CMSMediaContent extends CMSContent implements CMSMediaHolder, Compa
         return getMediaItem() != null ? getMediaItem().getContentType() : "";
     }
 
+    /**
+     * Returns the url of the media item: its text for xml items, the media file route for pdf, video and audio items, otherwise an image url.
+     *
+     * @param width requested image width; null for the default
+     * @param height requested image height; null for the default
+     * @return the url or the text of the media item
+     * @throws UnsupportedEncodingException if an image url cannot be encoded
+     * @should build link that resolves through the cms media route
+     */
     public String getUrl(String width, String height) throws UnsupportedEncodingException {
 
         String contentString = "";
@@ -163,9 +171,7 @@ public class CMSMediaContent extends CMSContent implements CMSMediaHolder, Compa
                             + getMediaItem().getId() + ".pdf");
                     return uri.toString();
                 }
-                String filename = getMediaItem().getFileName();
-                filename = URLEncoder.encode(filename, "utf-8");
-                return urls.get().path(ApiUrls.CMS_MEDIA, ApiUrls.CMS_MEDIA_FILES_FILE).params(filename).build();
+                return urls.get().path(ApiUrls.CMS_MEDIA, ApiUrls.CMS_MEDIA_FILES_FILE).params(getMediaItem().getFileName()).build();
 
             default:
                 // Images

@@ -132,8 +132,8 @@ public class SearchHit implements Comparable<SearchHit> {
      */
     private int hitsPreloaded = 0;
     private SolrDocument solrDoc = null;
-    private int proximitySearchDistance = 0;
-    private SearchHitFactory factory;
+    private final int proximitySearchDistance = 0;
+    private final SearchHitFactory factory;
     private boolean containsSearchTerms = true;
     /** If this hit was found via an authority data identifier, use said identifier to highlight the corresponding word via the named entity tag. */
     private String authorityDataIdentifier = null;

@@ -24,20 +24,26 @@ package io.goobi.viewer.api.rest.v1.records.media;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_SECTIONS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_SECTIONS_PDF;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.Response;
 
 /**
  * @author florian
@@ -81,6 +87,47 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
     }
 
     /**
+     * @see ViewerSectionPDFResource#requireValidLogId(String)
+     * @verifies return divId if valid
+     */
+    @Test
+    void requireValidLogId_shouldReturnDivIdIfValid() {
+        assertEquals("LOG_0000", ViewerSectionPDFResource.requireValidLogId("LOG_0000"));
+        assertEquals("LOG.1-a", ViewerSectionPDFResource.requireValidLogId("LOG.1-a"));
+    }
+
+    /**
+     * @see ViewerSectionPDFResource#requireValidLogId(String)
+     * @verifies throw BadRequestException if divId contains query syntax
+     */
+    @Test
+    void requireValidLogId_shouldThrowBadRequestExceptionIfDivIdContainsQuerySyntax() {
+        // Solr + XPath injection via the section ID
+        assertThrows(BadRequestException.class,
+                () -> ViewerSectionPDFResource.requireValidLogId("* OR x' or @ID='LOG_0003' or @ID='y"));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId("x'or'1'='1"));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId("*"));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId(""));
+        assertThrows(BadRequestException.class, () -> ViewerSectionPDFResource.requireValidLogId(null));
+    }
+
+    /**
+     * @verifies return 400 for invalid section identifier
+     * @see ViewerSectionPDFResource#getPdf
+     */
+    @Test
+    void getPdf_shouldReturn400ForInvalidSectionIdentifier() {
+        String url = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_PDF).params(PI, "x'or'1'='1").build();
+        try (Response response = target(url)
+                .request()
+                .header("x-forwarded-for", "1.2.3.4")
+                .accept("application/pdf")
+                .get()) {
+            assertEquals(400, response.getStatus(), "Should return status 400");
+        }
+    }
+
+    /**
      * @verifies return non null result
      * @see ViewerSectionPDFResource#getPdf
      */
@@ -119,5 +166,23 @@ class ViewerSectionPDFResourceTest extends AbstractRestApiTest {
                 .get()) {
             assertEquals(403, response.getStatus(), "Should return status 403");
         }
+    }
+
+    /**
+     * @see ViewerSectionPDFResource#isUsePdfSource()
+     * @verifies take pdf source from parameter or configuration
+     */
+    @Test
+    void isUsePdfSource_shouldTakePdfSourceFromParameterOrConfiguration() throws ContentLibException {
+        boolean configured = ContentServerConfiguration.getInstance().getUsePdf();
+        assertTrue(resource("true").isUsePdfSource());
+        assertFalse(resource("FALSE").isUsePdfSource());
+        assertEquals(configured, resource("junk").isUsePdfSource());
+        assertEquals(configured, resource(null).isUsePdfSource());
+    }
+
+    private ViewerSectionPDFResource resource(String usePdfSource) throws ContentLibException {
+        return new ViewerSectionPDFResource(Mockito.mock(ContainerRequestContext.class), Mockito.mock(HttpServletRequest.class),
+                Mockito.mock(HttpServletResponse.class), urls, "PPN123", "LOG_0001", usePdfSource);
     }
 }

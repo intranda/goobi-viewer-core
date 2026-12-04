@@ -38,7 +38,15 @@ beforeAll(() => {
 
 /** Creates a fresh tag context with the given opts and runs the tag script on it. */
 function createTag(opts = {}) {
-    const ctx = { opts, refs: {}, on: () => {} };
+    const handlers = {};
+    const ctx = {
+        opts,
+        refs: {},
+        handlers,
+        on: (event, handler) => {
+            handlers[event] = handler;
+        },
+    };
     scriptFn.call(ctx, opts);
     return ctx;
 }
@@ -66,6 +74,7 @@ describe('thumbnails.tag', () => {
             ['empty label', { label: '' }],
             ['whitespace-only label', { label: '   ' }],
             ['missing label', {}],
+            ['label without letters or digits', { label: ' - ' }],
         ])('should fall back to the 1-based page number for %s', (_, canvas) => {
             const tag = createTag();
             expect(tag.getAriaLabel(canvas, 4)).toBe('5');
@@ -79,6 +88,22 @@ describe('thumbnails.tag', () => {
         test('should prefix the page number fallback with the translated opts.msg.page', () => {
             const tag = createTag({ msg: { page: 'Page' } });
             expect(tag.getAriaLabel({}, 4)).toBe('Page 5');
+        });
+
+        test('should prefix a page label without letters with opts.msg.page', () => {
+            const tag = createTag({ msg: { page: 'Page' } });
+            expect(tag.getAriaLabel({ label: '12' }, 0)).toBe('Page 12');
+        });
+
+        test('should keep a page label with letters as it is', () => {
+            const tag = createTag({ msg: { page: 'Page' } });
+            expect(tag.getAriaLabel({ label: '1r' }, 0)).toBe('1r');
+        });
+
+        test('should keep a structure element label of digits only, as it is no page number', () => {
+            const tag = createTag({ msg: { page: 'Page' } });
+            tag.type = 'structures';
+            expect(tag.getAriaLabel({ label: '690' }, 0)).toBe('690');
         });
     });
 
@@ -193,6 +218,236 @@ describe('thumbnails.tag', () => {
             tag.handleKeydownOnImage(event);
 
             expect(event.preventUpdate).toBe(true);
+        });
+    });
+
+    describe('batches', () => {
+        const ITEMS = Array.from({ length: 5 }, (_, i) => ({ label: `Page ${i + 1}` }));
+
+        beforeEach(() => {
+            global.IntersectionObserver = class {
+                observe() {}
+                disconnect() {}
+            };
+        });
+
+        afterEach(() => {
+            delete global.IntersectionObserver;
+        });
+
+        /** Creates a tag whose update() is a spy, as createThumbnails and loadNextBatch call it. */
+        function createBatchTag(opts) {
+            const tag = createTag(opts);
+            tag.update = jest.fn();
+            return tag;
+        }
+
+        test('should render all items at once without batchsize', () => {
+            const tag = createBatchTag({});
+
+            tag.createThumbnails(ITEMS);
+
+            expect(tag.thumbnails).toHaveLength(5);
+            expect(tag.hasMoreThumbnails()).toBe(false);
+        });
+
+        test('should render only the first batch with batchsize', () => {
+            const tag = createBatchTag({ batchsize: 2 });
+
+            tag.createThumbnails(ITEMS);
+
+            expect(tag.thumbnails).toEqual(ITEMS.slice(0, 2));
+            expect(tag.hasMoreThumbnails()).toBe(true);
+        });
+
+        test('should append the next batch until all items are rendered', () => {
+            const tag = createBatchTag({ batchsize: 2 });
+            tag.createThumbnails(ITEMS);
+
+            tag.loadNextBatch();
+            expect(tag.thumbnails).toEqual(ITEMS.slice(0, 4));
+
+            tag.loadNextBatch();
+            expect(tag.thumbnails).toEqual(ITEMS);
+            expect(tag.hasMoreThumbnails()).toBe(false);
+
+            tag.update.mockClear();
+            tag.loadNextBatch();
+            expect(tag.update).not.toHaveBeenCalled();
+        });
+
+        test('should render all items at once where the browser lacks IntersectionObserver', () => {
+            delete global.IntersectionObserver;
+            const tag = createBatchTag({ batchsize: 2 });
+
+            tag.createThumbnails(ITEMS);
+
+            expect(tag.thumbnails).toHaveLength(5);
+        });
+    });
+
+    describe('observing the end of the list', () => {
+        let observers;
+
+        beforeEach(() => {
+            observers = [];
+            global.IntersectionObserver = class {
+                constructor(callback, options) {
+                    this.callback = callback;
+                    this.root = options.root || null;
+                    this.observe = jest.fn();
+                    this.disconnect = jest.fn();
+                    observers.push(this);
+                }
+            };
+        });
+
+        afterEach(() => {
+            delete global.IntersectionObserver;
+            document.body.innerHTML = '';
+        });
+
+        /** Creates a batching tag whose element scrolls itself with overflowY auto. */
+        function createObservedTag(overflowY) {
+            const tag = createTag({ batchsize: 2 });
+            tag.root = document.createElement('div');
+            tag.root.style.overflowY = overflowY;
+            document.body.appendChild(tag.root);
+            tag.refs.sentinel = document.createElement('div');
+            tag.update = jest.fn();
+            return tag;
+        }
+
+        test('should observe inside the list where the list scrolls itself', () => {
+            const tag = createObservedTag('auto');
+
+            tag.observeSentinel();
+
+            expect(observers).toHaveLength(1);
+            expect(observers[0].root).toBe(tag.root);
+            expect(observers[0].observe).toHaveBeenCalledWith(tag.refs.sentinel);
+        });
+
+        test('should observe the viewport where the list does not scroll itself', () => {
+            const tag = createObservedTag('visible');
+
+            tag.observeSentinel();
+
+            expect(observers[0].root).toBeNull();
+        });
+
+        test('should keep the observer until the list starts or stops scrolling itself', () => {
+            const tag = createObservedTag('auto');
+
+            tag.observeSentinel();
+            tag.observeSentinel();
+            expect(observers).toHaveLength(1);
+
+            tag.root.style.overflowY = 'visible';
+            tag.observeSentinel();
+            expect(observers).toHaveLength(2);
+            expect(observers[0].disconnect).toHaveBeenCalled();
+        });
+
+        test('should render the next batch only when the end of the list comes into view', () => {
+            const tag = createObservedTag('auto');
+            tag.createThumbnails([{}, {}, {}]);
+            tag.observeSentinel();
+
+            observers[0].callback([{ isIntersecting: false }]);
+            expect(tag.thumbnails).toHaveLength(2);
+
+            observers[0].callback([{ isIntersecting: true }]);
+            expect(tag.thumbnails).toHaveLength(3);
+        });
+
+        test('should stop observing when the tag is unmounted', () => {
+            const tag = createObservedTag('auto');
+            tag.observeSentinel();
+
+            tag.handlers.unmount();
+
+            expect(observers[0].disconnect).toHaveBeenCalled();
+        });
+    });
+
+    describe('handleFocusIn', () => {
+        beforeEach(() => {
+            global.IntersectionObserver = class {
+                observe() {}
+                disconnect() {}
+            };
+        });
+
+        afterEach(() => {
+            delete global.IntersectionObserver;
+        });
+
+        /** Creates a batching tag with two rendered thumbnails of three. */
+        function createFocusTag() {
+            const tag = createTag({ batchsize: 2 });
+            tag.update = jest.fn();
+            tag.createThumbnails([{}, {}, {}]);
+            tag.root = document.createElement('div');
+            tag.root.innerHTML = '<div class="thumbnails-image-wrapper"><a href="#1"></a></div><div class="thumbnails-image-wrapper"><a href="#2"></a></div>';
+            return tag;
+        }
+
+        test('should render the next batch when focus reaches the last thumbnail', () => {
+            const tag = createFocusTag();
+
+            tag.handleFocusIn({ target: tag.root.querySelectorAll('a')[1] });
+
+            expect(tag.thumbnails).toHaveLength(3);
+        });
+
+        test('should not render the next batch while focus is on an earlier thumbnail', () => {
+            const tag = createFocusTag();
+
+            tag.handleFocusIn({ target: tag.root.querySelectorAll('a')[0] });
+
+            expect(tag.thumbnails).toHaveLength(2);
+        });
+
+        test('should stop reacting to focus once the tag is unmounted', () => {
+            const tag = createTag({ batchsize: 2, source: { items: [{}, {}, {}] } });
+            tag.update = jest.fn();
+            tag.root = document.createElement('div');
+            tag.handlers.mount();
+            tag.root.innerHTML = '<div class="thumbnails-image-wrapper"><a href="#1"></a></div><div class="thumbnails-image-wrapper"><a href="#2"></a></div>';
+
+            tag.handlers.unmount();
+            tag.root.querySelectorAll('a')[1].dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+            expect(tag.thumbnails).toHaveLength(2);
+        });
+    });
+
+    describe('registerThumbnails', () => {
+        afterEach(() => {
+            delete global.viewerJS.thumbnailLoader;
+        });
+
+        test('should hand each image to the thumbnail loader only once', () => {
+            const load = jest.fn();
+            global.viewerJS.thumbnailLoader = { load };
+            const tag = createTag();
+            tag.root = document.createElement('div');
+            tag.root.innerHTML = '<img data-viewer-thumbnail="thumbnail"><img data-viewer-thumbnail="thumbnail">';
+
+            tag.registerThumbnails();
+            tag.root.insertAdjacentHTML('beforeend', '<img data-viewer-thumbnail="thumbnail">');
+            tag.registerThumbnails();
+
+            expect(load).toHaveBeenCalledTimes(3);
+        });
+
+        test('should do nothing without a thumbnail loader', () => {
+            const tag = createTag();
+            tag.root = document.createElement('div');
+            tag.root.innerHTML = '<img data-viewer-thumbnail="thumbnail">';
+
+            expect(() => tag.registerThumbnails()).not.toThrow();
         });
     });
 });

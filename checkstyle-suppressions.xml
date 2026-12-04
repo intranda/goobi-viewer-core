@@ -15,4 +15,14 @@
 	     all future runs, so the wide RuntimeException guard around the reap call is intentional. -->
 	<suppress checks="IllegalCatch"
 		  files="FileLockReaper.java"/>
+	<!-- Podcast poster and link are optional feed fields built via CDI/JSF lookups that throw undeclared runtime
+	     exceptions outside a faces request; such a failure must drop the field, not the whole episode response. -->
+	<suppress checks="IllegalCatch"
+		  files="PodloveEpisodeResourceBuilder.java"
+		  lines="623,632"/>
+	<!-- getRequestFromCdi must never throw: the CDI container signals an inactive or non-servlet request context
+	     with various runtime exceptions (ContextNotActiveException, IllegalStateException, ClassCastException, ...). -->
+	<suppress checks="IllegalCatch"
+		  files="BeanUtils.java"
+		  lines="140"/>
 </suppressions>

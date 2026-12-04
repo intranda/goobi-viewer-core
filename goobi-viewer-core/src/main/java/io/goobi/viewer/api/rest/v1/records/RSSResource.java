@@ -31,7 +31,7 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.model.rss.Channel;
@@ -92,8 +92,8 @@ public class RSSResource {
             @QueryParam("subtheme") String subtheme,
             @Parameter(description = "Language of the returned metadata labels and values (optional)") 
             @QueryParam("lang") String language,
-            @Parameter(description = "Limit for results to return (optional)",
-                    schema = @Schema(minimum = "0", maximum = "2147483647")) @QueryParam("max") Integer maxHits,
+            @Parameter(description = "Limit for results to return (optional; limited to webapi.maxResultRows)",
+                    schema = @Schema(minimum = "0")) @QueryParam("max") Integer maxHits,
             @Parameter(description = "Search query to filter results (optional)") @QueryParam("query") String query,
             @Parameter(description = "Facet query. Several queries may be entered as ';;' separated list (optional)") 
             @QueryParam("facets") String facets,
@@ -144,8 +144,8 @@ public class RSSResource {
             @Parameter(description = "Subtheme: Results are filtered to values within the given subtheme (optional)") 
             @QueryParam("subtheme") String subtheme,
             @Parameter(description = "Language of the returned metadata labels and values (optional)") @QueryParam("lang") String language,
-            @Parameter(description = "Limit for results to return (optional)",
-                    schema = @Schema(minimum = "0", maximum = "2147483647")) @QueryParam("max") Integer maxHits,
+            @Parameter(description = "Limit for results to return (optional; limited to webapi.maxResultRows)",
+                    schema = @Schema(minimum = "0")) @QueryParam("max") Integer maxHits,
             @Parameter(description = "Search query to filter results (optional)") @QueryParam("query") String query,
             @Parameter(description = "Facet query. Several queries may be entered as ';;' separated list (optional)") 
             @QueryParam("facets") String facets,

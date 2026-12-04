@@ -105,8 +105,15 @@ public class AdminClientsBean implements Serializable {
      * 
      * @param id database id. If null or not matching an existing client, the selected client will be null
      * @throws DAOException
+     * @should select client for superuser
+     * @should not select client for non superuser
      */
     public void setSelectedClientId(Long id) throws DAOException {
+        if (!isSuperuserLoggedIn()) {
+            logger.warn("Client {} not selected for editing: current user is not a superuser.", id);
+            this.setSelectedClient(null);
+            return;
+        }
         if (id != null) {
             this.setSelectedClient(dao.getClientApplication(id));
         } else {
@@ -148,8 +155,13 @@ public class AdminClientsBean implements Serializable {
      * 'Accept' a registered client by setting its {@link ClientApplication#getAccessStatus()} to {@link AccessStatus#GRANTED}.
      * 
      * @param client client application to grant access to
+     * @should not grant access for non superuser
      */
     public void accept(ClientApplication client) {
+        if (!isSuperuserLoggedIn()) {
+            logger.warn("Client not accepted: current user is not a superuser.");
+            return;
+        }
         client.setAccessStatus(AccessStatus.GRANTED);
         client.initializeSubnetMask();
         save(client);
@@ -160,6 +172,7 @@ public class AdminClientsBean implements Serializable {
      * 
      * @param client client application to reject and delete
      * @return pretty url of admin/clients overview page
+     * @should not delete client for non superuser
      */
     public String reject(ClientApplication client) {
         delete(client);
@@ -170,8 +183,14 @@ public class AdminClientsBean implements Serializable {
      * Saves the given client to database.
      * 
      * @param client client application to persist
+     * @should save client for superuser
+     * @should not save client for non superuser
      */
     public void save(ClientApplication client) {
+        if (!isSuperuserLoggedIn()) {
+            logger.warn("Client not saved: current user is not a superuser.");
+            return;
+        }
         String clientId = Optional.ofNullable(client).map(ClientApplication::getClientIdentifier).orElse("-");
         try {
             if (client != null && dao.saveClientApplication(client) != null) {
@@ -190,8 +209,14 @@ public class AdminClientsBean implements Serializable {
      * 
      * @param client client application to remove from the database
      * @return Navigation outcome
+     * @should delete client for superuser
+     * @should not delete client for non superuser
      */
     public String delete(ClientApplication client) {
+        if (!isSuperuserLoggedIn()) {
+            logger.warn("Client not deleted: current user is not a superuser.");
+            return "pretty:adminClients";
+        }
         String clientId = Optional.ofNullable(client).map(ClientApplication::getClientIdentifier).orElse("-");
         try {
             if (client != null && dao.deleteClientApplication(client.getId())) {
@@ -375,5 +400,16 @@ public class AdminClientsBean implements Serializable {
                     .orElse(false);
         }
         return false;
+    }
+
+    /**
+     * The admin area also admits CMS editors, campaign owners and comment moderators (LoginFilter), so changes to client applications check the
+     * role here. Read-only methods stay open: some are used outside the admin area.
+     *
+     * @return true if the current user is a superuser; false otherwise
+     */
+    private static boolean isSuperuserLoggedIn() {
+        UserBean userBean = BeanUtils.getUserBean();
+        return userBean != null && userBean.isAdmin();
     }
 }

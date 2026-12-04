@@ -55,6 +55,7 @@ import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.faces.validators.SolrQueryValidator;
 import io.goobi.viewer.managedbeans.tabledata.TableDataFilter;
 import io.goobi.viewer.managedbeans.tabledata.TableDataProvider;
@@ -728,12 +729,16 @@ public class CrowdsourcingBean implements Serializable {
     }
 
     /**
-     * setTargetIdentifierForUrl.
+     * Sets the target record from the URL. Values that are not a valid persistent identifier clear the target, so that the page redirects
+     * instead of printing them.
      *
      * @param pi persistent identifier from the URL, or "-" to clear the target
+     * @should set valid identifier
+     * @should clear target for dash
+     * @should clear target for invalid identifier
      */
     public void setTargetIdentifierForUrl(String pi) {
-        this.targetIdentifier = "-".equals(pi) ? null : pi;
+        this.targetIdentifier = "-".equals(pi) || !PIValidator.validatePi(pi) ? null : pi;
     }
 
     /**

@@ -196,7 +196,7 @@ public class NERBuilder {
         return null;
     }
 
-    private Comparator<SolrDocument> docOrderComparator = new Comparator<SolrDocument>() {
+    private final Comparator<SolrDocument> docOrderComparator = new Comparator<SolrDocument>() {
 
         @Override
         public int compare(SolrDocument doc1, SolrDocument doc2) {

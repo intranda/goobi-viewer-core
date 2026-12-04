@@ -21,7 +21,6 @@
  */
 package io.goobi.viewer.api.rest.v1.search;
 
-import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RIS_FILE;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.SEARCH_EXPORT_FORMAT;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.SEARCH_EXPORT_XML;
 
@@ -29,10 +28,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,22 +61,18 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
-import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
-import io.goobi.viewer.api.rest.resourcebuilders.RisResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.controller.ResultRowLimits;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.export.ExportFormat;
-import io.goobi.viewer.model.export.RISExport;
 import io.goobi.viewer.model.export.SolrDocXmlExport;
 import io.goobi.viewer.model.export.XsltSearchExport;
-import io.goobi.viewer.model.search.Search;
 import io.goobi.viewer.model.search.SearchAggregationType;
 import io.goobi.viewer.model.search.SearchFacets;
 import io.goobi.viewer.model.search.SearchHelper;
@@ -90,7 +85,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
- * REST resource for exporting search results in OpenSearch and RIS bibliographic formats.
+ * REST resource for exporting search results as Solr XML and in the formats configured in {@code config_viewer.xml}.
  */
 @Path(ApiUrls.SEARCH)
 @ViewerRestServiceBinding
@@ -98,12 +93,22 @@ public class SearchResultResource {
 
     private static final Logger logger = LogManager.getLogger(SearchResultResource.class);
 
+    /** Row count of the XML and XSLT exports when the request does not give one. */
+    private static final int DEFAULT_EXPORT_ROWS = 100;
+
     /** Shared daemon thread pool used to generate exports off the request thread, with a bounded timeout. */
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "search-export");
         t.setDaemon(true);
         return t;
     });
+
+    /**
+     * Shuts down the static export executor. Called from the servlet context listener on undeploy.
+     */
+    public static void shutdown() {
+        EXECUTOR.shutdownNow();
+    }
 
     @Context
     private HttpServletRequest servletRequest;
@@ -120,104 +125,35 @@ public class SearchResultResource {
     }
 
     /**
-     * Executes the given search and prepares its hits as a RIS bibliographic export.
-     *
-     * <p>The query is built via {@link SearchHelper#prepareQuery} and the request-less {@code buildFinalQuery} overload
-     * (aggregated to the top-level document structure). Unlike the other search exports in this resource, this operation does
-     * not apply the download-metadata access restriction. {@code sortString} is currently unused: the export always runs in
-     * Solr's default hit order. When the search has results, {@link RisResourceBuilder#writeRIS} sets a
-     * {@code Content-Disposition} attachment header on the response and writes the RIS records to a server-side temporary
-     * file, but the returned streaming handle is never consumed here, so the response carries no RIS content and the
-     * temporary file is never removed either.
-     *
-     * @param query the search query string
-     * @param sortString the sort string for the search results
-     * @param activeFacetString the active facet filter string
-     * @param proximitySearchDistance the maximum word distance for proximity search
-     * @return an empty {@link Response} with status 200
-     * @throws PresentationException if the Solr search fails
-     * @throws IndexUnreachableException if the Solr index is unreachable
-     * @throws DAOException if license types cannot be loaded for access filtering
-     * @throws ContentLibException if the temporary RIS export file cannot be written
-     * @throws ViewerConfigurationException if the viewer configuration needed to build the search hits cannot be read
-     */
-    @GET
-    @jakarta.ws.rs.Path(RECORDS_RIS_FILE)
-    @Produces({ MediaType.TEXT_PLAIN })
-    @Operation(tags = { "search" }, summary = "Download current search as RIS export file",
-            description = "The sortString parameter is currently ignored: the export always runs in Solr's default hit order."
-                    + " When the search has results a Content-Disposition attachment header is set on the response, but the"
-                    + " response body carries no RIS content.")
-    @ApiResponse(responseCode = "200", description = "RIS export file for the current search results",
-            content = @Content(mediaType = MediaType.TEXT_PLAIN, schema = @Schema(type = "string")))
-    @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
-    @ApiResponse(responseCode = "500", description = "Solr index unreachable")
-    @AccessConditionBinding
-    public Response getRISAsFile(
-            // The path template /search/ris has no {param} segments, so these values have to be passed
-            // as query parameters.
-            @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("") String query,
-            @Parameter(description = "Sort string for the search results") @QueryParam("sortString") @DefaultValue("") String sortString,
-            @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
-            @Parameter(description = "Maximum word distance for proximity search") @QueryParam("proximitySearchDistance")
-                    @DefaultValue("0") int proximitySearchDistance)
-            throws PresentationException, IndexUnreachableException, DAOException, ContentLibException, ViewerConfigurationException {
-        String currentQuery = SearchHelper.prepareQuery(query);
-        String finalQuery = SearchHelper.buildFinalQuery(currentQuery, true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Locale locale = Locale.ENGLISH;
-
-        Search search = new Search();
-        search.setSortString(sortString);
-
-        SearchFacets facets = new SearchFacets();
-        facets.setActiveFacetString(activeFacetString);
-        List<String> filterQueries = facets.generateFacetFilterQueries(true);
-
-        RISExport export = new RISExport();
-        export.executeSearch(finalQuery, null, filterQueries, null, null, locale, proximitySearchDistance);
-        if (export.isHasResults()) {
-            new RisResourceBuilder(servletRequest, servletResponse).writeRIS(export.getSearchHits());
-        }
-        return Response.status(Status.OK).build();
-    }
-
-    /**
      * Exports the current search results as raw Solr-style XML.
      *
      * @param query the Solr search query string
      * @param activeFacetString the active facet filter string
-     * @param rows maximum number of results to return (default 100)
+     * @param rows maximum number of results to return (default 100, limited to the configured maximum result rows)
      * @return a {@link Response} containing the Solr XML
-     * @throws PresentationException if the query cannot be parsed
-     * @throws IndexUnreachableException if the Solr index is unreachable
-     * @throws DAOException if license types cannot be loaded for access filtering
+     * @should limit rows to configured maximum
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_XML)
     @Produces({ MediaType.APPLICATION_XML })
     @Operation(tags = { "search" }, summary = "Export search results as Solr XML",
             description = "The query applies the same download-metadata access restriction as the configured-format export"
-                    + " endpoint, so only records the caller may download as metadata are included; a Solr serialisation error is"
-                    + " reported as an unstructured text body instead of the JSON error object used elsewhere in this API.")
+                    + " endpoint, so only records the caller may download as metadata are included. 'rows' is limited to the"
+                    + " configured maximum result rows (webapi.maxResultRows), and generation is bounded by the shared export timeout.")
     @ApiResponse(responseCode = "200", description = "Solr XML containing the matching documents",
             content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or XML serialisation error")
-    @AccessConditionBinding
+    @ApiResponse(responseCode = "503", description = "Export generation timed out")
     public Response getSearchResultsAsXml(
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
             @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
-            @Parameter(description = "Maximum number of results") @QueryParam("rows") @DefaultValue("100") int rows)
-            throws PresentationException, IndexUnreachableException, DAOException {
-        SolrDocumentList docs = executeSolrQuery(query, activeFacetString, rows);
-
-        try {
-            String xml = SolrDocXmlExport.toXmlString(docs);
-            return Response.ok(xml, MediaType.APPLICATION_XML).build();
-        } catch (ParserConfigurationException | TransformerException e) {
-            logger.error("Error serialising Solr results to XML", e);
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity("XML serialisation error").build();
-        }
+            @Parameter(description = "Maximum number of results") @QueryParam("rows") @DefaultValue("100") int rows) {
+        int limitedRows = ResultRowLimits.clamp(rows, DEFAULT_EXPORT_ROWS);
+        return runWithExportTimeout(() -> {
+            SolrDocumentList docs = executeSolrQuery(query, activeFacetString, limitedRows);
+            return Response.ok(SolrDocXmlExport.toXmlString(docs), MediaType.APPLICATION_XML).build();
+        }, "xml");
     }
 
     /**
@@ -234,8 +170,11 @@ public class SearchResultResource {
      * @param sortString the sort order string (used by field-mapped formats)
      * @param activeFacetString the active facet filter string
      * @param proximitySearchDistance maximum word distance for proximity search (used by field-mapped formats)
-     * @param rows maximum number of results for XSLT formats (default 100; field-mapped formats always export all hits)
+     * @param rows maximum number of results for XSLT formats (default 100, limited to the configured maximum result rows; field-mapped
+     *            formats always export all hits)
      * @return a {@link Response} with the export content
+     * @should return text plain 404 for unknown format
+     * @should not echo unknown format name
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
@@ -251,7 +190,6 @@ public class SearchResultResource {
     @ApiResponse(responseCode = "404", description = "The requested export format is not configured")
     @ApiResponse(responseCode = "500", description = "Solr index unreachable or export generation error")
     @ApiResponse(responseCode = "503", description = "Export generation timed out")
-    @AccessConditionBinding
     public Response getSearchResultsAsFormat(
             @Parameter(description = "Export format name as configured in config_viewer.xml") @PathParam("format") String format,
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
@@ -259,7 +197,8 @@ public class SearchResultResource {
             @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
             @Parameter(description = "Maximum word distance for proximity search") @QueryParam("proximitySearchDistance")
                     @DefaultValue("0") int proximitySearchDistance,
-            @Parameter(description = "Maximum number of results (XSLT formats only)") @QueryParam("rows") @DefaultValue("100") int rows,
+            @Parameter(description = "Maximum number of results (XSLT formats only, limited to webapi.maxResultRows)") @QueryParam("rows")
+                    @DefaultValue("100") int rows,
             @Parameter(description = "Record identifier used as the download file name base (single-hit exports)")
                     @QueryParam("identifier") @DefaultValue("") String identifier) {
 
@@ -268,11 +207,12 @@ public class SearchResultResource {
                 .filter(f -> format.equals(f.getName()))
                 .findFirst();
         if (match.isEmpty()) {
-            return Response.status(Status.NOT_FOUND).entity("Unknown export format: " + format).build();
+            // Do not echo the requested name: it comes from the URL path and would be reflected to the caller
+            return errorResponse(Status.NOT_FOUND, "Unknown export format");
         }
         ExportFormat exportFormat = match.get();
         if (!exportFormat.isEnabled()) {
-            return Response.status(Status.FORBIDDEN).entity("Export format is disabled: " + format).build();
+            return errorResponse(Status.FORBIDDEN, "Export format is disabled: " + format);
         }
 
         try {
@@ -284,30 +224,41 @@ public class SearchResultResource {
             }
         } catch (PresentationException | IndexUnreachableException | DAOException e) {
             logger.error("Error preparing export for format '{}'", format, e);
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity("Export generation error").build();
+            return errorResponse(Status.INTERNAL_SERVER_ERROR, "Export generation error");
         }
 
-        // Generate on a background thread with a timeout, mirroring the old bean's async download behaviour.
-        // This uses a plain executor (not servlet/JAX-RS async), so it does not call request.startAsync() and
-        // therefore does not require the servlet filter chain to support asynchronous processing.
-        // Shared export timeout (config <search><export> @timeout), applies to all formats
-        int timeoutSeconds = DataManager.getInstance().getConfiguration().getSearchExportTimeout();
         String fileNameBase = exportFileNameBase(identifier);
-        Future<Response> future = EXECUTOR.submit(() -> exportFormat.isXsltBased()
-                ? buildXsltExport(exportFormat, query, activeFacetString, rows, fileNameBase)
-                : buildFieldMappedExport(exportFormat, query, sortString, activeFacetString, proximitySearchDistance, fileNameBase));
+        int limitedRows = ResultRowLimits.clamp(rows, DEFAULT_EXPORT_ROWS);
+        return runWithExportTimeout(() -> exportFormat.isXsltBased()
+                ? buildXsltExport(exportFormat, query, activeFacetString, limitedRows, fileNameBase)
+                : buildFieldMappedExport(exportFormat, query, sortString, activeFacetString, proximitySearchDistance, fileNameBase),
+                exportFormat.getName());
+    }
+
+    /**
+     * Generates an export on a background thread, mirroring the old bean's async download behaviour, and waits at most the shared export
+     * timeout (config {@code <search><export> @timeout}) for it. This uses a plain executor (not servlet/JAX-RS async), so it does not call
+     * {@code request.startAsync()} and therefore does not require the servlet filter chain to support asynchronous processing.
+     *
+     * @param task builds the export response
+     * @param label export name for log messages (a configured format name, not taken from the request)
+     * @return the export response, or an error response on timeout (503) or failure (500)
+     */
+    private static Response runWithExportTimeout(Callable<Response> task, String label) {
+        int timeoutSeconds = DataManager.getInstance().getConfiguration().getSearchExportTimeout();
+        Future<Response> future = EXECUTOR.submit(task);
         try {
             return future.get(timeoutSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
             future.cancel(true);
-            logger.warn("Export generation for format '{}' timed out after {}s", format, timeoutSeconds);
-            return Response.status(Status.SERVICE_UNAVAILABLE).entity("Export timed out").build();
+            logger.warn("Export generation for format '{}' timed out after {}s", label, timeoutSeconds);
+            return errorResponse(Status.SERVICE_UNAVAILABLE, "Export timed out");
         } catch (ExecutionException e) {
-            logger.error("Error building export for format '{}'", format, e.getCause());
-            return Response.status(Status.INTERNAL_SERVER_ERROR).entity("Export generation error").build();
+            logger.error("Error building export for format '{}'", label, e.getCause());
+            return errorResponse(Status.INTERNAL_SERVER_ERROR, "Export generation error");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Response.status(Status.SERVICE_UNAVAILABLE).entity("Export interrupted").build();
+            return errorResponse(Status.SERVICE_UNAVAILABLE, "Export interrupted");
         }
     }
 
@@ -331,8 +282,7 @@ public class SearchResultResource {
         List<String> filterQueries = exportFilterQueries(activeFacetString);
         if (DataManager.getInstance().getSearchIndex().getHitCount(downloadQuery, filterQueries) == 0
                 && DataManager.getInstance().getSearchIndex().getHitCount(listQuery, filterQueries) > 0) {
-            return Response.status(Status.FORBIDDEN)
-                    .entity("You are not permitted to download metadata for the matching record(s)").build();
+            return errorResponse(Status.FORBIDDEN, "You are not permitted to download metadata for the matching record(s)");
         }
         return null;
     }
@@ -407,10 +357,22 @@ public class SearchResultResource {
                 content = baos.toByteArray();
             }
         } else {
-            return Response.status(Status.NOT_IMPLEMENTED).entity("No handler for export format: " + exportFormat.getName()).build();
+            return errorResponse(Status.NOT_IMPLEMENTED, "No handler for export format: " + exportFormat.getName());
         }
 
         return attachment(Response.ok(content, exportFormat.getContentType()), exportFormat, fileNameBase);
+    }
+
+    /**
+     * Builds an error response with a fixed {@code text/plain} type. Without an explicit type, Jersey negotiates the type of a
+     * {@code String} entity from the request's {@code Accept} header, and a browser navigation would receive it as {@code text/html}.
+     *
+     * @param status HTTP status of the response
+     * @param message plain-text error message
+     * @return the built {@link Response}
+     */
+    private static Response errorResponse(Status status, String message) {
+        return Response.status(status).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build();
     }
 
     /**

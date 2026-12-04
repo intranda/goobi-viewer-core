@@ -11,12 +11,18 @@
         <div
             jsf:id="widgetDataInfo"
             class="widget widget-data-info"
-            rendered="#{activeDocumentBean.viewManager != null}">
+            jsf:rendered="#{activeDocumentBean.viewManager != null}">
             <div
-                tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? '0' : ''}"
-                role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? 'button' : ''}"
                 class="widget__topbar widget-data-info__topbar #{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? 'collapsible' : ''} #{!configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'data-info') ? 'in' : ''}">
-                <h2 class="widget__title widget-data-info__title">#{msg.widget__data_info__title}</h2>
+                <h2 class="widget__title widget-data-info__title">
+                    <span
+                        class="widget__title-toggle"
+                        role="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? 'button' : ''}"
+                        tabindex="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? '0' : ''}"
+                        aria-expanded="#{configurationBean.isSidebarWidgetForViewCollapsible(navigationHelper.currentView,'data-info') ? !configurationBean.isSidebarWidgetForViewCollapsedByDefault(navigationHelper.currentView,'data-info') : ''}">
+                        #{msg.widget__data_info__title}
+                    </span>
+                </h2>
                 <div class="widget__topbar-icons-container">
                     <div class="ajax_loader ajax_loader__image_update ajax_loader__sidebar -hidden">
                         <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />

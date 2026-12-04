@@ -104,8 +104,8 @@ public class BookmarkResource {
     private static final Logger logger = LogManager.getLogger(BookmarkResource.class);
 
     private AbstractBookmarkResourceBuilder builder;
-    private HttpServletRequest servletRequest;
-    private HttpServletResponse servletResponse;
+    private final HttpServletRequest servletRequest;
+    private final HttpServletResponse servletResponse;
 
     @Inject
     private ApiUrls urls;

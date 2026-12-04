@@ -18,6 +18,8 @@ package io.goobi.viewer.model.security.clients;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
+import java.util.regex.Pattern;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
@@ -49,6 +51,18 @@ public class ClientApplicationManager {
     public static final String CLIENT_SESSION_ATTRIBUTE = "registered-client";
     public static final String CLIENT_IDENTIFIER_HEADER = "X-goobi-content-protection";
     public static final String CLIENT_RESPONSE_HEADER = "X-goobi-content-protection-status";
+
+    /**
+     * Format of the identifiers sent by the Goobi viewer desktop client: a 64-bit FNV-1a hash in lower-case hex. Up to 16 digits, since it is not
+     * guaranteed that the client pads leading zeros.
+     */
+    private static final Pattern CLIENT_IDENTIFIER_PATTERN = Pattern.compile("[0-9a-f]{1,16}");
+
+    /** Maximum number of registrations awaiting approval; registration requests beyond it are not stored. */
+    static final int MAX_PENDING_REGISTRATIONS = 100;
+
+    /** Maximum number of registrations awaiting approval from the same IP address. */
+    static final int MAX_PENDING_REGISTRATIONS_PER_IP = 20;
 
     private final IDAO dao;
     private ClientApplication allClients;
@@ -173,12 +187,27 @@ public class ClientApplicationManager {
      * @param clientIdentifier the client identifier string to look up
      * @return An optional containing the client if one matches the identifier
      * @throws DAOException
+     * @should return client with given identifier
+     * @should return empty optional for blank identifier
      */
     public Optional<ClientApplication> getClientByClientIdentifier(String clientIdentifier) throws DAOException {
-        return dao.getAllClientApplications()
-                .stream()
-                .filter(c -> c.matchesClientIdentifier(clientIdentifier))
-                .findAny();
+        if (StringUtils.isBlank(clientIdentifier)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(dao.getClientApplicationByClientId(clientIdentifier));
+    }
+
+    /**
+     * Checks whether the given identifier has the format of identifiers sent by the Goobi viewer desktop client.
+     *
+     * @param clientIdentifier identifier to check
+     * @return true if the identifier may be registered as a new client; false otherwise
+     * @should return true for lower case hex of up to sixteen digits
+     * @should return false for blank identifier
+     * @should return false for longer or non hex identifier
+     */
+    public static boolean isValidClientIdentifier(String clientIdentifier) {
+        return clientIdentifier != null && CLIENT_IDENTIFIER_PATTERN.matcher(clientIdentifier).matches();
     }
 
     /**
@@ -211,21 +240,42 @@ public class ClientApplicationManager {
 
     /**
      * Creates a new {@link ClientApplication} with the given identifier and IP of the given request and store it in the database.
-     * 
+     *
+     * <p>Registration is anonymous, so nothing is stored if the identifier does not have the format of {@link #isValidClientIdentifier(String)} or
+     * if {@link #MAX_PENDING_REGISTRATIONS} registrations in total or {@link #MAX_PENDING_REGISTRATIONS_PER_IP} from the request's IP already
+     * await approval.
+     *
      * @param clientIdentifier the identifier transmitted by the client
      * @param request the request made by the client
-     * @return The newly persisted client
+     * @return An optional containing the newly persisted client; empty if the registration was refused
      * @throws DAOException
+     * @should persist client with valid identifier as requested
+     * @should not persist client with invalid identifier
+     * @should not persist client when pending registrations reach limit
+     * @should not persist client when pending registrations from ip reach limit
      */
-    public ClientApplication persistNewClient(String clientIdentifier, HttpServletRequest request) throws DAOException {
+    public Optional<ClientApplication> persistNewClient(String clientIdentifier, HttpServletRequest request) throws DAOException {
+        if (!isValidClientIdentifier(clientIdentifier)) {
+            logger.debug("Client registration refused: invalid client identifier");
+            return Optional.empty();
+        }
+        String ip = NetTools.getIpAddress(request);
+        // Count and insert are not atomic; concurrent requests may exceed the limits by a few entries, which is acceptable for a flood guard
+        if (dao.getClientApplicationCount(AccessStatus.REQUESTED, null) >= MAX_PENDING_REGISTRATIONS) {
+            logger.warn("Client registration refused: {} registrations already await approval", MAX_PENDING_REGISTRATIONS);
+            return Optional.empty();
+        }
+        if (StringUtils.isNotBlank(ip) && dao.getClientApplicationCount(AccessStatus.REQUESTED, ip) >= MAX_PENDING_REGISTRATIONS_PER_IP) {
+            logger.warn("Client registration refused: {} registrations from {} already await approval", MAX_PENDING_REGISTRATIONS_PER_IP, ip);
+            return Optional.empty();
+        }
         ClientApplication client = new ClientApplication(clientIdentifier);
         client.setAccessStatus(AccessStatus.REQUESTED);
-        String ip = NetTools.getIpAddress(request);
         if (StringUtils.isNotBlank(ip)) {
             client.setClientIp(ip);
         }
         if (dao.saveClientApplication(client) != null) {
-            return client;
+            return Optional.of(client);
         }
 
         throw new DAOException("Failed to persist client");

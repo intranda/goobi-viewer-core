@@ -56,6 +56,22 @@ class CMSArchiveConfigDAOTest extends AbstractDatabaseEnabledTest {
     }
 
     /**
+     * @verifies persist and reload the image mode of linked records
+     */
+    @Test
+    void saveCMSArchiveConfig_shouldPersistAndReloadTheImageModeOfLinkedRecords() throws Exception {
+        CMSArchiveConfig config = new CMSArchiveConfig("PI_IMAGEMODE");
+        config.setDateUpdated(LocalDateTime.now());
+        config.setLinkedRecordImageMode(CMSArchiveConfig.LinkedRecordImageMode.PAGE_GALLERY);
+
+        assertNotNull(DataManager.getInstance().getDao().saveCMSArchiveConfig(config));
+
+        Optional<CMSArchiveConfig> loaded = DataManager.getInstance().getDao().getCmsArchiveConfigForArchive("PI_IMAGEMODE");
+        assertTrue(loaded.isPresent());
+        assertEquals(CMSArchiveConfig.LinkedRecordImageMode.PAGE_GALLERY, loaded.get().getLinkedRecordImageMode());
+    }
+
+    /**
      * Regression: deleteCMSArchiveConfig used to fetch its reference via the wrong entity class (Role), so deletion never removed the config.
      *
      * @verifies delete config

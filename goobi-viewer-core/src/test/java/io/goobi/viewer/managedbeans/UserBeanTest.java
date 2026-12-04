@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.security.authentication.AuthenticationProviderException;
@@ -290,5 +291,89 @@ class UserBeanTest extends AbstractDatabaseEnabledTest {
         bean.login();
 
         Mockito.verify(mockRequest).changeSessionId();
+    }
+
+    /**
+     * @see UserBean#completeLogin(IAuthenticationProvider, LoginResult)
+     * @verifies not log session ids
+     */
+    @Test
+    void completeLogin_shouldNotLogSessionIds() throws Exception {
+        HttpSession mockSession = Mockito.mock(HttpSession.class);
+        Mockito.when(mockSession.getId()).thenReturn("test-old-session-id");
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(mockRequest.getSession(false)).thenReturn(mockSession);
+        Mockito.when(mockRequest.changeSessionId()).thenReturn("test-new-session-id");
+
+        User user = DataManager.getInstance().getDao().getUserByEmail(userActive_email);
+        Assertions.assertNotNull(user);
+        LoginResult result = new LoginResult(mockRequest, Mockito.mock(HttpServletResponse.class), Optional.of(user), false);
+
+        IAuthenticationProvider provider = Mockito.mock(IAuthenticationProvider.class);
+        Mockito.when(provider.getType()).thenReturn("test");
+        Mockito.when(provider.getName()).thenReturn("test");
+        Mockito.when(provider.getAddUserToGroups()).thenReturn(Collections.emptyList());
+        Mockito.when(provider.login(Mockito.any(), Mockito.any())).thenReturn(CompletableFuture.completedFuture(result));
+        bean.setAuthenticationProvider(provider);
+        bean.setEmail(userActive_email);
+        bean.setPassword(userActive_pwHash);
+
+        String log = TestUtils.captureLog(UserBean.class, bean::login);
+
+        Mockito.verify(mockRequest).changeSessionId();
+        Assertions.assertTrue(log.contains("Session id rotated after login"), log);
+        Assertions.assertFalse(log.contains("test-old-session-id"), log);
+        Assertions.assertFalse(log.contains("test-new-session-id"), log);
+    }
+
+    /**
+     * @see UserBean#setOrigin(String)
+     * @verifies accept valid origin
+     */
+    @Test
+    void setOrigin_shouldAcceptValidOrigin() {
+        UserBean ub = new UserBean();
+        ub.setOrigin("https://client.example.org:8443");
+        Assertions.assertEquals("https://client.example.org:8443", ub.getOrigin());
+        Assertions.assertTrue(ub.isCloseTabAfterLogin());
+    }
+
+    /**
+     * @see UserBean#setOrigin(String)
+     * @verifies reject origin with quotes or markup
+     */
+    @Test
+    void setOrigin_shouldRejectOriginWithQuotesOrMarkup() {
+        UserBean ub = new UserBean();
+        for (String origin : List.of("x');alert(1);//", "https://a.org'</script>", "https://a.org\"", "javascript:alert(1)")) {
+            ub.setOrigin("https://client.example.org");
+            ub.setOrigin(origin);
+            Assertions.assertNull(ub.getOrigin(), origin);
+            Assertions.assertFalse(ub.isCloseTabAfterLogin(), origin);
+        }
+    }
+
+    /**
+     * @see UserBean#setOrigin(String)
+     * @verifies reject origin with path
+     */
+    @Test
+    void setOrigin_shouldRejectOriginWithPath() {
+        UserBean ub = new UserBean();
+        ub.setOrigin("https://client.example.org/path");
+        Assertions.assertNull(ub.getOrigin());
+    }
+
+    /**
+     * @see UserBean#consumeOrigin()
+     * @verifies return origin and clear it
+     */
+    @Test
+    void consumeOrigin_shouldReturnOriginAndClearIt() {
+        UserBean ub = new UserBean();
+        ub.setOrigin("http://localhost:8080");
+        Assertions.assertEquals("http://localhost:8080", ub.consumeOrigin());
+        Assertions.assertNull(ub.getOrigin());
+        Assertions.assertNull(ub.consumeOrigin());
     }
 }

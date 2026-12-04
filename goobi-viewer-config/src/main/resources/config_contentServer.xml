@@ -211,6 +211,28 @@
                         defaultTemplate="default-simple" />
 
 
+    <!--
+    Sensitive request parameters a client may still set. Parameters that select source files, templates,
+    title pages, watermarks, limits or cache and disclosure behaviour are ignored when they come from the client
+    request: imageSource, pdfSource, altoSource, metsSource, metsFile, metsFileGroup, goobiMetsFile, folder,
+    repository, sourcepath, images, pdfs, altos, imageNames, bookmarks, config, variant, titlePageConfig,
+    chapterTitlePageConfig, useTitlePage, useChapterTitlePages, watermarkText, watermarkId, ignoreWatermark,
+    ignoreCache, thumbnail, maxWidth, maxHeight, compression, resolution, disclose-content-location, usePdfSource,
+    useAltoSource, divID, reader, first, last, and every parameter starting with "metadata" (PDF metadata and
+    title page texts, such as metadataTitle). Rendering options such as rotate, format, scale or pagesize are not
+    filtered. Values the application sets itself are always used. Each allow element names one parameter exactly
+    (case-sensitive, also for the metadata parameters); there is no wildcard. Allow a parameter only if every
+    client may choose its value.
+    The viewer needs no entry here: it sets source, footer and limit parameters itself and passes the client's
+    watermarkText and watermarkId to the image footer route on its own.
+    -->
+    <!--
+    <clientParameters>
+        <allow>watermarkText</allow>
+    </clientParameters>
+    -->
+
+
     <!-- TODO Documentation -->
     <restapi use="true">
         <discloseContentLocation>true</discloseContentLocation>

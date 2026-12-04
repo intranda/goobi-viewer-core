@@ -38,6 +38,7 @@ import org.apache.logging.log4j.Logger;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringConstants;
+import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -68,7 +69,7 @@ public class MetadataBean {
     private ActiveDocumentBean activeDocumentBean;
 
     /** Metadata blocks for the docstruct hierarchy from the anchor to the current element. */
-    private Map<Integer, List<MetadataElement>> metadataElementMap = new HashMap<>();
+    private final Map<Integer, List<MetadataElement>> metadataElementMap = new HashMap<>();
     private Locale currentMetadataLocale;
 
     /** List of LIDO events. */
@@ -362,12 +363,17 @@ public class MetadataBean {
     }
 
     /**
+     * Activates the configured metadata view whose URL segment equals the given value. The value comes from the URL and becomes part of the current
+     * view name, which pages print as heading and in scripts, so it is only kept when it names a configured view.
+     *
      * @param metadataViewUrl URL segment identifying the metadata view to activate
+     * @should activate configured view
+     * @should clear value that matches no configured view
      */
     public void setMetadataViewUrl(String metadataViewUrl) {
-        logger.debug("setMetadataViewUrl({})", metadataViewUrl);
+        logger.debug("setMetadataViewUrl({})", StringTools.stripPatternBreakingChars(metadataViewUrl));
         try {
-            this.metadataViewUrl = metadataViewUrl;
+            this.metadataViewUrl = "";
             List<MetadataView> views = DataManager.getInstance().getConfiguration().getMetadataViews();
             if (StringUtils.isEmpty(metadataViewUrl)) {
                 if (!views.isEmpty()) {
@@ -377,6 +383,7 @@ public class MetadataBean {
             } else {
                 for (MetadataView view : views) {
                     if (metadataViewUrl.equals(view.getUrl())) {
+                        this.metadataViewUrl = view.getUrl();
                         activeMetadataView = view;
                         return;
                     }

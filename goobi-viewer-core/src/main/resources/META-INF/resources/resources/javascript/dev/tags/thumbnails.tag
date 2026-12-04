@@ -11,10 +11,14 @@ For ambigious sources, the additional opts.type property determines how the sour
  * items: create thumbnails for all elements in the items property of the source (canvases for manifests)
  * structures: create thumbnails for all elements in the structures property of the source (ranges/structElements). One thumbnail is created from the first canvas of each top level range or the canvas references in the start property of the range if it exists
 
+ Optional, off unless given:
+ * batchsize: render the items in batches of this size and render the next batch when the end of the list scrolls into view
+ * list: give the thumbnails list and listitem roles
+
 -->
 
 <thumbnails>
-		<div ref="thumb" class="thumbnails-image-wrapper {this.opts.index == index ? 'selected' : ''} {getPageStatus(index)}" each="{canvas, index in thumbnails}">
+		<div ref="thumb" class="thumbnails-image-wrapper {this.opts.index == index ? 'selected' : ''} {getPageStatus(index)}" role="{this.opts.list ? 'listitem' : undefined}" each="{canvas, index in thumbnails}">
 			<a class="thumbnails-image-link" href="{getLink(canvas)}" aria-label="{getAriaLabel(canvas, index)}" aria-current="{this.opts.index == index ? 'page' : undefined}" tabindex="{needsKeyboardFocus(canvas) ? '0' : undefined}" role="{needsKeyboardFocus(canvas) ? 'link' : undefined}" onclick="{handleClickOnImage}" onkeydown="{handleKeydownOnImage}">
 				<!-- the link carries the accessible name via aria-label; a speaking alt would be read twice by screen readers -->
 				<img class="thumbnails-image" alt="" src="{getImage(canvas)}" loading="lazy" data-viewer-thumbnail="thumbnail"/>
@@ -23,6 +27,7 @@ For ambigious sources, the additional opts.type property determines how the sour
 			</div>
 			</a>
 		</div>
+		<div ref="sentinel" class="thumbnails-sentinel" if="{hasMoreThumbnails()}" aria-hidden="true"></div>
 
 <script>
 
@@ -37,7 +42,13 @@ this.on("mount", () => {
 	if(this.opts.index === undefined) {
 		this.opts.index = 0;
 	}
-	
+	if(this.opts.list) {
+		this.root.setAttribute("role", "list");
+	}
+	if(this.getBatchSize()) {
+		this.focusInListener = event => this.handleFocusIn(event);
+		this.root.addEventListener("focusin", this.focusInListener);
+	}
 	let source = opts.source;
 	if(viewerJS.isString(source)) {
 		fetch(source)
@@ -57,10 +68,18 @@ this.on("updated", () => {
 	if(activeThumb) {		
 		activeThumb.scrollIntoView({block: "end", behavior: "smooth"});
 	}
-	//the thumbnail loader runs before this tag creates is html, so the img elements are not registered in the thumbnailLoader. Trigger it manually
-	window.viewerJS?.thumbnailLoader?.loadAll();
+	this.registerThumbnails();
+	this.observeSentinel();
 	if(this.opts.onload) {
 	    this.opts.onload();
+	}
+});
+this.on("unmount", () => {
+	if(this.sentinelObserver) {
+		this.sentinelObserver.disconnect();
+	}
+	if(this.focusInListener) {
+		this.root.removeEventListener("focusin", this.focusInListener);
 	}
 });
 
@@ -100,9 +119,96 @@ addThumbnail(item) {
 
 createThumbnails(items) {
     if(this._debug)console.log("creating thumbnails from ", items);
-
-	this.thumbnails = items;
+	let batchSize = this.getBatchSize();
+	this.allThumbnails = items;
+	this.thumbnails = batchSize ? items.slice(0, batchSize) : items;
 	this.update();
+}
+
+/**
+ * @returns {Number} the size of the batches the items are rendered in; 0 to render all at once, also where the browser cannot tell when the list end scrolls into view
+ */
+getBatchSize() {
+	let batchSize = Number(this.opts.batchsize);
+	return batchSize > 0 && typeof IntersectionObserver !== "undefined" ? batchSize : 0;
+}
+
+/**
+ * @returns {Boolean} true if items created by createThumbnails are still waiting to be rendered
+ */
+hasMoreThumbnails() {
+	return this.allThumbnails !== undefined && this.thumbnails.length < this.allThumbnails.length;
+}
+
+/**
+ * Renders the next batch of items. Focus stays where it is, the new thumbnails are only appended.
+ */
+loadNextBatch() {
+	if(this.hasMoreThumbnails()) {
+		this.thumbnails = this.allThumbnails.slice(0, this.thumbnails.length + this.getBatchSize());
+		this.update();
+	}
+}
+
+/**
+ * Watches the element after the last thumbnail and renders the next batch once it comes near the visible area of the list, so also when
+ * keyboard focus scrolls the last thumbnail into view.
+ */
+observeSentinel() {
+	if(!this.getBatchSize()) {
+		return;
+	}
+	let root = this.getScrollRoot();
+	if(!this.sentinelObserver || this.sentinelObserver.root !== root) {
+		if(this.sentinelObserver) {
+			this.sentinelObserver.disconnect();
+		}
+		this.sentinelObserver = new IntersectionObserver(entries => {
+			if(entries.some(entry => entry.isIntersecting)) {
+				this.loadNextBatch();
+			}
+		}, { root: root, rootMargin: "0px 0px 200px 0px" });
+	}
+	this.sentinelObserver.disconnect();
+	if(this.refs.sentinel) {
+		this.sentinelObserver.observe(this.refs.sentinel);
+	}
+}
+
+/**
+ * Renders the next batch as soon as keyboard focus reaches the last rendered thumbnail, so the next Tab moves on to the next thumbnail
+ * instead of leaving the list before the end of the list has been noticed by the observer.
+ * @param {FocusEvent} event - focusin event from inside the tag
+ */
+handleFocusIn(event) {
+	let wrappers = this.root.querySelectorAll(".thumbnails-image-wrapper");
+	let last = wrappers[wrappers.length - 1];
+	if(last && last.contains(event.target)) {
+		this.loadNextBatch();
+	}
+}
+
+/**
+ * @returns {Element|null} the tag element if it scrolls itself, otherwise null for the viewport
+ */
+getScrollRoot() {
+	let overflowY = getComputedStyle(this.root).overflowY;
+	return overflowY === "auto" || overflowY === "scroll" ? this.root : null;
+}
+
+/**
+ * Hands the images rendered since the last update to the thumbnail loader, which replaces images that cannot be loaded. Images it already
+ * watches are skipped, so it does not load a failed image once per update.
+ */
+registerThumbnails() {
+	let loader = window.viewerJS?.thumbnailLoader;
+	if(!loader) {
+		return;
+	}
+	this.root.querySelectorAll("img[data-viewer-thumbnail]:not([data-thumbnail-registered])").forEach(img => {
+		img.setAttribute("data-thumbnail-registered", "");
+		loader.load(img);
+	});
 }
 
 getFirstCanvas(range, overwriteLabel) {
@@ -146,9 +252,12 @@ getValue(value) {
 }
 
 /**
- * Returns the accessible name for a thumbnail link: the canvas label, or the
- * 1-based page number as fallback, prefixed with the translated opts.msg.page
- * text if the mounting code provides one.
+ * Returns the accessible name for a thumbnail link: the canvas label if it holds
+ * a letter, otherwise a page name. Its number is the label if that holds a digit
+ * (a pagination like "12"), else the 1-based position (like for the "-" of
+ * unpaginated pages), prefixed with the translated opts.msg.page text if the
+ * mounting code provides one. Labels of structure elements with a digit are kept,
+ * as they are shelfmarks or titles, not page numbers.
  * @param {Object} canvas - IIIF canvas the thumbnail is created from
  * @param {Number} index - zero-based thumbnail index
  * @returns {String} the accessible name for the link
@@ -156,10 +265,11 @@ getValue(value) {
 getAriaLabel(canvas, index) {
 	let label = this.getValue(canvas.label);
 	label = typeof label === "string" ? label.trim() : "";
-	if(label) {
+	let hasDigit = /\p{N}/u.test(label);
+	if(/\p{L}/u.test(label) || (hasDigit && this.type === "structures")) {
 		return label;
 	}
-	let pageNumber = String(index + 1);
+	let pageNumber = hasDigit ? label : String(index + 1);
 	return this.opts.msg && this.opts.msg.page ? this.opts.msg.page + " " + pageNumber : pageNumber;
 }
 

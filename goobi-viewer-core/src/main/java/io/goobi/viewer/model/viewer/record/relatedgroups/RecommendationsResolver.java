@@ -288,7 +288,7 @@ public class RecommendationsResolver {
             String thumbnailUrl = resolveThumbnailUrl(doc, pi);
             String docStructType = SolrTools.getSingleFieldStringValue(doc, SolrConstants.DOCSTRCT);
             boolean anchorOrGroup = isAnchorOrGroup(doc);
-            boolean hasImages = StringUtils.isNotBlank(SolrTools.getSingleFieldStringValue(doc, SolrConstants.FILENAME));
+            boolean hasImages = RecordCardTools.hasViewableContent(doc, anchorOrGroup);
             return new GroupMemberDetail(pi, title, subtitle, year, thumbnailUrl, docStructType, anchorOrGroup, hasImages);
         } catch (NullPointerException | IllegalArgumentException | IllegalStateException | ClassCastException e) {
             logger.warn("Skipping recommendation card due to error: {}", e.toString());

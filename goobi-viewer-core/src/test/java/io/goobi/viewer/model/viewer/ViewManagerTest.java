@@ -24,6 +24,8 @@ package io.goobi.viewer.model.viewer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,27 +33,54 @@ import static org.mockito.Mockito.times;
 
 import java.awt.Dimension;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
+import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
+import de.unigoettingen.sub.commons.util.datasource.media.PageSource;
+import de.unigoettingen.sub.commons.util.datasource.media.PageSource.IllegalPathSyntaxException;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
+import io.goobi.viewer.api.rest.media.MediaRequest;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.toc.TOC;
+import io.goobi.viewer.model.toc.TOCElement;
 import io.goobi.viewer.controller.imaging.ThumbnailHandler;
 import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.exceptions.DAOException;
@@ -69,6 +98,7 @@ import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus.Status;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.EagerPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
@@ -76,6 +106,8 @@ import io.goobi.viewer.model.viewer.pageloader.LeanPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.faces.context.FacesContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -200,6 +232,78 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(30, pages.size());
         Assertions.assertEquals(152, pages.get(0).getOrder());
         Assertions.assertEquals(181, pages.get(pages.size() - 1).getOrder());
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies return cached tags for same language
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldReturnCachedTagsForSameLanguage() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+
+        String first = viewManager.getHighwirePressMetaTags(Locale.GERMAN);
+        Assertions.assertSame(first, viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies return empty string if access ticket required
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldReturnEmptyStringIfAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        viewManager.setRecordAccessTicketRequired(true);
+
+        Assertions.assertEquals("", viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies not serve cached tags while access ticket required
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldNotServeCachedTagsWhileAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+
+        Assertions.assertFalse(viewManager.getHighwirePressMetaTags(Locale.GERMAN).isEmpty());
+        viewManager.setRecordAccessTicketRequired(true);
+        Assertions.assertEquals("", viewManager.getHighwirePressMetaTags(Locale.GERMAN));
+    }
+
+    /**
+     * @see ViewManager#getDublinCoreMetaTags()
+     * @verifies return empty string if access ticket required
+     */
+    @Test
+    void getDublinCoreMetaTags_shouldReturnEmptyStringIfAccessTicketRequired() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        Assertions.assertFalse(viewManager.getDublinCoreMetaTags().isEmpty());
+        viewManager.setRecordAccessTicketRequired(true);
+
+        Assertions.assertEquals("", viewManager.getDublinCoreMetaTags());
+    }
+
+    /**
+     * @see ViewManager#getHighwirePressMetaTags(Locale)
+     * @verifies recompute after language change
+     */
+    @Test
+    void getHighwirePressMetaTags_shouldRecomputeAfterLanguageChange() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, null);
+        viewManager.getTopStructElement().getMetadataFields().put("MD_TITLE_LANG_DE", List.of("Deutscher Titel"));
+        viewManager.getTopStructElement().getMetadataFields().put("MD_TITLE_LANG_EN", List.of("English title"));
+
+        String german = viewManager.getHighwirePressMetaTags(Locale.GERMAN);
+        Assertions.assertTrue(german.contains("Deutscher Titel"), german);
+        String english = viewManager.getHighwirePressMetaTags(Locale.ENGLISH);
+        Assertions.assertTrue(english.contains("English title"), english);
+        Assertions.assertFalse(english.contains("Deutscher Titel"), english);
     }
 
     /**
@@ -824,6 +928,20 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see ViewManager#getLinkToDownloadFile(String)
+     * @verifies encode file name as single path segment
+     */
+    @Test
+    void getLinkToDownloadFile_shouldEncodeFileNameAsSinglePathSegment() throws IndexUnreachableException, PresentationException, DAOException {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, AbstractPageLoader.create(se), se.getLuceneId(), null, null, new ImageDeliveryBean());
+
+        LabeledLink link = viewManager.getLinkToDownloadFile("a+b 50%/ü.pdf");
+        assertTrue(link.getUrl().endsWith("/source/a%2Bb%2050%25%2F%C3%BC.pdf"), link.getUrl());
+        assertEquals("a+b 50%/ü.pdf", link.getName());
+    }
+
+    /**
      * @verifies return empty JSON if current page is null
      */
     @Test
@@ -867,26 +985,23 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @verifies url encode watermark id containing special characters
+     * @see ViewManager#getMasterImageUrl(Scale, PhysicalElement)
+     * @verifies request the footer without watermark parameters
      */
     @Test
-    void getMasterImageUrl_shouldUrlEncodeWatermarkIdContainingSpecialCharacters() throws Exception {
+    void getMasterImageUrl_shouldRequestTheFooterWithoutWatermarkParameters() throws Exception {
         StructElement se = new StructElement("test_watermark_encoding");
         se.getMetadataFields().put(SolrConstants.PI_TOPSTRUCT, Collections.singletonList("TEST_PI"));
 
-        // Mock WatermarkHandler to return a watermarkId with umlauts and spaces
         WatermarkHandler watermarkHandler = Mockito.mock(WatermarkHandler.class);
-        Mockito.when(watermarkHandler.getWatermarkTextIfExists(Mockito.any(PhysicalElement.class)))
-                .thenReturn(Optional.empty());
+        Mockito.when(watermarkHandler.getWatermarkTextIfExists(Mockito.any(PhysicalElement.class))).thenReturn(Optional.of("Text"));
         Mockito.when(watermarkHandler.getFooterIdIfExists(Mockito.any(StructElement.class)))
                 .thenReturn(Optional.of("Universitätsbibliothek Stuttgart"));
 
-        // Mock ThumbnailHandler to return a valid base URL
         ThumbnailHandler thumbsHandler = Mockito.mock(ThumbnailHandler.class);
         Mockito.when(thumbsHandler.getFullImageUrl(Mockito.any(), Mockito.any(), Mockito.anyString()))
                 .thenReturn("https://example.com/api/v1/records/TEST_PI/files/images/test.tif/full/max/0/default.tif");
 
-        // Mock ImageDeliveryBean
         ImageDeliveryBean imageDeliveryBean = Mockito.mock(ImageDeliveryBean.class);
         Mockito.when(imageDeliveryBean.getThumbs()).thenReturn(thumbsHandler);
         Mockito.when(imageDeliveryBean.getFooter()).thenReturn(watermarkHandler);
@@ -896,10 +1011,9 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
 
         String url = viewManager.getMasterImageUrl(Scale.MAX, page);
 
-        Assertions.assertTrue(url.contains("watermarkId="), "URL should contain watermarkId parameter");
-        // The watermarkId value must be URL-encoded — raw umlauts/spaces make the URI invalid
-        Assertions.assertDoesNotThrow(() -> new URI(url),
-                "URL with watermarkId containing special characters must be a valid URI");
+        // The test configuration has a footer for the default page type
+        Assertions.assertEquals("https://example.com/api/v1/records/TEST_PI/files/images/test.tif/full/max/0/default.tif?footer=true", url);
+        Assertions.assertDoesNotThrow(() -> new URI(url));
     }
 
     /**
@@ -1248,4 +1362,301 @@ class ViewManagerTest extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.verify(top, Mockito.never()).getGroupDocStructType(Mockito.anyString());
     }
 
+
+    private static ViewManager createViewManagerForGroupMember() throws Exception {
+        SolrDocument doc = DataManager.getInstance()
+                .getSearchIndex()
+                .getFirstDoc("+GROUPID_CONVOLUTE:287831965_F75a +ISWORK:true", null);
+        Assertions.assertNotNull(doc, "test index must contain a member of group 287831965_F75a");
+        StructElement se = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
+        return new ViewManager(se, null, se.getLuceneId(), null, null, null);
+    }
+
+    /**
+     * @see ViewManager#getGroupToc(String)
+     * @verifies return toc of group for member
+     */
+    @Test
+    void getGroupToc_shouldReturnTocOfGroupForMember() throws Exception {
+        ViewManager viewManager = createViewManagerForGroupMember();
+        TOC toc = viewManager.getGroupToc("GROUPID_CONVOLUTE");
+        Assertions.assertNotNull(toc);
+        List<TOCElement> elements = toc.getTocElements();
+        Assertions.assertFalse(elements.isEmpty());
+        Assertions.assertEquals("287831965_F75a", elements.get(0).getTopStructPi());
+        String memberPi = viewManager.getPi();
+        Assertions.assertTrue(elements.stream().anyMatch(e -> memberPi.equals(e.getTopStructPi())),
+                "current record must be listed among the group members");
+        // The record's own TOC is not affected
+        Assertions.assertNotSame(toc, viewManager.getToc());
+    }
+
+    /**
+     * @see ViewManager#getGroupToc(String)
+     * @verifies return null if record is no member
+     */
+    @Test
+    void getGroupToc_shouldReturnNullIfRecordIsNoMember() throws Exception {
+        StructElement se = new StructElement(iddocKleiuniv);
+        ViewManager viewManager = new ViewManager(se, null, se.getLuceneId(), null, null, null);
+        Assertions.assertNull(viewManager.getGroupToc("GROUPID_CONVOLUTE"));
+        Assertions.assertNull(viewManager.getGroupToc(null));
+    }
+
+    /**
+     * @see ViewManager#getGroupToc(String)
+     * @verifies return cached toc
+     */
+    @Test
+    void getGroupToc_shouldReturnCachedToc() throws Exception {
+        ViewManager viewManager = createViewManagerForGroupMember();
+        Assertions.assertSame(viewManager.getGroupToc("GROUPID_CONVOLUTE"), viewManager.getGroupToc("GROUPID_CONVOLUTE"));
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies grant if every page is granted
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldGrantIfEveryPageIsGranted() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        ResolvedMediaFile resolved = pagePdf(AccessPermission.granted());
+        Mockito.when(resolver.resolve(any())).thenReturn(resolved);
+        assertEquals(Optional.of(resolved), ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver,
+                anonymousRequest()));
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny if a page is denied
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyIfAPageIsDenied() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.denied()));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif", "00000002.tif"), resolver, anonymousRequest())
+                .isEmpty());
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny unknown or invalid file names
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyUnknownOrInvalidFileNames() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenThrow(new MediaFileNotFoundException("not found"));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("fehlt.tif"), resolver, anonymousRequest()).isEmpty());
+        Mockito.reset(resolver);
+        Mockito.when(resolver.resolve(any())).thenThrow(new InvalidMediaFileNameException("invalid"));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("../x.tif"), resolver, anonymousRequest()).isEmpty());
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny empty page range
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyEmptyPageRange() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of(), resolver, anonymousRequest()).isEmpty());
+        Mockito.verifyNoInteractions(resolver);
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny without request
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyWithoutRequest() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, null).isEmpty());
+        Mockito.verifyNoInteractions(resolver);
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny without required download ticket
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyWithoutRequiredDownloadTicket() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted().setDownloadTicketRequired(true)));
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttributeNames()).thenReturn(Collections.emptyEnumeration());
+        HttpServletRequest request = anonymousRequest();
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isEmpty());
+
+        Mockito.when(session.getAttribute(IPrivilegeHolder.PREFIX_TICKET + PI_KLEIUNIV)).thenReturn(true);
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isPresent());
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies pass encoded file names joined with dollar
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldPassEncodedFileNamesJoinedWithDollar() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("seite 01.jpg", "a&b_10.jpg", "03+04.jpg"), resolver, anonymousRequest());
+        ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);
+        Mockito.verify(resolver).resolve(captor.capture());
+        assertEquals(PI_KLEIUNIV, captor.getValue().pi());
+        assertEquals(MediaFileKind.PAGE_PDF, captor.getValue().kind());
+        assertEquals("seite+01.jpg$a%26b_10.jpg$03%2B04.jpg", captor.getValue().rawParam());
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies decide with the licenses of the record
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDecideWithTheLicensesOfTheRecord() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
+        DataManager.getInstance().injectConfiguration(config);
+        Optional<ResolvedMediaFile> open = ViewManager.resolveGrantedPagePdf(MediaTestRecords.OPEN_PI,
+                List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA), new MediaFileResolver(), anonymousRequest());
+        assertTrue(open.isPresent());
+        assertEquals(List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_COMMA), open.get().indexedNames());
+        assertTrue(ViewManager.resolveGrantedPagePdf(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.RESTRICTED_PAGE_NAMES,
+                new MediaFileResolver(), anonymousRequest()).isEmpty());
+        assertTrue(ViewManager.resolveGrantedPagePdf(MediaTestRecords.OPEN_PI, List.of(MediaTestRecords.NAME_SPACE, "fehlt_99.jpg"),
+                new MediaFileResolver(), anonymousRequest()).isEmpty());
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny if pdf api is disabled
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyIfPdfApiIsDisabled() throws Exception {
+        Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(true).when(config).isPdfApiDisabled();
+        DataManager.getInstance().injectConfiguration(config);
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, anonymousRequest()).isEmpty());
+        Mockito.verifyNoInteractions(resolver);
+    }
+
+    /**
+     * @see ViewManager#resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)
+     * @verifies deny if pdf download quota is exhausted
+     */
+    @Test
+    void resolveGrantedPagePdf_shouldDenyIfPdfDownloadQuotaIsExhausted() throws Exception {
+        MediaFileResolver resolver = Mockito.mock(MediaFileResolver.class);
+        Mockito.when(resolver.resolve(any())).thenReturn(pagePdf(AccessPermission.granted()));
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttributeNames()).thenReturn(Collections.emptyEnumeration());
+        HttpServletRequest request = anonymousRequest();
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        try (MockedStatic<AccessConditionUtils> utils = Mockito.mockStatic(AccessConditionUtils.class, Mockito.CALLS_REAL_METHODS)) {
+            utils.when(() -> AccessConditionUtils.getPdfDownloadQuotaForRecord(PI_KLEIUNIV)).thenReturn(0);
+            assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isEmpty());
+
+            // A page that already counts towards the quota of the session is delivered again
+            Map<String, Set<String>> quota = new HashMap<>(Map.of(PI_KLEIUNIV, new HashSet<>(Set.of("00000001.tif"))));
+            Mockito.when(session.getAttribute("pdf_quota")).thenReturn(quota);
+            assertTrue(ViewManager.resolveGrantedPagePdf(PI_KLEIUNIV, List.of("00000001.tif"), resolver, request).isPresent());
+        }
+    }
+
+    /**
+     * @see ViewManager#pagePdfRequest(ResolvedMediaFile, Map)
+     * @verifies render exactly the resolved pages in their order
+     */
+    @Test
+    void pagePdfRequest_shouldRenderExactlyTheResolvedPagesInTheirOrder(@TempDir Path folder) throws Exception {
+        // Sorted by name, the folder reads 1.tif, 10.tif, 1a.tif, 2.tif: 10.tif sorts between the selected pages, 1a.tif is not indexed
+        for (String name : List.of("1.tif", "10.tif", "1a.tif", "2.tif")) {
+            Files.writeString(folder.resolve(name), "x");
+        }
+        List<Path> pages = List.of(folder.resolve("2.tif"), folder.resolve("1.tif"));
+        SinglePdfRequest request = ViewManager.pagePdfRequest(resolvedPages(pages), Map.of("imageSource", folder.toString()));
+        assertEquals(List.of(pages.get(0).toUri(), pages.get(1).toUri()), imageUris(request));
+    }
+
+    /**
+     * @see ViewManager#pagePdfRequest(ResolvedMediaFile, Map)
+     * @verifies hand over paths with percent hash plus and dollar sign unchanged
+     */
+    @Test
+    void pagePdfRequest_shouldHandOverPathsWithPercentHashPlusAndDollarSignUnchanged(@TempDir Path tempDir) throws Exception {
+        Path folder = Files.createDirectories(tempDir.resolve("PPN$1"));
+        List<Path> pages = List.of(folder.resolve("seite%2001.tif"), folder.resolve("a#b.tif"), folder.resolve("03+04 11.tif"),
+                folder.resolve("a$b.tif"), folder.resolve("seite%2001.tif"));
+        for (Path page : pages) {
+            Files.writeString(page, "x");
+        }
+        SinglePdfRequest request = ViewManager.pagePdfRequest(resolvedPages(pages), Map.of());
+        assertEquals(pages.stream().map(Path::toUri).toList(), imageUris(request));
+    }
+
+    /**
+     * @see ViewManager#writePdf(ViewManager.PdfWriter, java.io.OutputStream)
+     * @verifies close output when writing fails
+     */
+    @Test
+    void writePdf_shouldCloseOutputWhenWritingFails() throws Exception {
+        PipedInputStream in = new PipedInputStream();
+        PipedOutputStream out = new PipedOutputStream(in);
+        Thread writer = new Thread(() -> ViewManager.writePdf(target -> {
+            target.write(1);
+            throw new ContentLibException("pdf cannot be created");
+        }, out));
+        writer.start();
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            assertEquals(1, in.read());
+            assertEquals(-1, in.read());
+        });
+        writer.join();
+
+        OutputStream failing = Mockito.mock(OutputStream.class);
+        assertThrows(IllegalStateException.class, () -> ViewManager.writePdf(target -> {
+            throw new IllegalStateException("unexpected");
+        }, failing));
+        Mockito.verify(failing).close();
+    }
+
+    /**
+     * @see ViewManager#writePdf(ViewManager.PdfWriter, java.io.OutputStream)
+     * @verifies close output after writing
+     */
+    @Test
+    void writePdf_shouldCloseOutputAfterWriting() throws Exception {
+        OutputStream out = Mockito.mock(OutputStream.class);
+        ViewManager.writePdf(target -> target.write(1), out);
+        Mockito.verify(out).write(1);
+        Mockito.verify(out).close();
+    }
+
+    private static List<URI> imageUris(SinglePdfRequest request) throws IllegalPathSyntaxException {
+        List<URI> ret = new ArrayList<>();
+        for (PageSource source : request.getPageSources()) {
+            ret.add(source.getImageUri());
+        }
+        return ret;
+    }
+
+    private static ResolvedMediaFile resolvedPages(List<Path> paths) {
+        return new ResolvedMediaFile(PI_KLEIUNIV, MediaFileKind.PAGE_PDF, paths.stream().map(p -> p.getFileName().toString()).toList(), paths,
+                null, AccessPermission.granted(), RequiredPrivileges.of(), true);
+    }
+
+    private static HttpServletRequest anonymousRequest() {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("192.0.2.1");
+        return request;
+    }
+
+    private static ResolvedMediaFile pagePdf(AccessPermission access) {
+        return new ResolvedMediaFile(PI_KLEIUNIV, MediaFileKind.PAGE_PDF, List.of("00000001.tif"), List.of(), null, access, RequiredPrivileges.of(),
+                true);
+    }
 }

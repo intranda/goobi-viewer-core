@@ -19,6 +19,9 @@
         <main
             id="fullscreenViewImage"
             class="fullscreen__view-image">
+            <!-- TITLE WHILE THE SIDEBAR IS CLOSED -->
+            <h1 class="fullscreen__view-title">#{activeDocumentBean.titleBarLabel}</h1>
+
             <ui:fragment rendered="#{activeDocumentBean.viewManager.pageNavigation.name() == 'SEQUENCE'}">
                 <!-- PAGE UPDATE -->
                 <h:form>
@@ -64,7 +67,7 @@
                 <!-- VIEW 3D OBJECT -->
                 <h:panelGroup rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.is3DModel()}">
                     <ui:insert name="viewObject3d">
-                        <ui:include src="/resources/includes/object/object3d.xhtml" />
+                        <ui:include src="/resources/includes/object/voyager3d.xhtml" />
                     </ui:insert>
                 </h:panelGroup>
 
@@ -88,8 +91,12 @@
                     id="viewSidebarOpen"
                     class="fullscreen__view-sidebar-open">
                     <button
+                        type="button"
                         class="btn btn--clean"
                         data-open="fs-sidebar"
+                        aria-controls="fullscreenViewSidebar"
+                        aria-expanded="false"
+                        aria-label="#{msg.fullscreen_openSidebar}"
                         tabindex="-1">
                         <span>#{msg.fullscreen_openSidebar}</span>
                     </button>
@@ -134,6 +141,8 @@
                         class="btn btn--clean"
                         title="#{msg.fullscreen_hideSidebar}"
                         data-close="fs-sidebar"
+                        aria-controls="fullscreenViewSidebar"
+                        aria-expanded="true"
                         data-toggle="tooltip"
                         data-placement="right"
                         aria-label="#{msg.fullscreen_hideSidebar}" />
@@ -172,10 +181,12 @@
                     <div
                         id="panel-1"
                         class="fullscreen__view-sidebar-accordeon-panel fs-metadata">
-                        <h2
-                            class="fullscreen__view-sidebar-accordeon-panel-title"
-                            tabindex="0">
-                            <span>#{msg.bibData}</span>
+                        <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                            <span
+                                class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                role="button"
+                                tabindex="0"
+                                aria-expanded="false">#{msg.bibData}</span>
                             <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                 <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                             </div>
@@ -192,10 +203,12 @@
                         <div
                             id="panel-12"
                             class="fullscreen__view-sidebar-accordeon-panel fs-metadata-tech">
-                            <h2
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.metadataTech}</span>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.metadataTech}</span>
                                 <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                     <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                                 </div>
@@ -213,14 +226,16 @@
                         <div
                             id="panel-2"
                             class="fullscreen__view-sidebar-accordeon-panel fs-toc">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.sidebarToc}</span>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.sidebarToc}</span>
                                 <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                     <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                                 </div>
-                            </h3>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                 <widgetComponent:widget_toc />
                             </div>
@@ -232,14 +247,16 @@
                         <div
                             id="panel-3"
                             class="fullscreen__view-sidebar-accordeon-panel fs-fulltext">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.fulltext}</span>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.fulltext}</span>
                                 <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                     <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                                 </div>
-                            </h3>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                 <div jsf:id="sidebarFulltext">
                                     <ui:include src="/resources/includes/object/fulltext.xhtml" />
@@ -254,14 +271,16 @@
                         <div
                             id="panel-11"
                             class="fullscreen__view-sidebar-accordeon-panel fs-location">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.NORM_LOCATION}</span>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.NORM_LOCATION}</span>
                                 <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                     <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                                 </div>
-                            </h3>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body in">
                                 <widgetComponent:widget_geoMap
                                     id="sidebarGeomap"
@@ -283,14 +302,16 @@
                         <div
                             id="panel-9"
                             class="fullscreen__view-sidebar-accordeon-panel fs-annotations">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.admin__crowdsourcing_annotations}</span>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.admin__crowdsourcing_annotations}</span>
                                 <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                     <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                                 </div>
-                            </h3>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                 <widgetComponent:widget_annotations
                                     id="sidebarAnnotations"
@@ -304,10 +325,12 @@
                         <div
                             id="panel-10"
                             class="fullscreen__view-sidebar-accordeon-panel fs-archives">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.archives}</span>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.archives}</span>
                                 <span class="fullscreen__view-sidebar-accordeon-panel-title-actions">
                                     <a
                                         class="widget-archives__prev #{neighbours.left != null ? '':'-disabled'}"
@@ -333,7 +356,7 @@
                                             svgClass="icon" />
                                     </a>
                                 </span>
-                            </h3>
+                            </h2>
 
                             <!-- NEIGHBOURS, ONE SOLR QUERY FOR BOTH -->
                             <c:set
@@ -376,14 +399,16 @@
                                 <div
                                     id="panel-note-#{status.index+1}"
                                     class="fullscreen__view-sidebar-accordeon-panel fs-record-note">
-                                    <h3
-                                        class="fullscreen__view-sidebar-accordeon-panel-title"
-                                        tabindex="0">
-                                        <span>
+                                    <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                        <span
+                                            class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                            role="button"
+                                            tabindex="0"
+                                            aria-expanded="false">
                                             #{note.noteTitle.getTextOrDefault(navigationHelper.locale,
                                             navigationHelper.defaultLocale)}
                                         </span>
-                                    </h3>
+                                    </h2>
                                     <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                         <h:outputText
                                             escape="false"
@@ -403,14 +428,16 @@
                     <div
                         id="panel-4"
                         class="fullscreen__view-sidebar-accordeon-panel fs-downloads">
-                        <h3
-                            class="fullscreen__view-sidebar-accordeon-panel-title"
-                            tabindex="0">
-                            <span>#{msg.downloads}</span>
+                        <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                            <span
+                                class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                role="button"
+                                tabindex="0"
+                                aria-expanded="false">#{msg.downloads}</span>
                             <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                 <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                             </div>
-                        </h3>
+                        </h2>
                         <div class="fullscreen__view-sidebar-accordeon-panel-body">
                             <widgetComponent:widget_downloads
                                 id="sidebarDownloads"
@@ -422,14 +449,16 @@
                     <div
                         id="panel-5"
                         class="fullscreen__view-sidebar-accordeon-panel fs-formatlinks">
-                        <h3
-                            class="fullscreen__view-sidebar-accordeon-panel-title"
-                            tabindex="0">
-                            <span>#{msg.widget_formatsLinks}</span>
+                        <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                            <span
+                                class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                role="button"
+                                tabindex="0"
+                                aria-expanded="false">#{msg.widget_formatsLinks}</span>
                             <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                 <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                             </div>
-                        </h3>
+                        </h2>
                         <div class="fullscreen__view-sidebar-accordeon-panel-body">
                             <widgetComponent:widget_formatsLinks
                                 id="sidebarFormatLinks"
@@ -441,14 +470,16 @@
                     <div
                         id="panel-6"
                         class="fullscreen__view-sidebar-accordeon-panel fs-citation">
-                        <h3
-                            class="fullscreen__view-sidebar-accordeon-panel-title"
-                            tabindex="0">
-                            <span>#{msg.widget_citation}</span>
+                        <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                            <span
+                                class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                role="button"
+                                tabindex="0"
+                                aria-expanded="false">#{msg.widget_citation}</span>
                             <div class="ajax_loader ajax_loader__image_update ajax_loader__content_area -hidden">
                                 <img src="#{request.contextPath}/resources/images/infinity_loader.svg" />
                             </div>
-                        </h3>
+                        </h2>
                         <div class="fullscreen__view-sidebar-accordeon-panel-body">
                             <widgetComponent:widget_citation
                                 id="sidebarCitation"
@@ -461,11 +492,13 @@
                         <div
                             id="panel-7"
                             class="fullscreen__view-sidebar-accordeon-panel fs-statistics">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.widget_usage_statistics__title}</span>
-                            </h3>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.widget_usage_statistics__title}</span>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                 <widgetComponent:widget_statistics_usage />
                             </div>
@@ -477,11 +510,13 @@
                         <div
                             id="panel-8"
                             class="fullscreen__view-sidebar-accordeon-panel fs-search-hit-navigation">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.searchHitNavigation}</span>
-                            </h3>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.searchHitNavigation}</span>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                 <widgetComponent:widget_searchResultNavigation />
                             </div>
@@ -491,13 +526,15 @@
                     <!-- IMAGE FILTER -->
                     <ui:fragment rendered="#{activeDocumentBean.viewManager.hasPages}">
                         <div
-                            id="panel-9"
+                            id="panel-13"
                             class="fullscreen__view-sidebar-accordeon-panel fs-imagefilters">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.label__image_filter_toolkit}</span>
-                            </h3>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.label__image_filter_toolkit}</span>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body">
                                 <span class="fullscreen__view-sidebar-accordeon-panel-error">#{msg.label__image_filter_toolkit__error}</span>
                                 <imageFilters />
@@ -509,13 +546,15 @@
                     <ui:fragment
                         rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.allowsImageView and !activeDocumentBean.viewManager.doublePageMode and !activeDocumentBean.viewManager.sequenceMode}">
                         <div
-                            id="panel-10"
+                            id="panel-14"
                             class="fullscreen__view-sidebar-accordeon-panel share-image-area">
-                            <h3
-                                class="fullscreen__view-sidebar-accordeon-panel-title"
-                                tabindex="0">
-                                <span>#{msg.action__share_image_region}</span>
-                            </h3>
+                            <h2 class="fullscreen__view-sidebar-accordeon-panel-title">
+                                <span
+                                    class="fullscreen__view-sidebar-accordeon-panel-toggle"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-expanded="false">#{msg.action__share_image_region}</span>
+                            </h2>
                             <div class="fullscreen__view-sidebar-accordeon-panel-body share-image-area">
                                 <div class="share-image-area__instructions">#{msg.help__share_image_area__select}</div>
 

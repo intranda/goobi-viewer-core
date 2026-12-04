@@ -25,9 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -48,10 +52,14 @@ import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpSession;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
@@ -62,6 +70,9 @@ import io.goobi.viewer.model.security.user.IpRange;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.SolrSearchIndex;
+import jakarta.faces.context.ExternalContext;
+import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
@@ -518,6 +529,28 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
+     * @verifies use correct field names for json files
+     */
+    @Test
+    void generateAccessCheckQuery_shouldUseCorrectFieldNamesForJsonFiles() {
+        String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "8a9f3800-574f-4e03.json");
+        Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":8a9f3800\\-574f\\-4e03.json.* "
+                + SolrConstants.FILENAME_JSON + ":\"8a9f3800-574f-4e03.json\")", result);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
+     * @verifies use correct field names for vtt files
+     */
+    @Test
+    void generateAccessCheckQuery_shouldUseCorrectFieldNamesForVttFiles() {
+        String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "8a9f3800-574f-4e03.vtt");
+        Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":8a9f3800\\-574f\\-4e03.vtt.* "
+                + SolrConstants.FILENAME + "_VTT:\"8a9f3800-574f-4e03.vtt\")", result);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
      * @verifies adapt basic alto file name
      */
     @Test
@@ -525,7 +558,7 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.xml");
         Assertions.assertEquals(
                 "+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME_ALTO
-                        + ":*/PPN123456789/00000001.xml " + SolrConstants.FILENAME_ALTO_SHORT + ":\"00000001.xml\")",
+                        + ":*\\/PPN123456789\\/00000001.xml " + SolrConstants.FILENAME_ALTO_SHORT + ":\"00000001.xml\")",
                 result);
     }
 
@@ -558,11 +591,13 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         }
         {
             String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.png");
-            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +" + SolrConstants.FILENAME + ":\"00000001.png\"", result);
+            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":\"00000001.png\" "
+                    + SolrConstants.FILENAME + "_PNG:\"00000001.png\")", result);
         }
         {
             String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.jp2");
-            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +" + SolrConstants.FILENAME + ":\"00000001.jp2\"", result);
+            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":\"00000001.jp2\" "
+                    + SolrConstants.FILENAME + "_JP2:\"00000001.jp2\")", result);
         }
         {
             String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.jpg");
@@ -571,7 +606,8 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         }
         {
             String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.gif");
-            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +" + SolrConstants.FILENAME + ":\"00000001.gif\"", result);
+            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":\"00000001.gif\" "
+                    + SolrConstants.FILENAME + "_GIF:\"00000001.gif\")", result);
         }
     }
 
@@ -616,7 +652,65 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void generateAccessCheckQuery_shouldWorkCorrectlyWithUrls() throws Exception {
         String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "file:///opt/digiverso/viewer/cms_media/bild4.png");
-        Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +" + SolrConstants.FILENAME + ":\"bild4.png\"", result);
+        Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +(" + SolrConstants.FILENAME + ":\"bild4.png\" "
+                + SolrConstants.FILENAME + "_PNG:\"bild4.png\")", result);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
+     * @verifies escape file name
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "a\" ORDER:1 FILENAME:\"\\x.tif", "a\" * \"\\x.tif", "a * \\x.xml", "a {!terms f=PI_TOPSTRUCT}mediatest_open \\x.xml",
+            "*", "?", "seite*", "x)) OR ((PI_TOPSTRUCT:*", "seite 01.*", "$fn", "${fn}", "${x:seite 01.jpg}", "${x:seite 01.xml}" })
+    void generateAccessCheckQuery_shouldEscapeFileName(String name) throws Exception {
+        for (String fileName : List.of(name, name + ".jpg", name + ".mp3", name + ".txt", name + ".xml", name + ".json", name + ".pdf",
+                "https://example.com/" + name)) {
+            String query = AccessConditionUtils.generateAccessCheckQuery(MediaTestRecords.OPEN_PI, fileName);
+            assertFalse(query.replace("\\$", "").contains("${"), query);
+            assertTrue(DataManager.getInstance().getSearchIndex().search(query, 10, null, List.of(SolrConstants.IDDOC)).isEmpty(), query);
+        }
+        // Indexed names are still found
+        for (String fileName : List.of(MediaTestRecords.NAME_SPACE, MediaTestRecords.NAME_TIF)) {
+            String query = AccessConditionUtils.generateAccessCheckQuery(MediaTestRecords.OPEN_PI, fileName);
+            assertFalse(DataManager.getInstance().getSearchIndex().search(query, 10, null, List.of(SolrConstants.IDDOC)).isEmpty(), query);
+        }
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQuery(String,String)
+     * @verifies build exactly escaped query for injection forms
+     */
+    @Test
+    void generateAccessCheckQuery_shouldBuildExactlyEscapedQueryForInjectionForms() {
+        String prefix = "+" + SolrConstants.PI_TOPSTRUCT + ":PPN\\-1 +";
+        String quoted = "\"a\\\" ORDER:1 FILENAME:\\\"\\\\x.tif\"";
+        assertEquals(prefix + "(" + SolrConstants.FILENAME + ":" + quoted + " " + SolrConstants.FILENAME + "_TIFF:" + quoted + ")",
+                AccessConditionUtils.generateAccessCheckQuery("PPN-1", "a\" ORDER:1 FILENAME:\"\\x.tif"));
+        assertEquals(prefix + SolrConstants.FILENAME + ":\"\\${fn}.pdf\"", AccessConditionUtils.generateAccessCheckQuery("PPN-1", "${fn}.pdf"));
+        assertEquals(prefix + SolrConstants.FILENAME + ":seite\\*.*", AccessConditionUtils.generateAccessCheckQuery("PPN-1", "seite*"));
+    }
+
+    /**
+     * @see AccessConditionUtils#generateThumbnailAccessCheckQuery(String,String)
+     * @verifies escape file name
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "a\" OR THUMBNAIL:*", "\\\" OR \"", "*", "${x:seite 01.jpg}", "${fn}" })
+    void generateThumbnailAccessCheckQuery_shouldEscapeFileName(String name) throws Exception {
+        String query = AccessConditionUtils.generateThumbnailAccessCheckQuery(MediaTestRecords.OPEN_PI, name);
+        assertFalse(query.replace("\\$", "").contains("${"), query);
+        assertTrue(DataManager.getInstance().getSearchIndex().search(query, 10, null, List.of(SolrConstants.IDDOC)).isEmpty(), query);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateGroupThumbnailAccessCheckClause(String,String)
+     * @verifies escape file name
+     */
+    @Test
+    void generateGroupThumbnailAccessCheckClause_shouldEscapeFileName() throws Exception {
+        assertEquals("+" + SolrConstants.DOCTYPE + ":GROUP +" + SolrConstants.THUMBNAIL + ":\"EPISODE1/a\\\" OR \\${x}.jpg\"",
+                AccessConditionUtils.generateGroupThumbnailAccessCheckClause("EPISODE1", "a\" OR ${x}.jpg"));
     }
 
     /**
@@ -628,6 +722,57 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         String result = AccessConditionUtils.generateThumbnailAccessCheckQuery("9315", "https://av.tib.eu/player/9315");
         Assertions.assertEquals(
                 "+" + SolrConstants.PI + ":9315 +" + SolrConstants.THUMBNAIL + ":\"https://av.tib.eu/player/9315\"", result);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQueryWithGroupThumbnail(String,String)
+     * @verifies add group thumbnail clause for image files
+     */
+    @Test
+    void generateAccessCheckQueryWithGroupThumbnail_shouldAddGroupThumbnailClauseForImageFiles() throws Exception {
+        String result = AccessConditionUtils.generateAccessCheckQueryWithGroupThumbnail("EPISODE1", "PODCAST123.png");
+        Assertions.assertEquals("(" + AccessConditionUtils.generateAccessCheckQuery("EPISODE1", "PODCAST123.png") + ") OR (+"
+                + SolrConstants.DOCTYPE + ":GROUP +" + SolrConstants.THUMBNAIL + ":\"EPISODE1/PODCAST123.png\")", result);
+    }
+
+    /**
+     * @see AccessConditionUtils#generateAccessCheckQueryWithGroupThumbnail(String,String)
+     * @verifies not add group thumbnail clause for non image files
+     */
+    @Test
+    void generateAccessCheckQueryWithGroupThumbnail_shouldNotAddGroupThumbnailClauseForNonImageFiles() throws Exception {
+        Assertions.assertEquals(AccessConditionUtils.generateAccessCheckQuery("EPISODE1", "EPISODE1.mp3"),
+                AccessConditionUtils.generateAccessCheckQueryWithGroupThumbnail("EPISODE1", "EPISODE1.mp3"));
+        Assertions.assertEquals(AccessConditionUtils.generateAccessCheckQuery("EPISODE1", "EPISODE1.json"),
+                AccessConditionUtils.generateAccessCheckQueryWithGroupThumbnail("EPISODE1", "EPISODE1.json"));
+    }
+
+    /**
+     * @see AccessConditionUtils#generateGroupThumbnailAccessCheckClause(String,String)
+     * @verifies build clause for image file
+     */
+    @Test
+    void generateGroupThumbnailAccessCheckClause_shouldBuildClauseForImageFile() throws Exception {
+        Assertions.assertEquals("+" + SolrConstants.DOCTYPE + ":GROUP +" + SolrConstants.THUMBNAIL + ":\"EPISODE1/PODCAST123.jpg\"",
+                AccessConditionUtils.generateGroupThumbnailAccessCheckClause("EPISODE1", "PODCAST123.jpg"));
+    }
+
+    /**
+     * @see AccessConditionUtils#generateGroupThumbnailAccessCheckClause(String,String)
+     * @verifies return null for non image file
+     */
+    @Test
+    void generateGroupThumbnailAccessCheckClause_shouldReturnNullForNonImageFile() throws Exception {
+        Assertions.assertNull(AccessConditionUtils.generateGroupThumbnailAccessCheckClause("EPISODE1", "EPISODE1.vtt"));
+    }
+
+    /**
+     * @see AccessConditionUtils#generateGroupThumbnailAccessCheckClause(String,String)
+     * @verifies return null for url
+     */
+    @Test
+    void generateGroupThumbnailAccessCheckClause_shouldReturnNullForUrl() throws Exception {
+        Assertions.assertNull(AccessConditionUtils.generateGroupThumbnailAccessCheckClause("EPISODE1", "https://example.com/podcast.png"));
     }
 
     /**
@@ -737,6 +882,45 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void retrieveUserFromContext_shouldReturnNullForNullSession() {
         Assertions.assertNull(AccessConditionUtils.retrieveUserFromContext(null));
+    }
+
+    /**
+     * @see AccessConditionUtils#retrieveUserFromContext(HttpSession)
+     * @verifies not look up user bean via cdi if no session exists
+     *
+     *           Looking up the @SessionScoped UserBean would make Weld create a new http session for sessionless requests (e.g. IIIF info.json).
+     */
+    @Test
+    void retrieveUserFromContext_shouldNotLookUpUserBeanViaCdiIfNoSessionExists() {
+        try (MockedStatic<BeanUtils> mockedBeanUtils = Mockito.mockStatic(BeanUtils.class)) {
+            Assertions.assertNull(AccessConditionUtils.retrieveUserFromContext(null));
+            mockedBeanUtils.verify(BeanUtils::getUserBean, Mockito.never());
+            mockedBeanUtils.verify(() -> BeanUtils.getUserFromSession(Mockito.any()), Mockito.never());
+        }
+    }
+
+    /**
+     * @see AccessConditionUtils#retrieveUserFromContext(HttpSession)
+     * @verifies use session from faces context if given session is null
+     */
+    @Test
+    void retrieveUserFromContext_shouldUseSessionFromFacesContextIfGivenSessionIsNull() {
+        User user = new User();
+        UserBean userBean = new UserBean();
+        userBean.setUser(user);
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute("userBean")).thenReturn(userBean);
+
+        FacesContext facesContext = Mockito.mock(FacesContext.class);
+        ExternalContext externalContext = Mockito.mock(ExternalContext.class);
+        Mockito.when(facesContext.getExternalContext()).thenReturn(externalContext);
+        Mockito.when(externalContext.getSession(false)).thenReturn(session);
+
+        try (MockedStatic<FacesContext> mockedFacesContext = Mockito.mockStatic(FacesContext.class)) {
+            mockedFacesContext.when(FacesContext::getCurrentInstance).thenReturn(facesContext);
+            Assertions.assertEquals(user, AccessConditionUtils.retrieveUserFromContext(null));
+            Mockito.verify(externalContext, Mockito.never()).getSession(true);
+        }
     }
 
     /**
@@ -999,6 +1183,90 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(store.containsKey("PRIV_VIEW_FULLTEXT_KEEP_PI"));
         assertTrue(store.containsKey("currentPi"));
         assertTrue(store.containsKey("user"));
+    }
+
+    /**
+     * @see AccessConditionUtils#removePrivAttributesForPi(HttpSession, String)
+     * @verifies remove media resolutions of the given pi only
+     */
+    @Test
+    void removePrivAttributesForPi_shouldRemoveMediaResolutionsOfTheGivenPiOnly() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|1:a|b_c.jpg", new Object());
+        session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|3:a_b|c.jpg", new Object());
+        session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg", new Object());
+
+        assertEquals(1, AccessConditionUtils.removePrivAttributesForPi(session, "a"));
+
+        assertNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|1:a|b_c.jpg"));
+        assertNotNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|3:a_b|c.jpg"));
+        assertNotNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg"));
+        assertEquals(1, AccessConditionUtils.removePrivAttributesForPi(session, "a_b"));
+        assertNotNull(session.getAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg"));
+    }
+
+    /**
+     * @see AccessConditionUtils#switchCurrentRecord(HttpSession, String)
+     * @verifies remove permissions of previous record on change
+     */
+    @Test
+    void switchCurrentRecord_shouldRemovePermissionsOfPreviousRecordOnChange() {
+        MockHttpSession session = new MockHttpSession();
+        assertTrue(AccessConditionUtils.switchCurrentRecord(session, "OLD_PI"));
+        session.setAttribute("PRIV_VIEW_IMAGES_OLD_PI_page1.png", new HashMap<>());
+        session.setAttribute("PRIV_VIEW_IMAGES_NEW_PI_page1.png", new HashMap<>());
+
+        assertTrue(AccessConditionUtils.switchCurrentRecord(session, "NEW_PI"));
+
+        assertNull(session.getAttribute("PRIV_VIEW_IMAGES_OLD_PI_page1.png"));
+        assertNotNull(session.getAttribute("PRIV_VIEW_IMAGES_NEW_PI_page1.png"));
+        assertEquals("NEW_PI", session.getAttribute("currentPi"));
+    }
+
+    /**
+     * @see AccessConditionUtils#switchCurrentRecord(HttpSession, String)
+     * @verifies keep permissions if record unchanged
+     */
+    @Test
+    void switchCurrentRecord_shouldKeepPermissionsIfRecordUnchanged() {
+        MockHttpSession session = new MockHttpSession();
+        AccessConditionUtils.switchCurrentRecord(session, "PI");
+        session.setAttribute("PRIV_VIEW_IMAGES_PI_page1.png", new HashMap<>());
+
+        assertFalse(AccessConditionUtils.switchCurrentRecord(session, "PI"));
+        assertFalse(AccessConditionUtils.switchCurrentRecord(null, "PI"));
+
+        assertNotNull(session.getAttribute("PRIV_VIEW_IMAGES_PI_page1.png"));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogIdInContext(String, String, String, AccessContext)
+     * @verifies use user of context
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogIdInContext_shouldUseUserOfContext() throws Exception {
+        User superuser = new User();
+        superuser.setSuperuser(true);
+        AccessContext anonymous = new AccessContext(new MockHttpSession(), null, "192.0.2.1", Optional.empty());
+        AccessContext admin = new AccessContext(new MockHttpSession(), superuser, "192.0.2.1", Optional.empty());
+
+        assertFalse(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.RESTRICTED_PI, null,
+                IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous).isGranted());
+        assertTrue(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.RESTRICTED_PI, null,
+                IPrivilegeHolder.PRIV_VIEW_FULLTEXT, admin).isGranted());
+        assertTrue(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.OPEN_PI, null,
+                IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous).isGranted());
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogIdInContext(String, String, String, AccessContext)
+     * @verifies throw RecordNotFoundException if record not found
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogIdInContext_shouldThrowRecordNotFoundExceptionIfRecordNotFound() {
+        AccessContext anonymous = new AccessContext(null, null, "192.0.2.1", Optional.empty());
+        assertThrows(RecordNotFoundException.class, () -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext("mediatest_unknown",
+                null, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous));
     }
 
     /**
@@ -1437,6 +1705,25 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see AccessConditionUtils#checkAccessPermissionForFileHits(List,RequiredPrivileges,List,User,String,Optional,String)
+     * @verifies require download ticket if any granted privilege requires one
+     */
+    @Test
+    void checkAccessPermissionForFileHits_shouldRequireDownloadTicketIfAnyGrantedPrivilegeRequiresOne() throws Exception {
+        // The licence type grants viewing to everyone; the page pdf download is granted by a user licence that requires a ticket
+        User user = mock(User.class);
+        when(user.canSatisfyAllAccessConditions(any(), eq(IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF), any()))
+                .thenReturn(AccessPermission.granted().setDownloadTicketRequired(true));
+        RequiredPrivileges pagePdf = RequiredPrivileges.of(IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_DOWNLOAD_PAGE_PDF);
+
+        AccessPermission access = AccessConditionUtils.checkAccessPermissionForFileHits(Collections.singletonList(fileHit(DocType.PAGE)), pagePdf,
+                restrictedLicenseTypeAllowing(IPrivilegeHolder.PRIV_VIEW_IMAGES), user, null, Optional.empty(), null);
+
+        assertTrue(access.isGranted());
+        assertTrue(access.isDownloadTicketRequired());
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionForFileHits(List,RequiredPrivileges,List,User,String,Optional,String)
      * @verifies deny if access conditions missing
      */
     @Test
@@ -1496,5 +1783,303 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
                 AccessConditionUtils.getRequiredPrivilegesForImageAction("file.PDF").getPrivileges(DocType.PAGE));
         assertArrayEquals(new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES },
                 AccessConditionUtils.getRequiredPrivilegesForImageAction("file.jpg").getPrivileges(DocType.PAGE));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndPageOrder(String, Integer, String, HttpServletRequest)
+     * @verifies check access conditions of page document
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndPageOrder_shouldCheckAccessConditionsOfPageDocument() throws Exception {
+        assertTrue(AccessConditionUtils.checkAccessPermissionByIdentifierAndPageOrder(PI_KLEIUNIV, 1, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, null)
+                .isGranted());
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndPageOrder(String, Integer, String, HttpServletRequest)
+     * @verifies deny access if page not found
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndPageOrder_shouldDenyAccessIfPageNotFound() throws Exception {
+        assertFalse(AccessConditionUtils
+                .checkAccessPermissionByIdentifierAndPageOrder(PI_KLEIUNIV, 99999, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, null)
+                .isGranted());
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGrantedForPdf(String, String, HttpServletRequest)
+     * @verifies return true for open access record
+     */
+    @Test
+    void isAllPagesGrantedForPdf_shouldReturnTrueForOpenAccessRecord() {
+        assertTrue(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, null, null));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGrantedForPdf(String, String, HttpServletRequest)
+     * @verifies return false for blank pi
+     */
+    @Test
+    void isAllPagesGrantedForPdf_shouldReturnFalseForBlankPi() {
+        assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf("", null, null));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGranted(Set, String)
+     * @verifies return true if no page is denied
+     */
+    @Test
+    void isAllPagesGranted_shouldReturnTrueIfNoPageIsDenied() {
+        assertTrue(AccessConditionUtils.isAllPagesGranted(Collections.emptySet(), null));
+        assertTrue(AccessConditionUtils.isAllPagesGranted(Collections.emptySet(), "LOG_0001"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGranted(Set, String)
+     * @verifies return false for record if any page is denied
+     */
+    @Test
+    void isAllPagesGranted_shouldReturnFalseForRecordIfAnyPageIsDenied() {
+        Set<String> denied = Set.of("LOG_0000", "LOG_0008");
+        assertFalse(AccessConditionUtils.isAllPagesGranted(denied, null));
+        assertFalse(AccessConditionUtils.isAllPagesGranted(denied, "-"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGranted(Set, String)
+     * @verifies return false for structure element containing denied page
+     */
+    @Test
+    void isAllPagesGranted_shouldReturnFalseForStructureElementContainingDeniedPage() {
+        assertFalse(AccessConditionUtils.isAllPagesGranted(Set.of("LOG_0000", "LOG_0008"), "LOG_0008"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGranted(Set, String)
+     * @verifies return true for structure element not containing denied page
+     */
+    @Test
+    void isAllPagesGranted_shouldReturnTrueForStructureElementNotContainingDeniedPage() {
+        assertTrue(AccessConditionUtils.isAllPagesGranted(Set.of("LOG_0000", "LOG_0008"), "LOG_0009"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGranted(Set, String)
+     * @verifies return false if permissions could not be determined
+     */
+    @Test
+    void isAllPagesGranted_shouldReturnFalseIfPermissionsCouldNotBeDetermined() {
+        Set<String> denied = Set.of(AccessConditionUtils.LOGID_ALL_PAGES_DENIED);
+        assertFalse(AccessConditionUtils.isAllPagesGranted(denied, null));
+        assertFalse(AccessConditionUtils.isAllPagesGranted(denied, "LOG_0009"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGrantedForPdf(String, String, HttpServletRequest)
+     * @verifies return true for known logId of open access record
+     */
+    @Test
+    void isAllPagesGrantedForPdf_shouldReturnTrueForKnownLogIdOfOpenAccessRecord() {
+        assertTrue(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "LOG_0002", null));
+    }
+
+    /**
+     * @see AccessConditionUtils#isAllPagesGrantedForPdf(String, String, HttpServletRequest)
+     * @verifies return false for unknown logId
+     */
+    @Test
+    void isAllPagesGrantedForPdf_shouldReturnFalseForUnknownLogId() {
+        assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "LOG_9999", null));
+        // Injection payload: never contained in the denied set, must still be denied
+        assertFalse(AccessConditionUtils.isAllPagesGrantedForPdf(PI_KLEIUNIV, "* OR x' or @ID='LOG_0002' or @ID='y", null));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return true for entire record
+     */
+    @Test
+    void isKnownLogId_shouldReturnTrueForEntireRecord() {
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000"), null));
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000"), ""));
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000"), "-"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return true if no logIds known
+     */
+    @Test
+    void isKnownLogId_shouldReturnTrueIfNoLogIdsKnown() {
+        assertTrue(AccessConditionUtils.isKnownLogId(Collections.emptySet(), "LOG_0001"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return true for known logId
+     */
+    @Test
+    void isKnownLogId_shouldReturnTrueForKnownLogId() {
+        assertTrue(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000", "LOG_0001"), "LOG_0001"));
+    }
+
+    /**
+     * @see AccessConditionUtils#isKnownLogId(Set, String)
+     * @verifies return false for unknown logId
+     */
+    @Test
+    void isKnownLogId_shouldReturnFalseForUnknownLogId() {
+        assertFalse(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000", "LOG_0001"), "LOG_0002"));
+        assertFalse(AccessConditionUtils.isKnownLogId(Set.of("LOG_0000", "LOG_0001"), "* OR x"));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)
+     * @verifies escape identifier and logId in query
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogId_shouldEscapeIdentifierAndLogIdInQuery() {
+        assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN\\-1 +" + SolrConstants.LOGID + ":\\*\\ OR\\ x +" + SolrConstants.DOCTYPE
+                + ":(DOCSTRCT ARCHIVE)", AccessConditionUtils.buildAccessCheckQueryForIdentifierAndLogId("PPN-1", "* OR x"));
+        assertEquals("+" + SolrConstants.PI + ":PPN\\:1\\ OR\\ \\*",
+                AccessConditionUtils.buildAccessCheckQueryForIdentifierAndLogId("PPN:1 OR *", null));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)
+     * @verifies throw RecordNotFoundException if logId contains query syntax
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogId_shouldThrowRecordNotFoundExceptionIfLogIdContainsQuerySyntax() {
+        // Unescaped, "* OR x" would turn the LOGID clause into an optional one and let the first structure element decide
+        Assertions.assertThrows(RecordNotFoundException.class, () -> AccessConditionUtils
+                .checkAccessPermissionByIdentifierAndLogId(PI_KLEIUNIV, "* OR x", IPrivilegeHolder.PRIV_DOWNLOAD_PDF, null));
+    }
+
+    /**
+     * @see AccessConditionUtils#checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)
+     * @verifies deny access if more than one structure element matches
+     */
+    @Test
+    void checkAccessPermissionByIdentifierAndLogId_shouldDenyAccessIfMoreThanOneStructureElementMatches() throws Exception {
+        SolrDocumentList docs = new SolrDocumentList();
+        docs.add(new SolrDocument(Map.of(SolrConstants.ACCESSCONDITION, SolrConstants.OPEN_ACCESS_VALUE)));
+        docs.add(new SolrDocument(Map.of(SolrConstants.ACCESSCONDITION, SolrConstants.OPEN_ACCESS_VALUE)));
+        SolrSearchIndex searchIndex = mock(SolrSearchIndex.class);
+        when(searchIndex.search(anyString(), Mockito.eq(2), Mockito.isNull(), Mockito.anyList())).thenReturn(docs);
+        DataManager.getInstance().injectSearchIndex(searchIndex);
+
+        assertFalse(AccessConditionUtils
+                .checkAccessPermissionByIdentifierAndLogId("PPN123", "LOG_0001", IPrivilegeHolder.PRIV_DOWNLOAD_PDF, null)
+                .isGranted());
+    }
+
+    /**
+     * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
+     * @verifies mark owner and all ancestors of denied page
+     */
+    @Test
+    void collectLogIdsWithDeniedPages_shouldMarkOwnerAndAllAncestorsOfDeniedPage() {
+        List<SolrDocument> docstructDocs = createDocstructTree();
+        List<SolrDocument> pageDocs = List.of(createPageDoc("1", SolrConstants.OPEN_ACCESS_VALUE), createPageDoc("3", "restricted"));
+
+        Set<String> result =
+                AccessConditionUtils.collectLogIdsWithDeniedPages(pageDocs, docstructDocs, List.of(), c -> !c.contains("restricted"));
+        assertEquals(Set.of("LOG_0000", "LOG_0001", "LOG_0002"), result);
+    }
+
+    /**
+     * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
+     * @verifies not mark anything if all pages granted
+     */
+    @Test
+    void collectLogIdsWithDeniedPages_shouldNotMarkAnythingIfAllPagesGranted() {
+        List<SolrDocument> pageDocs = List.of(createPageDoc("1", SolrConstants.OPEN_ACCESS_VALUE), createPageDoc("3", "restricted"));
+
+        assertTrue(AccessConditionUtils.collectLogIdsWithDeniedPages(pageDocs, createDocstructTree(), List.of(), c -> true).isEmpty());
+    }
+
+    /**
+     * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
+     * @verifies mark top element for denied page without known owner
+     */
+    @Test
+    void collectLogIdsWithDeniedPages_shouldMarkTopElementForDeniedPageWithoutKnownOwner() {
+        List<SolrDocument> pageDocs = List.of(createPageDoc(null, "restricted"), createPageDoc("999", "restricted"));
+
+        Set<String> result =
+                AccessConditionUtils.collectLogIdsWithDeniedPages(pageDocs, createDocstructTree(), List.of(), c -> !c.contains("restricted"));
+        assertEquals(Set.of("LOG_0000"), result);
+    }
+
+    /**
+     * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
+     * @verifies mark owner and all ancestors of area on denied page
+     */
+    @Test
+    void collectLogIdsWithDeniedPages_shouldMarkOwnerAndAllAncestorsOfAreaOnDeniedPage() {
+        // Page 6 is owned by the top element; LOG_0002 only has an area on page 6, LOG_0003 an area on open page 5
+        List<SolrDocument> pageDocs = List.of(createPageDoc("1", 5, SolrConstants.OPEN_ACCESS_VALUE), createPageDoc("1", 6, "restricted"));
+        List<SolrDocument> shapeDocs = List.of(createShapeDoc("3", 6), createShapeDoc("4", 5));
+
+        Set<String> result =
+                AccessConditionUtils.collectLogIdsWithDeniedPages(pageDocs, createDocstructTree(), shapeDocs, c -> !c.contains("restricted"));
+        assertEquals(Set.of("LOG_0000", "LOG_0001", "LOG_0002"), result);
+    }
+
+    /**
+     * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
+     * @verifies not mark owner of area on granted page
+     */
+    @Test
+    void collectLogIdsWithDeniedPages_shouldNotMarkOwnerOfAreaOnGrantedPage() {
+        List<SolrDocument> pageDocs = List.of(createPageDoc("1", 5, SolrConstants.OPEN_ACCESS_VALUE), createPageDoc("2", 6, "restricted"));
+        List<SolrDocument> shapeDocs = List.of(createShapeDoc("4", 5));
+
+        Set<String> result =
+                AccessConditionUtils.collectLogIdsWithDeniedPages(pageDocs, createDocstructTree(), shapeDocs, c -> !c.contains("restricted"));
+        assertEquals(Set.of("LOG_0000", "LOG_0001"), result);
+    }
+
+    /**
+     * @return Structure element docs: LOG_0000 (IDDOC 1) with children LOG_0001 (IDDOC 2) and LOG_0003 (IDDOC 4); LOG_0002 (IDDOC 3) is a
+     *         child of LOG_0001
+     */
+    private static List<SolrDocument> createDocstructTree() {
+        return List.of(createDocstructDoc("1", null, "LOG_0000"), createDocstructDoc("2", "1", "LOG_0001"), createDocstructDoc("3", "2", "LOG_0002"),
+                createDocstructDoc("4", "1", "LOG_0003"));
+    }
+
+    private static SolrDocument createDocstructDoc(String iddoc, String parentIddoc, String logId) {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC, iddoc);
+        if (parentIddoc != null) {
+            doc.setField(SolrConstants.IDDOC_PARENT, parentIddoc);
+        }
+        doc.setField(SolrConstants.LOGID, logId);
+        return doc;
+    }
+
+    private static SolrDocument createPageDoc(String ownerIddoc, String accessCondition) {
+        return createPageDoc(ownerIddoc, null, accessCondition);
+    }
+
+    private static SolrDocument createPageDoc(String ownerIddoc, Integer order, String accessCondition) {
+        SolrDocument doc = new SolrDocument();
+        if (ownerIddoc != null) {
+            doc.setField(SolrConstants.IDDOC_OWNER, ownerIddoc);
+        }
+        if (order != null) {
+            doc.setField(SolrConstants.ORDER, order);
+        }
+        doc.addField(SolrConstants.ACCESSCONDITION, accessCondition);
+        return doc;
+    }
+
+    private static SolrDocument createShapeDoc(String ownerIddoc, int order) {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC_OWNER, ownerIddoc);
+        doc.setField(SolrConstants.ORDER, order);
+        return doc;
     }
 }

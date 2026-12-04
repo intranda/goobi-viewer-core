@@ -1,0 +1,6 @@
+GET /users/{userId}/avatar [CORSBinding, ImageInfoBinding, MediaFileBinding] [application/json, application/ld+json]
+GET /users/{userId}/avatar/full.gif [CORSBinding, ImageBinding, MediaFileBinding] [image/gif]
+GET /users/{userId}/avatar/full.pdf [CORSBinding, MediaFileBinding, PdfBinding] [application/pdf]
+GET /users/{userId}/avatar/info.json [CORSBinding, ImageInfoBinding, MediaFileBinding] [application/ld+json, application/json]
+GET /users/{userId}/avatar/info.xml [CORSBinding, ImageInfoBinding, MediaFileBinding] [application/xml]
+GET /users/{userId}/avatar/{region}/{size}/{rotation}/{quality}.{format} [CORSBinding, ImageBinding, MediaFileBinding] [image/jpeg, image/png, image/tif]

@@ -45,9 +45,13 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Rotation;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.faces.validators.PIValidator;
 
 /**
  * Utility class for constructing and parsing IIIF Image API and Presentation API URLs.
@@ -55,7 +59,7 @@ import io.goobi.viewer.controller.StringTools;
  * @author Florian Alpers
  */
 public class IIIFUrlHandler {
-    
+
     private static final Logger logger = LogManager.getLogger(IIIFUrlHandler.class);
 
     private final AbstractApiUrlManager urls;
@@ -89,9 +93,12 @@ public class IIIFUrlHandler {
      * @should url from file
      * @should url from local url
      * @should url from external image url
+     * @should url from external image url containing nested url
      * @should url from local file url
      * @should url from local file url with space
      * @should url from windows file url
+     * @should pass direct image url unchanged
+     * @should reject invalid url delivered through the external image endpoint
      */
     public String getIIIFImageUrl(String fileUrl, String docStructIdentifier, String region, String size, String rotation, String quality,
             String format) {
@@ -117,7 +124,10 @@ public class IIIFUrlHandler {
             String rotation, String quality, String format) {
         String fileUrl = inFileUrl;
         try {
-            if (PathConverter.isInternalUrl(fileUrl) || ImageHandler.isRestrictedUrl(fileUrl)) {
+            // http(s) URLs are never internal; skip PathConverter.isInternalUrl() for them because it converts the URL path into a file system
+            // path, which fails on Windows for URLs whose path contains a ':' (e.g. CDN proxy URLs with a nested URL)
+            boolean internalUrl = !ImageHandler.isExternalUrl(fileUrl) && PathConverter.isInternalUrl(fileUrl);
+            if (internalUrl || ImageHandler.isRestrictedUrl(fileUrl)) {
                 try {
                     URI uri = PathConverter.toURI(fileUrl);
                     if (StringUtils.isBlank(uri.getScheme())) {
@@ -127,33 +137,26 @@ public class IIIFUrlHandler {
                 } catch (URISyntaxException e) {
                     logger.warn("file url {} is not a valid url: {}", fileUrl, e.getMessage());
                 }
+                if (!isDeliverableExternalImageUrl(fileUrl)) {
+                    return "";
+                }
                 if (urls != null) {
                     fileUrl = StringTools.escapeCriticalUrlChracters(fileUrl, false);
-                    return urls.path(EXTERNAL_IMAGES, EXTERNAL_IMAGES_IIIF).params(fileUrl, region, size, rotation, quality, format).toString();
+                    // fileUrl is already URI-encoded (uri.toString()) with critical characters escaped
+                    return urls.path(EXTERNAL_IMAGES, EXTERNAL_IMAGES_IIIF)
+                            .paramsEncoded(fileUrl, region, size, rotation, quality, format)
+                            .toString();
                 }
                 StringBuilder sb = new StringBuilder(apiUrl);
-                sb.append("image/-/").append(StringTools.escapeCriticalUrlChracters(fileUrl, false));
+                sb.append("images/external/").append(StringTools.escapeCriticalUrlChracters(fileUrl, false));
                 return IIIFUrlResolver.getIIIFImageUrl(sb.toString(), region, size, rotation, quality, format);
             } else if (ImageHandler.isExternalUrl(fileUrl)) {
                 fileUrl = fileUrl.replace(" ", "+"); // Hotfix for URIs that contain spaces in the image file name
                 if (IIIFUrlResolver.isIIIFImageUrl(fileUrl)) {
                     return IIIFUrlResolver.getModifiedIIIFFUrl(fileUrl, region, size, rotation, quality, format);
                 } else if (ImageHandler.isImageUrl(fileUrl, false)) {
-                    if (urls != null) {
-                        fileUrl = StringTools.escapeCriticalUrlChracters(fileUrl, false);
-                        return urls.path(EXTERNAL_IMAGES, EXTERNAL_IMAGES_IIIF).params(fileUrl, region, size, rotation, quality, format).toString();
-                    }
-                    StringBuilder sb = new StringBuilder(apiUrl);
-                    if (!apiUrl.endsWith("/")) {
-                        sb.append("/");
-                    }
-                    sb.append("image/-/").append(StringTools.escapeCriticalUrlChracters(fileUrl, false)).append("/");
-                    sb.append(region).append("/");
-                    sb.append(size).append("/");
-                    sb.append(rotation).append("/");
-                    sb.append("default.").append(format);
-                    //                  thumbCompression.ifPresent(compr -> sb.append("?compression=").append(thumbCompression));
-                    return sb.toString();
+                    // The browser loads the image directly; the server never fetches this url
+                    return fileUrl;
                 } else {
                     //assume its a iiif id
                     if (fileUrl.endsWith("info.json")) {
@@ -177,8 +180,11 @@ public class IIIFUrlHandler {
                         usedocStructIdentifier = filePath.getName(0).toString();
                         fileUrl = filePath.getName(1).toString();
                     }
+                    if (!isValidRecordFile(usedocStructIdentifier, fileUrl)) {
+                        return "";
+                    }
                     return urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_IIIF)
-                            .params(URLEncoder.encode(usedocStructIdentifier, StringTools.DEFAULT_ENCODING),
+                            .paramsEncoded(URLEncoder.encode(usedocStructIdentifier, StringTools.DEFAULT_ENCODING),
                                     URLEncoder.encode(fileUrl, StringTools.DEFAULT_ENCODING), region, size, rotation,
                                     "default", format)
                             .build();
@@ -188,6 +194,9 @@ public class IIIFUrlHandler {
                 if (separatorIndex > 0) {
                     usedocStructIdentifier = fileUrl.substring(0, separatorIndex);
                     fileUrl = fileUrl.substring(separatorIndex + 1);
+                }
+                if (!isValidRecordFile(usedocStructIdentifier, fileUrl)) {
+                    return "";
                 }
 
                 StringBuilder sb = new StringBuilder(apiUrl);
@@ -209,6 +218,67 @@ public class IIIFUrlHandler {
         } catch (UnsupportedEncodingException e) {
             logger.error(e.getMessage());
             return "";
+        }
+    }
+
+    /**
+     * Tests whether the given url would be delivered by the external images endpoint, so no urls are generated which are rejected there.
+     *
+     * @param url the image url to deliver
+     * @return true if {@link MediaDeliveryHandlers#isAllowedExternalImageUrl(String, String, Configuration)} allows the url in the form in which
+     *         the endpoint receives it
+     */
+    private static boolean isDeliverableExternalImageUrl(String url) {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        try {
+            if (MediaDeliveryHandlers.isAllowedExternalImageUrl(MediaFileName.canonicalizeUrl(url), config.getViewerBaseUrl(), config)) {
+                return true;
+            }
+        } catch (InvalidMediaFileNameException e) {
+            logger.debug("Not creating IIIF url for malformed image url {}", url);
+            return false;
+        }
+        logger.debug("Not creating IIIF url for image url {} which may not be delivered as external image", url);
+        return false;
+    }
+
+    /**
+     * Tests whether pi and filename identify a record file the records files endpoint can deliver.
+     *
+     * @param pi record identifier
+     * @param filename name of the image file within the record media folder
+     * @return true if the pi and the filename are valid
+     */
+    private static boolean isValidRecordFile(String pi, String filename) {
+        if (!PIValidator.validatePi(pi)) {
+            logger.debug("Not creating IIIF url for file {} of invalid record identifier {}", filename, pi);
+            return false;
+        }
+        if (!isValidRecordFileName(filename)) {
+            logger.debug("Not creating IIIF url for invalid file name {} of record {}", filename, pi);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Checks whether a file name can name a file inside the record's media folder that the image routes deliver, by the rules of
+     * {@link MediaFileName.Profile#STRICT}. The escape sequences such as {@code U002F} are rejected as well.
+     *
+     * @param filename name of the image file
+     * @return false if the filename is blank or violates the rules of {@link MediaFileName.Profile#STRICT}
+     * @should reject path separators and dot segments
+     * @should accept regular filenames
+     */
+    static boolean isValidRecordFileName(String filename) {
+        if (StringUtils.isBlank(filename)) {
+            return false;
+        }
+        try {
+            MediaFileName.requireValid(filename, MediaFileName.Profile.STRICT);
+            return true;
+        } catch (InvalidMediaFileNameException e) {
+            return false;
         }
     }
 
@@ -254,7 +324,6 @@ public class IIIFUrlHandler {
                 format == null ? null : format.getFileExtension());
     }
 
-    
     public AbstractApiUrlManager getUrlManager() {
         return urls;
     }

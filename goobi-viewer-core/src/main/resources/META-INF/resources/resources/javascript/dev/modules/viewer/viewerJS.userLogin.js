@@ -85,12 +85,14 @@ var viewerJS = (function (viewer) {
                 $('.user-login-modal__create-account-email-input').focus();
                 $('.user-login-modal__header-title').hide();
                 $('.user-login-modal__header-title-create-account').show();
+                _nameDialogAfter('.user-login-modal__header-title-create-account');
             });
             $('body').on('click', '[data-close="create-account"]', function () {
                 $('#loginTypeExternal, #loginTypeRetrieveAccount, #loginTypeCreateAccount').hide();
                 $('#userLoginSelectLoginWrapper, #loginType, #userLoginOpenId, #userLoginCreateAccount').show();
                 $('.user-login-modal__header-title-create-account').hide();
                 $('.user-login-modal__header-title').show();
+                _nameDialogAfter('.user-login-modal__header-title');
             });
 
             // accept terms for account creation
@@ -142,6 +144,20 @@ var viewerJS = (function (viewer) {
         comments.target = '';
 
         sessionStorage.setItem('userComments', JSON.stringify(comments));
+    }
+
+    /**
+     * Names every login dialog after the title that is shown in it.
+     *
+     * @param {string} titleSelector selector of the visible title
+     */
+    function _nameDialogAfter(titleSelector) {
+        document.querySelectorAll(titleSelector).forEach((title) => {
+            const dialog = title.closest('[role="dialog"]');
+            if (dialog && title.id) {
+                dialog.setAttribute('aria-labelledby', title.id);
+            }
+        });
     }
 
     /**

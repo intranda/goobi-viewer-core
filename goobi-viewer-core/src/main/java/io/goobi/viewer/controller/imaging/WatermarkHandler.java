@@ -32,6 +32,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
@@ -47,6 +48,7 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 
@@ -67,6 +69,13 @@ public class WatermarkHandler implements Serializable {
     public static final String WATERMARK_TEXT_TYPE_PURL = "PURL";
     /** Constant <code>WATERMARK_TEXT_TYPE_SOLR="SOLR:"</code>. */
     public static final String WATERMARK_TEXT_TYPE_SOLR = "SOLR:";
+
+    /** Query parameter with which a client asks for the watermark footer of the record page in a delivered image. */
+    public static final String PARAM_FOOTER = "footer";
+    /** Content server parameter with the footer variant. */
+    public static final String PARAM_WATERMARK_ID = "watermarkId";
+    /** Content server parameter with the footer text. */
+    public static final String PARAM_WATERMARK_TEXT = "watermarkText";
 
     /** Constant <code>REQUIRED_SOLR_FIELDS</code>. */
     public static final String[] REQUIRED_SOLR_FIELDS = new String[] { SolrConstants.PI, SolrConstants.IDDOC, SolrConstants.LOGID,
@@ -316,4 +325,37 @@ public class WatermarkHandler implements Serializable {
         return Optional.ofNullable(footerId);
     }
 
+    /**
+     * Returns the content server parameters of the watermark footer of a record page: the footer id of the record and the watermark text of
+     * the page, both taken from the index.
+     *
+     * @param pi record identifier
+     * @param fileName indexed file name of the page
+     * @return parameter names {@value #PARAM_WATERMARK_ID} and {@value #PARAM_WATERMARK_TEXT} with their values where they exist; empty if the
+     *         record is not in the index
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index rejects a query
+     * @throws DAOException if the pages cannot be loaded
+     * @should return footer id of record and watermark text of page
+     * @should return empty map for unknown record
+     */
+    public Map<String, String> getFooterParameters(String pi, String fileName)
+            throws IndexUnreachableException, PresentationException, DAOException {
+        Map<String, String> ret = new HashMap<>();
+        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        if (doc == null) {
+            return ret;
+        }
+        StructElement topDocument = StructElement.create(doc);
+        getFooterIdIfExists(topDocument).ifPresent(id -> ret.put(PARAM_WATERMARK_ID, id));
+        if (watermarkTextConfiguration.isEmpty()) {
+            // Loading the pages of the record is only worth it if a text is configured
+            return ret;
+        }
+        PhysicalElement page = AbstractPageLoader.create(topDocument).getPageForFileName(fileName);
+        if (page != null) {
+            getWatermarkTextIfExists(page).ifPresent(text -> ret.put(PARAM_WATERMARK_TEXT, text));
+        }
+        return ret;
+    }
 }

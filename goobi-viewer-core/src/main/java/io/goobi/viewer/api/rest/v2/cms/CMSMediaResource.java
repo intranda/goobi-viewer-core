@@ -38,7 +38,7 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.CMS_MEDIA_ITEM_BY_ID;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,6 +64,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -80,14 +81,20 @@ import org.glassfish.jersey.media.multipart.FormDataParam;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import de.unigoettingen.sub.commons.cache.CacheUtils;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import io.goobi.viewer.api.rest.bindings.AuthorizationBinding;
 import io.goobi.viewer.api.rest.bindings.CSRFGuarded;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.MediaResourceBinding;
 import io.goobi.viewer.api.rest.bindings.UserLoggedInBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileName;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.MediaPaths;
 import io.goobi.viewer.api.rest.model.MediaDeliveryService;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.FileTools;
@@ -99,8 +106,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RestApiException;
 import io.goobi.viewer.managedbeans.CmsBean;
-import io.goobi.viewer.managedbeans.UserBean;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.managedbeans.CmsMediaBean;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.model.cms.CMSCategory;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
@@ -127,6 +133,10 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 public class CMSMediaResource {
 
     private static final Logger logger = LogManager.getLogger(CMSMediaResource.class);
+    private static final String HEADER_CONTENT_SECURITY_POLICY = "Content-Security-Policy";
+    private static final String HEADER_X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String CSP_SANDBOX = "sandbox";
+    private static final String NOSNIFF = "nosniff";
 
     private static final String FILE_NOT_FOUND_MESSAGE = "File {} not found in file system";
 
@@ -223,195 +233,144 @@ public class CMSMediaResource {
     /**
      * getPDFMediaItemContent.
      *
-     * @param filename name of the PDF file to serve
+     * @param context request context that holds the resolved file
      * @param response a {@link jakarta.servlet.http.HttpServletResponse} object.
      * @return File contents as HTML
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if any.
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should reject traversal on every file route and keep content type and sandbox headers
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_PDF)
     @Produces("application/pdf")
     @CORSBinding
     @Operation(tags = { "media" }, summary = "Get CMS media file content as PDF")
     @ApiResponse(responseCode = "200", description = "PDF file content")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "PDF media file not found")
     @MediaResourceBinding
-    public static StreamingOutput getPDFMediaItemContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
-            throws ContentNotFoundException {
-        String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
-        Path path = Paths.get(
-                DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder(),
-                decFilename);
-        if (Files.exists(path)) {
-            return new StreamingOutput() {
-
-                @Override
-                public void write(OutputStream out) throws IOException, WebApplicationException {
-                    try (InputStream in = Files.newInputStream(path)) {
-                        IOUtils.copy(in, out);
-                    }
-                }
-            };
-        }
-        throw new ContentNotFoundException(FILE_NOT_FOUND_MESSAGE.replace("{}", path.toString()));
+    public static StreamingOutput getPDFMediaItemContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
+        return streamFile(MediaFiles.require(context).path());
     }
 
+    /**
+     * Serves a CMS media SVG file.
+     *
+     * @param context request context that holds the resolved file
+     * @param response servlet response that receives the sandboxing headers
+     * @return the unchanged file content
+     * @should set sandbox and nosniff headers
+     */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_SVG)
     @Produces("image/svg+xml")
     @CORSBinding
     @Operation(tags = { "media" }, summary = "Get CMS media file content as SVG")
     @ApiResponse(responseCode = "200", description = "SVG file content")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "SVG media file not found")
     @MediaResourceBinding
-    public static StreamingOutput getSvgContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
-            throws ContentNotFoundException {
-        String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
-        Path path = Paths.get(
-                DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder(),
-                decFilename);
-        if (Files.exists(path)) {
-            return new StreamingOutput() {
-
-                @Override
-                public void write(OutputStream out) throws IOException, WebApplicationException {
-                    try (InputStream in = Files.newInputStream(path)) {
-                        IOUtils.copy(in, out);
-                    }
-                }
-            };
-        }
-        throw new ContentNotFoundException(FILE_NOT_FOUND_MESSAGE.replace("{}", path.toString()));
+    public static StreamingOutput getSvgContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
+        Path path = MediaFiles.require(context).path();
+        // Uploaded SVG may contain script; opened as a top-level document it must not run in the viewer origin
+        response.setHeader(HEADER_CONTENT_SECURITY_POLICY, CSP_SANDBOX);
+        response.setHeader(HEADER_X_CONTENT_TYPE_OPTIONS, NOSNIFF);
+        return streamFile(path);
     }
 
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_ICO)
     @Produces("image/x-icon")
     @CORSBinding
     @Operation(tags = { "media" }, summary = "Get CMS media file content as ICO")
     @ApiResponse(responseCode = "200", description = "ICO file content")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "ICO media file not found")
     @MediaResourceBinding
-    public static StreamingOutput getIcoContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
-            throws ContentNotFoundException {
-        String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
-        Path path = Paths.get(
-                DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder(),
-                decFilename);
-        if (Files.exists(path)) {
-            return new StreamingOutput() {
-
-                @Override
-                public void write(OutputStream out) throws IOException, WebApplicationException {
-                    try (InputStream in = Files.newInputStream(path)) {
-                        IOUtils.copy(in, out);
-                    }
-                }
-            };
-        }
-        throw new ContentNotFoundException(FILE_NOT_FOUND_MESSAGE.replace("{}", path.toString()));
+    public static StreamingOutput getIcoContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
+        return streamFile(MediaFiles.require(context).path());
     }
 
     /**
      * Serves a CMS media WebP file as-is. WebP is not supported by the IIIF image server, so these files bypass
      * {@link CMSMediaImageResource3}.
      *
-     * @param filename name of the WebP file in the CMS media folder
+     * @param context request context that holds the resolved file
      * @param response servlet response
      * @return {@link StreamingOutput} writing the file content
-     * @throws ContentNotFoundException if the file does not exist
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_WEBP)
     @Produces("image/webp")
     @CORSBinding
     @Operation(tags = { "media" }, summary = "Get CMS media file content as WebP")
     @ApiResponse(responseCode = "200", description = "WebP file content")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "WebP media file not found")
     @MediaResourceBinding
-    public static StreamingOutput getWebpContent(@PathParam("filename") String filename, @Context HttpServletResponse response)
-            throws ContentNotFoundException {
-        String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
-        Path path = Paths.get(
-                DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder(),
-                decFilename);
-        if (Files.exists(path)) {
-            return new StreamingOutput() {
-
-                @Override
-                public void write(OutputStream out) throws IOException, WebApplicationException {
-                    try (InputStream in = Files.newInputStream(path)) {
-                        IOUtils.copy(in, out);
-                    }
-                }
-            };
-        }
-        throw new ContentNotFoundException(FILE_NOT_FOUND_MESSAGE.replace("{}", path.toString()));
+    public static StreamingOutput getWebpContent(@Context ContainerRequestContext context, @Context HttpServletResponse response) {
+        return streamFile(MediaFiles.require(context).path());
     }
 
     // MediaDeliveryService streams the payload directly onto the injected HttpServletResponse,
     // so this method returns void: Jersey must not write an extra (empty) String body on top of
     // the already-committed response.
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_VIDEO)
     @Operation(tags = { "media" }, summary = "Stream CMS media file as video")
     @ApiResponse(responseCode = "200", description = "Video stream")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "Video media file not found")
-    public void serveVideoContent(@PathParam("filename") String filename)
-            throws PresentationException, WebApplicationException {
-        Path cmsMediaFolder = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder());
-        Path file = cmsMediaFolder.resolve(StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename)));
-        serveMediaContent("video", file);
+    public void serveVideoContent(@Context ContainerRequestContext context) throws PresentationException, WebApplicationException {
+        serveMediaContent("video", MediaFiles.require(context).requiredPath());
     }
 
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_AUDIO)
     @Operation(tags = { "media" }, summary = "Stream CMS media file as audio")
     @ApiResponse(responseCode = "200", description = "Audio stream")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "Audio media file not found")
-    public void serveAudioContent(@PathParam("filename") String filename)
-            throws PresentationException, WebApplicationException {
-        Path cmsMediaFolder = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder());
-        Path file = cmsMediaFolder.resolve(StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename)));
-        serveMediaContent("audio", file);
+    public void serveAudioContent(@Context ContainerRequestContext context) throws PresentationException, WebApplicationException {
+        serveMediaContent("audio", MediaFiles.require(context).requiredPath());
     }
 
     /**
      * getMediaItemContent.
      *
-     * @param filename name of the HTML file to serve
+     * @param context request context that holds the resolved file
+     * @param response servlet response that receives the sandboxing headers
      * @return File contents as HTML
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should set sandbox and nosniff headers
      */
     @GET
+    @MediaFileBinding(kind = MediaFileKind.CMS_MEDIA_FILE)
     @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_HTML)
     @Produces({ MediaType.TEXT_HTML })
     @Operation(tags = { "media" }, summary = "Get CMS media file content as HTML")
     @ApiResponse(responseCode = "200", description = "HTML file content")
+    @ApiResponse(responseCode = "400", description = "Invalid file name")
     @ApiResponse(responseCode = "404", description = "HTML media file not found")
-    public static String getMediaItemContent(@PathParam("filename") String filename) throws ContentNotFoundException {
-
-        String decFilename = StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename));
-        decFilename = Paths.get(decFilename).getFileName().toString(); // Make sure filename doesn't inject a path traversal
-        Path cmsMediaFolder = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder());
-        Path path = Paths.get(cmsMediaFolder.toAbsolutePath().toString(), decFilename);
-
+    public static String getMediaItemContent(@Context ContainerRequestContext context, @Context HttpServletResponse response)
+            throws ContentNotFoundException {
+        Path path = MediaFiles.require(context).path();
         try {
-            if (Files.isRegularFile(path)) {
-                String encoding = "windows-1252";
-                String ret = FileTools.getStringFromFile(path.toFile(), encoding, StringTools.DEFAULT_ENCODING);
-                return StringTools.renameIncompatibleCSSClasses(ret);
-
+            // Uploaded HTML may contain script; opened as a top-level document it must not run in the viewer origin.
+            // fetch() consumers that embed the fragment are not affected by the sandbox.
+            response.setHeader(HEADER_CONTENT_SECURITY_POLICY, CSP_SANDBOX);
+            response.setHeader(HEADER_X_CONTENT_TYPE_OPTIONS, NOSNIFF);
+            String encoding = "windows-1252";
+            String ret;
+            try (InputStream in = MediaPaths.openNoFollow(path)) {
+                ret = new String(in.readAllBytes(), Charset.forName(encoding));
             }
+            return StringTools.renameIncompatibleCSSClasses(StringTools.convertStringEncoding(ret, encoding, StringTools.DEFAULT_ENCODING).trim());
         } catch (FileNotFoundException e) {
             logger.debug(e.getMessage());
         } catch (IOException e) {
@@ -578,6 +537,10 @@ public class CMSMediaResource {
      * @return an ACCEPTED response if the upload was successful, a FORBIDDEN response if no user is registered in the html session or the user does
      *         not have rights to upload media, or a CONFLICT response if a file of the same name already exists in the cms media foler
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should refuse upload by user without cms rights
+     * @should refuse upload without user
+     * @should reject file types outside the media filter
+     * @should reject file names outside the media file name rules
      */
     @Hidden
     @POST
@@ -596,6 +559,7 @@ public class CMSMediaResource {
     @ApiResponse(responseCode = "403",
             description = "User does not have rights to upload media, or CSRF protection violated (when webapi.csrf is enabled)")
     @ApiResponse(responseCode = "406", description = "Upload stream is null")
+    @ApiResponse(responseCode = "415", description = "File extension is not an accepted CMS media type")
     @ApiResponse(responseCode = "500", description = "Upload failed due to an internal error")
     public Response uploadMediaFiles(@DefaultValue("true") @FormDataParam("enabled") boolean enabled, @FormDataParam("filename") String filename,
             @FormDataParam("file") InputStream uploadedInputStream, @FormDataParam("file") FormDataContentDisposition fileDetail)
@@ -612,6 +576,15 @@ public class CMSMediaResource {
             // Content-Location HTTP header, where Tomcat would reject them with IllegalArgumentException
             Path mediaFile = cmsMediaFolder.resolve(
                     StringTools.sanitizeFilenameToAscii(StringTools.cleanUserGeneratedData(StringTools.decodeUrl(filename))));
+            if (!CmsMediaBean.isSupportedMediaFileName(mediaFile.getFileName().toString())) {
+                throw new RestApiException("Unsupported media file type", Status.UNSUPPORTED_MEDIA_TYPE);
+            }
+            try {
+                // Image files are later handed to the content server, so all names follow its strict rules
+                MediaFileName.requireValid(mediaFile.getFileName().toString(), MediaFileName.Profile.STRICT);
+            } catch (InvalidMediaFileNameException e) {
+                throw new RestApiException("Invalid media file name", Status.BAD_REQUEST);
+            }
             return writeMediaFile(uploadedInputStream, cmsMediaFolder, mediaFile);
         } catch (RestApiException e) {
             return Response.status(e.getStatus()).entity(e.getMessage()).build();
@@ -628,7 +601,8 @@ public class CMSMediaResource {
      */
     private Response writeMediaFile(InputStream uploadedInputStream, Path cmsMediaFolder, Path mediaFile) throws RestApiException {
         try {
-            Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(getUser().orElse(null));
+            User user = UserLoggedInFilter.getCurrentUser(servletRequest).orElse(null);
+            Optional<CMSCategory> requiredCategory = getRequiredCategoryForUser(user);
             // Idempotent and atomic; replaces previous exists()+createDirectory() pattern
             // and additionally creates missing intermediate directories.
             Files.createDirectories(cmsMediaFolder);
@@ -637,9 +611,7 @@ public class CMSMediaResource {
             if (Files.exists(mediaFile)) {
                 //re-uploading existing file. Replace file in existing MediaItem
                 item = DataManager.getInstance().getDao().getCMSMediaItemByFilename(mediaFile.getFileName().toString());
-                if (item != null) {
-                    logger.error("Found existing media file without mediaItem entry in database. Deleting file");
-                }
+                checkMayReplace(user, item, mediaFile);
             }
             // Defense-in-depth (CWE-59): use OS-enforced NOFOLLOW open via the helper.
             // The previous Files.copy(...) call followed symlinks at the target and could
@@ -690,17 +662,43 @@ public class CMSMediaResource {
     }
 
     /**
+     * Checks whether the given user may replace an existing media file: the existing media item must belong to a category of the user, and a
+     * file without media item may only be replaced by users with rights for all categories.
+     *
+     * @param user current user (a CMS user, see {@link #getRequiredCategoryForUser(User)})
+     * @param item existing media item of the file; null if the file has no media item
+     * @param mediaFile existing media file
+     * @throws DAOException if the categories cannot be loaded
+     * @throws AccessDeniedException if the user may not replace the file
+     */
+    private static void checkMayReplace(User user, CMSMediaItem item, Path mediaFile) throws DAOException, AccessDeniedException {
+        if (item == null) {
+            logger.warn("Found existing media file without media item entry in database: {}", mediaFile.getFileName());
+            if (!user.hasPrivilegeForAllCategories()) {
+                throw new AccessDeniedException("The user " + user + " may not replace the file " + mediaFile.getFileName());
+            }
+        } else if (!item.mayBeReplacedBy(user)) {
+            throw new AccessDeniedException("The user " + user + " may not replace the media item " + item.getId());
+        }
+    }
+
+    /**
      * Return an Optional containing a {@link CMSCategory} for which the user has access rights if the user in a CmsAdmin but has limited category
      * rights If the user has unlimited category rights, return an empty optional.
      *
-     * @param user the logged-in user to check category rights for
+     * @param user the logged-in user to check category rights for; may be null
      * @return Optional<CMSCategory>
      * @throws DAOException
-     * @throws AccessDeniedException if the user is not allowed to use any categories whatsoever
+     * @throws AccessDeniedException if there is no user, the user has no CMS rights or is not allowed to use any categories whatsoever
      */
     private static Optional<CMSCategory> getRequiredCategoryForUser(User user) throws DAOException, AccessDeniedException {
-
-        if (user != null && !user.hasPrivilegeForAllCategories()) {
+        if (user == null) {
+            throw new AccessDeniedException("No user found; media files may only be uploaded by logged-in CMS users");
+        }
+        if (!user.isCmsAdmin()) {
+            throw new AccessDeniedException("The user " + user + " has no permission to upload media files");
+        }
+        if (!user.hasPrivilegeForAllCategories()) {
             List<CMSCategory> allowedCategories = user.getAllowedCategories(DataManager.getInstance().getDao().getAllCategories());
             if (!allowedCategories.isEmpty()) {
                 return Optional.of(allowedCategories.get(0));
@@ -725,26 +723,6 @@ public class CMSMediaResource {
             item.addMetadata(metadata);
         }
         return item;
-    }
-
-    /**
-     * Determines the current User using the UserBean instance stored in the session store. If no session is available, no UserBean could be found or
-     * no user is logged in, NULL is returned
-     *
-     * @return Optional<User>
-     */
-    private static Optional<User> getUser() {
-        UserBean userBean = BeanUtils.getUserBean();
-        if (userBean == null) {
-            logger.trace("Unable to get user: No UserBean found in session store.");
-            return Optional.empty();
-        }
-        User user = userBean.getUser();
-        if (user == null) {
-            logger.trace("Unable to get user: No user found in session store UserBean instance");
-            return Optional.empty();
-        }
-        return Optional.of(user);
     }
 
     /**
@@ -791,4 +769,17 @@ public class CMSMediaResource {
         }
     }
 
+    /**
+     * Copies a resolved file to the response without following a symbolic link.
+     *
+     * @param path resolved, confined path of the file
+     * @return streaming output that copies the file when it is written
+     */
+    private static StreamingOutput streamFile(Path path) {
+        return out -> {
+            try (InputStream in = MediaPaths.openNoFollow(path)) {
+                IOUtils.copy(in, out);
+            }
+        };
+    }
 }

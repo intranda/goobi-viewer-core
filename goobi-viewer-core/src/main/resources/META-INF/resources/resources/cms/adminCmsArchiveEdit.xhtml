@@ -299,6 +299,303 @@
                                         </div>
                                     </div>
 
+                                    <!-- IMAGE DISPLAY OF LINKED RECORDS, ONLY FOR THE TREE VIEW -->
+                                    <div class="archive-image-mode">
+                                        <h2
+                                            id="imageModeHeading"
+                                            class="admin__cms-archive-edit__section-title">#{msg.admin__cms_archives_image_mode}</h2>
+                                        <div class="archive-image-mode__panel admin__default-block">
+                                            <div class="form-group form-row">
+                                                <div class="col-2 control-label admin__form-label">
+                                                    <span id="imageModeLabel">#{msg.admin__cms_archives_image_mode_field}:</span>
+                                                </div>
+                                                <div class="col-9 admin__form-input">
+                                                    <div
+                                                        class="archive-image-mode__options"
+                                                        role="radiogroup"
+                                                        aria-labelledby="imageModeHeading imageModeLabel"
+                                                        aria-describedby="imageModeHelp">
+                                                        <ui:repeat
+                                                            var="mode"
+                                                            value="#{cmsArchivesBean.linkedRecordImageModes}">
+                                                            <div class="archive-image-mode__option">
+                                                                <svg
+                                                                    class="archive-image-mode__preview"
+                                                                    viewBox="0 0 160 100"
+                                                                    aria-hidden="true"
+                                                                    focusable="false">
+                                                                    <rect
+                                                                        class="-screen"
+                                                                        width="160"
+                                                                        height="100"
+                                                                        rx="4" />
+                                                                    <rect
+                                                                        class="-text"
+                                                                        x="10"
+                                                                        y="10"
+                                                                        width="64"
+                                                                        height="6"
+                                                                        rx="1" />
+                                                                    <rect
+                                                                        class="-text -light"
+                                                                        x="10"
+                                                                        y="21"
+                                                                        width="104"
+                                                                        height="3"
+                                                                        rx="1" />
+                                                                    <rect
+                                                                        class="-text -light"
+                                                                        x="10"
+                                                                        y="28"
+                                                                        width="84"
+                                                                        height="3"
+                                                                        rx="1" />
+                                                                    <ui:fragment rendered="#{mode eq 'SINGLE_IMAGE'}">
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="10"
+                                                                            y="38"
+                                                                            width="140"
+                                                                            height="54"
+                                                                            rx="2" />
+                                                                        <path
+                                                                            class="-detail"
+                                                                            d="M22 84 L54 56 L72 72 L86 62 L116 84 Z" />
+                                                                        <circle
+                                                                            class="-detail"
+                                                                            cx="124"
+                                                                            cy="52"
+                                                                            r="6" />
+                                                                    </ui:fragment>
+                                                                    <ui:fragment rendered="#{mode eq 'STRUCTURE_GALLERY'}">
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="10"
+                                                                            y="38"
+                                                                            width="30"
+                                                                            height="40"
+                                                                            rx="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="47"
+                                                                            y="38"
+                                                                            width="30"
+                                                                            height="40"
+                                                                            rx="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="83"
+                                                                            y="38"
+                                                                            width="30"
+                                                                            height="40"
+                                                                            rx="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="120"
+                                                                            y="38"
+                                                                            width="30"
+                                                                            height="40"
+                                                                            rx="2" />
+                                                                        <rect
+                                                                            class="-detail"
+                                                                            x="10"
+                                                                            y="83"
+                                                                            width="22"
+                                                                            height="3"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-detail"
+                                                                            x="47"
+                                                                            y="83"
+                                                                            width="22"
+                                                                            height="3"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-detail"
+                                                                            x="83"
+                                                                            y="83"
+                                                                            width="22"
+                                                                            height="3"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-detail"
+                                                                            x="120"
+                                                                            y="83"
+                                                                            width="22"
+                                                                            height="3"
+                                                                            rx="1" />
+                                                                    </ui:fragment>
+                                                                    <ui:fragment rendered="#{mode eq 'PAGE_GALLERY'}">
+                                                                        <rect
+                                                                            class="-box"
+                                                                            x="10"
+                                                                            y="38"
+                                                                            width="140"
+                                                                            height="54"
+                                                                            rx="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="15"
+                                                                            y="42"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="35"
+                                                                            y="42"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="55"
+                                                                            y="42"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="75"
+                                                                            y="42"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="95"
+                                                                            y="42"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="115"
+                                                                            y="42"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="15"
+                                                                            y="66"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="35"
+                                                                            y="66"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="55"
+                                                                            y="66"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="75"
+                                                                            y="66"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="95"
+                                                                            y="66"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="115"
+                                                                            y="66"
+                                                                            width="16"
+                                                                            height="20"
+                                                                            rx="1" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="15"
+                                                                            y="90"
+                                                                            width="16"
+                                                                            height="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="35"
+                                                                            y="90"
+                                                                            width="16"
+                                                                            height="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="55"
+                                                                            y="90"
+                                                                            width="16"
+                                                                            height="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="75"
+                                                                            y="90"
+                                                                            width="16"
+                                                                            height="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="95"
+                                                                            y="90"
+                                                                            width="16"
+                                                                            height="2" />
+                                                                        <rect
+                                                                            class="-image"
+                                                                            x="115"
+                                                                            y="90"
+                                                                            width="16"
+                                                                            height="2" />
+                                                                        <rect
+                                                                            class="-track"
+                                                                            x="139"
+                                                                            y="42"
+                                                                            width="3"
+                                                                            height="46"
+                                                                            rx="1.5" />
+                                                                        <rect
+                                                                            class="-detail"
+                                                                            x="139"
+                                                                            y="42"
+                                                                            width="3"
+                                                                            height="16"
+                                                                            rx="1.5" />
+                                                                    </ui:fragment>
+                                                                </svg>
+                                                                <h:selectOneRadio
+                                                                    group="linkedRecordImageMode"
+                                                                    value="#{cmsArchivesBean.selectedArchiveWrapper.archiveConfig.linkedRecordImageMode}">
+                                                                    <f:selectItem
+                                                                        itemValue="#{mode}"
+                                                                        itemLabel="#{msg[mode.labelKey]}" />
+                                                                </h:selectOneRadio>
+                                                            </div>
+                                                        </ui:repeat>
+                                                    </div>
+                                                    <span
+                                                        id="imageModeHelp"
+                                                        class="admin__form-help-text">#{msg.admin__cms_archives_image_mode_help}</span>
+                                                </div>
+                                                <div class="col-1 admin__form-help-icon">
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn--clean"
+                                                        data-toggle="helptext"
+                                                        aria-label="#{msg.aria_label__help}">
+                                                        <util:icon icon="help" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     <!-- SAVE/CANCEL BUTTONS -->
                                     <div class="admin__content-component-overlay-bar admin__cms-archive-edit__save-bar">
                                         <a

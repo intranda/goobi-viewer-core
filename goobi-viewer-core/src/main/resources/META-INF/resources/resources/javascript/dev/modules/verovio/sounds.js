@@ -2,13 +2,7 @@
 // Uses comprehensive MIDI program mapping with three-tier detection
 
 import * as Tone from 'tone';
-import {
-    midiPrograms,
-    namePatterns,
-    instrumentCategories,
-    getInstrumentFromMidiProgram,
-    getInstrumentFromTrackName,
-} from './instruments.js';
+import { midiPrograms, namePatterns, instrumentCategories, getInstrumentFromMidiProgram, getInstrumentFromTrackName } from './instruments.js';
 
 // Legacy MIDI instrument mapping for backwards compatibility
 const MIDI_INSTRUMENTS = {
@@ -165,10 +159,7 @@ function hasSimultaneousNotes(notes) {
             const note2 = notes[j];
 
             // Check if notes overlap in time
-            const overlap = Math.max(
-                0,
-                Math.min(note1.time + note1.duration, note2.time + note2.duration) - Math.max(note1.time, note2.time)
-            );
+            const overlap = Math.max(0, Math.min(note1.time + note1.duration, note2.time + note2.duration) - Math.max(note1.time, note2.time));
             if (overlap > 0.01) {
                 // Small threshold for floating point precision
                 return true;

@@ -120,6 +120,9 @@ public final class SearchHelper {
 
     private static final Logger logger = LogManager.getLogger(SearchHelper.class);
 
+    /** Group identifier field name, e.g. GROUPID_PODCAST. */
+    private static final Pattern PATTERN_GROUPID_FIELD = Pattern.compile(SolrConstants.PREFIX_GROUPID + "[A-Za-z0-9_]+");
+
     /** Constant <code>PARAM_NAME_FILTER_QUERY_SUFFIX="filterQuerySuffix"</code>. */
     public static final String PARAM_NAME_FILTER_QUERY_SUFFIX = "filterQuerySuffix";
     /** Constant <code>SEARCH_TERM_SPLIT_REGEX</code>. */
@@ -147,7 +150,8 @@ public final class SearchHelper {
             " -(" + SolrConstants.DOCTYPE + ":" + AnnotationIndexFields.DOCTYPE_ANNOTATION + " -" + SolrConstants.ANNOTATION_STATUS + ":"
                     + AnnotationIndexFields.STATUS_PUBLISHED + ")";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
-    public static final String BOOSTING_QUERY_TEMPLATE = "(+" + SolrConstants.PI + ":* +" + SolrConstants.TITLE + ":({0}))^20.0";
+    /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
+    public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
     /** Standard Solr query for all records and anchors. */
     public static final String ALL_RECORDS_QUERY = "+(ISWORK:true ISANCHOR:true)";
@@ -172,6 +176,8 @@ public final class SearchHelper {
 
     private static final Random RANDOM = new SecureRandom();
 
+    /** One sort field of a sort string: optional "!" for descending, then a Solr field name. */
+    private static final Pattern PATTERN_SORT_FIELD = Pattern.compile("^!?[A-Za-z_][A-Za-z0-9_]*$");
     /** Regex pattern for negations in brackets. */
     private static final Pattern PATTERN_NOT_BRACKETS = Pattern.compile("NOT\\([^()]*\\)");
     /** Regex pattern for negations not followed by brackets. */
@@ -455,6 +461,7 @@ public final class SearchHelper {
         if (user != null) {
             factory.setUser(user);
         }
+        factory.preloadShapeMetadata(resp.getResults()).preloadAnchorDocs(resp.getResults());
 
         int count = first;
         Map<String, SolrDocumentList> childDocsMap = resp.getExpandedResults();
@@ -632,6 +639,42 @@ public final class SearchHelper {
             }
         }
         return false;
+    }
+
+    /**
+     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has
+     * not chosen an explicit sort (relevance), the relevance sort is degenerate (uniform score, then Lucene docid
+     * order), so this substitutes a meaningful default sort (e.g. newest-updated first) instead.
+     *
+     * @param allSortFields the assembled sort fields (static + user), as produced by {@code Search.getAllSortFields()}
+     * @param userSortFields the user-chosen sort fields only (empty or a lone RELEVANCE means "no explicit sort")
+     * @param hasTextSearchTerm whether the search carries textual/scoring terms
+     * @param emptySearchSort the configured fallback sort field ('!' prefix = descending); empty disables the fallback
+     * @return the effective sort fields to hand to the search index
+     * @should return unchanged when text search term present
+     * @should return unchanged when empty search sort not configured
+     * @should return unchanged when user chose explicit sort
+     * @should replace relevance with fallback sort when no text terms and no explicit sort
+     */
+    public static List<StringPair> applyEmptySearchSortFallback(List<StringPair> allSortFields, List<StringPair> userSortFields,
+            boolean hasTextSearchTerm, String emptySearchSort) {
+        if (hasTextSearchTerm || StringUtils.isEmpty(emptySearchSort)) {
+            return allSortFields;
+        }
+        boolean noExplicitSort = userSortFields == null || userSortFields.isEmpty()
+                || (userSortFields.size() == 1 && SolrConstants.SORT_RELEVANCE.equals(userSortFields.get(0).getOne()));
+        if (!noExplicitSort) {
+            return allSortFields;
+        }
+        List<StringPair> ret = new ArrayList<>(allSortFields);
+        // Drop the RELEVANCE no-op entries; they would otherwise leave the sort empty (docid order)
+        ret.removeIf(sortField -> SolrConstants.SORT_RELEVANCE.equals(sortField.getOne()));
+        boolean descending = emptySearchSort.charAt(0) == '!';
+        StringPair fallback = new StringPair(descending ? emptySearchSort.substring(1) : emptySearchSort, descending ? "desc" : "asc");
+        ret.add(fallback);
+        logger.debug("No scoring terms and no explicit sort; applying empty-search fallback sort: {} {}", fallback.getOne(),
+                fallback.getTwo());
+        return ret;
     }
 
     /**
@@ -878,6 +921,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should find all collections
      * @should group collections by DC field and aggregate their docstruct facet values
+     * @should count records in multiple subcollections only once for parent
      */
     public static Map<String, CollectionResult> findAllCollectionsFromField(String luceneField, String groupingField, String filterQuery,
             boolean filterForWhitelist, boolean filterForBlacklist, String splittingChar) throws IndexUnreachableException {
@@ -886,23 +930,8 @@ public final class SearchHelper {
             throw new IllegalArgumentException("Splitting char may not be empty. Check configuration for collection field " + luceneField);
         }
         try {
-            StringBuilder sbQuery = new StringBuilder();
-            if (StringUtils.isNotBlank(filterQuery)) {
-                sbQuery.append(filterQuery);
-            }
-            if (filterForWhitelist) {
-                if (!sbQuery.isEmpty()) {
-                    sbQuery.append(SolrConstants.SOLR_QUERY_AND);
-                }
-                sbQuery.append("+(").append(getDocstrctWhitelistFilterQuery()).append(')');
-            }
-            sbQuery.append(SearchHelper.getAllSuffixesExceptCollectionBlacklist());
-            if (filterForBlacklist) {
-                sbQuery.append(getCollectionBlacklistFilterSuffix(luceneField));
-            }
-            logger.trace("Collection query: {}", sbQuery);
-
-            // Iterate over record hits instead of using facets to determine the size of the parent collections
+            String query = buildCollectionQuery(luceneField, filterQuery, filterForWhitelist, filterForBlacklist);
+            logger.trace("Collection query: {}", query);
 
             FacetField facetResults = null;
             FacetField groupResults = null;
@@ -914,13 +943,14 @@ public final class SearchHelper {
             }
             QueryResponse response = DataManager.getInstance()
                     .getSearchIndex()
-                    .searchFacetsAndStatistics(sbQuery.toString(), null, facetFields, 1, false);
+                    .searchFacetsAndStatistics(query, null, facetFields, 1, false);
             facetResults = response.getFacetField(facetField);
             groupResults = response.getFacetField(groupingField);
 
             Map<String, CollectionResult> ret = createCollectionResults(facetResults, splittingChar);
+            applyDistinctParentCounts(ret, facetField, query, splittingChar);
 
-            addGrouping(ret, luceneField, groupResults, sbQuery.toString());
+            addGrouping(ret, luceneField, groupResults, query);
 
             logger.debug("{} collections found", ret.size());
             return ret;
@@ -933,6 +963,37 @@ public final class SearchHelper {
     }
 
     /**
+     * Builds the Solr query that selects all records relevant for collection listings over the given field.
+     *
+     * @param luceneField the SOLR field over which to build the collections (typically "DC")
+     * @param filterQuery An addition solr-query to filer collections by.
+     * @param filterForWhitelist if true, restrict results to whitelisted document structures
+     * @param filterForBlacklist if true, exclude blacklisted collection values
+     * @return Solr query string
+     */
+    static String buildCollectionQuery(String luceneField, String filterQuery, boolean filterForWhitelist, boolean filterForBlacklist) {
+        StringBuilder sbQuery = new StringBuilder();
+        if (StringUtils.isNotBlank(filterQuery)) {
+            sbQuery.append(filterQuery);
+        }
+        if (filterForWhitelist) {
+            if (!sbQuery.isEmpty()) {
+                sbQuery.append(SolrConstants.SOLR_QUERY_AND);
+            }
+            sbQuery.append("+(").append(getDocstrctWhitelistFilterQuery()).append(')');
+        }
+        sbQuery.append(SearchHelper.getAllSuffixesExceptCollectionBlacklist());
+        if (filterForBlacklist) {
+            sbQuery.append(getCollectionBlacklistFilterSuffix(luceneField));
+        }
+
+        return sbQuery.toString();
+    }
+
+    /**
+     * Creates collection results from the given facet values. Facet counts of subcollections are added to all ancestor collections, so the
+     * counts of parent collections are only upper bounds if records belong to multiple collections within the same subtree. These counts are
+     * corrected in {@code applyDistinctParentCounts}.
      *
      * @param facetResults Solr facet field containing collection value counts
      * @param splittingChar character used to separate hierarchy levels in collection names
@@ -941,7 +1002,6 @@ public final class SearchHelper {
     private static Map<String, CollectionResult> createCollectionResults(FacetField facetResults, String splittingChar) {
         Map<String, CollectionResult> ret = new HashMap<>();
 
-        Set<String> counted = new HashSet<>();
         if (facetResults == null) {
             return ret;
         }
@@ -955,7 +1015,7 @@ public final class SearchHelper {
             CollectionResult result = ret.computeIfAbsent(dc, k -> new CollectionResult(dc));
             result.incrementCount(count.getCount());
 
-            if (dc.contains(splittingChar) && !counted.contains(dc)) {
+            if (dc.contains(splittingChar)) {
                 String parent = dc;
                 while (parent.lastIndexOf(splittingChar) != -1) {
                     parent = parent.substring(0, parent.lastIndexOf(splittingChar));
@@ -970,6 +1030,55 @@ public final class SearchHelper {
         }
 
         return ret;
+    }
+
+    /**
+     * Replaces the summed up counts of collections that have subcollections with the number of distinct records in each collection's subtree.
+     * Summing up facet counts would count a record that belongs to several collections within the same subtree (e.g. "a.a" and "a.b") multiple
+     * times for the common parent. All counts are retrieved via a single request using one facet query per parent collection.
+     *
+     * @param ret map of collection results whose parent collection counts are to be corrected
+     * @param facetField Solr facet field containing the collection values
+     * @param query Solr query used for retrieving the collection facets
+     * @param splittingChar character used to separate hierarchy levels in collection names
+     */
+    private static void applyDistinctParentCounts(Map<String, CollectionResult> ret, String facetField, String query, String splittingChar) {
+        Set<String> parents = new HashSet<>();
+        for (String name : ret.keySet()) {
+            String parent = name;
+            while (parent.lastIndexOf(splittingChar) != -1) {
+                parent = parent.substring(0, parent.lastIndexOf(splittingChar));
+                parents.add(parent);
+            }
+        }
+        if (parents.isEmpty()) {
+            return;
+        }
+
+        Map<String, String> collectionsByFacetQuery = new HashMap<>(parents.size());
+        for (String parent : parents) {
+            String facetQuery = "+(" + facetField + ":\"" + parent.replace("\\", "\\\\").replace("\"", "\\\"") + "\" " + facetField + ":"
+                    + ClientUtils.escapeQueryChars(parent + splittingChar) + "*)";
+            collectionsByFacetQuery.put(SolrTools.cleanUpQuery(facetQuery), parent);
+        }
+
+        try {
+            QueryResponse resp = DataManager.getInstance()
+                    .getSearchIndex()
+                    .search(query, 0, 0, null, null, new ArrayList<>(collectionsByFacetQuery.keySet()), null,
+                            Collections.singletonList(SolrConstants.IDDOC), null, null);
+            if (resp == null || resp.getFacetQuery() == null) {
+                return;
+            }
+            for (Map.Entry<String, Integer> entry : resp.getFacetQuery().entrySet()) {
+                String collectionName = collectionsByFacetQuery.get(entry.getKey());
+                if (collectionName != null && entry.getValue() != null && ret.containsKey(collectionName)) {
+                    ret.get(collectionName).setCount(entry.getValue().longValue());
+                }
+            }
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.warn("Could not determine distinct record counts for parent collections: {}", e.getMessage());
+        }
     }
 
     /**
@@ -1917,6 +2026,33 @@ public final class SearchHelper {
                 .getHitCount(new StringBuilder(SolrConstants.PI_PARENT).append(":\"")
                         .append(anchorPi)
                         .append("\" AND ")
+                        .append(SolrConstants.ISWORK)
+                        .append(":true")
+                        .toString());
+    }
+
+    /**
+     * Returns the live number of members of the given group (e.g. the episodes of a podcast), i.e. the current count of ISWORK records that reference
+     * it via the given GROUPID_* field. Computed at query time, so it reflects members added or removed since the group was last indexed.
+     *
+     * @param groupIdField Group identifier field of the group (value of its GROUPTYPE field), e.g. GROUPID_PODCAST
+     * @param groupPi PI of the group record
+     * @return the current number of group members; 0 if groupIdField is not a GROUPID_* field or groupPi is blank
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should return correct count
+     * @should return zero if group id field invalid
+     */
+    public static long getGroupMemberCount(String groupIdField, String groupPi) throws PresentationException, IndexUnreachableException {
+        if (StringUtils.isBlank(groupPi) || groupIdField == null || !PATTERN_GROUPID_FIELD.matcher(groupIdField).matches()) {
+            return 0;
+        }
+        return DataManager.getInstance()
+                .getSearchIndex()
+                .getHitCount(new StringBuilder("+").append(groupIdField)
+                        .append(':')
+                        .append(ClientUtils.escapeQueryChars(groupPi))
+                        .append(" +")
                         .append(SolrConstants.ISWORK)
                         .append(":true")
                         .toString());
@@ -2893,19 +3029,87 @@ public final class SearchHelper {
      *
      * @param termQuery term query used to construct the boost query
      * @return map of Solr query parameters including the boost query
+     * @should build boost query from configured fields and factor
+     * @should not add boost query for empty term query
      */
     public static Map<String, String> generateQueryParams(String termQuery) {
         Map<String, String> params = new HashMap<>();
         // Add a boost query to promote anchors and works to the top of the list (Extended DisMax query parser is required for this)
         params.put("defType", "edismax");
         params.put("uf", "* _query_");
-        String bq = StringUtils.isNotEmpty(termQuery) ? BOOSTING_QUERY_TEMPLATE.replace("{0}", ClientUtils.escapeQueryChars(termQuery)) : null;
-        if (bq != null) {
-            params.put("bq", bq);
-            logger.trace("bq: {}", bq);
+        if (StringUtils.isNotEmpty(termQuery) && DataManager.getInstance().getConfiguration().isSearchBoostingEnabled()) {
+            List<SearchBoostFieldConfiguration> boostFields = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+            float factor = DataManager.getInstance().getConfiguration().getSearchBoostFactor();
+            String escapedTermQuery = ClientUtils.escapeQueryChars(termQuery);
+            StringBuilder sbBoostQuery = new StringBuilder();
+            for (SearchBoostFieldConfiguration boostField : boostFields) {
+                if (sbBoostQuery.length() > 0) {
+                    sbBoostQuery.append(' ');
+                }
+                // Map a configured MD_ field to its norm-free BOOST_ twin (created via copyField); non-MD_ fields pass through unchanged.
+                // Replace condition, field and factor first, term query last, so escaped term content is never re-interpreted as a placeholder
+                sbBoostQuery.append(BOOSTING_QUERY_TEMPLATE
+                        .replace("{3}", boostField.getCondition())
+                        .replace("{1}", boostifyField(boostField.getField()))
+                        .replace("{2}", Float.toString(boostField.getWeight() * factor))
+                        .replace("{0}", escapedTermQuery));
+            }
+            if (sbBoostQuery.length() > 0) {
+                String bq = sbBoostQuery.toString();
+                params.put("bq", bq);
+                logger.trace("bq: {}", bq);
+            }
         }
 
         return params;
+    }
+
+    /**
+     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata
+     * group. Grouped metadata is indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's
+     * subfields together (linked to the record via {@code PI_TOPSTRUCT}); a join over those docs therefore matches only
+     * records where one group doc satisfies all the combined field terms. Built from the required (AND) items on
+     * specific {@code MD_} fields, and only when at least two such items are present.
+     *
+     * @param items the advanced-search query items
+     * @param weight the additive boost weight
+     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two
+     *         qualifying items are present
+     * @should build join boost query for multiple metadata group fields
+     * @should return empty string for fewer than two metadata fields
+     */
+    public static String buildGroupCooccurrenceBoostQuery(List<SearchQueryItem> items, float weight) {
+        if (items == null) {
+            return "";
+        }
+        List<String> clauses = new ArrayList<>();
+        for (SearchQueryItem item : items) {
+            if (item.isHierarchical() || item.getOperator() != SearchQueryItem.SearchItemOperator.AND) {
+                continue;
+            }
+            String field = item.getField();
+            if (StringUtils.isEmpty(field) || !field.startsWith("MD_") || StringUtils.isBlank(item.getValue())) {
+                continue;
+            }
+            // Reuse the item's own query generation (aggregateHits=false to keep the raw MD_ field, no SUPER rollup)
+            String clause = item.generateQuery(new HashSet<>(), false, false);
+            if (StringUtils.isNotBlank(clause)) {
+                clauses.add(clause);
+            }
+        }
+        if (clauses.size() < 2) {
+            return "";
+        }
+        StringBuilder sbBoost = new StringBuilder(AGGREGATION_QUERY_PREFIX)
+                .append("(+")
+                .append(SolrConstants.DOCTYPE)
+                .append(':')
+                .append(SolrConstants.DocType.METADATA.name());
+        for (String clause : clauses) {
+            sbBoost.append(' ').append(clause);
+        }
+        sbBoost.append(")^").append(weight);
+        return sbBoost.toString();
     }
 
     /**
@@ -2973,6 +3177,18 @@ public final class SearchHelper {
      */
     public static String boolifyField(String fieldName) {
         return adaptField(fieldName, SolrConstants.PREFIX_BOOL);
+    }
+
+    /**
+     * boostifyField.
+     *
+     * @param fieldName Solr field name to convert to its norm-free boost field name
+     * @return field name with the BOOST_ prefix applied (e.g. MD_TITLE to BOOST_TITLE); non-MD_ fields are returned unchanged
+     * @should convert MD field to BOOST field
+     * @should leave non MD field unchanged
+     */
+    public static String boostifyField(String fieldName) {
+        return adaptField(fieldName, SolrConstants.PREFIX_BOOST);
     }
 
     /**
@@ -3806,6 +4022,49 @@ public final class SearchHelper {
             }
         }
         return value;
+    }
+
+    /**
+     * Encodes a sort string for use as a URL path segment. The ";" separating multiple sort fields is percent-encoded (%3B) because Tomcat treats
+     * an unencoded ";" in the path as the start of a path parameter, and web servers in front of the viewer may reject such requests.
+     *
+     * @param sortString semicolon-separated sort field string
+     * @return sortString with ";" replaced by "%3B"; null if sortString is null
+     * @should encode semicolons
+     * @should leave values without semicolons unchanged
+     */
+    public static String encodeSortStringForUrl(String sortString) {
+        if (sortString == null) {
+            return null;
+        }
+        return sortString.replace(";", "%3B");
+    }
+
+    /**
+     * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending
+     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
+     *
+     * @param sortString semicolon-separated sort field string
+     * @return true if every sort field is a plain field name; false otherwise
+     * @should accept field names
+     * @should accept descending prefix
+     * @should accept multiple fields
+     * @should accept relevance and random seed
+     * @should reject function sorts
+     * @should reject quotes and markup
+     * @should reject empty fields
+     */
+    public static boolean isValidSortString(String sortString) {
+        if (StringUtils.isEmpty(sortString)) {
+            return false;
+        }
+        // Same split as parseSortString: a trailing ";" (e.g. grouping field without further sort fields) is allowed
+        for (String field : sortString.split(";")) {
+            if (!PATTERN_SORT_FIELD.matcher(field).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

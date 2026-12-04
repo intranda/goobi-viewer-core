@@ -26,16 +26,13 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.solr.common.SolrDocument;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.intranda.api.iiif.image.ImageProfile;
@@ -43,58 +40,50 @@ import de.intranda.api.iiif.image.ImageTile;
 import de.intranda.api.iiif.image.v3.ImageInformation3;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.NetTools;
-import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.controller.model.ViewAttributes;
-import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
-import io.goobi.viewer.model.security.AccessConditionUtils;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.MimeType;
 import io.goobi.viewer.model.viewer.PageType;
-import io.goobi.viewer.model.viewer.PhysicalElement;
-import io.goobi.viewer.model.viewer.StructElement;
-import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
-import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
-import io.goobi.viewer.solr.SolrConstants;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.ext.Provider;
 
 /**
  * Filter for IIIF Image info.json requests. Sets the tile sizes, image sizes and maximum sizes configured in config_viewer.xml
  */
 @Provider
-@ContentServerImageInfoBinding
+@ImageInfoBinding
 public class ImageInformationFilter implements ContainerResponseFilter {
 
     private static final Logger logger = LogManager.getLogger(ImageInformationFilter.class);
 
-    @Context
-    private HttpServletRequest servletRequest;
-
-    private PageType pageType = PageType.viewImage;
-    private ImageType imageType = null;
-
-    /** {@inheritDoc} */
+    /**
+     * Sets the image sizes, tiles and maximum sizes configured for the page type of the request on the image information response.
+     *
+     * @param request JAX-RS container request context
+     * @param response JAX-RS container response context holding the image information
+     * @throws IOException if any.
+     * @should derive sizes from the page type of each request without carrying over state
+     * @should take zoom decision from resolved media file
+     * @should not allow zooming without resolved media file
+     * @should not declare request specific instance fields
+     */
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) throws IOException {
         Object responseObject = response.getEntity();
         if (responseObject instanceof ImageInformation) {
 
             Path requestPath = Paths.get(request.getUriInfo().getPath());
+            PageType pageType;
 
             if (request.getUriInfo().getQueryParameters().containsKey("pageType")) {
                 String pageTypeName = request.getUriInfo().getQueryParameters().get("pageType").stream().findAny().orElse("image");
-                this.pageType = PageType.getByName(pageTypeName);
+                pageType = PageType.getByName(pageTypeName);
             } else {
 
                 switch (requestPath.getName(0).toString().toLowerCase()) {
@@ -114,21 +103,19 @@ public class ImageInformationFilter implements ContainerResponseFilter {
                 }
             }
 
-            imageType = getImageType((ImageInformation) responseObject);
+            ImageType imageType = getImageType((ImageInformation) responseObject);
 
             try {
-                boolean mayZoom = isZoomingAllowed();
-                List<Integer> imageSizes = getImageSizesFromConfig(mayZoom);
+                boolean mayZoom = isZoomingAllowed(request);
+                List<Integer> imageSizes = getImageSizesFromConfig(mayZoom, pageType, imageType);
                 setImageSizes((ImageInformation) responseObject, imageSizes);
                 setMaxImageSizes((ImageInformation) responseObject, mayZoom);
                 if (mayZoom) {
-                    List<ImageTile> tileSizes = getTileSizesFromConfig();
+                    List<ImageTile> tileSizes = getTileSizesFromConfig(pageType, imageType);
                     setTileSizes((ImageInformation) responseObject, tileSizes);
                 } else {
                     ((ImageInformation) responseObject).setTiles(null);
                 }
-                //This adds 200 or more ms to the request time. So we ignore this unless it is actually requested
-                //				setWatermark((ImageInformation) responseObject);
             } catch (ViewerConfigurationException e) {
                 logger.error(e.toString());
             }
@@ -136,87 +123,16 @@ public class ImageInformationFilter implements ContainerResponseFilter {
     }
 
     /**
-     * @return true if zoom allowed; false otherwise
-     */
-    private boolean isZoomingAllowed() {
-        if (DataManager.getInstance().getConfiguration().getUnzoomedImageAccessMaxWidth() > 0) {
-            String pi = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI);
-            String filename = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_FILENAME);
-            try {
-                return AccessConditionUtils
-                        .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(servletRequest.getSession(false), pi, filename,
-                                IPrivilegeHolder.PRIV_ZOOM_IMAGES, NetTools.getIpAddress(
-                                        servletRequest))
-                        .isGranted();
-            } catch (IndexUnreachableException | DAOException e) {
-                logger.error(e.toString(), e);
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @param info IIIF image information object to enrich with watermark logo URL
-     * @throws ViewerConfigurationException
-     */
-    private void setWatermark(ImageInformation info) {
-        Path path = Paths.get(info.getId());
-        String filename = path.getName(path.getNameCount() - 1).toString();
-        String pi = path.getName(path.getNameCount() - 2).toString();
-
-        if (StringUtils.isNoneBlank(filename, pi) && !pi.equals("-")) {
-            try {
-                Optional<StructElement> element = getStructElement(pi);
-                Optional<PhysicalElement> page = element.map(ele -> getPage(filename, ele).orElse(null));
-                Optional<String> watermarkUrl =
-                        BeanUtils.getImageDeliveryBean().getFooter().getWatermarkUrl(page, element, Optional.ofNullable(pageType));
-                watermarkUrl.ifPresent(url -> info.setLogo(url));
-            } catch (DAOException | ViewerConfigurationException | IndexUnreachableException | PresentationException e) {
-                logger.error("Unable to add watermark to image information: {}", e.getMessage(), e);
-            }
-        }
-    }
-
-    /**
-     * @param filename image file name to look up
-     * @param element top-level struct element of the record
-     * @return Optional<PhysicalElement>
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
-     */
-    private static Optional<PhysicalElement> getPage(String filename, StructElement element) {
-        try {
-            IPageLoader pageLoader = AbstractPageLoader.create(element);
-            return Optional.ofNullable(pageLoader.getPageForFileName(filename));
-        } catch (PresentationException | IndexUnreachableException | DAOException e) {
-            logger.error("Unbale to get page for file {} in {}", filename, element);
-            return Optional.empty();
-        }
-    }
-
-    /**
-     * getStructElement.
+     * Checks whether the image information may offer zooming, as decided by the media file resolution of the request.
      *
-     * @param pi persistent identifier of the record to look up
-     * @return an Optional containing the StructElement for the given PI, or empty if not found in the index
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @param request JAX-RS container request context carrying the resolved media file
+     * @return true if no maximum unzoomed width is configured or the resolved file allows zooming; false if the request has no resolved file
      */
-    public Optional<StructElement> getStructElement(String pi) throws PresentationException, IndexUnreachableException {
-        // logger.trace("getStructElement: {}", pi); //NOSONAR Debug
-        String query = new StringBuilder(SolrConstants.PI).append(':').append(pi).toString();
-        List<String> fieldList = new ArrayList<>(Arrays.asList(WatermarkHandler.REQUIRED_SOLR_FIELDS));
-        fieldList.addAll(DataManager.getInstance().getConfiguration().getWatermarkIdField());
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, fieldList);
-        if (doc != null) {
-            String iddoc = (String) doc.getFieldValue(SolrConstants.IDDOC);
-            StructElement element = new StructElement(iddoc, doc);
-            return Optional.ofNullable(element);
+    private static boolean isZoomingAllowed(ContainerRequestContext request) {
+        if (DataManager.getInstance().getConfiguration().getUnzoomedImageAccessMaxWidth() > 0) {
+            return request.getProperty(MediaFiles.PROPERTY) instanceof ResolvedMediaFile resolved && resolved.zoomAllowed();
         }
-        return Optional.empty();
+        return true;
     }
 
     /**
@@ -284,11 +200,14 @@ public class ImageInformationFilter implements ContainerResponseFilter {
 
     /**
      * @param mayZoom true if zooming is permitted; used to cap sizes at the unzoomed max width
+     * @param pageType page type selecting the zoom configuration
+     * @param imageType image type selecting the zoom configuration, may be null
      * @return List<Integer>
      * @throws ViewerConfigurationException
      */
-    private List<Integer> getImageSizesFromConfig(boolean mayZoom) throws ViewerConfigurationException {
-        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(), null, null, null, pageType);
+    private static List<Integer> getImageSizesFromConfig(boolean mayZoom, PageType pageType, ImageType imageType)
+            throws ViewerConfigurationException {
+        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(imageType), null, null, null, pageType);
         List<String> sizeStrings = DataManager.getInstance()
                 .getConfiguration()
                 .getImageViewZoomScales(viewAttributes);
@@ -310,16 +229,18 @@ public class ImageInformationFilter implements ContainerResponseFilter {
         return sizes;
     }
 
-    private MimeType getMediaType() {
+    private static MimeType getMediaType(ImageType imageType) {
         return Optional.ofNullable(imageType).map(ImageType::getFormat).map(ImageFileFormat::getMimeType).map(MimeType::new).orElse(null);
     }
 
     /**
+     * @param pageType page type selecting the tile configuration
+     * @param imageType image type selecting the tile configuration, may be null
      * @return List<ImageTile>
      * @throws ViewerConfigurationException
      */
-    private List<ImageTile> getTileSizesFromConfig() throws ViewerConfigurationException {
-        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(), null, null, null, pageType);
+    private static List<ImageTile> getTileSizesFromConfig(PageType pageType, ImageType imageType) throws ViewerConfigurationException {
+        ViewAttributes viewAttributes = new ViewAttributes(getMediaType(imageType), null, null, null, pageType);
         Map<Integer, List<Integer>> configSizes = Collections.emptyMap();
         if (DataManager.getInstance()
                 .getConfiguration()

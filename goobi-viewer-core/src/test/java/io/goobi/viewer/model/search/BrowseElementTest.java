@@ -29,27 +29,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import org.apache.solr.common.SolrDocument;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import de.intranda.metadata.multilanguage.IMetadataValue;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.imaging.IIIFUrlHandler;
+import io.goobi.viewer.controller.imaging.ThumbnailHandler;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.model.cms.media.CMSMediaItem;
 import io.goobi.viewer.model.metadata.Metadata;
+import io.goobi.viewer.model.metadata.MetadataParameter;
+import io.goobi.viewer.model.metadata.MetadataParameter.MetadataParameterType;
+import io.goobi.viewer.model.security.LicenseTypeCache;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
+import io.goobi.viewer.solr.SolrSearchIndex;
 
 class BrowseElementTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -384,6 +394,78 @@ class BrowseElementTest extends AbstractDatabaseAndSolrEnabledTest {
         assertNull(be.getThumbnailUrl());
     }
 
+    /**
+     * @see BrowseElement#initThumbnail(StructElement, ThumbnailHandler, io.goobi.viewer.model.security.user.User)
+     * @verifies not change image number of anchor in first volume thumbnail mode
+     */
+    @Test
+    void initThumbnail_shouldNotChangeImageNumberOfAnchorInFirstVolumeThumbnailMode() throws Exception {
+        Assertions.assertEquals("FIRSTVOLUME", DataManager.getInstance().getConfiguration().getAnchorThumbnailMode());
+
+        StructElement volume = new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "2",
+                SolrConstants.ISWORK, "true",
+                SolrConstants.PI, "PPN_VOLUME",
+                SolrConstants.PI_TOPSTRUCT, "PPN_VOLUME",
+                SolrConstants.DOCSTRCT, "PeriodicalVolume",
+                SolrConstants.THUMBPAGENO, "3",
+                SolrConstants.THUMBNAIL, "00000003.tif")));
+        StructElement anchor = Mockito.spy(new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "1",
+                SolrConstants.ISANCHOR, "true",
+                SolrConstants.PI, "PPN_ANCHOR",
+                SolrConstants.PI_TOPSTRUCT, "PPN_ANCHOR",
+                SolrConstants.DOCSTRCT, "Periodical"))));
+        Mockito.doReturn(volume).when(anchor).getFirstVolume(Mockito.anyList());
+        Mockito.doReturn(volume).when(anchor).getFirstVolume(Mockito.anyList(), Mockito.anyList());
+        assertTrue(anchor.isAnchor());
+
+        BrowseElement be = new BrowseElement(anchor, Collections.singletonMap(Configuration.METADATA_LIST_TYPE_SEARCH_HIT, new ArrayList<>()),
+                Locale.ENGLISH, null, null, new ThumbnailHandler(new IIIFUrlHandler(), "https://example.com/viewer/"));
+        // The first volume's THUMBPAGENO must not end up in the anchor hit's URL
+        assertEquals(1, be.getImageNo());
+    }
+
+    /**
+     * @see BrowseElement#getThumbnailFileName(StructElement)
+     * @verifies return FILENAME for page documents
+     */
+    @Test
+    void getThumbnailFileName_shouldReturnFILENAMEForPageDocuments() throws Exception {
+        StructElement se = new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "1",
+                SolrConstants.ORDER, "3",
+                SolrConstants.FILENAME, "00000003.tif",
+                SolrConstants.THUMBNAIL, "00000001.tif")));
+        assertEquals("00000003.tif", BrowseElement.getThumbnailFileName(se));
+    }
+
+    /**
+     * @see BrowseElement#getThumbnailFileName(StructElement)
+     * @verifies return THUMBNAIL for structure elements
+     */
+    @Test
+    void getThumbnailFileName_shouldReturnTHUMBNAILForStructureElements() throws Exception {
+        StructElement se = new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "1",
+                SolrConstants.THUMBPAGENO, "2",
+                SolrConstants.THUMBNAIL, "00000002.tif")));
+        assertEquals("00000002.tif", BrowseElement.getThumbnailFileName(se));
+    }
+
+    /**
+     * @see BrowseElement#getThumbnailFileName(StructElement)
+     * @verifies return null if FILENAME present without ORDER
+     */
+    @Test
+    void getThumbnailFileName_shouldReturnNullIfFILENAMEPresentWithoutORDER() throws Exception {
+        StructElement se = new StructElement(new SolrDocument(Map.of(
+                SolrConstants.IDDOC, "1",
+                SolrConstants.FILENAME, "00000005.tif",
+                SolrConstants.THUMBNAIL, "00000001.tif")));
+        assertNull(BrowseElement.getThumbnailFileName(se));
+    }
+
     // -- Tests for initMediaFlags --
 
     /**
@@ -609,4 +691,92 @@ class BrowseElementTest extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(true, be.isHasMedia());
         assertEquals(PageType.viewObject, be.determinePageType());
     }
+
+    /**
+     * @see BrowseElement#BrowseElement(StructElement,Map,Locale,String,Map,ThumbnailHandler,User)
+     * @verifies skip thumbnail access check if no placeholder image is configured
+     */
+    @Test
+    void BrowseElement_shouldSkipThumbnailAccessCheckIfNoPlaceholderImageIsConfigured() throws Exception {
+        Assertions.assertFalse(DataManager.getInstance().getLicenseTypeCache().hasImagePlaceholders());
+        SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
+        DataManager.getInstance().injectSearchIndex(spy);
+
+        BrowseElement be = createBrowseElementForTopStruct(PI_KLEIUNIV);
+
+        Assertions.assertNotNull(be.getThumbnailUrl());
+        Assertions.assertNull(be.getAccessPermissionThumbnail());
+        Assertions.assertNull(be.getAccessDeniedThumbnailUrl(Locale.ENGLISH));
+        // contains, not startsWith: for image files the access check query is wrapped in "(...) OR (group thumbnail clause)"
+        Mockito.verify(spy, Mockito.never())
+                .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
+    }
+
+    /**
+     * @see BrowseElement#BrowseElement(StructElement,Map,Locale,String,Map,ThumbnailHandler,User)
+     * @verifies check thumbnail access if a placeholder image is configured
+     */
+    @Test
+    void BrowseElement_shouldCheckThumbnailAccessIfAPlaceholderImageIsConfigured() throws Exception {
+        LicenseTypeCache licenseTypeCache = DataManager.getInstance().getLicenseTypeCache();
+        try {
+            licenseTypeCache.getAllLicenseTypes().get(0).getPlaceholderInfo("en").setMediaItem(new CMSMediaItem());
+            SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
+            DataManager.getInstance().injectSearchIndex(spy);
+
+            BrowseElement be = createBrowseElementForTopStruct(PI_KLEIUNIV);
+
+            Assertions.assertNotNull(be.getAccessPermissionThumbnail());
+            // contains, not startsWith: for image files the access check query is wrapped in "(...) OR (group thumbnail clause)"
+            Mockito.verify(spy, Mockito.atLeastOnce())
+                    .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
+        } finally {
+            // Reload the unmodified license types from the database
+            licenseTypeCache.invalidate();
+        }
+    }
+
+    private static BrowseElement createBrowseElementForTopStruct(String pi) throws Exception {
+        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
+        StructElement se = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
+        ThumbnailHandler thumbs =
+                new ThumbnailHandler(new IIIFUrlHandler(new ApiUrls(ApiUrls.API)), "http://localhost:8080/viewer/resources/images/");
+        return new BrowseElement(se, new HashMap<>(), Locale.ENGLISH, null, null, thumbs, null);
+    }
+
+    /**
+     * @see BrowseElement#getIconMetadataListForLocale(Locale)
+     * @verifies return only non blank icon line metadata
+     */
+    @Test
+    void getIconMetadataListForLocale_shouldReturnOnlyNonBlankIconLineMetadata() throws Exception {
+        StructElement se = new StructElement();
+        se.setPi("PPN123");
+        BrowseElement be = new BrowseElement(se, Collections.singletonMap(Configuration.METADATA_LIST_TYPE_SEARCH_HIT, new ArrayList<>()),
+                Locale.ENGLISH, null, null, null);
+        Metadata iconMd = createIconTestMetadata("info-circle", true, "920");
+        be.getMetadataList().add(iconMd);
+        be.getMetadataList().add(createIconTestMetadata("info-circle", true, null));
+        be.getMetadataList().add(createIconTestMetadata(null, true, "foo"));
+
+        List<Metadata> result = be.getIconMetadataListForLocale(Locale.ENGLISH);
+        assertEquals(1, result.size());
+        assertTrue(result.get(0) == iconMd);
+    }
+
+    /**
+     * @param icon icon name or null
+     * @param singleString single string flag
+     * @param value parameter value or null for a blank metadata
+     * @return {@link Metadata} with one FIELD parameter
+     */
+    private static Metadata createIconTestMetadata(String icon, boolean singleString, String value) {
+        Metadata md = new Metadata().setIcon(icon).setSingleString(singleString);
+        md.getParams().add(new MetadataParameter().setType(MetadataParameterType.FIELD).setKey("MD_FOO"));
+        if (value != null) {
+            md.setParamValue(0, 0, Collections.singletonList(value), "MD_FOO", null, null, null, null);
+        }
+        return md;
+    }
+
 }

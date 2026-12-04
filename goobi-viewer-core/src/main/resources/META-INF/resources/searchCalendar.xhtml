@@ -62,7 +62,7 @@
                         <div
                             jsf:id="centuryList"
                             class="search-calendar__century-outer"
-                            rendered="#{calendarBean.currentYear == null}">
+                            jsf:rendered="#{calendarBean.currentYear == null}">
                             <ui:repeat
                                 var="century"
                                 value="#{calendarBean.allActiveCenturies}">

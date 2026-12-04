@@ -29,12 +29,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
-import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
@@ -49,8 +47,8 @@ import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.Provider;
 
 /**
- * JAX-RS request filter for all IIIF Presentation resources. Checks the
- * {@link io.goobi.viewer.model.security.IPrivilegeHolder#PRIV_GENERATE_IIIF_MANIFEST} privilege for the request.
+ * JAX-RS request filter for all IIIF Presentation resources. Checks the {@link io.goobi.viewer.model.security.IPrivilegeHolder#PRIV_LIST} privilege
+ * for the request.
  */
 @Provider
 @IIIFPresentationBinding
@@ -74,46 +72,10 @@ public class IIIFPresentationRequestFilter implements ContainerRequestFilter {
             }
         } catch (ServiceNotAllowedException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN, e, false)).build();
+            Response response =
+                    Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e)).build();
             request.abortWith(response);
         }
-    }
-
-    /**
-     * forwardToCanonicalUrl.
-     *
-     * @param pi persistent identifier of the record
-     * @param imageName image filename or page order number to resolve
-     * @param request incoming HTTP request to update with resolved filename
-     * @param response HTTP response used to perform the redirect
-     * @return true if a redirect to the canonical URL was performed, false if no redirect was necessary
-     * @throws java.io.IOException if any.
-     */
-    public static boolean forwardToCanonicalUrl(String pi, String imageName, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        if (imageName != null && !imageName.contains(".")) {
-            try {
-                Optional<String> filename = DataManager.getInstance().getSearchIndex().getFilename(pi, imageName);
-
-                if (filename.isPresent()) {
-                    String redirectURI = request.getRequestURI().replace("/" + imageName + "/", "/" + filename.get() + "/");
-                    response.sendRedirect(redirectURI);
-                    return true;
-                } else if (imageName.matches("\\d+")) {
-                    filename = DataManager.getInstance().getSearchIndex().getFilename(pi, Integer.parseInt(imageName));
-                    if (filename.isPresent()) {
-                        String redirectURI = request.getRequestURI().replace("/" + imageName + "/", "/" + filename.get() + "/");
-                        response.sendRedirect(redirectURI);
-                        return true;
-                    }
-                }
-
-            } catch (NumberFormatException | PresentationException | IndexUnreachableException e) {
-                logger.error("Unable to resolve resource file for image order {} and pi {}", imageName, pi);
-            }
-        }
-        return false;
-
     }
 
     /**

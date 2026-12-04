@@ -40,12 +40,13 @@ import org.json.JSONObject;
 import de.intranda.api.iiif.discovery.OrderedCollectionPage;
 import de.intranda.api.iiif.presentation.IPresentationModelElement;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.IIIFPresentation2ResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
+import io.goobi.viewer.controller.ResultRowLimits;
 import io.goobi.viewer.controller.json.JsonMetadataConfiguration;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -96,9 +97,9 @@ public class RecordsListResource {
      * without their volumes.
      *
      * <p>The query, date range, subtheme and access-condition filters are combined into a single Solr query, and first/rows page through
-     * the results (100 rows if omitted). Records this query matches but that fail to generate a manifest — for example an invalid
-     * configured URI or a missing logo — are silently skipped rather than failing the whole page. An empty, syntactically invalid, or
-     * unresolvable sort field is reported as a client error instead of surfacing as an internal one.
+     * the results (100 rows if omitted, at most webapi.maxResultRows). Records this query matches but that fail to generate a manifest — for
+     * example an invalid configured URI or a missing logo — are silently skipped rather than failing the whole page. An empty, syntactically
+     * invalid, or unresolvable sort field is reported as a client error instead of surfacing as an internal one.
      *
      * @param query filter query
      * @param firstRow index of the first result to return
@@ -114,7 +115,8 @@ public class RecordsListResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "records" }, summary = "List records in an ordered collection page, use query parameter for filtering",
             description = "The query, date range, subtheme and access-condition filters are combined into a single Solr query, and"
-                    + " first/rows page through the results (100 rows if omitted). Records this query matches but cannot be rendered as a"
+                    + " first/rows page through the results (100 rows if omitted, at most webapi.maxResultRows). Records this query"
+                    + " matches but cannot be rendered as a"
                     + " manifest are silently skipped rather than failing the whole page. An empty, syntactically invalid, or unresolvable"
                     + " sort field is reported as a client error instead of surfacing as an internal one.")
     @ApiResponse(responseCode = "200", description = "Ordered collection page of record manifests", useReturnTypeSchema = true)
@@ -138,7 +140,8 @@ public class RecordsListResource {
 
         List<IPresentationModelElement> items;
         try {
-            items = builder.getManifestsForQuery(finalQuery, sort, firstRow == null ? 0 : firstRow, rows == null ? DEFAULT_MAX_ROWS : rows);
+            items = builder.getManifestsForQuery(finalQuery, sort, firstRow == null ? 0 : firstRow,
+                    ResultRowLimits.clamp(rows, DEFAULT_MAX_ROWS));
         } catch (PresentationException e) {
             // An empty or syntactically invalid query, or an invalid sort field, can cause Solr to reject the request.
             // Also handle "sort param field can't be found" which Solr returns when the sort field name is valid syntax

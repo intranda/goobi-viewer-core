@@ -26,7 +26,13 @@ var viewerJS = (function (viewer) {
         initHcSticky: false,
         initSearch: false,
         initTextTree: false,
+        // refresh hcSticky automatically when the height of a sticky column changes (e.g. lazy loaded images, expanded tree entries)
+        observeStickyResize: true,
     };
+
+    const _pageBatchSize = 24;
+
+    const _stackedLayoutMaxWidth = 992;
 
     viewer.archives = {
         recordPi: '', //pi of the current record. Read from [data-name="recordPi"] and used to create image display and record links
@@ -45,6 +51,9 @@ var viewerJS = (function (viewer) {
 
                 if (this.config.initHcSticky) {
                     this.initHcStickyWithChromeHack();
+                    if (this.config.observeStickyResize) {
+                        this.initStickyResizeObserver();
+                    }
                 }
                 viewerJS.jsfAjax.success.pipe(rxjs.operators.filter((e) => $(e.source).attr('data-select-entry') != undefined)).subscribe((e) => {
                     $('.archives__object-image').hide();
@@ -98,56 +107,13 @@ var viewerJS = (function (viewer) {
                             else throw response.json();
                         })
                         .then((manifest) => {
-                            //if the manifest contains struct elements, show them as thumbnail gallery
-                            if (manifest.structures && manifest.structures.length > 1) {
-                                riot.mount('.archives__object-thumbnails', 'thumbnails', {
-                                    language: currentLang,
-                                    type: 'structures',
-                                    source: manifest,
-                                    imagesize: ',250',
-                                    label: 'MD_SHELFMARK',
-                                    onload: () => {
-                                        this.hideLoader('load_record_image');
-                                        this.refreshStickyWithChromeHack();
-                                    },
-                                    link: (canvas) => {
-                                        if (canvas.homepage && canvas.homepage.length > 0) {
-                                            return canvas.homepage[0].id.replace('/image/', '/fullscreen/');
-                                        } else {
-                                            return undefined;
-                                        }
-                                    },
-                                });
+                            const configuredMode = $recordPiInput.attr('data-image-mode');
+                            const imageAccessAllowed = $recordPiInput.attr('data-image-access') !== 'false';
+                            const mode = this.resolveImageMode(manifest, configuredMode, imageAccessAllowed);
+                            if (mode === 'SINGLE_IMAGE') {
+                                this.showSingleImage(manifest);
                             } else {
-                                let thumbnail = viewerJS.iiif.getId(manifest.thumbnail[0]);
-                                //console.log("show thumbnail", thumbnail);
-                                if (thumbnail) {
-                                    let $img = $('.archives__object-image').find('img');
-                                    $img.on('load', () => {
-                                        this.hideLoader('load_record_image');
-                                        $('.archives__object-image').show();
-                                        $('.archives__object-metadata').addClass('-singleImage');
-                                    });
-                                    $img.on('error', () => {
-                                        this.hideLoader('load_record_image');
-                                        $('.archives__object-image').hide();
-                                    });
-                                    $img.attr('src', thumbnail);
-
-                                    // Add alternative text to images
-                                    try {
-                                        let altText = viewerJS.iiif.getId(manifest.label.none[0]);
-                                        $img.attr('alt', altText);
-                                        //console.log(1)
-                                        //console.log(viewerJS.iiif.getId(manifest.label.none[0]))
-                                    } catch (e) {
-                                        // console.log(e);
-                                        $img.attr('alt', 'Sorry, no alternative text available.');
-                                    }
-                                } else {
-                                    this.hideLoader('load_record_image');
-                                    $('.archives__object-image').hide();
-                                }
+                                this.showGallery(manifest, mode, $recordPiInput);
                             }
                         })
                         .catch((error) => {
@@ -161,6 +127,89 @@ var viewerJS = (function (viewer) {
                 }
             }
             return Promise.resolve();
+        },
+
+        /**
+         * Picks how the images of the linked record are shown: the configured mode, or the single image where the record has too few pages or
+         * structure elements for a gallery, or where the visitor may not see its pages.
+         *
+         * @param {object} manifest IIIF manifest of the linked record
+         * @param {string} mode configured mode: SINGLE_IMAGE, STRUCTURE_GALLERY (also when missing) or PAGE_GALLERY
+         * @param {boolean} [imageAccessAllowed=true] false if the visitor may not see the images of the record
+         * @returns {string} the mode to show
+         */
+        resolveImageMode(manifest, mode, imageAccessAllowed = true) {
+            if (mode === 'SINGLE_IMAGE') {
+                return 'SINGLE_IMAGE';
+            }
+            if (mode === 'PAGE_GALLERY') {
+                const pages = (manifest.items || []).filter((item) => item.type === 'Canvas');
+                return imageAccessAllowed && pages.length > 1 ? 'PAGE_GALLERY' : 'SINGLE_IMAGE';
+            }
+            return (manifest.structures || []).length > 1 ? 'STRUCTURE_GALLERY' : 'SINGLE_IMAGE';
+        },
+
+        /**
+         * Shows the thumbnail of the linked record beside its metadata.
+         *
+         * @param {object} manifest IIIF manifest of the linked record
+         */
+        showSingleImage(manifest) {
+            const thumbnail = [].concat(manifest.thumbnail || [])[0];
+            const $image = $('.archives__object-image');
+            if (!thumbnail) {
+                this.hideLoader('load_record_image');
+                $image.hide();
+                return;
+            }
+            const $img = $image.find('img');
+            $img.on('load', () => {
+                this.hideLoader('load_record_image');
+                $image.show();
+                $('.archives__object-metadata').addClass('-singleImage');
+            });
+            $img.on('error', () => {
+                this.hideLoader('load_record_image');
+                $image.hide();
+            });
+            $img.attr('alt', viewerJS.iiif.getValue(manifest.label, currentLang) || '');
+            $img.attr('src', viewerJS.iiif.getId(thumbnail));
+        },
+
+        /**
+         * Shows the structure elements or all pages of the linked record as a thumbnail gallery; pages are rendered in batches while scrolling.
+         *
+         * @param {object} manifest IIIF manifest of the linked record
+         * @param {string} mode STRUCTURE_GALLERY or PAGE_GALLERY
+         * @param {object} $recordPiInput jQuery object of the input that carries the record data and the labels
+         */
+        showGallery(manifest, mode, $recordPiInput) {
+            const pages = mode === 'PAGE_GALLERY';
+            const $gallery = $('.archives__object-thumbnails');
+            $gallery.toggleClass('-pages', pages);
+            $gallery.attr('aria-label', $recordPiInput.attr('data-label-images'));
+            riot.mount('.archives__object-thumbnails', 'thumbnails', {
+                language: currentLang,
+                type: pages ? 'items' : 'structures',
+                source: manifest,
+                imagesize: ',250',
+                label: pages ? undefined : 'MD_SHELFMARK',
+                batchsize: pages ? _pageBatchSize : undefined,
+                index: -1,
+                list: true,
+                msg: pages ? { page: $recordPiInput.attr('data-label-page') } : undefined,
+                onload: () => {
+                    this.hideLoader('load_record_image');
+                    this.refreshStickyWithChromeHack();
+                },
+                link: (canvas) => {
+                    if (canvas.homepage && canvas.homepage.length > 0) {
+                        return canvas.homepage[0].id.replace('/image/', '/fullscreen/');
+                    } else {
+                        return undefined;
+                    }
+                },
+            });
         },
 
         showLoader: function (loader) {
@@ -234,8 +283,13 @@ var viewerJS = (function (viewer) {
          * In chome with small window size (1440x900) hcSticky breaks on ajax reload if the page is scrolled
          * all the way to the button. To prevent this we quickly scroll to the top, refresh hcSticky and then scroll back down.
          * The scolling appears to be invisible to the user, probably because it is reset before actually being carried out
+         * Where the columns are stacked, hcSticky is off and the jump is skipped: it would stop a touch scroll while the page gallery loads more pages.
          */
         refreshStickyWithChromeHack: function () {
+            if (window.matchMedia && window.matchMedia(`(max-width: ${_stackedLayoutMaxWidth}px)`).matches) {
+                this.refreshHcSticky();
+                return;
+            }
             let currentScrollPosition = $('html').scrollTop();
             $('html').scrollTop(0);
             this.refreshHcSticky();
@@ -257,6 +311,7 @@ var viewerJS = (function (viewer) {
                     },
                 },
             });
+            this.observeStickyElements();
         },
 
         /**
@@ -298,6 +353,67 @@ var viewerJS = (function (viewer) {
             });
         },
 
+        /**
+         * Watches the height of both sticky columns and refreshes hcSticky whenever it changes.
+         * hcSticky caches the element height on init/refresh; if content grows or shrinks afterwards
+         * (lazy loaded thumbnails, expanded/collapsed tree entries, ajax updates inside the columns)
+         * the cached values are stale and scrolling breaks. ResizeObserver is used so the refresh also
+         * fires for changes that happen outside of the jsf ajax lifecycle.
+         */
+        initStickyResizeObserver: function () {
+            if (typeof ResizeObserver === 'undefined') {
+                if (_debug) console.log('ResizeObserver not supported, skipping sticky resize observer');
+                return;
+            }
+
+            if (this._stickyResizeObserver) {
+                this._stickyResizeObserver.disconnect();
+            }
+
+            let lastHeights = new WeakMap();
+            let refreshTimeout = 0;
+
+            this._stickyResizeObserver = new ResizeObserver((entries) => {
+                let heightChanged = false;
+
+                for (let entry of entries) {
+                    let newHeight = Math.round(entry.contentRect.height);
+                    let oldHeight = lastHeights.get(entry.target);
+                    // first callback after observe() only records the initial height
+                    if (oldHeight !== undefined && Math.abs(oldHeight - newHeight) > 1) {
+                        heightChanged = true;
+                    }
+                    lastHeights.set(entry.target, newHeight);
+                }
+
+                // ignore pure width changes (hcSticky sets width inline on refresh, this must not trigger a loop)
+                if (!heightChanged) {
+                    return;
+                }
+
+                clearTimeout(refreshTimeout);
+                refreshTimeout = setTimeout(() => {
+                    if (_debug) console.log('sticky column height changed, refreshing hcSticky');
+                    this.refreshStickyWithChromeHack();
+                }, 100);
+            });
+
+            this.observeStickyElements();
+        },
+
+        /**
+         * (Re)attaches the resize observer to the current sticky columns. Can be called again after
+         * ajax updates that replace the column elements themselves.
+         */
+        observeStickyElements: function () {
+            if (!this._stickyResizeObserver) {
+                return;
+            }
+            $('.archives__left-side, .archives__right-side').each((i, el) => {
+                this._stickyResizeObserver.observe(el);
+            });
+        },
+
         setLocation: function (element) {
             if (_debug) console.log(' clicked data-select-entry', element);
             let select = $(element).attr('data-select-entry');
@@ -315,3 +431,8 @@ var viewerJS = (function (viewer) {
 
     return viewer;
 })(viewerJS || {}, jQuery);
+
+// CommonJS export for Jest. No-op in the browser where `module` is undefined.
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = viewerJS;
+}

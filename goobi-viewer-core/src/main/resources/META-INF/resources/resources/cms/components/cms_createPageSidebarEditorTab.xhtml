@@ -39,7 +39,7 @@
                                     <button
                                         class="btn btn--clean sidebar-editor__move-up -deactivated"
                                         type="button"
-                                        rendered="#{status.first}"
+                                        jsf:rendered="#{status.first}"
                                         jsf:action="false">
                                         <util:icon
                                             icon="chevron-up"
@@ -50,7 +50,7 @@
                                         data-placement="top"
                                         title="#{msg.cms__tooltip__move_up}"
                                         class="btn btn--clean sidebar-editor__move-up"
-                                        rendered="#{!status.first}"
+                                        jsf:rendered="#{!status.first}"
                                         jsf:action="#{cc.attrs.page.moveUpSidebarElement(element)}">
                                         <util:icon
                                             icon="chevron-up"
@@ -62,7 +62,7 @@
                                         data-placement="top"
                                         title="#{msg.cms__tooltip__move_down}"
                                         class="btn btn--clean sidebar-editor__move-down"
-                                        rendered="#{!status.last}"
+                                        jsf:rendered="#{!status.last}"
                                         jsf:action="#{cc.attrs.page.moveDownSidebarElement(element)}">
                                         <util:icon
                                             icon="chevron-down"
@@ -72,7 +72,7 @@
                                     <button
                                         class="btn btn--clean sidebar-editor__move-down -deactivated"
                                         type="button"
-                                        rendered="#{status.last}"
+                                        jsf:rendered="#{status.last}"
                                         jsf:action="false">
                                         <util:icon
                                             icon="chevron-down"
@@ -130,7 +130,7 @@
                                     data-toggle="tooltip"
                                     title="#{widget.contentType.isAllowedForPage(page) ? '' : msg.info__disabled__search_page_only}">
                                     <input
-                                        styleClass="sidebar-editor__choose-widget-item-checkbox"
+                                        class="sidebar-editor__choose-widget-item-checkbox"
                                         type="checkbox"
                                         id="scales#{status.index}"
                                         name="scales#{status.index}"

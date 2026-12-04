@@ -505,6 +505,22 @@ public abstract class PersistentAnnotation {
         return this.creatorId != null && user != null && this.creatorId.equals(user.getId());
     }
 
+    /**
+     * Checks whether the given user is allowed to delete this annotation: its creator and superusers are. An annotation without creator
+     * (e.g. one stored without a logged-in user) may only be deleted by a superuser.
+     *
+     * @param user a {@link io.goobi.viewer.model.security.user.User} object; may be null
+     * @return true if allowed; false otherwise
+     * @should return true for creator
+     * @should return true for superuser if annotation has no creator
+     * @should return false for other user if annotation has no creator
+     * @should return false for other user
+     * @should return false if user is null
+     */
+    public boolean mayDelete(User user) {
+        return user != null && (user.isSuperuser() || mayEdit(user));
+    }
+
     
     public PublicationStatus getPublicationStatus() {
         return publicationStatus;

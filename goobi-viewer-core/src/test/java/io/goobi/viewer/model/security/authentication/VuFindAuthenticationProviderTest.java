@@ -21,9 +21,6 @@
  */
 package io.goobi.viewer.model.security.authentication;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
@@ -33,13 +30,9 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockserver.client.MockServerClient;
-import org.mockserver.integration.ClientAndServer;
-import org.mockserver.model.Header;
-import org.mockserver.model.HttpRequest;
-import org.mockserver.model.HttpResponse;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.TestServlet;
 import jakarta.ws.rs.core.MediaType;
 
 /**
@@ -56,11 +49,8 @@ class VuFindAuthenticationProviderTest extends AbstractDatabaseEnabledTest {
     private static String userSuspendedNickname = "nick 3";
     private static String userSuspendedPwHash = "abcdef3";
 
-    private static ClientAndServer mockServer;
-    private static MockServerClient serverClient;
+    private static TestServlet server;
 
-    private static final int SERVERPORT = 1081;
-    private static final String SERVERURL = "127.0.0.1";
     private static final String REQUEST_BODY_TEMPLATE = "{\"username\":\"{username}\",\"password\":\"{password}\"}";
     private static final String RESPONSE_USER_VALID = "{ " + "\"user\": {" + "\"isValid\": \"Y\"," + "\"exists\": \"Y\"" + "}," + "\"expired\": {"
             + "\"isExpired\": \"N\"" + "}," + "\"blocks\": {" + "\"isBlocked\": \"N\"" + "}" + "}";
@@ -75,7 +65,7 @@ class VuFindAuthenticationProviderTest extends AbstractDatabaseEnabledTest {
     public static void startProxy() throws Exception {
         AbstractDatabaseEnabledTest.setUpClass();
         
-        mockServer = ClientAndServer.startClientAndServer(SERVERPORT);
+        server = new TestServlet();
         String requestBodyValid = REQUEST_BODY_TEMPLATE.replace("{username}", userActiveNickname).replace("{password}", userActivePwHash);
         String requestBodyInvalid = REQUEST_BODY_TEMPLATE.replace("{username}", userActiveNickname).replace("{password}", userSuspendedPwHash);
         String requestBodyUnknown =
@@ -83,24 +73,17 @@ class VuFindAuthenticationProviderTest extends AbstractDatabaseEnabledTest {
         String requestBodySuspended =
                 REQUEST_BODY_TEMPLATE.replace("{username}", userSuspendedNickname).replace("{password}", userSuspendedPwHash);
 
-        serverClient = new MockServerClient(SERVERURL, SERVERPORT);
-
         //active user
-        serverClient.when(HttpRequest.request().withPath("/user/auth").withBody(requestBodyValid))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", MediaType.APPLICATION_JSON)).withBody(RESPONSE_USER_VALID));
+        server.when(r -> isAuthRequest(r, requestBodyValid), MediaType.APPLICATION_JSON, RESPONSE_USER_VALID);
 
         //wrong password
-        serverClient.when(HttpRequest.request().withPath("/user/auth").withBody(requestBodyInvalid))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", MediaType.APPLICATION_JSON)).withBody(RESPONSE_USER_INVALID));
+        server.when(r -> isAuthRequest(r, requestBodyInvalid), MediaType.APPLICATION_JSON, RESPONSE_USER_INVALID);
 
         //unknown user
-        serverClient.when(HttpRequest.request().withPath("/user/auth").withBody(requestBodyUnknown))
-                .respond(HttpResponse.response().withHeader(new Header("Content-Type", MediaType.APPLICATION_JSON)).withBody(RESPONSE_USER_UNKNOWN));
+        server.when(r -> isAuthRequest(r, requestBodyUnknown), MediaType.APPLICATION_JSON, RESPONSE_USER_UNKNOWN);
 
         //suspended user
-        serverClient.when(HttpRequest.request().withPath("/user/auth").withBody(requestBodySuspended))
-                .respond(
-                        HttpResponse.response().withHeader(new Header("Content-Type", MediaType.APPLICATION_JSON)).withBody(RESPONSE_USER_SUSPENDED));
+        server.when(r -> isAuthRequest(r, requestBodySuspended), MediaType.APPLICATION_JSON, RESPONSE_USER_SUSPENDED);
 
     }
 
@@ -108,12 +91,11 @@ class VuFindAuthenticationProviderTest extends AbstractDatabaseEnabledTest {
     public static void stopProxy() throws Exception {
         AbstractDatabaseEnabledTest.tearDownClass();
         
-        serverClient.stop();
-        mockServer.stop();
-        Path logFile = Paths.get("mockserver.log");
-        if (Files.isRegularFile(logFile)) {
-            Files.delete(logFile);
-        }
+        server.close();
+    }
+
+    private static boolean isAuthRequest(TestServlet.Request request, String expectedBody) {
+        return "/user/auth".equals(request.path()) && expectedBody.equals(request.body());
     }
 
     /**
@@ -124,7 +106,7 @@ class VuFindAuthenticationProviderTest extends AbstractDatabaseEnabledTest {
     public void setUp() throws Exception {
         super.setUp();
 
-        provider = new VuFindProvider("external", "", "http://" + SERVERURL + ":" + SERVERPORT + "/user/auth", "", 1000l);
+        provider = new VuFindProvider("external", "", server.getBaseUrl() + "/user/auth", "", 1000l);
         // 1000 is not enough
         Thread.sleep(2000);
     }

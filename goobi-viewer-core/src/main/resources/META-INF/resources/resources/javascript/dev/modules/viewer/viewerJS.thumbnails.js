@@ -86,9 +86,11 @@ var viewerJS = (function (viewer) {
             })
             .fail((error) => {
                 var status = error.status;
+                let fallbackAlt = alt;
                 switch (status) {
                     case 403:
                         element.src = this.getAccessDeniedUrl(element);
+                        fallbackAlt = this.getAccessDeniedAlt(element, alt);
                         break;
                     case 500:
                     case 404:
@@ -97,7 +99,7 @@ var viewerJS = (function (viewer) {
                     default:
                         element.src = source;
                 }
-                element.alt = alt;
+                element.alt = fallbackAlt;
                 element.style.display = display;
                 this.thumbnailImageLoaded.next(element);
             });
@@ -106,6 +108,22 @@ var viewerJS = (function (viewer) {
     // Use image URI from data-viewer-access-denied-url if available, otherwise default
     viewer.loadThumbnails.prototype.getAccessDeniedUrl = function (imageElement) {
         return imageElement.dataset.viewerAccessDeniedUrl ?? this.accessDenied;
+    };
+
+    /**
+     * Returns the alternative text for the access denied placeholder: the original text plus the access denied label from
+     * data-viewer-access-denied-label, so screen readers learn why no preview is shown.
+     *
+     * @param {HTMLImageElement} imageElement the thumbnail
+     * @param {string} alt the original alternative text
+     * @returns {string} the alternative text for the placeholder
+     */
+    viewer.loadThumbnails.prototype.getAccessDeniedAlt = function (imageElement, alt) {
+        const label = imageElement.dataset.viewerAccessDeniedLabel;
+        if (!label) {
+            return alt;
+        }
+        return alt ? `${alt} (${label})` : label;
     };
 
     return viewer;

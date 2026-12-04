@@ -159,6 +159,10 @@ public class Search implements Serializable {
     @Transient
     private List<StringPair> sortFields = new ArrayList<>();
 
+    /** Optional additive boost query (bq) rewarding records whose advanced-search terms co-occur within one metadata group. */
+    @Transient
+    private String groupBoostQuery;
+
     @Transient
     private boolean saved = false;
 
@@ -331,6 +335,7 @@ public class Search implements Serializable {
      * @should populate DC unfiltered facet
      * @should populate year range facets
      * @should populate unfiltered facets for always apply fields
+     * @should skip range and unfiltered facet queries if no such fields are configured
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
@@ -368,6 +373,12 @@ public class Search implements Serializable {
         }
 
         Map<String, String> params = SearchHelper.generateQueryParams(termQuery);
+        // Append the metadata-group co-occurrence boost (built from advanced-search items), if any, to the boost query
+        if (StringUtils.isNotEmpty(groupBoostQuery)) {
+            String bq = params.get("bq");
+            params.put("bq", StringUtils.isEmpty(bq) ? groupBoostQuery : bq + " " + groupBoostQuery);
+            logger.trace("group boost bq: {}", groupBoostQuery);
+        }
 
         // Apply current facets
         List<String> activeFacetFilterQueries = facets.generateFacetFilterQueries(true);
@@ -611,7 +622,11 @@ public class Search implements Serializable {
             params.putAll(SearchHelper.getExpandQueryParams(useExpandQuery));
         }
 
-        List<StringPair> useSortFields = getAllSortFields();
+        // For browse/non-scoring searches with no explicit user sort, relevance is degenerate (docid order); apply the
+        // configured empty-search fallback sort (default: newest-updated first) instead.
+        List<StringPair> useSortFields = SearchHelper.applyEmptySearchSortFallback(getAllSortFields(), sortFields,
+                SearchHelper.hasTextSearchTerm(searchTerms),
+                DataManager.getInstance().getConfiguration().getEmptySearchSortField());
         List<SearchHit> foundHits = Collections.emptyList();
         // Actual hits for listing
         if (SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)) {
@@ -641,6 +656,9 @@ public class Search implements Serializable {
             Map<String, String> params) throws PresentationException, IndexUnreachableException {
         logger.trace("populateRanges");
         List<String> rangeFacetFields = collectRangeFacetFields();
+        if (rangeFacetFields.isEmpty()) {
+            return;
+        }
 
         List<String> activeFilterQueries = facets.generateFacetFilterQueries(false);
         if (StringUtils.isNotEmpty(customFilterQuery)) {
@@ -679,6 +697,9 @@ public class Search implements Serializable {
             Map<String, String> params, Locale locale) throws PresentationException, IndexUnreachableException {
         logger.trace("populateUnfilteredFacets");
         List<String> unfilteredFacetFields = collectUnfilteredFacetFields();
+        if (unfilteredFacetFields.isEmpty()) {
+            return;
+        }
 
         List<String> activeFilterQueries = new ArrayList<>(2);
         if (StringUtils.isNotEmpty(customFilterQuery)) {
@@ -1190,14 +1211,31 @@ public class Search implements Serializable {
     }
 
     /**
+     * Setter for the field <code>groupBoostQuery</code>.
+     *
+     * @param groupBoostQuery additive boost query rewarding records whose advanced-search terms co-occur within a single metadata group
+     */
+    public void setGroupBoostQuery(String groupBoostQuery) {
+        this.groupBoostQuery = groupBoostQuery;
+    }
+
+    /**
      * Setter for the field <code>sortString</code>.
      *
      * @param sortString the serialized sort order string (prefix "!" for descending)
+     * @should ignore invalid sort string
      */
     public void setSortString(String sortString) {
         if (StringUtils.isNotBlank(sortString)) {
             String s = sortString.replaceAll("[\n\r]", "_"); //NOSONAR sortString is guaranteed non-null inside the StringUtils.isNotBlank guard
             logger.trace("setSortString: {}", s);
+            if (!"-".equals(sortString) && !SearchHelper.isValidSortString(sortString)) {
+                // Defence in depth: the sort string is written into the paginator script and sent to Solr
+                logger.warn("Invalid sort string ignored: {}", s);
+                this.sortString = null;
+                sortFields = SearchHelper.parseSortString(null, null);
+                return;
+            }
         }
         this.sortString = sortString;
         sortFields = SearchHelper.parseSortString(this.sortString, null);

@@ -50,10 +50,7 @@ describe('getCurrentPageOrder', () => {
     });
 
     test('agrees with currentCanvasIndex + 1 for the common case where order starts at 1', () => {
-        const canvases = [
-            { id: 'https://viewer.example.org/api/v1/records/PPN123/pages/1/canvas/' },
-            { id: 'https://viewer.example.org/api/v1/records/PPN123/pages/2/canvas/' },
-        ];
+        const canvases = [{ id: 'https://viewer.example.org/api/v1/records/PPN123/pages/1/canvas/' }, { id: 'https://viewer.example.org/api/v1/records/PPN123/pages/2/canvas/' }];
         const item = fakeItemAt(1, canvases);
         expect(Crowdsourcing.Item.prototype.getCurrentPageOrder.call(item)).toBe(2);
         expect(Crowdsourcing.Item.prototype.getCurrentPageOrder.call(item)).toBe(item.currentCanvasIndex + 1);

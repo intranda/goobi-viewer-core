@@ -26,13 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ import jakarta.servlet.http.HttpSession;
 
 class ClientApplicationFilterTest {
 
-    private static final String CLIENT_ID = "test-client";
+    private static final String CLIENT_ID = "544e5273574c37fc";
 
     private IDAO dao;
     private ClientApplication client;
@@ -60,7 +60,7 @@ class ClientApplicationFilterTest {
         client = new ClientApplication(CLIENT_ID);
         client.setAccessStatus(AccessStatus.GRANTED);
         dao = mock(IDAO.class);
-        when(dao.getAllClientApplications()).thenReturn(List.of(client));
+        when(dao.getClientApplicationByClientId(CLIENT_ID)).thenReturn(client);
         filter = new ClientApplicationFilter(new ClientApplicationManager(dao));
     }
 
@@ -120,5 +120,43 @@ class ClientApplicationFilterTest {
 
         assertNull(request.getSession(false));
         verify(dao, never()).saveClientApplication(any());
+    }
+
+    /**
+     * @see ClientApplicationFilter#doFilter(jakarta.servlet.ServletRequest, jakarta.servlet.ServletResponse, FilterChain)
+     * @verifies persist unknown client with valid identifier
+     */
+    @Test
+    void doFilter_shouldPersistUnknownClientWithValidIdentifier() throws Exception {
+        when(dao.saveClientApplication(any())).thenAnswer(i -> i.getArgument(0));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(ClientApplicationManager.CLIENT_IDENTIFIER_HEADER, "249b5eb231ae7818");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, mock(FilterChain.class));
+
+        verify(dao).saveClientApplication(any());
+        assertEquals(AccessStatus.REQUESTED.toString(), response.getHeader(ClientApplicationManager.CLIENT_RESPONSE_HEADER));
+    }
+
+    /**
+     * @see ClientApplicationFilter#doFilter(jakarta.servlet.ServletRequest, jakarta.servlet.ServletResponse, FilterChain)
+     * @verifies ignore invalid client identifier
+     */
+    @Test
+    void doFilter_shouldIgnoreInvalidClientIdentifier() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(ClientApplicationManager.CLIENT_IDENTIFIER_HEADER, "random-flood-value-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        clearInvocations(dao);
+
+        filter.doFilter(request, response, chain);
+
+        verify(dao, never()).getClientApplicationByClientId(anyString());
+        verify(dao, never()).saveClientApplication(any());
+        assertNull(request.getSession(false));
+        assertNull(response.getHeader(ClientApplicationManager.CLIENT_RESPONSE_HEADER));
+        verify(chain).doFilter(request, response);
     }
 }

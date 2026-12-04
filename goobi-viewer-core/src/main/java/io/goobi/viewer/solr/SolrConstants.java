@@ -186,8 +186,12 @@ public final class SolrConstants {
     public static final String FILENAME_OGG = "FILENAME_OGG";
     /** Constant <code>FILENAME_MEI="FILENAME_MEI"</code>. */
     public static final String FILENAME_MEI = "FILENAME_MEI";
+    /** Constant <code>FILENAME_JSON="FILENAME_JSON"</code>. File name of a JSON transcript (e.g. of a podcast episode). */
+    public static final String FILENAME_JSON = "FILENAME_JSON";
     /** Constant <code>FILENAME_TEI="FILENAME_TEI"</code>. */
     public static final String FILENAME_TEI = "FILENAME_TEI";
+    /** Constant <code>FILENAME_VTT="FILENAME_VTT"</code>. File name of a WebVTT transcript (e.g. of a podcast episode). */
+    public static final String FILENAME_VTT = "FILENAME_VTT";
     /** Constant <code>FILENAME_WEBM="FILENAME_WEBM"</code>. */
     public static final String FILENAME_WEBM = "FILENAME_WEBM";
     /** Constant <code>FULLTEXT="FULLTEXT"</code>. */
@@ -292,6 +296,8 @@ public final class SolrConstants {
 
     /** Constant <code>PREFIX_BOOL="BOOL_"</code>. */
     public static final String PREFIX_BOOL = "BOOL_";
+    /** Constant <code>PREFIX_BOOST="BOOST_"</code>. */
+    public static final String PREFIX_BOOST = "BOOST_";
     /** Constant <code>PREFIX_FACET="FACET_"</code>. */
     public static final String PREFIX_FACET = "FACET_";
     /** Constant <code>PREFIX_MDNUM="MDNUM_"</code>. */
@@ -358,6 +364,8 @@ public final class SolrConstants {
     public static final String ANNOTATION_COORDS = AnnotationIndexFields.ANNOTATION_COORDS;
     /** Constant <code>ANNOTATION_JSON</code>. */
     public static final String ANNOTATION_JSON = AnnotationIndexFields.ANNOTATION_JSON;
+    /** Multi-valued field holding the ALTO layout-tag LABELs occurring on a page. */
+    public static final String MD_LAYOUTTAG = "MD_LAYOUTTAG";
     /** Constant <code>MD_TEXT="MD_TEXT"</code>. */
     public static final String MD_TEXT = "MD_TEXT"; //content of UGC docs
     /** Constant <code>MD_BODY="MD_BODY"</code>. */

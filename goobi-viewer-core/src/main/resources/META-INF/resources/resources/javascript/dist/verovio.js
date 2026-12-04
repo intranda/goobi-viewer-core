@@ -19956,8 +19956,7 @@
             });
             const pageIndicator = document.createElement('span');
             pageIndicator.style.cssText = 'margin: 5px; font-size: 12px; align-self: center;';
-            pageIndicator.innerHTML =
-                'Page <span class="editor-page-current">1</span>/<span class="editor-page-count">1</span>';
+            pageIndicator.innerHTML = 'Page <span class="editor-page-current">1</span>/<span class="editor-page-count">1</span>';
             floatingToolbar.appendChild(pageIndicator);
             document.body.appendChild(floatingToolbar);
         }

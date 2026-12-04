@@ -60,6 +60,7 @@ import jakarta.faces.validator.ValidatorException;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.mail.MessagingException;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * JSF backing bean for bookmark list management, handling user bookmarks and public sharing.
@@ -797,9 +798,13 @@ public class BookmarkBean implements Serializable {
      * @return Size of items in the session bookmark list
      */
     public int countSessionBookmarkListItems() {
+        HttpServletRequest request = BeanUtils.getRequest();
+        if (request == null) {
+            return 0;
+        }
         return DataManager.getInstance()
                 .getBookmarkManager()
-                .getBookmarkList(BeanUtils.getRequest().getSession(false))
+                .getBookmarkList(request.getSession(false))
                 .map(bookmarkList -> bookmarkList.getItems().size())
                 .orElse(0);
     }

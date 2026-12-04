@@ -58,12 +58,13 @@ import org.omnifaces.el.functions.Arrays;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.model.RecordsRequestParameters;
 import io.goobi.viewer.api.rest.model.index.SolrFieldInfo;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
+import io.goobi.viewer.controller.ResultRowLimits;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -226,7 +227,8 @@ public class IndexResource {
      * {@code facetFields} property is treated as an empty list; only an explicit JSON {@code null} and malformed field names are
      * rejected. Setting {@code randomize} discards any configured sort fields in favor of a random sort field, and setting
      * {@code includeChildHits} aggregates matching child documents under their top-level structure and expands them into the
-     * response via Solr's expand mechanism.
+     * response via Solr's expand mechanism. The number of returned records is limited to the configured maximum result rows; an omitted or
+     * negative {@code count} returns that maximum.
      *
      * @param params query parameters including query, sort, facet, and result field configuration
      * @return Records as JSON
@@ -235,6 +237,7 @@ public class IndexResource {
      * @throws DAOException if license types cannot be read from the database
      * @throws IllegalRequestException if the query is invalid, or facetFields/resultFields is an explicit null or contains an
      *             invalid field name
+     * @should limit count to configured maximum
      */
     @POST
     @CORSBinding
@@ -267,10 +270,8 @@ public class IndexResource {
 
         logger.trace("query: {}", query);
 
-        int count = params.getCount();
-        if (count < 0) {
-            count = SolrSearchIndex.MAX_HITS;
-        }
+        // An omitted or negative count used to mean "all hits"; it now means the configured maximum result rows
+        int count = ResultRowLimits.clamp(params.getCount(), ResultRowLimits.getMaxRows());
 
         List<StringPair> sortFieldList = new ArrayList<>();
         for (String sortField : params.getSortFields()) {

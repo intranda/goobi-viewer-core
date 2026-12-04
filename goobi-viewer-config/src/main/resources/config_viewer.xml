@@ -47,6 +47,45 @@
     <!-- altoCrowdsourcingFolder: contains ALTO files from crowdsourcing -->
     <altoCrowdsourcingFolder>alto_crowd</altoCrowdsourcingFolder>
 
+    <!-- altoLayoutTags (optional): maps ALTO <LayoutTag> LABELs to the markup used when rendering full-text from
+         ALTO. There are no built-in mappings, because LayoutTag LABELs are specific to how a collection's ALTO was
+         produced; configure the labels your ALTO actually uses. The immersive view's layout-tag panel lists the
+         declared tags in exactly the order they appear below, wordTag and annotationTag mixed as you write them;
+         labels an ALTO carries without being declared here follow at the end, the most frequent first.
+         - @printedLabel: LABEL marking printed-text blocks; anchors detection of handwritten margin annotations
+                          (blocks outside the printed-text column are shown in a side column). Omit to disable.
+         - wordTag:       word-level layout tag; @type states its semantic meaning (one of "underline",
+                          "strikethrough" or "mark" - the latter for drawn-line marking) and is rendered by both
+                          the classic full-text and the immersive view without any theme CSS. @styleClass
+                          (optional) picks the tag's colour in the immersive view: one of the eight colour slots
+                          alto-tag-color-1 ... alto-tag-color-8 (palette in the theme, see
+                          views/immersive/ivLayoutTagColors.less); without it the tag keeps the default colour of
+                          its type. A declared word tag also determines what the immersive view's layout-tag panel
+                          counts and highlights: the drawn strokes (ALTO <GraphicalElement>), not the words they run
+                          across - pages whose ALTO records no stroke keep their word references.
+         - annotationTag: annotation-author tag; @styleClass (optional) picks the colour slot the immersive view uses for the
+                          author's blocks, margin notes and highlights (see wordTag). The display name is looked up
+                          in the messages under the label itself; @name (optional) names another message key, or
+                          a literal, for labels that cannot serve as key. Any other class works as well when the
+                          theme defines its colour itself.
+         - group:         (optional) a display group of the immersive view's layout-tag panel: its entry offers
+                          one checkbox that selects every tag carrying this group's @key in its @group attribute
+                          (wordTag and annotationTag alike); the hit list and the highlights keep one row and one
+                          colour per tag. @key doubles as the message key of the group's display name, @name
+                          (optional) names another key or a literal. @styleClass (optional) colours the group's
+                          entry like a tag's class does - without one the entry shows no colour dot, as any tag
+                          without a class. Indexing and the ALTO files stay untouched.
+         Example (replace the placeholder LABELs with the ones your ALTO uses):
+    <altoLayoutTags printedLabel="printed">
+        <group key="marks" styleClass="alto-tag-color-7" />
+        <wordTag label="underlined" type="underline" group="marks" />
+        <wordTag label="struckthrough" type="strikethrough" group="marks" />
+        <wordTag label="marked" type="mark" group="marks" />
+        <annotationTag label="annotator_a" styleClass="alto-tag-color-1" />
+        <annotationTag label="annotator_b" styleClass="alto-tag-color-2" name="Annotator B" />
+    </altoLayoutTags>
+    -->
+
     <!-- abbyyFolder: contains ABBYY XML files -->
     <abbyyFolder>abbyy</abbyyFolder>
 
@@ -61,6 +100,9 @@
 
     <!-- cmdiFolder: contains CMDI metadata/fulltext files -->
     <cmdiFolder>cmdi</cmdiFolder>
+
+    <!-- transcriptFolder: contains JSON transcript files (e.g. of podcast episodes) -->
+    <transcriptFolder>transcript</transcriptFolder>
 
     <!-- annotationFolder: contains JSON files of annotations for indexing -->
     <annotationFolder>annotations</annotationFolder>
@@ -398,7 +440,10 @@
         <!-- URL patterns for external image urls which should be served via the contentServner
              All image urls (= page filenames in SOLR) which match one of the externalContent.restrictedUrls.urls
              Will not be delivered to the client directly, but rather embedded within a contentServer IIIF url, so the actual image
-             is requested by the viewer/contentServer and not the client -->
+             is requested by the viewer/contentServer and not the client.
+             Each pattern must match the whole url. Matching urls are fetched by the server from any address, including internal ones, so
+             end the host with a slash (e.g. https?://img\.example\.org/.*): a pattern like https?://img\.example\.org.* would also match
+             img.example.org.evil.tld -->
         <externalContent>
             <restrictedUrls>
                 <url>https?://external/restricted/.*</url>
@@ -456,7 +501,12 @@
             <!-- <viewFulltext></viewFulltext> -->
             <!-- <term></term> -->
             <!-- <browse></browse> -->
-            <viewFullscreen exit="pretty:image3">fullscreen</viewFullscreen>
+            <!-- @useImmersive decides which records the fullscreen view (/fullscreen/) renders in the immersive layout
+                 instead of the classic one - the object view's fullscreen button then leads straight into it. Values:
+                 * "off"        - never, the classic fullscreen view is always used (default)
+                 * "alto"       - only records whose ALTO carries layout tags (see altoLayoutTags)
+                 * "all"        - every record -->
+            <viewFullscreen exit="pretty:image3" useImmersive="off">fullscreen</viewFullscreen>
             <!-- <sites></sites> -->
         </pageTypes>
 
@@ -544,7 +594,11 @@
         </filters>
 
         <!-- sorting/@enabled: if true, the option to sort search results is shown. Default is true. -->
-        <sorting enabled="true">
+        <!-- sorting/@emptySearchSort: sort applied when a search has no scoring terms and no explicit user sort
+             (browse/collection listing), instead of the arbitrary relevance/docid order in which new records land last.
+             A leading '!' means descending; an empty value disables the fallback. Must be a single-valued sortable field.
+             Default: newest-updated first (!SORT_DATEUPDATED). -->
+        <sorting enabled="true" emptySearchSort="!SORT_DATEUPDATED">
             <!-- field: Fields used for sorting. Fields must be configured as 'multiValued="false"' in the Solr schema. Multiple (escaped) semicolon-separated
                 fields can be used for hierarchical sorting (e.g. <field>SORT_FIELD1\;SORT_FIELD2\;SORT_FIELD3</field>). -->
             <field>RANDOM</field>
@@ -560,6 +614,34 @@
                 <!-- <field></field> -->
             </static>
         </sorting>
+
+        <!-- boosting: relevance boost applied to the Solr score via an edismax boost query (bq).
+             enabled: master switch (default true). If false, no boost query is applied.
+             factor:  overall multiplier applied to the combined boost query (replaces the former hardcoded ^20.0).
+             field:   a field to boost, with two optional attributes:
+                      weight (default 1):    relative weight; the effective boost is weight * factor. Higher values
+                                             pull matching records further up the result list.
+                      condition (default PI:*): a query-independent restriction deciding which records the boost
+                                             applies to. PI:* matches every record; use e.g. ISANCHOR:true to give
+                                             the extra boost only to anchor records, or DOCTYPE:GROUP to boost the
+                                             "series" head of a loose (GROUPID_*) hierarchy above its members.
+                      Each field element expands to the boost clause
+                      (+{condition} +{boostField}:({searchTerms}))^{weight*factor}. Configured MD_ fields are
+                      automatically mapped to their norm-free BOOST_ twin (MD_TITLE -> BOOST_TITLE), which Solr
+                      populates via copyField MD_* -> BOOST_*. NOTE: because of this mapping the boost only takes
+                      effect once the BOOST_* schema is deployed and the index has been rebuilt; before that the
+                      BOOST_ fields are empty and no boost is applied. Non-MD_ fields (e.g. FULLTEXT) pass through
+                      unchanged.
+             groupCooccurrence (default true): in an advanced search, additionally boost records whose (AND) terms on
+                      specific MD_ fields all co-occur within a single metadata group (e.g. street + city in one address
+                      group), above records where the values are scattered across different sub-documents.
+             groupCooccurrenceWeight (default 100): additive weight of that group co-occurrence boost. -->
+        <boosting enabled="true" factor="20.0" groupCooccurrence="true" groupCooccurrenceWeight="100.0">
+            <field weight="1">MD_TITLE</field>
+            <!-- Examples:
+            <field weight="1.5" condition="ISANCHOR:true">MD_TITLE</field>  boost anchor titles above works
+            <field weight="1.5" condition="DOCTYPE:GROUP">MD_TITLE</field>  boost series above series members -->
+        </boosting>
 
         <!-- facets: Contains a list of fields that are available for faceting in a search result list -->
         <!-- The <facets> element may have a 'style' attribute which selects the sidebar display mode: -->
@@ -593,6 +675,10 @@
                 <field initialElementNumber="3" sortOrder="alphabetical_raw_asc">MD_CREATOR</field>
                 <field initialElementNumber="3" sortOrder="alphabetical_raw_asc">MD_PLACEPUBLISH</field>
                 <!-- <field type="query" initialElementNumber="3">DC_DYNAMIC</field> -->
+                <!-- ALTO layout-tag facet (values indexed per page from <LayoutTag>). Labels are collection-specific;
+                     add message-bundle keys for the raw values (e.g. gr_jacob_grimm=Jacob Grimm) or set
+                     translateLabels="false" to show the raw values. -->
+                <field initialElementNumber="3" sortOrder="alphabetical_raw_asc">MD_LAYOUTTAG</field>
                 <!-- <field initialElementNumber="3" sortOrder="alphabetical_asc" displayValueFilter="false">FULLTEXTAVAILABLE</field> -->
                 <!-- <field initialElementNumber="3" sortOrder="alphabetical_asc" displayValueFilter="false">BOOL_IMAGEAVAILABLE</field> -->
                 <!-- <field labelField="MD_LABEL">MD_VALUE</field> -->
@@ -748,8 +834,6 @@
             <format name="ris"     enabled="false" xslt="solr2ris.xsl"     contentType="text/plain"      fileExtension="ris" />
             <format name="endnote" enabled="false" xslt="solr2endnote.xsl" contentType="application/xml" fileExtension="xml" />
             <format name="bibtex"  enabled="false" xslt="solr2bibtex.xsl"  contentType="text/plain"      fileExtension="bib" />
-            <!-- DEPRECATED ris/@enabled: legacy per-record RIS citation string embedded in search hits. Default is false. -->
-            <ris enabled="false" />
         </export>
 
         <!-- useFacetsAsExpandQuery/@enabled: If true, currently active facets will be used to build the expand query to produce child hits,
@@ -873,6 +957,23 @@
     </collectionArchives>
 
 
+    <!-- metadataRoles: Maps the semantic roles title, creator, date, description, publisher, place, language, urn, doi, isbn, issn,
+         volume and license to Solr metadata fields (first field with a valid value wins;
+         for creator all listed fields are collected). Only list roles whose fields differ on this instance; a listed role replaces the built-in
+         field list completely. Built-in defaults:
+         title: MD_TITLE; creator: MD_CREATOR, MD_AUTHOR; date: MD_YEARPUBLISH, MD_DATECREATED;
+         description: MD_INFORMATION, MD_ABSTRACT, MD_CONTENTDESCRIPTION, MD_DESCRIPTION, MD_SCOPECONTENT, MD_RECORDDESCRIPTION;
+         publisher: MD_PUBLISHER; place: MD_PLACEPUBLISH; language: MD_LANGUAGE; urn: URN; doi: MD_PI_DOI, MD_PI_DOI_URL;
+         isbn: MD_ISBN; issn: MD_ISSN; volume: CURRENTNO; license: MD_ACCESSLICENSE, MD_USEANDREPRODUCTIONLICENSE -->
+    <!--
+    <metadataRoles>
+        <role name="description">
+            <field>MD_SCOPE</field>
+            <field>MD_INFORMATION</field>
+        </role>
+    </metadataRoles>
+    -->
+
     <metadata>
         <!-- metadataView: Each metadata view creates a metadata view for a record.
              Each view contains a whitelist with metadata fields, that are displayed
@@ -892,6 +993,20 @@
              Examples are:
              <metadataView index="1" label="label_metadata_codicological" url="_codicological" condition="MD_CODICOLOGICAL_UNIQUEIDENTIFIER">
              <metadataView index="2" label="label_metadata_special" url="_special" condition="MD_SPECIAL_FIELD:value">
+
+             Each <metadata> element (in metadataView and metadataList) may define an optional icon:
+             - icon: name of a Tabler icon (resources/icons/), either as file name (e.g. "info-circle") or as React
+               component name (e.g. "IconInfoCircle"). A React name ending in "Filled" (e.g. "IconInfoCircleFilled")
+               selects the filled variant.
+             - iconFilled: "true" selects the filled variant for file names (default: "false").
+             Metadata with an icon (and singleString="true", the default) are not displayed in the regular list, but together
+             on a single line below it (search hits, metadata view, sidebar metadata widget). Each entry shows the icon and the
+             value only; the label is used as tooltip. Use a value pattern (value="message key" with {0}) to add text to the
+             value, e.g. the message numEpisodesValue ("{0} Folgen") for the number of episodes.
+             Example:
+             <metadata label="numEpisodes" value="numEpisodesValue" icon="IconInfoCircleFilled">
+                 <param type="numvolumes" />
+             </metadata>
         -->
         <metadataView index="0" location="sidebar">
             <template name="_DEFAULT">
@@ -1355,6 +1470,28 @@
                     <param type="numvolumes" />
                 </metadata>
             </template>
+            <!-- Podcast group documents (DOCSTRCT "podcast"); their members are episodes -->
+            <template name="podcast">
+                <metadata label="MD_CREATOR">
+                    <param type="field" key="MD_CREATOR" />
+                </metadata>
+                <metadata label="MD_YEARPUBLISH">
+                    <param type="field" key="MD_YEARPUBLISH" />
+                </metadata>
+                <metadata label="MD_PLACEPUBLISH">
+                    <param type="field" key="MD_PLACEPUBLISH" />
+                </metadata>
+                <metadata label="MD_SHELFMARK">
+                    <param type="field" key="MD_SHELFMARK" />
+                </metadata>
+                <metadata label="UGCTERMS">
+                    <param type="field" key="UGCTERMS" />
+                </metadata>
+                <!-- Number of episodes for podcasts (live count) -->
+                <metadata label="numEpisodes">
+                    <param type="numvolumes" />
+                </metadata>
+            </template>
         </metadataList>
 
         <!-- metadataList[@type="sidebar"]: defines metadata that are displayed in the sidebar. -->
@@ -1610,6 +1747,22 @@
                 <field>URI</field>
             </template>
         </normdataList>
+
+        <!-- authorityData: sources of the authority data (norm data) pop-ups. The authority resolver (/api/v1/authority/resolver) only fetches
+             records from these hosts (exact match, http/https on the default port, no user info); any other URL is refused with HTTP 400.
+             Add the hosts of further authority data sources here; the list replaces the defaults below. If the element is missing, the
+             defaults d-nb.info, viaf.org, www.viaf.org, geonames.org, www.geonames.org, sws.geonames.org and kulturnav.org apply. -->
+        <authorityData>
+            <allowedHosts>
+                <host>d-nb.info</host>
+                <host>viaf.org</host>
+                <host>www.viaf.org</host>
+                <host>geonames.org</host>
+                <host>www.geonames.org</host>
+                <host>sws.geonames.org</host>
+                <host>kulturnav.org</host>
+            </allowedHosts>
+        </authorityData>
 
         <!-- browsingMenu/@enabled: if true, the browsing section is displayed. Default is true. -->
         <browsingMenu enabled="true">
@@ -2428,14 +2581,20 @@
                 <logo>https://www.intranda.com/wp-content/uploads/2014/07/intranda_logo_blue_2014.png</logo>
             </provider>
 
-            <!-- discloseContentLocation: Show source file location of image requests in Content-Location HTTP header. Default is true. -->
+            <!-- discloseContentLocation: no effect; image routes never send a Content-Location header. -->
             <discloseContentLocation>false</discloseContentLocation>
         </iiif>
 
-        <!-- Configure a secure token here that can be used to authenticate for secured REST-api endpoints -->
+        <!-- Configure a secure token here that can be used to authenticate for secured REST-api endpoints.
+             Clients must send it in the HTTP header 'token'; a token in the URL query is not accepted. -->
         <authorization>
             <token>test</token>
         </authorization>
+
+        <!-- maxResultRows: upper limit for the number of results a single request may return or process. Applies to the search result
+             exports (/search/export/xml and the XSLT formats of /search/export/{format}), the RSS feeds (REST and /rss servlet),
+             /records/list and /index/query. Larger requested values are reduced to this limit. Default is 1000. -->
+        <maxResultRows>1000</maxResultRows>
 
         <!-- If @enabled is 'true' add a Access-Control-Allow-Origin Header with this value to all REST-api calls referencing the @CORSBinding annotation -->
         <cors enabled="false">*</cors>
@@ -2752,8 +2911,10 @@
 
 
     <!-- settings for the developer backend page, allowing the download of instance-specific data for development purposes
-    and publishing the theme git repository to the viewer instance -->
-    <developer>
+    and publishing the theme git repository to the viewer instance.
+    The <developer> element cannot be changed through the config editor; edit it on the server.
+    developer/@enabled: If true, the developer page and its actions are available to superusers. Default is false. -->
+    <developer enabled="false">
         <!-- these scripts utilize a variable system using '{xyz}' expressions representing values from the viewer configuration file. The following variables are used:
         {config-folder-path}: The path to the viewer configuration folder, usually '/opt/digiverso/viewer/config/'
         {theme-path}: The path given by the configuration in viewer/theme/rootPath
@@ -2800,4 +2961,5 @@
             <unit>minutes</unit>
         </deleteAfter>
     </externalResource>
+
 </config>

@@ -40,8 +40,8 @@ public class CardCatalogInfo {
     private int totalEntries;
     private long dateIndexed;
     private String mode;
-    private Config config = new Config();
-    private List<Drawer> drawers = new ArrayList<>();
+    private final Config config = new Config();
+    private final List<Drawer> drawers = new ArrayList<>();
 
     public static class Config {
 

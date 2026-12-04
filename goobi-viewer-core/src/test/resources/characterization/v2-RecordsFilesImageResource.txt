@@ -1,0 +1,6 @@
+GET /records/{pi}/files/images/{filename} [CORSBinding, ContentBinding, ImageInfoBinding, MediaFileBinding] [application/json, application/ld+json]
+GET /records/{pi}/files/images/{filename}/full.gif [CORSBinding, ContentBinding, ImageBinding, MediaFileBinding] [image/gif]
+GET /records/{pi}/files/images/{filename}/full.pdf [CORSBinding, ContentBinding, MediaFileBinding, PdfBinding, RecordFileDownloadBinding] [application/pdf]
+GET /records/{pi}/files/images/{filename}/info.json [CORSBinding, ContentBinding, ImageInfoBinding, MediaFileBinding] [application/ld+json, application/json]
+GET /records/{pi}/files/images/{filename}/info.xml [CORSBinding, ContentBinding, ImageInfoBinding, MediaFileBinding] [application/xml]
+GET /records/{pi}/files/images/{filename}/{region}/{size}/{rotation}/{quality}.{format} [CORSBinding, ContentBinding, ImageBinding, MediaFileBinding] [image/jpg, image/png, image/tif]

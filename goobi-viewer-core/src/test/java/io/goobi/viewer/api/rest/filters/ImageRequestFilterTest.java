@@ -1,83 +1,94 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
 package io.goobi.viewer.api.rest.filters;
 
-import java.io.IOException;
-import java.net.URI;
-import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrSearchIndex;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.core.Response;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+class ImageRequestFilterTest extends AbstractTest {
 
-class ImageRequestFilterTest {
-
-    private final static String PI = "12345";
-    private final static String FILENAME = "12345";
-    private final static String REQUEST_URL = "/api/v1/records/" + PI + "/files/images/" + FILENAME + "/full/max/0/default.jpg";
-    private final static String FORWARD_URL = "/api/v1/records/" + PI + "/files/images/" + FILENAME + ".tif/full/max/0/default.jpg";
+    private static final String PI = "12345";
 
     /**
-     * @verifies forward to canonical url
+     * @see ImageRequestFilter#isRemoteSource(String)
+     * @verifies accept http urls only
      */
     @Test
-    void filter_shouldForwardToCanonicalUrl() throws IOException, PresentationException, IndexUnreachableException {
-
-        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
-        ImageRequestFilter filter = new ImageRequestFilter(request, searchIndex);
-
-        ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
-
-        Mockito.when(searchIndex.getFilename(PI, FILENAME)).thenReturn(Optional.of(FILENAME + ".tif"));
-        Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_PI)).thenReturn(PI);
-        Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_FILENAME)).thenReturn(FILENAME);
-        Mockito.when(request.getRequestURI()).thenReturn(REQUEST_URL);
-
-        filter.filter(requestContext);
-
-        ArgumentCaptor<Response> responseCaptor = ArgumentCaptor.forClass(Response.class);
-        Mockito.verify(requestContext, Mockito.times(1)).abortWith(responseCaptor.capture());
-        assertEquals(Response.Status.FOUND.getStatusCode(), responseCaptor.getValue().getStatus());
-        assertEquals(URI.create(FORWARD_URL), responseCaptor.getValue().getLocation());
+    void isRemoteSource_shouldAcceptHttpUrlsOnly() {
+        assertTrue(ImageRequestFilter.isRemoteSource("https://example.org/image.jpg"));
+        assertTrue(ImageRequestFilter.isRemoteSource("HTTP:U002FU002Fexample.orgU002Fimage.jpg"));
+        assertFalse(ImageRequestFilter.isRemoteSource("00000001.tif"));
+        assertFalse(ImageRequestFilter.isRemoteSource("file:///opt/digiverso/viewer/data/1/media/PPN123/00000001.tif"));
+        assertFalse(ImageRequestFilter.isRemoteSource(null));
     }
 
     /**
-     * Regression guard: real production logs showed crawler hits with 13-digit numeric "image
-     * orders" (ms-epoch-shaped) like 1563951015211. The \d+ regex lets them through, but
-     * Integer.parseInt overflows. The catch must swallow the NumberFormatException and return
-     * null instead of bubbling up.
-     *
-     * @see ImageRequestFilter#forwardToCanonicalUrl(String, String, HttpServletRequest)
-     * @verifies return null and not throw when numeric image order exceeds Integer range
+     * @see ImageRequestFilter#filter(ContainerRequestContext)
+     * @verifies never look up or redirect names
      */
     @Test
-    void forwardToCanonicalUrl_shouldReturnNullAndNotThrowWhenNumericImageOrderExceedsIntegerRange()
-            throws IOException, PresentationException, IndexUnreachableException {
-
-        String oversizedOrder = "1563951015211";
-
-        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+    void filter_shouldNeverLookUpOrRedirectNames() {
+        SolrSearchIndex previousIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
-        ImageRequestFilter filter = new ImageRequestFilter(request, searchIndex);
+        DataManager.getInstance().injectSearchIndex(searchIndex);
+        try {
+            for (String imageName : new String[] { "1", "2147483648", "00000001", "x OR PI_TOPSTRUCT:*", "seite*" }) {
+                MockHttpServletRequest request = new MockHttpServletRequest();
+                request.setAttribute(FilterTools.ATTRIBUTE_PI, PI);
+                request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageName);
+                ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
 
-        // First lookup (by filename) yields nothing, falling through to the numeric branch
-        // where Integer.parseInt will overflow.
-        Mockito.when(searchIndex.getFilename(PI, oversizedOrder)).thenReturn(Optional.empty());
+                new ImageRequestFilter(request).filter(requestContext);
 
-        String result = filter.forwardToCanonicalUrl(PI, oversizedOrder, request);
-
-        assertNull(result);
-        // Numeric overload must never be invoked because the parse fails before that point.
-        Mockito.verify(searchIndex, Mockito.never()).getFilename(Mockito.eq(PI), Mockito.anyInt());
+                Mockito.verify(requestContext, Mockito.never()).abortWith(Mockito.any());
+            }
+            Mockito.verifyNoInteractions(searchIndex);
+        } finally {
+            DataManager.getInstance().injectSearchIndex(previousIndex);
+        }
     }
 
+    /**
+     * @see ImageRequestFilter#filter(ContainerRequestContext)
+     * @verifies never disclose content location of local files
+     */
+    @Test
+    void filter_shouldNeverDiscloseContentLocationOfLocalFiles() {
+        assertTrue(DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation());
+        for (String imageName : new String[] { "00000001.tif", "file:///opt/digiverso/viewer/cms_media/x.jpg", null }) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageName);
+            ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
+            new ImageRequestFilter(request).filter(requestContext);
+            Mockito.verify(requestContext).setProperty("param:disclose-content-location", "false");
+        }
+    }
 }

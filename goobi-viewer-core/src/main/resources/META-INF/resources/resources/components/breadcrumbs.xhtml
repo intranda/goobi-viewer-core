@@ -67,9 +67,7 @@
                                     class="breadcrumbs__crumb"
                                     aria-current="page">
                                     <span>
-                                        <h:outputText
-                                            escape="false"
-                                            value="#{msg[breadcrumb.name]}" />
+                                        <h:outputText value="#{msg[breadcrumb.name]}" />
                                     </span>
                                 </li>
                             </h:panelGroup>
@@ -78,9 +76,7 @@
                             <h:panelGroup rendered="#{(status.first and !status.last and breadcrumb.link) and (cc.attrs.showIcon == false)}">
                                 <li class="breadcrumbs__crumb">
                                     <a href="#{breadcrumb.url}">
-                                        <h:outputText
-                                            escape="false"
-                                            value="#{msg[breadcrumb.name]}" />
+                                        <h:outputText value="#{msg[breadcrumb.name]}" />
                                     </a>
                                 </li>
                             </h:panelGroup>
@@ -89,9 +85,7 @@
                             <h:panelGroup rendered="#{!status.last and !status.first and breadcrumb.link}">
                                 <li class="breadcrumbs__crumb">
                                     <a href="#{breadcrumb.url}">
-                                        <h:outputText
-                                            escape="false"
-                                            value="#{msg[breadcrumb.name]}" />
+                                        <h:outputText value="#{msg[breadcrumb.name]}" />
                                     </a>
                                 </li>
                             </h:panelGroup>
@@ -102,9 +96,7 @@
                                     class="breadcrumbs__crumb -actualPage"
                                     aria-current="page">
                                     <span>
-                                        <h:outputText
-                                            escape="false"
-                                            value="#{msg[breadcrumb.name]}" />
+                                        <h:outputText value="#{msg[breadcrumb.name]}" />
                                     </span>
                                 </li>
                             </h:panelGroup>

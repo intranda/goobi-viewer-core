@@ -42,6 +42,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLConnection;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -57,6 +58,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.StringJoiner;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -67,6 +70,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.jdom2.JDOMException;
 import org.json.JSONObject;
@@ -79,12 +83,20 @@ import de.intranda.api.iiif.image.ImageInformation;
 import de.undercouch.citeproc.CSL;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetPdfAction;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.SinglePdfRequest;
-import de.unigoettingen.sub.commons.util.PathConverter;
+import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
+import io.goobi.viewer.api.rest.media.MediaRequest;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.api.rest.resourcebuilders.PodloveEpisodeResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -99,6 +111,7 @@ import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
 import io.goobi.viewer.controller.imaging.ImageHandler;
 import io.goobi.viewer.controller.imaging.SourceImagePrewarmService;
+import io.goobi.viewer.controller.imaging.WatermarkHandler;
 import io.goobi.viewer.controller.model.ViewAttributes;
 import io.goobi.viewer.controller.sorting.AlphanumCollatorComparator;
 import io.goobi.viewer.exceptions.AccessDeniedException;
@@ -135,6 +148,7 @@ import io.goobi.viewer.model.metadata.MetadataValue;
 import io.goobi.viewer.model.resources.download.ExternalResourceUrlService;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
@@ -147,6 +161,7 @@ import io.goobi.viewer.model.toc.TOC;
 import io.goobi.viewer.model.transkribus.TranskribusJob;
 import io.goobi.viewer.model.transkribus.TranskribusSession;
 import io.goobi.viewer.model.transkribus.TranskribusUtils;
+import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.variables.VariableReplacer;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
@@ -180,10 +195,13 @@ public class ViewManager implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(ViewManager.class);
 
+    private static final String MSG_PAGE_RANGE_PDF_DENIED = "widget__downloads__page_range_access_denied";
+    private static final String MSG_PAGE_RANGE_PDF_TOO_MANY_PAGES = "widget__downloads__page_range_too_many_pages";
+
     private static final String STYLE_CLASS_WORD_SEPARATOR = "_";
     private static final int MAX_STYLECLASS_LENGTH = 100;
 
-    private ImageDeliveryBean imageDeliveryBean;
+    private final ImageDeliveryBean imageDeliveryBean;
 
     /** IDDOC of the top level document. */
     private final String topStructElementIddoc;
@@ -198,9 +216,10 @@ public class ViewManager implements Serializable {
     /** Top level document. */
     private StructElement topStructElement;
 
-    // Cached result of getHighwirePressMetaTags() — topStructElement and downloadResources are
-    // stable for the lifetime of this ViewManager, so the output never changes.
-    private String highwireMetaTagsCache = null;
+    // Highwire tags together with the language they were built for, kept in one immutable value so that concurrent requests
+    // of one session in different languages cannot pair a language with the other language's tags. Unsynchronized on purpose:
+    // a lost update only means one more computation.
+    private CachedMetaTags highwireMetaTagsCache = null;
 
     /** Currently selected document. */
     private StructElement currentStructElement;
@@ -210,6 +229,8 @@ public class ViewManager implements Serializable {
 
     /** Table of contents object. Volatile so that the post-lock write in ActiveDocumentBean.update() is immediately visible to all threads. */
     private volatile TOC toc; //NOSONAR S3077: set once post-lock, safe publication
+    /** Lazily built TOCs of the groups this record belongs to, keyed by GROUPID_* field. Independent of {@link #toc}. */
+    private final Map<String, TOC> groupTocs = new ConcurrentHashMap<>();
 
     /**
      * @deprecated image rotation is done solely in browser frontend
@@ -259,7 +280,7 @@ public class ViewManager implements Serializable {
     private Pair<Optional<String>, Optional<String>> archiveTreeNeighbours = Pair.of(Optional.empty(), Optional.empty());
     private List<CopyrightIndicatorStatus> copyrightIndicatorStatuses = null;
     private CopyrightIndicatorLicense copyrightIndicatorLicense = null;
-    private Map<CitationLinkLevel, CitationList> citationLinks = new HashMap<>();
+    private final Map<CitationLinkLevel, CitationList> citationLinks = new HashMap<>();
     private ExternalResourceUrlService externalResourceUrlService = null;
     private List<PhysicalResource> downloadResources = null;
     private String meiUrl = null;
@@ -754,46 +775,15 @@ public class ViewManager implements Serializable {
      *
      * @param scale scale transformation to apply to the master image
      * @param page physical page whose master image URL is returned
-     * @return the URL to the master image of the given page, optionally appending watermark parameters
+     * @return the URL to the master image of the given page, asking for the watermark footer if one is configured
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @should url-encode watermarkId containing special characters
+     * @should request the footer without watermark parameters
      */
     public String getMasterImageUrl(Scale scale, PhysicalElement page) throws IndexUnreachableException, DAOException {
-
-        PageType pageType = Optional.ofNullable(BeanUtils.getNavigationHelper()).map(NavigationHelper::getCurrentPageType).orElse(null);
-        if (pageType == null) {
-            pageType = PageType.viewObject;
-        }
-        StringBuilder sb = new StringBuilder(imageDeliveryBean.getThumbs().getFullImageUrl(page, scale, "MASTER"));
-        logger.trace("Master image URL: {}", sb);
-        try {
-            if (DataManager.getInstance()
-                    .getConfiguration()
-                    .getFooterHeight(new ViewAttributes(this, pageType)) > 0) {
-                sb.append("?ignoreWatermark=false");
-                sb.append(imageDeliveryBean.getFooter().getWatermarkTextIfExists(page).map(text -> {
-                    try {
-                        return "&watermarkText=" + URLEncoder.encode(text, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkText=" + text;
-                    }
-                }).orElse(""));
-                // Encode watermarkId to avoid invalid URLs for values containing umlauts, spaces, etc.
-                sb.append(imageDeliveryBean.getFooter().getFooterIdIfExists(getTopStructElement()).map(id -> {
-                    try {
-                        return "&watermarkId=" + URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkId=" + id;
-                    }
-                }).orElse(""));
-            }
-        } catch (ViewerConfigurationException e) {
-            logger.error("Unable to read watermark config, ignore watermark", e);
-        }
-        return sb.toString();
+        String url = imageDeliveryBean.getThumbs().getFullImageUrl(page, scale, "MASTER");
+        logger.trace("Master image URL: {}", url);
+        return withFooterRequest(url, currentPageType());
     }
 
     /**
@@ -801,7 +791,7 @@ public class ViewManager implements Serializable {
      *
      * @param scale scale transformation to apply to the thumbnail
      * @param page physical page whose thumbnail URL is returned
-     * @return the thumbnail URL of the given page for download, optionally appending watermark parameters
+     * @return the thumbnail URL of the given page for download, asking for the watermark footer if one is configured
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
@@ -809,43 +799,30 @@ public class ViewManager implements Serializable {
         if (page == null) {
             return "";
         }
+        return withFooterRequest(imageDeliveryBean.getThumbs().getThumbnailUrl(page, scale), currentPageType());
+    }
 
-        PageType pageType = Optional.ofNullable(BeanUtils.getNavigationHelper()).map(NavigationHelper::getCurrentPageType).orElse(null);
-        if (pageType == null) {
-            pageType = PageType.viewObject;
-        }
+    private static PageType currentPageType() {
+        return Optional.ofNullable(BeanUtils.getNavigationHelper()).map(NavigationHelper::getCurrentPageType).orElse(PageType.viewObject);
+    }
 
-        StringBuilder sb = new StringBuilder(imageDeliveryBean.getThumbs().getThumbnailUrl(page, scale));
+    /**
+     * Appends the request for the watermark footer to an image url if a footer is configured for the page type. Footer variant and text are
+     * added by the image delivery from the record, never by the url.
+     *
+     * @param url image url without query
+     * @param pageType page type the footer configuration is read for
+     * @return the url, with {@value WatermarkHandler#PARAM_FOOTER}<code>=true</code> if a footer is configured
+     */
+    private String withFooterRequest(String url, PageType pageType) {
         try {
-            if (DataManager.getInstance()
-                    .getConfiguration()
-                    .getFooterHeight(new ViewAttributes(this, pageType)) > 0) {
-                sb.append("?ignoreWatermark=false");
-                sb.append(imageDeliveryBean.getFooter()
-                        .getWatermarkTextIfExists(page)
-                        .map(text -> {
-                            try {
-                                return "&watermarkText=" + URLEncoder.encode(text, StringTools.DEFAULT_ENCODING);
-                            } catch (UnsupportedEncodingException e) {
-                                logger.error(e.getMessage());
-                                return "&watermarkText=" + text;
-                            }
-                        })
-                        .orElse(""));
-                // Encode watermarkId to avoid invalid URLs for values containing umlauts, spaces, etc.
-                sb.append(imageDeliveryBean.getFooter().getFooterIdIfExists(getTopStructElement()).map(id -> {
-                    try {
-                        return "&watermarkId=" + URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkId=" + id;
-                    }
-                }).orElse(""));
+            if (DataManager.getInstance().getConfiguration().getFooterHeight(new ViewAttributes(this, pageType)) > 0) {
+                return url + "?" + WatermarkHandler.PARAM_FOOTER + "=true";
             }
         } catch (ViewerConfigurationException e) {
             logger.error("Unable to read watermark config, ignore watermark", e);
         }
-        return sb.toString();
+        return url;
     }
 
     /**
@@ -860,32 +837,7 @@ public class ViewManager implements Serializable {
         if (page == null) {
             return null;
         }
-        StringBuilder sb = new StringBuilder(imageDeliveryBean.getThumbs().getThumbnailUrl(page, size, size));
-        try {
-            if (DataManager.getInstance().getConfiguration().getFooterHeight(new ViewAttributes(this, view)) > 0) {
-                sb.append("?ignoreWatermark=false");
-                sb.append(imageDeliveryBean.getFooter().getWatermarkTextIfExists(page).map(text -> {
-                    try {
-                        return "&watermarkText=" + URLEncoder.encode(text, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkText=" + text;
-                    }
-                }).orElse(""));
-                // Encode watermarkId to avoid invalid URLs for values containing umlauts, spaces, etc.
-                sb.append(imageDeliveryBean.getFooter().getFooterIdIfExists(getTopStructElement()).map(id -> {
-                    try {
-                        return "&watermarkId=" + URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
-                    } catch (UnsupportedEncodingException e) {
-                        logger.error(e.getMessage());
-                        return "&watermarkId=" + id;
-                    }
-                }).orElse(""));
-            }
-        } catch (ViewerConfigurationException e) {
-            logger.error("Unable to read watermark config, ignore watermark", e);
-        }
-        return sb.toString();
+        return withFooterRequest(imageDeliveryBean.getThumbs().getThumbnailUrl(page, size, size), view);
     }
 
     /**
@@ -2434,7 +2386,9 @@ public class ViewManager implements Serializable {
 
         if (accessPermissionPdf == null) {
             try {
-                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF);
+                // The record PDF contains all pages, which can be more restricted than the record itself
+                accessPermissionPdf = isAccessPermission(IPrivilegeHolder.PRIV_DOWNLOAD_PDF)
+                        && AccessConditionUtils.isAllPagesGrantedForPdf(getPi(), null, BeanUtils.getRequest());
             } catch (IndexUnreachableException e) {
                 logger.debug("IndexUnreachableException thrown here: {}", e.getMessage());
                 return false;
@@ -2975,6 +2929,58 @@ public class ViewManager implements Serializable {
         return toc;
     }
 
+    /**
+     * Returns the table of contents of the group this record belongs to via the given group field, e.g. all episodes of the podcast an episode
+     * belongs to ({@code GROUPID_PODCAST}). The first element is the group itself, followed by all members the current request may list, sorted by
+     * the matching GROUPORDER_* field. The record's own TOC ({@link #getToc()}) is not affected. The result is built on first access and cached.
+     *
+     * @param groupIdField Solr field holding the group identifier (GROUPID_*)
+     * @return TOC of the group; null if the record does not belong to a group via this field or the group is not found or not accessible
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @throws DAOException
+     * @throws ViewerConfigurationException
+     * @should return toc of group for member
+     * @should return null if record is no member
+     * @should return cached toc
+     */
+    public TOC getGroupToc(String groupIdField)
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        if (groupIdField == null || !groupIdField.startsWith(SolrConstants.PREFIX_GROUPID) || topStructElement == null
+                || topStructElement.getGroupMemberships() == null) {
+            return null;
+        }
+        String groupPi = topStructElement.getGroupMemberships().get(groupIdField);
+        if (StringUtils.isBlank(groupPi)) {
+            return null;
+        }
+        TOC cached = groupTocs.get(groupIdField);
+        if (cached != null) {
+            return cached;
+        }
+
+        String query = new StringBuilder("+").append(SolrConstants.PI)
+                .append(':')
+                .append(ClientUtils.escapeQueryChars(groupPi))
+                .append(" +")
+                .append(SolrConstants.DOCTYPE)
+                .append(':')
+                .append(DocType.GROUP)
+                .append(SearchHelper.getAllSuffixes())
+                .toString();
+        SolrDocument groupDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        if (groupDoc == null) {
+            logger.debug("Group {} referenced in {} of {} not found or not accessible", groupPi, groupIdField, pi);
+            return null;
+        }
+        StructElement group = new StructElement((String) groupDoc.getFieldValue(SolrConstants.IDDOC), groupDoc);
+        TOC groupToc = new TOC();
+        groupToc.generate(group, false, getMimeType(), 1);
+        // Concurrent first calls may build the TOC twice; the first stored instance wins
+        TOC existing = groupTocs.putIfAbsent(groupIdField, groupToc);
+        return existing != null ? existing : groupToc;
+    }
+
     public void setToc(TOC toc) {
         this.toc = toc;
     }
@@ -3111,6 +3117,11 @@ public class ViewManager implements Serializable {
         return this.getMediaType().isWebArchive()
                 || StringUtils.isNotBlank(this.topStructElement.getMetadataValue(SolrConstants.MD_WEBARCHIVE_IDENTIFIER));
 
+    }
+
+    public boolean isPodcastEpisode() {
+        return this.topStructElement != null
+                && PodloveEpisodeResourceBuilder.DOCSTRCT_PODCAST_EPISODE.equalsIgnoreCase(this.topStructElement.getDocStructType());
     }
 
     public Long getPageCountWithAlto() throws IndexUnreachableException, PresentationException {
@@ -3258,18 +3269,26 @@ public class ViewManager implements Serializable {
 
     }
 
+    /**
+     * Returns the download link of an original content file of the record.
+     *
+     * @param filename name of the file in the source folder
+     * @return the labeled link; {@link LabeledLink#EMPTY} if no link can be built
+     * @should encode file name as single path segment
+     */
     protected LabeledLink getLinkToDownloadFile(String filename) {
         try {
             String localPi = getPi();
-            String filenameEncoded = PathConverter.toURI(filename).toString();
+            // URLEncoder writes a space as '+', which a path segment would decode as a literal plus sign
+            String filenameEncoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
 
             return DataManager.getInstance()
                     .getRestApiManager()
                     .getContentApiManager()
-                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).params(localPi, filenameEncoded).build())
+                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES, ApiUrls.RECORDS_FILES_SOURCE).paramsEncoded(localPi, filenameEncoded).build())
                     .map(url -> new LabeledLink(filename, url, 0))
                     .orElse(LabeledLink.EMPTY);
-        } catch (IndexUnreachableException | URISyntaxException e) {
+        } catch (IndexUnreachableException e) {
             logger.error("Failed to create download link to {}", filename, e);
             return LabeledLink.EMPTY;
         }
@@ -3433,29 +3452,55 @@ public class ViewManager implements Serializable {
     /**
      * Generates DC meta tags for the head of a HTML page.
      *
-     * @return String with tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should return empty string if access ticket required
      */
     public String getDublinCoreMetaTags() {
-        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement);
+        if (isRecordAccessTicketRequired()) {
+            return "";
+        }
+        return MetadataTools.generateDublinCoreMetaTags(this.topStructElement, IPolyglott.getCurrentLocale());
     }
 
     /**
-     * getHighwirePressMetaTags.
+     * Generates Highwire Press meta tags for the head of a HTML page in the current language.
      *
      * @return String with tags
      */
     public String getHighwirePressMetaTags() {
-        if (highwireMetaTagsCache == null) {
-            // topStructElement and downloadResources are stable for the lifetime of this ViewManager,
-            // so the result is computed once and reused to avoid a repeated Solr call for the anchor.
-            try {
-                highwireMetaTagsCache = MetadataTools.generateHighwirePressMetaTags(this.topStructElement, getDownloadResources());
-            } catch (IndexUnreachableException | ViewerConfigurationException | PresentationException e) {
-                logger.error(e.getMessage(), e);
-                highwireMetaTagsCache = "";
-            }
+        return getHighwirePressMetaTags(IPolyglott.getCurrentLocale());
+    }
+
+    /**
+     * Generates Highwire Press meta tags for the given language.
+     *
+     * <p>topStructElement, anchorStructElement and downloadResources are stable for the lifetime of this ViewManager, so the result is
+     * computed once per language.
+     *
+     * @param locale language of the tags
+     * @return String with tags; empty if the record requires an access ticket
+     * @should recompute after language change
+     * @should return cached tags for same language
+     * @should return empty string if access ticket required
+     * @should not serve cached tags while access ticket required
+     */
+    String getHighwirePressMetaTags(Locale locale) {
+        if (isRecordAccessTicketRequired()) {
+            return "";
         }
-        return highwireMetaTagsCache;
+        CachedMetaTags cached = highwireMetaTagsCache;
+        if (cached != null && Objects.equals(cached.locale(), locale)) {
+            return cached.tags();
+        }
+        String tags;
+        try {
+            tags = MetadataTools.generateHighwirePressMetaTags(this.topStructElement, this.anchorStructElement, getDownloadResources(), locale);
+        } catch (PresentationException | IndexUnreachableException e) {
+            logger.error(e.getMessage(), e);
+            tags = "";
+        }
+        highwireMetaTagsCache = new CachedMetaTags(locale, tags);
+        return tags;
     }
 
     /**
@@ -3821,38 +3866,179 @@ public class ViewManager implements Serializable {
         }
     }
 
+    /**
+     * Sends the pdf of the selected page range to the client, built from exactly the page files the media file resolution checked.
+     *
+     * <p>A denied request (see {@link #resolveGrantedPagePdf(String, List, MediaFileResolver, HttpServletRequest)}), or a range of more than
+     * {@link MediaFileResolver#MAX_PDF_PARTS} pages, gets an error message instead of the file.
+     */
     public void generatePageRangePdf() {
-        logger.debug("Generating pdf of {} from pages {} to {}", this.pi, this.firstPdfPage, this.lastPdfPage);
-        String filename = String.format("%s_%s_%s.pdf", this.pi, this.firstPdfPage, this.lastPdfPage);
-        try (PipedInputStream in = new PipedInputStream(); OutputStream out = new PipedOutputStream(in);
-                ExecutorService executor = Executors.newFixedThreadPool(1)) {
+        int first = this.firstPdfPage;
+        int last = this.lastPdfPage;
+        logger.debug("Generating pdf of {} from pages {} to {}", this.pi, first, last);
+        String filename = String.format("%s_%s_%s.pdf", this.pi, first, last);
+        Optional<ResolvedMediaFile> resolved;
+        try {
+            List<String> fileNames = getPdfPageRangeFileNames(first, last);
+            if (fileNames.size() > MediaFileResolver.MAX_PDF_PARTS) {
+                Messages.error(MSG_PAGE_RANGE_PDF_TOO_MANY_PAGES);
+                return;
+            }
+            resolved = resolveGrantedPagePdf(this.pi, fileNames, new MediaFileResolver(), BeanUtils.getRequest());
+        } catch (PresentationException | IndexUnreachableException | DAOException | IOException e) {
+            // Exception messages may name paths, so only the type is logged
+            logger.error("Access to the page range pdf of {} cannot be decided: {}", this.pi, e.getClass().getSimpleName());
+            resolved = Optional.empty();
+        }
+        if (resolved.isEmpty()) {
+            logger.debug("Pdf of {} from pages {} to {} denied", this.pi, first, last);
+            Messages.error(MSG_PAGE_RANGE_PDF_DENIED);
+            return;
+        }
+        // The executor is closed last: closing the pipe first ends a writer whose reader has stopped, before close() waits for the writer
+        try (ExecutorService executor = Executors.newFixedThreadPool(1); PipedInputStream in = new PipedInputStream();
+                OutputStream out = new PipedOutputStream(in)) {
 
-            Map<String, String> params = new HashMap<>();
-            params.put("imageSource", DataFileTools.getMediaFolder(this.pi).toAbsolutePath().toString());
-            params.put("pdfSource", DataFileTools.getPdfFolder(this.pi).toAbsolutePath().toString());
-            params.put("altoSource", DataFileTools.getAltoFolder(this.pi).toAbsolutePath().toString());
-            Optional.ofNullable(this.firstPdfPage)
-                    .flatMap(this::getPage)
-                    .map(PhysicalElement::getFileName)
-                    .ifPresent(first -> params.put("first", first));
-            Optional.ofNullable(this.lastPdfPage)
-                    .flatMap(this::getPage)
-                    .map(PhysicalElement::getFileName)
-                    .ifPresent(last -> params.put("last", last));
-
-            SinglePdfRequest request = new SinglePdfRequest(params);
-            executor.submit(() -> {
-                try {
-                    new GetPdfAction().writePdf(request, ContentServerConfiguration.getInstance(), out);
-                } catch (URISyntaxException | ContentLibException | IOException e) {
-                    logger.error("Error creating page range pdf", e);
-                }
-            });
+            Map<String, String> folders = new HashMap<>();
+            folders.put("imageSource", DataFileTools.getMediaFolder(this.pi).toAbsolutePath().toString());
+            folders.put("pdfSource", DataFileTools.getPdfFolder(this.pi).toAbsolutePath().toString());
+            folders.put("altoSource", DataFileTools.getAltoFolder(this.pi).toAbsolutePath().toString());
+            SinglePdfRequest request = pagePdfRequest(resolved.get(), folders);
+            executor.submit(() -> writePdf(target -> new GetPdfAction().writePdf(request, ContentServerConfiguration.getInstance(), target), out));
             Faces.sendFile(in, filename, true);
         } catch (PresentationException | IOException | URISyntaxException | IndexUnreachableException e) {
             logger.error("Error creating page range pdf", e);
         }
 
+    }
+
+    /**
+     * Writes a pdf into the output.
+     */
+    @FunctionalInterface
+    interface PdfWriter {
+
+        /**
+         * Writes the pdf.
+         *
+         * @param out target stream
+         * @throws URISyntaxException if a source cannot be converted to a uri
+         * @throws ContentLibException if the pdf cannot be created
+         * @throws IOException if the pdf cannot be written
+         */
+        void write(OutputStream out) throws URISyntaxException, ContentLibException, IOException;
+    }
+
+    /**
+     * Writes a pdf into the output and closes the output in any case, so that a reader on the other side of a pipe does not wait forever when
+     * the pdf cannot be written.
+     *
+     * @param writer writes the pdf
+     * @param out target stream
+     * @should close output when writing fails
+     * @should close output after writing
+     */
+    static void writePdf(PdfWriter writer, OutputStream out) {
+        try {
+            writer.write(out);
+        } catch (URISyntaxException | ContentLibException | IOException e) {
+            logger.error("Error creating page range pdf", e);
+        } finally {
+            try {
+                out.close();
+            } catch (IOException e) {
+                logger.debug("Page range pdf stream cannot be closed: {}", e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Returns the indexed file names of the pages of a page range.
+     *
+     * @param first first page order
+     * @param last last page order
+     * @return the file names in page order; empty if a page of the range is unknown or the range is empty
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the pages cannot be loaded
+     */
+    List<String> getPdfPageRangeFileNames(int first, int last) throws IndexUnreachableException, PresentationException {
+        List<String> ret = new ArrayList<>();
+        for (int order = first; order <= last; order++) {
+            Optional<String> fileName = getPage(order).map(PhysicalElement::getFileName);
+            if (fileName.isEmpty() || StringUtils.isBlank(fileName.get())) {
+                return List.of();
+            }
+            ret.add(fileName.get());
+        }
+        return ret;
+    }
+
+    /**
+     * Resolves the pdf of the given pages with the decision of the page pdf route of the image API for the same pages: the pdf API must not be
+     * disabled, every page must grant the page pdf privileges, a download ticket that the license requires must be held by the session, and the
+     * pages must fit into the pdf download quota of the record (see {@link PdfRequestFilter#filterForDownloadQuota(String, String, List,
+     * HttpServletRequest)}), which they are counted towards.
+     *
+     * @param pi record identifier
+     * @param fileNames indexed file names of the pages
+     * @param resolver media file resolver that decides access
+     * @param request current request; without request access is denied
+     * @return the resolved page files if the pdf may be delivered; empty otherwise
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if the index query fails
+     * @throws DAOException if the licenses cannot be loaded
+     * @throws IOException if a file cannot be checked
+     * @should grant if every page is granted
+     * @should deny if a page is denied
+     * @should deny unknown or invalid file names
+     * @should deny empty page range
+     * @should deny without request
+     * @should deny without required download ticket
+     * @should pass encoded file names joined with dollar
+     * @should decide with the licenses of the record
+     * @should deny if pdf api is disabled
+     * @should deny if pdf download quota is exhausted
+     */
+    static Optional<ResolvedMediaFile> resolveGrantedPagePdf(String pi, List<String> fileNames, MediaFileResolver resolver,
+            HttpServletRequest request) throws IndexUnreachableException, PresentationException, DAOException, IOException {
+        if (fileNames == null || fileNames.isEmpty() || request == null || DataManager.getInstance().getConfiguration().isPdfApiDisabled()) {
+            return Optional.empty();
+        }
+        StringJoiner rawNames = new StringJoiner("$");
+        fileNames.forEach(name -> rawNames.add(URLEncoder.encode(name, StandardCharsets.UTF_8)));
+        ResolvedMediaFile resolved;
+        try {
+            resolved = resolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_PDF, rawNames.toString(), null, null, AccessContext.of(request)));
+        } catch (InvalidMediaFileNameException | MediaFileNotFoundException e) {
+            return Optional.empty();
+        }
+        if (!resolved.granted()
+                || resolved.access().isDownloadTicketRequired() && !AccessConditionUtils.isHasDownloadTicket(pi, request.getSession(false))) {
+            return Optional.empty();
+        }
+        try {
+            PdfRequestFilter.filterForDownloadQuota(pi, null, resolved.indexedNames(), request);
+        } catch (ServiceNotAllowedException e) {
+            return Optional.empty();
+        }
+        return Optional.of(resolved);
+    }
+
+    /**
+     * Builds the content server request for the pdf of resolved page files, the way the page pdf route of the image API hands them over: the
+     * page files are passed as a list of file uris, so that the content server renders exactly these files in this order, without decoding or
+     * splitting their names.
+     *
+     * @param resolved resolved and granted page files
+     * @param folders folders of the record by content server parameter (<code>imageSource</code>, <code>pdfSource</code>,
+     *            <code>altoSource</code>)
+     * @return the pdf request
+     * @throws URISyntaxException if a folder cannot be converted to a uri
+     * @should render exactly the resolved pages in their order
+     * @should hand over paths with percent hash plus and dollar sign unchanged
+     */
+    static SinglePdfRequest pagePdfRequest(ResolvedMediaFile resolved, Map<String, String> folders) throws URISyntaxException {
+        return new SinglePdfRequest(0L, resolved.paths().stream().map(Path::toUri).toList(), folders);
     }
 
     /**
@@ -4621,5 +4807,14 @@ public class ViewManager implements Serializable {
                 .map(urls -> urls.path(ApiUrls.RECORDS_RECORD, ApiUrls.RECORDS_WEBARCHIVE).params(this.pi).buildURI())
                 .orElse(null);
 
+    }
+
+    /**
+     * Meta tags built for one language.
+     *
+     * @param locale language the tags were built for
+     * @param tags generated tags
+     */
+    private record CachedMetaTags(Locale locale, String tags) implements Serializable {
     }
 }

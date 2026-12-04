@@ -91,6 +91,8 @@ import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.LicenseTypeCache;
 import io.goobi.viewer.model.security.Role;
+import io.goobi.viewer.model.security.clients.ClientApplication;
+import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
 import io.goobi.viewer.model.security.tickets.AccessTicket.AccessTicketType;
 import io.goobi.viewer.model.security.user.IpRange;
@@ -880,7 +882,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void getRecordLicenseTypes_shouldOnlyReturnNonOpenAccessLicenseTypes() throws Exception {
         List<LicenseType> licenseTypes = DataManager.getInstance().getDao().getRecordLicenseTypes();
-        assertEquals(5, licenseTypes.size());
+        assertEquals(6, licenseTypes.size());
         assertEquals(Long.valueOf(1), licenseTypes.get(0).getId());
         assertEquals(Long.valueOf(6), licenseTypes.get(4).getId());
     }
@@ -1527,7 +1529,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         List<LicenseType> ret = DataManager.getInstance().getDao().getLicenseTypes(0, 2, "name", true, null);
         assertEquals(2, ret.size());
         assertEquals(Long.valueOf(6), ret.get(0).getId());
-        assertEquals(Long.valueOf(4), ret.get(1).getId());
+        assertEquals(Long.valueOf(7), ret.get(1).getId());
         // desc
         ret = DataManager.getInstance().getDao().getLicenseTypes(0, 2, "name", false, null);
         assertEquals(2, ret.size());
@@ -2941,6 +2943,7 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void deleteViewerMessagesBefore_shouldDeleteViewerMessagesBeforeDate() throws DAOException {
         IDAO dao = DataManager.getInstance().getDao();
+        long before = dao.getViewerMessageCount(Collections.emptyMap());
 
         ViewerMessage task1 = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
         task1.setMessageId("ID:florian-test:0.0.0");
@@ -2973,11 +2976,11 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         dao.addViewerMessage(task3);
         dao.addViewerMessage(task4);
 
-        assertEquals(4, dao.getViewerMessageCount(Collections.emptyMap()));
+        assertEquals(before + 4, dao.getViewerMessageCount(Collections.emptyMap()));
         int deleted = dao.deleteViewerMessagesBefore(LocalDateTime.of(2023, 1, 3, 11, 00));
         assertEquals(2, deleted);
         assertEquals(null, dao.getViewerMessageByMessageID("ID:florian-test:0.0.0"));
-        assertEquals(2, dao.getViewerMessageCount(Collections.emptyMap()));
+        assertEquals(before + 2, dao.getViewerMessageCount(Collections.emptyMap()));
     }
 
     /**
@@ -3332,5 +3335,33 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
         assertTrue(DataManager.getInstance().getDao().deleteDynamicCollection(byName));
         assertNull(DataManager.getInstance().getDao().getDynamicCollection("test_dyncol"));
         assertEquals(countBefore - 1, DataManager.getInstance().getDao().getAllDynamicCollections().size());
+    }
+
+    /**
+     * @see JPADAO#getClientApplicationCount(AccessStatus, String)
+     * @verifies count clients with given status
+     */
+    @Test
+    void getClientApplicationCount_shouldCountClientsWithGivenStatus() throws Exception {
+        assertEquals(1, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, null));
+        assertEquals(1, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.GRANTED, null));
+        assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.DENIED, null));
+    }
+
+    /**
+     * @see JPADAO#getClientApplicationCount(AccessStatus, String)
+     * @verifies count clients with given status and ip
+     */
+    @Test
+    void getClientApplicationCount_shouldCountClientsWithGivenStatusAndIp() throws Exception {
+        ClientApplication client = new ClientApplication("544e5273574c37fc");
+        client.setAccessStatus(AccessStatus.REQUESTED);
+        client.setClientIp("192.168.1.10");
+        assertNotNull(DataManager.getInstance().getDao().saveClientApplication(client));
+
+        assertEquals(1, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, "192.168.1.10"));
+        assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, "192.168.1.11"));
+        assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.GRANTED, "192.168.1.10"));
+        assertEquals(2, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, null));
     }
 }

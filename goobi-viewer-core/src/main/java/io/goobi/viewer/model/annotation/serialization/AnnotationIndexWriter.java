@@ -29,10 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrInputDocument;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import de.intranda.api.annotation.wa.WebAnnotation;
 import de.intranda.api.annotation.wa.index.AnnotationIndexDocumentBuilder;
@@ -46,12 +46,12 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 
 /**
- * Writes and deletes ANNOTATION documents in the search index. The target context (record, page, access conditions) is loaded from the index the
- * same way the indexer assigns it, so that viewer and indexer create identical documents.
+ * Writes and deletes ANNOTATION documents in the search index. The target context (record, page, access conditions) is loaded from the index the same
+ * way the indexer assigns it, so that viewer and indexer create identical documents.
  */
 public class AnnotationIndexWriter {
 
-    private static final Logger logger = LoggerFactory.getLogger(AnnotationIndexWriter.class);
+    private static final Logger logger = LogManager.getLogger(AnnotationIndexWriter.class);
 
     private static final String FIELD_GROUPID_WILDCARD = SolrConstants.PREFIX_GROUPID + "*";
 

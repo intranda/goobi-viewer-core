@@ -628,7 +628,7 @@ public abstract class AbstractBuilder {
         String useBaseCollectionName = baseCollectionName;
         if (StringUtils.isNotBlank(useBaseCollectionName)) {
             useBaseCollectionName = StringTools.encodeUrl(useBaseCollectionName);
-            urlString = this.urls.path(COLLECTIONS, COLLECTIONS_COLLECTION).params(collectionField, useBaseCollectionName).build();
+            urlString = this.urls.path(COLLECTIONS, COLLECTIONS_COLLECTION).paramsEncoded(collectionField, useBaseCollectionName).build();
         } else {
             urlString = this.urls.path(COLLECTIONS).params(collectionField).build();
         }

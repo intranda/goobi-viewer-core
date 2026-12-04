@@ -212,7 +212,7 @@ riot.tag2('adminmediaupload', '<div class="admin-cms-media__upload-wrapper"><div
                 }
             };
 
-            return fetch(this.opts.postUrl + this.files[i].name, {
+            return fetch(this.opts.postUrl + encodeURIComponent(this.files[i].name), {
                 method: "HEAD",
                 redirect: 'follow'
             })
@@ -1019,42 +1019,23 @@ this.on("updated", () => {
 this.initSlider = function() {
 	let options = {
 			range: true,
-			isRTL: this.rtl,
 			min: 0,
 			max: this.yearList.length - 1,
-			values: [ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ],
+			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
 			slide: ( event, ui ) => {
+				let range = this.convertRange( ui.values );
+				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );
+				$( this.refs.inputEnd ).val( this.yearList[ range[ 1 ] ] );
 
-				$( this.refs.inputStart ).val( this.yearList[ ui.values[ 0 ] ] );
-				$( this.refs.inputEnd ).val( this.yearList[ ui.values[ 1 ] ] );
+    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
 
-				if (this.rtl) {
-
-					if ( ui.values[ 0 ] == ui.values[ 1 ] ) {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-right', '0px');
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '-10px');
-		        	}	else {
-		        		$(this.refs.slider).find( ".ui-slider-handle" ).last().css('margin-left', '0px');
-					}
-
-					$(this.refs.slider).find( ".ui-slider-handle" ).first().css('margin-left', '-10px');
-
-				}
-				else {
-
-	    			this.$getLastHandle().css('margin-left', -1 * this.$getLastHandle().width() * ( ui.values[ 1 ] / this.$getSlider().slider('option', 'max')));
-
-	    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
-
-				}
+    			this.$getFirstHandle().css('margin-left', -1 * this.$getFirstHandle().width() * ( ui.values[ 0 ] / this.$getSlider().slider('option', 'max')));
 
 			},
 			change: ( event, ui ) => {
-				var startDate = parseInt( $( this.refs.inputStart ).val() );
-				var endDate = parseInt( $( this.refs.inputEnd ).val() );
-
-				startDate =  this.yearList[ui.values[0]];
-				endDate =  this.yearList[ui.values[1]];
+				let range = this.convertRange( ui.values );
+				var startDate =  this.yearList[range[0]];
+				var endDate =  this.yearList[range[1]];
 
 				if(endDate >= startDate) {
 
@@ -1074,22 +1055,8 @@ this.initSlider = function() {
 
 this.setHandlePositions = function() {
 
-	let firstHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:first" ).css('left') );
-	let lastHandlePos = parseInt( $(this.refs.slider).find(".ui-slider-handle:last" ).css('left') );
-
-	if (this.rtl) {
-
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', '-10px');
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '0px');
-
-    	if ( firstHandlePos == lastHandlePos ) {
-    		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', '-10px');
-    	}
-
-	} else {
-		$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
-		$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
-	}
+	$(this.refs.slider).find(".ui-slider-handle" ).last().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).last().width() * ($(this.refs.slider).slider( "values", 1 ) / $(this.refs.slider).slider('option', 'max')));
+	$(this.refs.slider).find(".ui-slider-handle" ).first().css('margin-left', -1 * $(this.refs.slider).find(".ui-slider-handle" ).first().width() * ($(this.refs.slider).slider( "values", 0 ) / $(this.refs.slider).slider('option', 'max')));
 }.bind(this)
 
 this.initChangeEvents = function() {
@@ -1099,7 +1066,7 @@ this.initChangeEvents = function() {
       if(!isNaN(value)) {
           let yearIndex = this.getClosestYearIndexAbove(value, this.yearList);
 
-          $(this.refs.slider).slider( "values", 0, yearIndex );
+          this.setRangeBound( 0, yearIndex );
       }
   })
   $(this.refs.inputEnd).on("change", (event) => {
@@ -1107,9 +1074,20 @@ this.initChangeEvents = function() {
       if(!isNaN(value)) {
           let yearIndex = this.getClosestYearIndexBelow(value, this.yearList);
 
-          $(this.refs.slider).slider( "values", 1, yearIndex );
+          this.setRangeBound( 1, yearIndex );
       }
   })
+}.bind(this)
+
+this.convertRange = function(values) {
+	return viewerJS.helper.mirrorRangeForRtl(values, 0, this.yearList.length - 1, this.rtl);
+}.bind(this)
+
+this.setRangeBound = function(bound, yearIndex) {
+	let range = this.convertRange( $(this.refs.slider).slider( "values" ) );
+	range[ bound ] = yearIndex;
+	let handleIndex = this.rtl ? 1 - bound : bound;
+	$(this.refs.slider).slider( "values", handleIndex, this.convertRange( range )[ handleIndex ] );
 }.bind(this)
 
 this.getClosestYearIndexAbove = function(value, years) {
@@ -1576,7 +1554,7 @@ riot.tag2('external-resource-download', '<div class="download-external-resource_
 
 });
 
-riot.tag2('fsthumbnailimage', '<div class="fullscreen__view-image-thumb-preloader" if="{preloader}"></div><img ref="image" alt="Thumbnail Image">', '', '', function(opts) {
+riot.tag2('fsthumbnailimage', '<div class="fullscreen__view-image-thumb-preloader" if="{preloader}"></div><img ref="image" alt="{opts.thumbnail.label}">', '', '', function(opts) {
     	this.preloader = false;
 
     	this.on('mount', function() {
@@ -1809,6 +1787,45 @@ this.initArea = function(layer, shape) {
     this.onLayerDrawn({layer: feature});
 }.bind(this)
 
+this.translateDrawTools = function(container) {
+    let shapes = ["polygon", "rectangle", "circle"];
+    let keys = shapes.map(shape => "maps__draw_" + shape).concat(["maps__draw_hint_start", "maps__draw_hint_polygon_start", "maps__draw_hint_polygon_next", "maps__draw_hint_polygon_end", "maps__draw_hint_release", "maps__draw_finish", "maps__draw_undo", "maps__search_in_view", "cancel"]);
+    viewerJS.translator.addTranslations(keys).then(() => {
+        let translate = key => viewerJS.translator.translate(key);
+        if(this.viewAreaButton) {
+            this.viewAreaButton.setAttribute("title", translate("maps__search_in_view"));
+            this.viewAreaButton.setAttribute("aria-label", translate("maps__search_in_view"));
+        }
+        shapes.forEach(shape => {
+            let button = container.querySelector(".leaflet-draw-draw-" + shape);
+            if(button) {
+                button.setAttribute("title", translate("maps__draw_" + shape));
+                let hidden = button.querySelector(".sr-only");
+                if(hidden) {
+                    hidden.textContent = translate("maps__draw_" + shape);
+                }
+            }
+        });
+        let local = L.drawLocal.draw;
+        local.toolbar.actions.title = local.toolbar.actions.text = translate("cancel");
+        local.toolbar.finish.title = local.toolbar.finish.text = translate("maps__draw_finish");
+        local.toolbar.undo.title = local.toolbar.undo.text = translate("maps__draw_undo");
+        local.handlers.circle.tooltip.start = local.handlers.rectangle.tooltip.start = translate("maps__draw_hint_start");
+        local.handlers.simpleshape.tooltip.end = translate("maps__draw_hint_release");
+        local.handlers.polygon.tooltip.start = translate("maps__draw_hint_polygon_start");
+        let modes = this.drawControl?._toolbars?.draw?._modes || {};
+        ["rectangle", "circle"].forEach(shape => {
+            let handler = modes[shape]?.handler;
+            if(handler) {
+                handler._initialLabelText = translate("maps__draw_hint_start");
+                handler._endLabelText = translate("maps__draw_hint_release");
+            }
+        });
+        local.handlers.polygon.tooltip.cont = translate("maps__draw_hint_polygon_next");
+        local.handlers.polygon.tooltip.end = translate("maps__draw_hint_polygon_end");
+    });
+}.bind(this)
+
 this.initMapDraw = function(geomap, drawLayer) {
 
     let drawnItems = new L.FeatureGroup();
@@ -1839,6 +1856,10 @@ this.initMapDraw = function(geomap, drawLayer) {
     });
 
     geomap.map.addControl(drawControl);
+    this.drawControl = drawControl;
+    geomap.enableKeyboardEditing();
+    this.initViewAreaControl(geomap);
+    this.translateDrawTools(geomap.map.getContainer());
 
     let edited = new rxjs.Subject();
     edited.pipe(rxjs.operators.debounceTime(300)).subscribe(e => this.onLayerEdited(e));
@@ -1859,11 +1880,35 @@ this.initMapDraw = function(geomap, drawLayer) {
     return drawnItems;
 }.bind(this)
 
+this.initViewAreaControl = function(geomap) {
+    let control = L.control({position: "topleft"});
+    control.onAdd = () => {
+        let bar = L.DomUtil.create("div", "leaflet-bar geo-map__view-area");
+        this.viewAreaButton = L.DomUtil.create("a", "geo-map__view-area-button", bar);
+        this.viewAreaButton.href = "#";
+        this.viewAreaButton.setAttribute("role", "button");
+        L.DomEvent.disableClickPropagation(bar);
+        L.DomEvent.on(this.viewAreaButton, "click", event => {
+            L.DomEvent.preventDefault(event);
+            this.searchInMapView();
+        });
+        return bar;
+    };
+    control.addTo(geomap.map);
+}.bind(this)
+
+this.searchInMapView = function() {
+    this.onLayerDeleted();
+    let bounds = this.geoMap.map.getBounds().pad(-0.05);
+    this.onLayerDrawn({layer: new L.Rectangle(bounds, this.drawLayer.config.style)});
+}.bind(this)
+
 this.onLayerDeleted = function(e) {
     if(this.searchLayer) {
         if(this.drawnItems) {
         	this.drawnItems.removeLayer(this.searchLayer);
         }
+        this.searchLayer.remove();
         this.searchLayer = undefined;
     }
     this.notifyFeatureSet(undefined);
@@ -2177,7 +2222,7 @@ riot.tag2('imagefilters', '<div class="imagefilters__filter-list"><div class="im
 		}.bind(this)
 
 });
-riot.tag2('imagepaginator', '<virtual if="{opts.enablePageNavigation}"><li if="{opts.numPages > 2}" class="image-controls__action {opts.rtl ? \'end\' : \'start\'} {isFirstPage() ? \'inactive\' : \'\'}"><a if="{!isFirstPage() && !isSequenceMode(opts.firstPageNumber)}" data-target="paginatorFirstPage" href="{getPageUrl(opts.firstPageNumber)}" title="{msg.firstImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="firstImageLabel"><virtual if="{!opts.rtl}"><yield from="first-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="last-page"></yield></virtual><span id="firstImageLabel" class="labeltext">{msg.firstImage}</span></a><button if="{!isFirstPage() && isSequenceMode(opts.firstPageNumber)}" data-target="paginatorFirstPage" onclick="{gotoFirstPage}" type="button" title="{msg.firstImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="firstImageLabel"><virtual if="{!opts.rtl}"><yield from="first-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="last-page"></yield></virtual><span id="firstImageLabel" class="labeltext">{msg.firstImage}</span></button><span if="{isFirstPage()}"><virtual if="{!opts.rtl}"><yield from="first-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="last-page"></yield></virtual></span></li><virtual each="{step in opts.navigationSteps.slice().reverse()}" if="{opts.numPages > step}"><li class="image-controls__action page-browse prev {getPageNumberMinus(step) < opts.firstPageNumber ? \'inactive\' : \'\'}"><a if="{getPageNumberMinus(step) >= opts.firstPageNumber && !isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" href="{getPageUrl(getPageNumberMinus(step))}" title="{step + ⁗ ⁗ + msg.stepBack}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">-{step}</virtual><virtual if="{opts.rtl && step > 1}">+{step}</virtual><span id="imageLabel-back-{step}" class="labeltext">{step + msg.stepBack}</span></a><button if="{getPageNumberMinus(step) >= opts.firstPageNumber && isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" onclick="{navigateBack}" type="button" title="{step + ⁗ ⁗ + msg.stepBack}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">-{step}</virtual><virtual if="{opts.rtl && step > 1}">+{step}</virtual><span id="imageLabel-back-{step}" class="labeltext">{step} {msg.stepBack}</span></button><span if="{getPageNumberMinus(step) < opts.firstPageNumber}"><virtual if="{!opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">-{step}</virtual><virtual if="{opts.rtl && step > 1}">+{step}</virtual></span></li></virtual><li if="{opts.showDropdown}" class="image-controls__action select"><div class="custom-control custom-control--select"><select ref="dropdown" id="pageDropdown" aria-label="{msg.aria_label__select_page}" onchange="{changeDropdownValue}"><option each="{item in opts.pageList}" riot-value="{item.value}" title="{item.description ? item.description : item.label}">{item.label}</option></select></div></li><virtual each="{step in opts.navigationSteps}" if="{opts.numPages > step}"><li class="image-controls__action page-browse next {getPageNumberPlus(step) > opts.lastPageNumber ? \'inactive\' : \'\'}"><a if="{getPageNumberPlus(step) <= opts.lastPageNumber && !isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" href="{getPageUrl(getPageNumberPlus(step))}" title="{step + ⁗ ⁗ + msg.stepForward}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">+{step}</virtual><virtual if="{opts.rtl && step > 1}">-{step}</virtual><span id="imageLabel-forward-{step}" class="labeltext">{step} {msg.stepForward}</span></a><button if="{getPageNumberPlus(step) <= opts.lastPageNumber && isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" onclick="{navigateForward}" type="button" title="{step + ⁗ ⁗ + msg.stepForward}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">+{step}</virtual><virtual if="{opts.rtl && step > 1}">-{step}</virtual><span id="imageLabel-forward-{step}" class="labeltext">{step} {msg.stepForward}</span></button><span if="{getPageNumberPlus(step) > opts.lastPageNumber}"><virtual if="{!opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">+{step}</virtual><virtual if="{opts.rtl && step > 1}">-{step}</virtual></span></li></virtual><li if="{opts.numPages > 2}" class="image-controls__action {opts.rtl ? \'start\' : \'end\'} {isLastPage() ? \'inactive\' : \'\'}"><a if="{!isLastPage() && !isSequenceMode(opts.lastPageNumber)}" data-target="paginatorLastPage" href="{getPageUrl(opts.lastPageNumber)}" title="{msg.lastImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="lastImageLabel"><virtual if="{!opts.rtl}"><yield from="last-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="first-page"></yield></virtual><span id="lastImageLabel" class="labeltext">{msg.lastImage}</span></a><button if="{!isLastPage() && isSequenceMode(opts.lastPageNumber)}" data-target="paginatorLastPage" onclick="{gotoLastPage}" type="button" title="{msg.lastImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="lastImageLabel"><virtual if="{!opts.rtl}"><yield from="last-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="first-page"></yield></virtual><span id="lastImageLabel" class="labeltext">{msg.lastImage}</span></button><span if="{isLastPage()}"><virtual if="{!opts.rtl}"><yield from="last-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="first-page"></yield></virtual></span></li></virtual>', '', '', function(opts) {
+riot.tag2('imagepaginator', '<virtual if="{opts.enablePageNavigation}"><li if="{opts.numPages > 2}" class="image-controls__action {opts.rtl ? \'end\' : \'start\'} {isFirstPage() ? \'inactive\' : \'\'}"><a if="{!isFirstPage() && !isSequenceMode(opts.firstPageNumber)}" data-target="paginatorFirstPage" href="{getPageUrl(opts.firstPageNumber)}" title="{msg.firstImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="firstImageLabel"><virtual if="{!opts.rtl}"><yield from="first-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="last-page"></yield></virtual><span id="firstImageLabel" class="labeltext">{msg.firstImage}</span></a><button if="{!isFirstPage() && isSequenceMode(opts.firstPageNumber)}" data-target="paginatorFirstPage" onclick="{gotoFirstPage}" type="button" title="{msg.firstImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="firstImageLabel"><virtual if="{!opts.rtl}"><yield from="first-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="last-page"></yield></virtual><span id="firstImageLabel" class="labeltext">{msg.firstImage}</span></button><span if="{isFirstPage()}" role="button" aria-disabled="true" aria-label="{msg.firstImage}"><virtual if="{!opts.rtl}"><yield from="first-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="last-page"></yield></virtual></span></li><virtual each="{step in opts.navigationSteps.slice().reverse()}" if="{opts.numPages > step}"><li class="image-controls__action page-browse prev {getPageNumberMinus(step) < opts.firstPageNumber ? \'inactive\' : \'\'}"><a if="{getPageNumberMinus(step) >= opts.firstPageNumber && !isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" href="{getPageUrl(getPageNumberMinus(step))}" title="{getStepLabel(step, false)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">-{step}</virtual><virtual if="{opts.rtl && step > 1}">+{step}</virtual><span id="imageLabel-back-{step}" class="labeltext">{getStepLabel(step, false)}</span></a><button if="{getPageNumberMinus(step) >= opts.firstPageNumber && isSequenceMode(getPageNumberMinus(step))}" data-target="paginatorPrevPage" onclick="{navigateBack}" type="button" title="{getStepLabel(step, false)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-back-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">-{step}</virtual><virtual if="{opts.rtl && step > 1}">+{step}</virtual><span id="imageLabel-back-{step}" class="labeltext">{getStepLabel(step, false)}</span></button><span if="{getPageNumberMinus(step) < opts.firstPageNumber}" role="button" aria-disabled="true" aria-label="{getStepLabel(step, false)}"><virtual if="{!opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">-{step}</virtual><virtual if="{opts.rtl && step > 1}">+{step}</virtual></span></li></virtual><li if="{opts.showDropdown}" class="image-controls__action select"><div class="custom-control custom-control--select"><select ref="dropdown" id="pageDropdown" data-change-on-confirm aria-label="{msg.aria_label__select_page}" onchange="{changeDropdownValue}"><option each="{item in opts.pageList}" riot-value="{item.value}" title="{item.description ? item.description : item.label}">{item.label}</option></select></div></li><virtual each="{step in opts.navigationSteps}" if="{opts.numPages > step}"><li class="image-controls__action page-browse next {getPageNumberPlus(step) > opts.lastPageNumber ? \'inactive\' : \'\'}"><a if="{getPageNumberPlus(step) <= opts.lastPageNumber && !isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" href="{getPageUrl(getPageNumberPlus(step))}" title="{getStepLabel(step, true)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">+{step}</virtual><virtual if="{opts.rtl && step > 1}">-{step}</virtual><span id="imageLabel-forward-{step}" class="labeltext">{getStepLabel(step, true)}</span></a><button if="{getPageNumberPlus(step) <= opts.lastPageNumber && isSequenceMode(getPageNumberPlus(step))}" data-target="paginatorNextPage" onclick="{navigateForward}" type="button" title="{getStepLabel(step, true)}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="imageLabel-forward-{step}"><virtual if="{!opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">+{step}</virtual><virtual if="{opts.rtl && step > 1}">-{step}</virtual><span id="imageLabel-forward-{step}" class="labeltext">{getStepLabel(step, true)}</span></button><span if="{getPageNumberPlus(step) > opts.lastPageNumber}" role="button" aria-disabled="true" aria-label="{getStepLabel(step, true)}"><virtual if="{!opts.rtl && step == 1}"><yield from="next-page"></yield></virtual><virtual if="{opts.rtl && step == 1}"><yield from="prev-page"></yield></virtual><virtual if="{!opts.rtl && step > 1}">+{step}</virtual><virtual if="{opts.rtl && step > 1}">-{step}</virtual></span></li></virtual><li if="{opts.numPages > 2}" class="image-controls__action {opts.rtl ? \'start\' : \'end\'} {isLastPage() ? \'inactive\' : \'\'}"><a if="{!isLastPage() && !isSequenceMode(opts.lastPageNumber)}" data-target="paginatorLastPage" href="{getPageUrl(opts.lastPageNumber)}" title="{msg.lastImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="lastImageLabel"><virtual if="{!opts.rtl}"><yield from="last-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="first-page"></yield></virtual><span id="lastImageLabel" class="labeltext">{msg.lastImage}</span></a><button if="{!isLastPage() && isSequenceMode(opts.lastPageNumber)}" data-target="paginatorLastPage" onclick="{gotoLastPage}" type="button" title="{msg.lastImage}" data-toggle="tooltip" data-placement="{opts.tooltipPlacement}" aria-labelledby="lastImageLabel"><virtual if="{!opts.rtl}"><yield from="last-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="first-page"></yield></virtual><span id="lastImageLabel" class="labeltext">{msg.lastImage}</span></button><span if="{isLastPage()}" role="button" aria-disabled="true" aria-label="{msg.lastImage}"><virtual if="{!opts.rtl}"><yield from="last-page"></yield></virtual><virtual if="{opts.rtl}"><yield from="first-page"></yield></virtual></span></li></virtual>', '', '', function(opts) {
 
         this.currentPageNumbers = [0];
         this.msg = {};
@@ -2215,6 +2260,13 @@ riot.tag2('imagepaginator', '<virtual if="{opts.enablePageNavigation}"><li if="{
         	} else {
         		return this.currentPageNumbers[0] - step;
         	}
+        }.bind(this)
+
+        this.getStepLabel = function(step, forward) {
+            if (step === 1) {
+                return forward ? this.msg.nextImage : this.msg.prevImage;
+            }
+            return `${step} ${forward ? this.msg.stepForward : this.msg.stepBack}`;
         }.bind(this)
 
         this.getPageNumberPlus = function(step) {
@@ -2391,11 +2443,12 @@ riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__languag
 
 
 
-riot.tag2('modal', '<div class="modal fade {modalClass}" id="{modalId}" tabindex="-1" ref="modal" role="dialog" aria-labelledby="{modalTitle}" aria-hidden="true"><div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content"><div class="modal-header"><h1 class="modal-title">{modalTitle}</h1><button class="fancy-close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">x</span></button></div><div class="modal-body"><yield from="body"></yield></div><div class="modal-right"><yield from="right"></yield></div><div class="modal-footer"><yield from="footer"></yield></div></div></div><div class="alt-backdrop"></div></div>', '', '', function(opts) {
+riot.tag2('modal', '<div class="modal fade {modalClass}" id="{modalId}" tabindex="-1" ref="modal" role="dialog" aria-labelledby="{modalId}-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content"><div class="modal-header"><h2 id="{modalId}-title" class="modal-title">{modalTitle}</h2><button class="fancy-close" data-dismiss="modal" aria-label="{closeLabel}"><span aria-hidden="true">x</span></button></div><div class="modal-body"><yield from="body"></yield></div><div class="modal-right"><yield from="right"></yield></div><div class="modal-footer"><yield from="footer"></yield></div></div></div><div class="alt-backdrop"></div></div>', '', '', function(opts) {
 
     this.modalClass = this.opts.styleclass ? this.opts.styleclass : "";
     this.modalId = this.opts.modalid;
     this.modalTitle = this.opts.title;
+    this.closeLabel = this.opts.closelabel || 'Close';
 
 	this.on("mount", () => {
 
@@ -2991,7 +3044,7 @@ riot.tag2('subcollection', '<ul if="{collection.members && collection.members.le
 
 
 
-riot.tag2('thumbnails', '<div ref="thumb" class="thumbnails-image-wrapper {this.opts.index == index ? \'selected\' : \'\'} {getPageStatus(index)}" each="{canvas, index in thumbnails}"><a class="thumbnails-image-link" href="{getLink(canvas)}" aria-label="{getAriaLabel(canvas, index)}" aria-current="{this.opts.index == index ? \'page\' : undefined}" tabindex="{needsKeyboardFocus(canvas) ? \'0\' : undefined}" role="{needsKeyboardFocus(canvas) ? \'link\' : undefined}" onclick="{handleClickOnImage}" onkeydown="{handleKeydownOnImage}"><img class="thumbnails-image" alt="" riot-src="{getImage(canvas)}" loading="lazy" data-viewer-thumbnail="thumbnail"><div class="thumbnails-image-overlay"><div class="thumbnails-label">{getValue(canvas.label)}</div></div></a></div>', '', '', function(opts) {
+riot.tag2('thumbnails', '<div ref="thumb" class="thumbnails-image-wrapper {this.opts.index == index ? \'selected\' : \'\'} {getPageStatus(index)}" role="{this.opts.list ? \'listitem\' : undefined}" each="{canvas, index in thumbnails}"><a class="thumbnails-image-link" href="{getLink(canvas)}" aria-label="{getAriaLabel(canvas, index)}" aria-current="{this.opts.index == index ? \'page\' : undefined}" tabindex="{needsKeyboardFocus(canvas) ? \'0\' : undefined}" role="{needsKeyboardFocus(canvas) ? \'link\' : undefined}" onclick="{handleClickOnImage}" onkeydown="{handleKeydownOnImage}"><img class="thumbnails-image" alt="" riot-src="{getImage(canvas)}" loading="lazy" data-viewer-thumbnail="thumbnail"><div class="thumbnails-image-overlay"><div class="thumbnails-label">{getValue(canvas.label)}</div></div></a></div><div ref="sentinel" class="thumbnails-sentinel" if="{hasMoreThumbnails()}" aria-hidden="true"></div>', '', '', function(opts) {
 
 this.thumbnails = [];
 this._debug = false;
@@ -3004,7 +3057,13 @@ this.on("mount", () => {
 	if(this.opts.index === undefined) {
 		this.opts.index = 0;
 	}
-
+	if(this.opts.list) {
+		this.root.setAttribute("role", "list");
+	}
+	if(this.getBatchSize()) {
+		this.focusInListener = event => this.handleFocusIn(event);
+		this.root.addEventListener("focusin", this.focusInListener);
+	}
 	let source = opts.source;
 	if(viewerJS.isString(source)) {
 		fetch(source)
@@ -3024,10 +3083,18 @@ this.on("updated", () => {
 	if(activeThumb) {
 		activeThumb.scrollIntoView({block: "end", behavior: "smooth"});
 	}
-
-	window.viewerJS?.thumbnailLoader?.loadAll();
+	this.registerThumbnails();
+	this.observeSentinel();
 	if(this.opts.onload) {
 	    this.opts.onload();
+	}
+});
+this.on("unmount", () => {
+	if(this.sentinelObserver) {
+		this.sentinelObserver.disconnect();
+	}
+	if(this.focusInListener) {
+		this.root.removeEventListener("focusin", this.focusInListener);
 	}
 });
 
@@ -3067,9 +3134,71 @@ this.addThumbnail = function(item) {
 
 this.createThumbnails = function(items) {
     if(this._debug)console.log("creating thumbnails from ", items);
-
-	this.thumbnails = items;
+	let batchSize = this.getBatchSize();
+	this.allThumbnails = items;
+	this.thumbnails = batchSize ? items.slice(0, batchSize) : items;
 	this.update();
+}.bind(this)
+
+this.getBatchSize = function() {
+	let batchSize = Number(this.opts.batchsize);
+	return batchSize > 0 && typeof IntersectionObserver !== "undefined" ? batchSize : 0;
+}.bind(this)
+
+this.hasMoreThumbnails = function() {
+	return this.allThumbnails !== undefined && this.thumbnails.length < this.allThumbnails.length;
+}.bind(this)
+
+this.loadNextBatch = function() {
+	if(this.hasMoreThumbnails()) {
+		this.thumbnails = this.allThumbnails.slice(0, this.thumbnails.length + this.getBatchSize());
+		this.update();
+	}
+}.bind(this)
+
+this.observeSentinel = function() {
+	if(!this.getBatchSize()) {
+		return;
+	}
+	let root = this.getScrollRoot();
+	if(!this.sentinelObserver || this.sentinelObserver.root !== root) {
+		if(this.sentinelObserver) {
+			this.sentinelObserver.disconnect();
+		}
+		this.sentinelObserver = new IntersectionObserver(entries => {
+			if(entries.some(entry => entry.isIntersecting)) {
+				this.loadNextBatch();
+			}
+		}, { root: root, rootMargin: "0px 0px 200px 0px" });
+	}
+	this.sentinelObserver.disconnect();
+	if(this.refs.sentinel) {
+		this.sentinelObserver.observe(this.refs.sentinel);
+	}
+}.bind(this)
+
+this.handleFocusIn = function(event) {
+	let wrappers = this.root.querySelectorAll(".thumbnails-image-wrapper");
+	let last = wrappers[wrappers.length - 1];
+	if(last && last.contains(event.target)) {
+		this.loadNextBatch();
+	}
+}.bind(this)
+
+this.getScrollRoot = function() {
+	let overflowY = getComputedStyle(this.root).overflowY;
+	return overflowY === "auto" || overflowY === "scroll" ? this.root : null;
+}.bind(this)
+
+this.registerThumbnails = function() {
+	let loader = window.viewerJS?.thumbnailLoader;
+	if(!loader) {
+		return;
+	}
+	this.root.querySelectorAll("img[data-viewer-thumbnail]:not([data-thumbnail-registered])").forEach(img => {
+		img.setAttribute("data-thumbnail-registered", "");
+		loader.load(img);
+	});
 }.bind(this)
 
 this.getFirstCanvas = function(range, overwriteLabel) {
@@ -3115,10 +3244,11 @@ this.getValue = function(value) {
 this.getAriaLabel = function(canvas, index) {
 	let label = this.getValue(canvas.label);
 	label = typeof label === "string" ? label.trim() : "";
-	if(label) {
+	let hasDigit = /\p{N}/u.test(label);
+	if(/\p{L}/u.test(label) || (hasDigit && this.type === "structures")) {
 		return label;
 	}
-	let pageNumber = String(index + 1);
+	let pageNumber = hasDigit ? label : String(index + 1);
 	return this.opts.msg && this.opts.msg.page ? this.opts.msg.page + " " + pageNumber : pageNumber;
 }.bind(this)
 
@@ -3205,7 +3335,7 @@ this.getPageStatus = function(index) {
 }.bind(this)
 
 });
-riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematrix__loader" ref="loader"><img if="{loading}" riot-src="{opts.contextPath}resources/images/infinity_loader.svg" class="img-fluid" alt="Timematrix Loader"></span></div><div class="timematrix__selection"><div id="locateTimematrix"><div class="timematrix__bar"><div class="timematrix__period"><span>{translate(⁗timematrix__timePeriod⁗)}:</span>&#xA0; <input tabindex="0" aria-label="{translate(\'aria_label__timeline_period_start\')}" class="timematrix__selectionRangeInput" ref="inputStartYear" riot-value="{this.startYear}" maxlength="4"> &#xA0;<span>-</span>&#xA0; <input tabindex="0" aria-label="{translate(\'aria_label__timeline_period_end\')}" class="timematrix__selectionRangeInput" ref="inputEndYear" riot-value="{this.endYear}" maxlength="4"></div><div class="timematrix__hitsForm"><div class="timematrix__hitsInput"><span>{translate(⁗timematrix__maxResults⁗)}: &#xA0;</span><input onchange="{updateHitsPerPage}" type="text" id="hitsPerPage" class="hitsPerPage" name="hitsPerPage" riot-value="{this.maxHits}" placeholder="" maxlength="5" aria-label="{translate(\'aria_label__timeline_hits\')}"></div></div></div><div id="slider-range" ref="sliderRange"></div><button type="submit" ref="setTimematrix" class="btn btn--full setTimematrix">{translate(⁗timematrix__calculate⁗)}</button></div></div><div class="timematrix__objects"><label if="{!loading && manifests.length == 0}">{translate(⁗hitsZero⁗)}</label><div each="{manifest in manifests}" class="timematrix__content"><div class="timematrix__img"><a href="{getViewerUrl(manifest)}"><img ref="image" riot-src="{getImageUrl(manifest)}" class="timematrix__image" data-viewer-thumbnail="thumbnail" alt="" aria-hidden="true" data-viewer-access-denied-url="{getAccessDeniedThumbnailUrl(manifest)}" onload="$(this).parents(\'.timematrix__img\').css(\'background\', \'transparent\')"><div class="timematrix__text"><p if="{hasTitle(manifest)}" name="timetext" class="timetext">{getDisplayTitle(manifest)}</p></div></a></div></div></div>', '', '', function(opts) {
+riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematrix__loader" ref="loader"><img if="{loading}" riot-src="{opts.contextPath}resources/images/infinity_loader.svg" class="img-fluid" alt=""></span></div><div class="timematrix__selection"><div id="locateTimematrix"><div class="timematrix__bar"><div class="timematrix__period"><span>{translate(⁗timematrix__timePeriod⁗)}:</span>&#xA0; <input tabindex="-1" readonly aria-label="{translate(\'aria_label__timeline_period_start\')}" class="timematrix__selectionRangeInput" ref="inputStartYear" riot-value="{this.startYear}" maxlength="4"> &#xA0;<span>-</span>&#xA0; <input tabindex="-1" readonly aria-label="{translate(\'aria_label__timeline_period_end\')}" class="timematrix__selectionRangeInput" ref="inputEndYear" riot-value="{this.endYear}" maxlength="4"></div><div class="timematrix__hitsForm"><div class="timematrix__hitsInput"><span>{translate(⁗timematrix__maxResults⁗)}: &#xA0;</span><input onchange="{updateHitsPerPage}" type="text" id="hitsPerPage" class="hitsPerPage" name="hitsPerPage" riot-value="{this.maxHits}" placeholder="" maxlength="5" aria-label="{translate(\'aria_label__timeline_hits\')}"></div></div></div><div id="slider-range" ref="sliderRange"></div><button type="submit" ref="setTimematrix" class="btn btn--full setTimematrix">{translate(⁗timematrix__calculate⁗)}</button></div></div><div class="timematrix__objects"><label if="{!loading && manifests.length == 0}">{translate(⁗hitsZero⁗)}</label><div each="{manifest in manifests}" class="timematrix__content"><div class="timematrix__img"><a href="{getViewerUrl(manifest)}" onmouseenter="{showFullTitle}"><img ref="image" riot-src="{getImageUrl(manifest)}" class="timematrix__image" data-viewer-thumbnail="thumbnail" alt="" aria-hidden="true" data-viewer-access-denied-url="{getAccessDeniedThumbnailUrl(manifest)}" onload="$(this).parents(\'.timematrix__img\').css(\'background\', \'transparent\')"><div class="timematrix__text"><p if="{hasTitle(manifest)}" name="timetext" class="timetext">{getDisplayTitle(manifest)}</p></div></a></div></div></div>', '', '', function(opts) {
 		this.manifests = [];
 		this.loading = true;
 
@@ -3294,6 +3424,54 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	    		}
 	    }.bind(this)
 
+	    this.showFullTitle = function(event) {
+	        event.preventUpdate = true;
+	        let link = event.currentTarget;
+	        let text = link.querySelector(".timetext");
+	        if(text && text.scrollHeight > text.clientHeight + 1) {
+	            link.setAttribute("title", text.textContent);
+	        } else {
+	            link.removeAttribute("title");
+	        }
+	    }.bind(this)
+
+	    this.dismissTitles = function(event) {
+	        if(event.key !== "Escape") {
+	            return;
+	        }
+	        let focused = document.activeElement ? document.activeElement.closest(".timematrix__img") : null;
+	        let hovered = this.root.querySelector(".timematrix__img:hover");
+	        new Set([focused, hovered]).forEach(tile => {
+	            if(!tile || !this.root.contains(tile) || tile.classList.contains("-dismissed")) {
+	                return;
+	            }
+	            let restore = leave => {
+	                let stillFocused = leave.type === "mouseleave" && tile.contains(document.activeElement);
+	                let stillHovered = leave.type === "focusout" && tile.matches(":hover");
+	                if(stillFocused || stillHovered) {
+	                    return;
+	                }
+	                tile.classList.remove("-dismissed");
+	                tile.removeEventListener("mouseleave", restore);
+	                tile.removeEventListener("focusout", restore);
+	            };
+	            tile.classList.add("-dismissed");
+	            tile.addEventListener("mouseleave", restore);
+	            tile.addEventListener("focusout", restore);
+	        });
+	    }.bind(this)
+
+	    this.bindDismissKey = function() {
+	        document.addEventListener("keydown", this.dismissTitles);
+	    }.bind(this)
+
+	    this.unbindDismissKey = function() {
+	        document.removeEventListener("keydown", this.dismissTitles);
+	    }.bind(this)
+
+	    this.on("mount", this.bindDismissKey);
+	    this.on("unmount", this.unbindDismissKey);
+
 	    this.hasTitle = function(manifest) {
 	        return manifest.label != undefined;
 	    }.bind(this)
@@ -3340,15 +3518,16 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 
 	        $slider.slider( {
 	            range: true,
-	            isRTL: rtl,
 	            min: minYear,
 	            max: maxYear,
-	            values: [ startYear, endYear ],
+	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
 	            slide: function( event, ui ) {
-	                $( this.refs.inputStartYear ).val( ui.values[ 0 ] ).change();
-	                this.startYear = parseInt( ui.values[ 0 ] );
-	                $( this.refs.inputEndYear ).val( ui.values[ 1 ] ).change();
-	                this.endYear = parseInt( ui.values[ 1 ] );
+	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
+	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
+	                this.startYear = parseInt( range[ 0 ] );
+	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
+	                this.endYear = parseInt( range[ 1 ] );
+	                this.setHandleValues( $slider, range, rtl );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();
@@ -3356,10 +3535,30 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	            }
 	        } );
 
+	        const handleLabels = this.toHandleOrder( [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ], rtl );
+	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
+	            handle.setAttribute( 'role', 'slider' );
+	            handle.setAttribute( 'aria-label', handleLabels[ index ] );
+	            handle.setAttribute( 'aria-valuemin', minYear );
+	            handle.setAttribute( 'aria-valuemax', maxYear );
+	        } );
+	        this.setHandleValues( $slider, [ startYear, endYear ], rtl );
+
 	        $slider.find( ".ui-slider-handle" ).on( 'mousedown', function() {
 	            $( '.ui-slider-handle' ).removeClass( 'top' );
 	            $( this ).addClass( 'top' );
 	        } );
+	    }.bind(this)
+
+	    this.setHandleValues = function( $slider, values, rtl ) {
+	        const handleValues = this.toHandleOrder( values, rtl );
+	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
+	            handle.setAttribute( 'aria-valuenow', handleValues[ index ] );
+	        } );
+	    }.bind(this)
+
+	    this.toHandleOrder = function( pair, rtl ) {
+	        return rtl ? [ pair[ 1 ], pair[ 0 ] ] : pair.slice();
 	    }.bind(this)
 
 	    this.translate = function(key) {
@@ -5164,21 +5363,26 @@ this.show = function() {
 }.bind(this)
 
 });
-riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" riot-src="{this.opts.image}" alt="{this.opts.alttext}"><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
+riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link || undefined}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" ref="image" riot-src="{this.opts.image}" alt=""><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
 		this.on("mount", () => {
 			if(this.refs.description) {
 				   this.refs.description.innerHTML = this.opts.description;
 			}
+			this.setAltText();
 		});
+
+		this.setAltText = function() {
+			this.refs.image.setAttribute('alt', this.opts.alttext || '');
+		}.bind(this)
 });
 
-riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
+riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link || undefined}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
 });
-riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
+riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link || undefined}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
 });
 
 
-riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}__container slider-{this.sliderInstance}"><div class="swiper-wrapper slider-{this.styleName}__wrapper"><div each="{slide, index in slides}" class="swiper-slide slider-{this.styleName}__slide" ref="slide_{index}"></div></div><div if="{this.showStandardNav}" ref="navigation" class="slider-navigation-wrapper slider-navigation-wrapper-{this.styleName} slider-navigation-wrapper-{this.sliderInstance}"><div ref="navigationLeft" class="swiper-button-prev"></div><div ref="navigationRight" class="swiper-button-next"></div></div><div if="{this.showStandardPaginator}" ref="paginator" class="swiper-pagination swiper-pagination-wrapper slider-paginator-wrapper-{this.styleName} slider-pagination-{this.sliderInstance}"></div></div>', '', '', function(opts) {
+riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}__container slider-{this.sliderInstance}"><div class="swiper-wrapper slider-{this.styleName}__wrapper"><div each="{slide, index in slides}" class="swiper-slide slider-{this.styleName}__slide" ref="slide_{index}"></div></div><div if="{this.showStandardNav}" ref="navigation" class="slider-navigation-wrapper slider-navigation-wrapper-{this.styleName} slider-navigation-wrapper-{this.sliderInstance}"><div ref="navigationLeft" class="swiper-button-prev"></div><div ref="navigationRight" class="swiper-button-next"></div></div><div if="{this.showStandardPaginator}" ref="paginator" class="swiper-pagination swiper-pagination-wrapper slider-paginator-wrapper-{this.styleName} slider-pagination-{this.sliderInstance}"></div><button if="{this.hasAutoplay && this.slides && this.slides.length}" ref="autoplayToggle" type="button" class="slider-autoplay-toggle slider-{this.styleName}__autoplay-toggle" aria-label="{this.opts.autoplaypausemessage || \'Pause\'}" onclick="{toggleAutoplay}"></button></div>', '', '', function(opts) {
 
 
 	this.showStandardPaginator = true;
@@ -5191,12 +5395,11 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
 
 		this.amendStyle(this.style);
 		this.styleName = this.opts.styles.getStyleNameOrDefault(this.opts.style);
+		this.prepareSlideAccess();
 
 		this.timeout = this.style.timeout ? this.style.timeout : 100000;
 		this.maxSlides = this.style.maxSlides ? this.style.maxSlides : 1000;
 		this.linkTarget = this.opts.linktarget ? this.opts.linktarget : "_self";
-
-		firstSlideMessage = this.opts.firstslidemessage;
 
     	let pSource;
     	if(this.opts.sourceelement) {
@@ -5241,6 +5444,7 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
 			this.initSlideTags(this.slides);
     		this.swiper = new Swiper(this.refs.container, this.style.swiperConfig);
     		window.viewerJS.slider.sliders.push(this.swiper);
+    		this.initSlideAccess();
 
     	}
 
@@ -5336,11 +5540,92 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
     }.bind(this)
 
     this.getLink = function(slide) {
-    	if(this.linkTarget == 'none') {
+    	if(this.linkTarget == 'none' || this.style.linkSlides === false) {
     		return "";
     	} else {
     		return slide.link;
     	}
+    }.bind(this)
+
+    this.prefersReducedMotion = function() {
+    	return Boolean(window.matchMedia) && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }.bind(this)
+
+    this.prepareSlideAccess = function() {
+    	this.hasAutoplay = Boolean(this.style.swiperConfig.autoplay);
+    	this.autoplayPaused = this.hasAutoplay && this.prefersReducedMotion();
+    	this.style.swiperConfig.watchSlidesProgress = true;
+    }.bind(this)
+
+    this.initSlideAccess = function() {
+    	this.swiper.on("slideChange transitionStart transitionEnd resize update", () => this.updateSlideAccess());
+    	this.updateSlideAccess();
+    	if(!this.hasAutoplay) {
+    		return;
+    	}
+    	if(this.autoplayPaused) {
+    		this.swiper.autoplay.stop();
+    	}
+    	this.renderAutoplayState();
+    	if(!this.focusListenersBound) {
+    		this.focusListenersBound = true;
+    		this.refs.container.addEventListener("focusin", () => this.pauseForFocus());
+    		this.refs.container.addEventListener("focusout", event => this.resumeAfterFocus(event));
+    	}
+    }.bind(this)
+
+    this.updateSlideAccess = function() {
+    	let fade = this.style.swiperConfig.effect === "fade";
+    	this.swiper.slides.forEach(slide => {
+    		let visible = slide.classList.contains("swiper-slide-active") || (!fade && slide.classList.contains("swiper-slide-visible"));
+    		slide.inert = !visible;
+    	});
+    }.bind(this)
+
+    this.toggleAutoplay = function(event) {
+    	event.preventUpdate = true;
+    	if(!this.swiper) {
+    		return;
+    	}
+    	this.autoplayPaused = !this.autoplayPaused;
+    	if(this.autoplayPaused) {
+    		this.swiper.autoplay.stop();
+    	} else {
+    		this.swiper.autoplay.start();
+    	}
+    	this.renderAutoplayState();
+    }.bind(this)
+
+    this.renderAutoplayState = function() {
+    	let toggle = this.refs.autoplayToggle;
+    	if(toggle) {
+    		toggle.classList.toggle("-paused", this.autoplayPaused);
+    		toggle.setAttribute("aria-label", this.autoplayPaused ? this.opts.autoplayplaymessage || "Play" : this.opts.autoplaypausemessage || "Pause");
+    	}
+    }.bind(this)
+
+    this.pauseForFocus = function() {
+    	if(!this.autoplayPaused) {
+    		this.swiper.autoplay.stop();
+    	}
+    }.bind(this)
+
+    this.resumeAfterFocus = function(event) {
+    	if(!this.autoplayPaused && !this.refs.container.contains(event.relatedTarget)) {
+    		this.swiper.autoplay.start();
+    	}
+    }.bind(this)
+
+    this.getA11yMessages = function() {
+    	const bullet = this.opts.paginationbulletmessage;
+    	const messages = {
+    		prevSlideMessage: this.opts.prevslidemessage,
+    		nextSlideMessage: this.opts.nextslidemessage,
+    		firstSlideMessage: this.opts.firstslidemessage,
+    		lastSlideMessage: this.opts.lastslidemessage,
+    		paginationBulletMessage: bullet && bullet + ' \{\{index\}\}',
+    	};
+    	return Object.fromEntries(Object.entries(messages).filter(([, text]) => text));
     }.bind(this)
 
     this.amendStyle = function(styleConfig) {
@@ -5362,13 +5647,7 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
 
     	}
 
-	  	swiperConfig.a11y = {
-	  		prevSlideMessage: this.opts.prevslideMessage,
-			nextSlideMessage: this.opts.nextslideMessage,
-	  		lastSlideMessage: this.opts.firstslidemessage,
-			firstSlideMessage: this.opts.lastslidemessage,
-			paginationBulletMessage: this.opts.paginationbulletmessage + ' \{\{index\}\}',
-		}
+	  	swiperConfig.a11y = this.getA11yMessages();
 
     	if(swiperConfig.navigation && swiperConfig.navigation.prevEl == '.swiper-button-prev' && swiperConfig.navigation.nextEl == '.swiper-button-next')  {
 

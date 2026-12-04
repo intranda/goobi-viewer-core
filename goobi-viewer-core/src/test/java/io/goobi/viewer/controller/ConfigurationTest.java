@@ -52,14 +52,15 @@ import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
 import io.goobi.viewer.controller.json.JsonMetadataConfiguration;
 import io.goobi.viewer.controller.model.ViewAttributes;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.citation.CitationLink;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkLevel;
 import io.goobi.viewer.model.citation.CitationLink.CitationLinkType;
-import io.goobi.viewer.model.export.bagit.ArchiveContentType;
-import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.export.ExportFieldConfiguration;
 import io.goobi.viewer.model.export.ExportFormat;
+import io.goobi.viewer.model.export.bagit.ArchiveContentType;
+import io.goobi.viewer.model.export.bagit.CollectionArchiveConfig;
 import io.goobi.viewer.model.job.download.DownloadOption;
 import io.goobi.viewer.model.maps.GeoMapMarker;
 import io.goobi.viewer.model.maps.GeomapItemFilter;
@@ -76,6 +77,7 @@ import io.goobi.viewer.model.search.AdvancedSearchFieldConfiguration;
 import io.goobi.viewer.model.search.QuickFilterField;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchResultGroup;
+import io.goobi.viewer.model.search.SearchBoostFieldConfiguration;
 import io.goobi.viewer.model.search.SearchSortingOption;
 import io.goobi.viewer.model.security.CopyrightIndicatorLicense;
 import io.goobi.viewer.model.security.CopyrightIndicatorStatus;
@@ -326,6 +328,114 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getFulltextFragmentLength_shouldReturnCorrectValue() {
         assertEquals(50, DataManager.getInstance().getConfiguration().getFulltextFragmentLength());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutPrintedLabel()
+     * @verifies return configured value
+     */
+    @Test
+    void getAltoLayoutPrintedLabel_shouldReturnConfiguredValue() {
+        assertEquals("gr_printed_test", DataManager.getInstance().getConfiguration().getAltoLayoutPrintedLabel());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutWordTags()
+     * @verifies return configured word tags
+     */
+    @Test
+    void getAltoLayoutWordTags_shouldReturnConfiguredWordTags() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        assertEquals("test-underline", config.getAltoLayoutWordTags().get("gr_unterstrichen"));
+        assertEquals("test-strike", config.getAltoLayoutWordTags().get("gr_durchgestrichen"));
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutWordTagTypes()
+     * @verifies return configured word tag types
+     */
+    @Test
+    void getAltoLayoutWordTagTypes_shouldReturnConfiguredWordTagTypes() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        assertEquals("underline", config.getAltoLayoutWordTagTypes().get("gr_unterstrichen"));
+        assertEquals("strikethrough", config.getAltoLayoutWordTagTypes().get("gr_durchgestrichen"));
+        // a type-only entry (no styleClass) feeds the immersive view but not the classic word markup
+        assertEquals("mark", config.getAltoLayoutWordTagTypes().get("test_angestrichen"));
+        assertNull(config.getAltoLayoutWordTags().get("test_angestrichen"));
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutTagOrder()
+     * @verifies return labels in document order
+     */
+    @Test
+    void getAltoLayoutTagOrder_shouldReturnLabelsInDocumentOrder() {
+        // the annotation tag sits between the word tags in config_viewer.test.xml, so element type must not group
+        assertEquals(List.of("gr_unterstrichen", "gr_jacob_grimm", "gr_wilhelm_grimm_test", "gr_durchgestrichen", "test_angestrichen",
+                "gr_jacob_oder_wilhelm_grimm"),
+                DataManager.getInstance().getConfiguration().getAltoLayoutTagOrder());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutAnnotationTags()
+     * @verifies return configured annotation tags
+     */
+    @Test
+    void getAltoLayoutAnnotationTags_shouldReturnConfiguredAnnotationTags() {
+        AnnotationStyle jacob = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().get("gr_jacob_grimm");
+        assertNotNull(jacob);
+        assertEquals("test-jacob", jacob.styleClass());
+        assertEquals("Jacob (test)", jacob.name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutAnnotationTags()
+     * @verifies default the name to the label
+     */
+    @Test
+    void getAltoLayoutAnnotationTags_shouldDefaultTheNameToTheLabel() {
+        AnnotationStyle wilhelm = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().get("gr_wilhelm_grimm_test");
+        assertNotNull(wilhelm);
+        assertEquals("test-wilhelm", wilhelm.styleClass());
+        assertEquals("gr_wilhelm_grimm_test", wilhelm.name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutAnnotationTags()
+     * @verifies accept an annotation tag without style class
+     */
+    @Test
+    void getAltoLayoutAnnotationTags_shouldAcceptAnAnnotationTagWithoutStyleClass() {
+        AnnotationStyle unstyled = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().get("gr_jacob_oder_wilhelm_grimm");
+        assertNotNull(unstyled);
+        assertNull(unstyled.styleClass());
+        assertEquals("ADDRESS", unstyled.name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutTagGroupStyles()
+     * @verifies return configured group styles
+     */
+    @Test
+    void getAltoLayoutTagGroupStyles_shouldReturnConfiguredGroupStyles() {
+        Map<String, AnnotationStyle> styles = DataManager.getInstance().getConfiguration().getAltoLayoutTagGroupStyles();
+        assertEquals(1, styles.size());
+        assertEquals("test-marks", styles.get("test_marks").styleClass());
+        // without @name the key doubles as message key
+        assertEquals("test_marks", styles.get("test_marks").name());
+    }
+
+    /**
+     * @see Configuration#getAltoLayoutTagGroups()
+     * @verifies return configured groups
+     */
+    @Test
+    void getAltoLayoutTagGroups_shouldReturnConfiguredGroups() {
+        Map<String, String> groups = DataManager.getInstance().getConfiguration().getAltoLayoutTagGroups();
+        assertEquals("test_marks", groups.get("gr_unterstrichen"));
+        assertEquals("test_marks", groups.get("gr_durchgestrichen"));
+        assertNull(groups.get("test_angestrichen"));
+        assertNull(groups.get("gr_jacob_grimm"));
     }
 
     /**
@@ -1618,6 +1728,87 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getEmptySearchSortField()
+     * @verifies return correct value
+     */
+    @Test
+    void getEmptySearchSortField_shouldReturnCorrectValue() {
+        assertEquals("!SORT_DATEUPDATED", DataManager.getInstance().getConfiguration().getEmptySearchSortField());
+    }
+
+    /**
+     * @see Configuration#isSearchBoostingEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchBoostingEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchBoostingEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFactor()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchBoostFactor_shouldReturnCorrectValue() {
+        assertEquals(15.5f, DataManager.getInstance().getConfiguration().getSearchBoostFactor(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#isSearchGroupCooccurrenceBoostEnabled()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchGroupCooccurrenceBoostEnabled_shouldReturnCorrectValue() {
+        assertEquals(true, DataManager.getInstance().getConfiguration().isSearchGroupCooccurrenceBoostEnabled());
+    }
+
+    /**
+     * @see Configuration#getSearchGroupCooccurrenceBoostWeight()
+     * @verifies return correct value
+     */
+    @Test
+    void getSearchGroupCooccurrenceBoostWeight_shouldReturnCorrectValue() {
+        assertEquals(100.0f, DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight(), 0.0001f);
+    }
+
+    /**
+     * @see Configuration#getSearchBoostFields()
+     * @verifies return all configured elements
+     */
+    @Test
+    void getSearchBoostFields_shouldReturnAllConfiguredElements() {
+        List<SearchBoostFieldConfiguration> result = DataManager.getInstance().getConfiguration().getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(10f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_AUTHOR", result.get(1).getField());
+        assertEquals(2f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("ISANCHOR:true", result.get(1).getCondition());
+    }
+
+    /**
+     * @see Configuration#overrideBoostFields(List)
+     * @verifies override boost fields including condition
+     */
+    @Test
+    void overrideBoostFields_shouldOverrideBoostFieldsIncludingCondition() {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        config.overrideBoostFields(List.of(
+                new SearchBoostFieldConfiguration("MD_TITLE", 5f, SearchBoostFieldConfiguration.DEFAULT_CONDITION),
+                new SearchBoostFieldConfiguration("MD_TITLE", 3f, "DOCTYPE:GROUP")));
+        List<SearchBoostFieldConfiguration> result = config.getSearchBoostFields();
+        assertEquals(2, result.size());
+        assertEquals("MD_TITLE", result.get(0).getField());
+        assertEquals(5f, result.get(0).getWeight(), 0.0001f);
+        assertEquals("PI:*", result.get(0).getCondition());
+        assertEquals("MD_TITLE", result.get(1).getField());
+        assertEquals(3f, result.get(1).getWeight(), 0.0001f);
+        assertEquals("DOCTYPE:GROUP", result.get(1).getCondition());
+    }
+
+    /**
      * @see Configuration#getDefaultSortField()
      * @verifies return correct value
      */
@@ -1725,6 +1916,24 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getPageType_shouldReturnNullForNonConfiguredType() {
         assertNull(DataManager.getInstance().getConfiguration().getPageType(PageType.term));
+    }
+
+    /**
+     * @see Configuration#getPageType(PageType)
+     * @verifies return null if type is null
+     */
+    @Test
+    void getPageType_shouldReturnNullIfTypeIsNull() {
+        assertNull(DataManager.getInstance().getConfiguration().getPageType(null));
+    }
+
+    /**
+     * @see Configuration#getPageTypeExitView(PageType)
+     * @verifies return null if type is null
+     */
+    @Test
+    void getPageTypeExitView_shouldReturnNullIfTypeIsNull() {
+        assertNull(DataManager.getInstance().getConfiguration().getPageTypeExitView(null));
     }
 
     /**
@@ -2637,6 +2846,15 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getTranscriptFolder()
+     * @verifies return correct value
+     */
+    @Test
+    void getTranscriptFolder_shouldReturnCorrectValue() {
+        assertEquals("transcript", DataManager.getInstance().getConfiguration().getTranscriptFolder());
+    }
+
+    /**
      * @see Configuration#getAnnotationFolder()
      * @verifies return correct value
      */
@@ -3113,6 +3331,25 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getUseImmersiveViewForFullscreenCondition()
+     * @verifies return correct value
+     */
+    @Test
+    void getUseImmersiveViewForFullscreenCondition_shouldReturnCorrectValue() {
+        assertEquals("alto", DataManager.getInstance().getConfiguration().getUseImmersiveViewForFullscreenCondition());
+    }
+
+    /**
+     * @see Configuration#getUseImmersiveViewForFullscreenCondition()
+     * @verifies return off if not configured
+     */
+    @Test
+    void getUseImmersiveViewForFullscreenCondition_shouldReturnOffIfNotConfigured() {
+        Configuration config = new Configuration(new File("src/test/resources/config_viewer_no_local_access.test.xml").getAbsolutePath());
+        assertEquals("off", config.getUseImmersiveViewForFullscreenCondition());
+    }
+
+    /**
      * @see Configuration#getFulltextPercentageWarningThreshold()
      * @verifies return correct value
      */
@@ -3215,7 +3452,7 @@ class ConfigurationTest extends AbstractTest {
         assertEquals(180, DataManager.getInstance().getConfiguration().getSearchExportTimeout());
     }
 
-    /** 
+    /**
      * @see Configuration#isCollectionArchivesEnabled()
      * @verifies return correct value
      */
@@ -3498,6 +3735,15 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void isPullThemeEnabled_shouldReturnCorrectValue() {
         assertFalse(DataManager.getInstance().getConfiguration().isPullThemeEnabled());
+    }
+
+    /**
+     * @see Configuration#isDeveloperPageActive()
+     * @verifies return correct value
+     */
+    @Test
+    void isDeveloperPageActive_shouldReturnCorrectValue() {
+        assertTrue(DataManager.getInstance().getConfiguration().isDeveloperPageActive());
     }
 
     /**
@@ -3949,6 +4195,35 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#getMetadataFromSubnodeConfig(HierarchicalConfiguration,boolean,int)
+     * @verifies load icon attributes correctly
+     */
+    @Test
+    void getMetadataFromSubnodeConfig_shouldLoadIconAttributesCorrectly() {
+        List<HierarchicalConfiguration<ImmutableNode>> metadataConfig =
+                DataManager.getInstance().getConfiguration().getLocalConfigurationsAt("metadata.metadataView(0).template(0).metadata(4)");
+        assertFalse(metadataConfig.isEmpty());
+        Metadata md = Configuration.getMetadataFromSubnodeConfig(metadataConfig.get(0), false, 0);
+        // React-style name
+        assertTrue(md.isHasIcon());
+        assertEquals("info-circle", md.getIcon());
+        assertTrue(md.isIconFilled());
+
+        // File name style with iconFilled on a nested metadata element
+        metadataConfig = DataManager.getInstance().getConfiguration().getLocalConfigurationsAt("metadata.metadataView(1).template(0).metadata(1)");
+        assertFalse(metadataConfig.isEmpty());
+        Metadata childMd = Configuration.getMetadataFromSubnodeConfig(metadataConfig.get(0), false, 0).getChildMetadata().get(0);
+        assertEquals("user", childMd.getIcon());
+        assertTrue(childMd.isIconFilled());
+
+        // No icon configured
+        metadataConfig = DataManager.getInstance().getConfiguration().getLocalConfigurationsAt("metadata.metadataView(1).template(0).metadata(1)");
+        Metadata parentMd = Configuration.getMetadataFromSubnodeConfig(metadataConfig.get(0), false, 0);
+        assertFalse(parentMd.isHasIcon());
+        assertFalse(parentMd.isIconFilled());
+    }
+
+    /**
      * @see Configuration#getMetadataFromSubnodeConfig(HierarchicalConfiguration,boolean)
      * @verifies load parameters correctly
      */
@@ -4253,6 +4528,18 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void isHostProxyWhitelisted_shouldReturnTrueIfHostWhitelisted() throws MalformedURLException, URISyntaxException {
         assertTrue(DataManager.getInstance().getConfiguration().isHostProxyWhitelisted("http://localhost:1234"));
+    }
+
+    /**
+     * @verifies return configured values
+     * @see Configuration#getAuthorityDataAllowedHosts()
+     */
+    @Test
+    void getAuthorityDataAllowedHosts_shouldReturnConfiguredValues() {
+        List<String> hosts = DataManager.getInstance().getConfiguration().getAuthorityDataAllowedHosts();
+        assertEquals(2, hosts.size());
+        assertTrue(hosts.contains("d-nb.info"));
+        assertTrue(hosts.contains("normdata.example.org"));
     }
 
     /**
@@ -4580,5 +4867,14 @@ class ConfigurationTest extends AbstractTest {
     @Test
     void getTokenExpirationDays_shouldReturnDefaultValueOf7WhenNotConfigured() {
         assertEquals(7, DataManager.getInstance().getConfiguration().getTokenExpirationDays());
+    }
+
+    /**
+     * @see Configuration#getWebApiMaxResultRows()
+     * @verifies return correct value
+     */
+    @Test
+    void getWebApiMaxResultRows_shouldReturnCorrectValue() {
+        assertEquals(1500, DataManager.getInstance().getConfiguration().getWebApiMaxResultRows());
     }
 }

@@ -1450,7 +1450,12 @@ public class User extends AbstractLicensee implements HttpSessionBindingListener
 
     public void setAvatarFile(Part uploadedFile) throws IOException {
         String fileName = Paths.get(uploadedFile.getSubmittedFileName()).getFileName().toString(); // MSIE fix.
-        Path destFile = UserAvatarResource.getAvatarFilePath(fileName, getId());
+        Path destFile;
+        try {
+            destFile = UserAvatarResource.getAvatarFilePath(fileName, getId());
+        } catch (IllegalArgumentException e) {
+            throw new IOException(e.getMessage(), e);
+        }
         deleteAvatarFile();
         UserAvatarResource.removeFromImageCache(destFile, ContentServerCacheManager.getInstance());
         // Defense-in-depth (CWE-59): write via the symlink-rejecting helper instead of

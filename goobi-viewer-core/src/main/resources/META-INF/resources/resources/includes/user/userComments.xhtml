@@ -127,11 +127,14 @@
                         id="modalUserCommentEdit-#{comment.annotationId}"
                         modalid="modalUserCommentEdit-#{comment.annotationId}-modal"
                         styleclass="user-comments-modal"
-                        title="#{msg.userCommentEdit}">
+                        title="#{msg.userCommentEdit}"
+                        closelabel="#{msg.overlay__close}">
                         <yield to="body">
                             <div class="row">
                                 <div class="col-12 user-comments__comment-content-options-text-edit">
-                                    <textarea id="modalUserCommentEdit-#{comment.annotationId}-text">#{comment.text}</textarea>
+                                    <textarea
+                                        id="modalUserCommentEdit-#{comment.annotationId}-text"
+                                        aria-label="#{msg.userCommentEdit}">#{comment.text}</textarea>
                                 </div>
                             </div>
                         </yield>

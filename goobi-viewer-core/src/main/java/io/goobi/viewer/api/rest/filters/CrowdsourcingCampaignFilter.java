@@ -24,6 +24,19 @@ package io.goobi.viewer.api.rest.filters;
 import java.io.IOException;
 import java.util.Optional;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.bindings.CrowdsourcingCampaignBinding;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.managedbeans.CrowdsourcingBean;
+import io.goobi.viewer.managedbeans.UserBean;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
+import io.goobi.viewer.model.security.user.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -34,26 +47,11 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.Provider;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
-import io.goobi.viewer.api.rest.bindings.CrowdsourcingCampaignBinding;
-import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.managedbeans.CrowdsourcingBean;
-import io.goobi.viewer.managedbeans.UserBean;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
-import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
-import io.goobi.viewer.model.security.user.User;
-
 /**
- * JAX-RS request filter that allows access to crowdsourcing campaign resources
- * for sessions owned by a logged-in user who has access to the campaign.
+ * JAX-RS request filter that allows access to crowdsourcing campaign resources for sessions owned by a logged-in user who has access to the campaign.
  * <p>
- * For the access check to work, the {@link Campaign#getId() campaign id} must be set as the
- * request attribute {@value #CAMPAIGN_ID_REQUEST_ATTRIBUTE}.
+ * For the access check to work, the {@link Campaign#getId() campaign id} must be set as the request attribute
+ * {@value #CAMPAIGN_ID_REQUEST_ATTRIBUTE}.
  *
  * @author Florian Alpers
  */
@@ -84,13 +82,14 @@ public class CrowdsourcingCampaignFilter implements ContainerRequestFilter {
             }
         } catch (ServiceNotAllowedException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN, e, false)).build();
+            Response response =
+                    Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e)).build();
             requestContext.abortWith(response);
         } catch (DAOException e) {
             String mediaType = MediaType.APPLICATION_JSON;
             Response response = Response.status(Status.INTERNAL_SERVER_ERROR)
                     .type(mediaType)
-                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR, e, false))
+                    .entity(new ErrorMessage(Status.INTERNAL_SERVER_ERROR.getStatusCode(), e))
                     .build();
             requestContext.abortWith(response);
         }

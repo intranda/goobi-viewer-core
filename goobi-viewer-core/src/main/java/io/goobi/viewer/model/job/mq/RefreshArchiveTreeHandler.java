@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
@@ -45,6 +46,7 @@ import io.goobi.viewer.controller.mq.MessageStatus;
 import io.goobi.viewer.controller.mq.ViewerMessage;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.model.job.TaskType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
@@ -145,7 +147,7 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
         Set<String> nodeIds = new HashSet<>();
         for (List<String> chunk : chunks(identifiers)) {
             String query1 = "+" + SolrConstants.EAD_NODE_ID + ":* +" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name() + " +"
-                    + SolrConstants.PI_TOPSTRUCT + ":(" + String.join(" ", chunk) + ")";
+                    + SolrConstants.PI_TOPSTRUCT + ":(" + toQueryTerms(chunk) + ")";
             logger.trace("query1: {}", query1);
             for (SolrDocument doc : searchAll(query1, SolrConstants.EAD_NODE_ID)) {
                 String nodeId = (String) doc.getFieldValue(SolrConstants.EAD_NODE_ID);
@@ -201,6 +203,44 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
     }
 
     /**
+     * Returns the syntactically valid record identifiers from the given values; invalid ones are dropped and logged.
+     *
+     * @param identifiers Record identifiers as submitted by the client; may be null
+     * @return Valid identifiers (empty list if none)
+     * @should return empty list if identifiers null
+     * @should remove identifiers with solr syntax characters
+     */
+    public static List<String> filterValidIdentifiers(Collection<String> identifiers) {
+        if (identifiers == null) {
+            return new ArrayList<>();
+        }
+        List<String> ret = new ArrayList<>(identifiers.size());
+        for (String identifier : identifiers) {
+            if (PIValidator.validatePi(identifier)) {
+                ret.add(identifier);
+            } else {
+                logger.warn("Ignoring invalid record identifier: '{}'", StringUtils.normalizeSpace(String.valueOf(identifier)));
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Joins the given values into a space-separated list of escaped Solr query terms.
+     *
+     * @param values Values to join
+     * @return Escaped query terms
+     * @should escape solr special characters
+     */
+    static String toQueryTerms(Collection<String> values) {
+        List<String> escaped = new ArrayList<>(values.size());
+        for (String value : values) {
+            escaped.add(ClientUtils.escapeQueryChars(value));
+        }
+        return String.join(" ", escaped);
+    }
+
+    /**
      * 
      * @param values Values to split
      * @return Lists of at most {@link #MAX_IDENTIFIERS_PER_QUERY} values
@@ -215,14 +255,22 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
         return ret;
     }
 
-    public static boolean hasArchiveAssociatedRecords(String identifiers)
+    /**
+     * Checks whether any of the given records is linked to an archive node.
+     *
+     * @param identifiers Record identifiers
+     * @return true if at least one of the records is associated with an archive; false otherwise
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     */
+    public static boolean hasArchiveAssociatedRecords(Collection<String> identifiers)
             throws PresentationException, IndexUnreachableException {
-        if (StringUtils.isBlank(identifiers)) {
+        if (identifiers == null || identifiers.isEmpty()) {
             return false;
         }
         String query = "+" + SolrConstants.EAD_NODE_ID + ":* +"
                 + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name()
-                + " +" + SolrConstants.PI_TOPSTRUCT + ":(" + identifiers + ")";
+                + " +" + SolrConstants.PI_TOPSTRUCT + ":(" + toQueryTerms(identifiers) + ")";
         return DataManager.getInstance().getSearchIndex().getHitCount(query) > 0;
     }
 

@@ -24,8 +24,11 @@ package io.goobi.viewer.servlets;
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Map;
+import java.util.Optional;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
@@ -44,11 +47,21 @@ import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType.Colortype;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.RegionRequest;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Rotation;
 import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Scale;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
+import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.api.rest.media.MediaRequest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.security.AccessContext;
 
 /**
  * Servlet that delivers images in the format expected by the DFG Viewer image protocol.
@@ -62,17 +75,41 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
     
     private static final long serialVersionUID = 683037127834153441L;
 
+    /** Path parameters of the IIIF image route that the access decision reads. */
+    private static final String PARAM_REGION = "region";
+    private static final String PARAM_SIZE = "size";
+
+    /** Index lookup for tests; null in production, where the search index of the application is used at the time of each request. */
+    private final transient MediaIndexLookup lookup;
+    /** Resolver for tests; null in production, where a resolver on the search index of the application is used. */
+    private final transient MediaFileResolver resolver;
+
     /**
      * Creates a new DFGViewerImage instance.
      */
     public DFGViewerImage() {
-        super();
+        this(null, null);
     }
 
     /**
-     * Handles GET requests by redirecting to the corresponding IIIF image API URL.
-     * <p>
-     * The path info must have exactly four segments: {@code /{pi}/{width}/{rotation}/{filename}}.
+     * Creates a new DFGViewerImage instance for testing.
+     *
+     * @param lookup index lookup of the file names
+     * @param resolver resolver that decides access to the indexed file
+     */
+    DFGViewerImage(MediaIndexLookup lookup, MediaFileResolver resolver) {
+        super();
+        this.lookup = lookup;
+        this.resolver = resolver;
+    }
+
+    /**
+     * Handles GET requests by redirecting to the IIIF image API URL of the indexed page file.
+     *
+     * <p>The path info must have exactly four segments: {@code /{pi}/{width}/{rotation}/{filename}}. The file is looked up in the index by the
+     * base name of the requested file name, which the DFG viewer requests with its own extension, and else, if the base name is a number, by
+     * page order. The request is redirected to the indexed file only if access to it is granted to the same request, and else rejected with 403,
+     * so that the indexed names of denied pages are not disclosed.
      *
      * @param request the HTTP request
      * @param response the HTTP response
@@ -81,8 +118,21 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      * @should forward to image api url
      * @should forward to image api url non ascii characters
      * @should forward to image api url max width
+     * @should forward to indexed name of page order
+     * @should redirect to indexed name of base name
+     * @should redirect to encoded indexed name for space in file name
+     * @should redirect to indexed name of page order
+     * @should return 403 without location for restricted record
+     * @should redirect once to indexed name for comma in file name
+     * @should return 403 when access to indexed file is denied
+     * @should decide access for region and size of the redirect target
+     * @should return 500 without exception message
+     * @should not match wildcard names
+     * @should return 404 for unknown file
+     * @should return 400 for invalid pi
      * @should return 400 when path info is blank
      * @should return 400 when path has wrong segment count
+     * @should return 400 for unsupported image format
      * @should normalize traversal segments before processing
      */
     @Override
@@ -90,11 +140,7 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
 
         String pathInfo = request.getPathInfo();
         if (StringUtils.isBlank(pathInfo)) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing image path");
-            } catch (IOException e) {
-                logger.error(e.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing image path");
             return;
         }
 
@@ -102,47 +148,90 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
         Path path = Paths.get(pathInfo).normalize();
 
         if (path.getNameCount() != 4) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid image path format");
-            } catch (IOException e) {
-                logger.error(e.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid image path format");
             return;
         }
 
         String pi = path.getName(0).toString();
-        String id = FilenameUtils.getBaseName(path.getName(3).toString());
+        String fileName = path.getName(3).toString();
         String widthString = path.getName(1).toString();
         String rotation = path.getName(2).toString();
+        if (!PIValidator.validatePi(pi)) {
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid record identifier");
+            return;
+        }
+        ImageFileFormat format;
+        try {
+            format = ImageFileFormat.getImageFileFormatFromFileExtension(FilenameUtils.getExtension(fileName));
+        } catch (IllegalArgumentException e) {
+            // On Windows, FilenameUtils rejects names with a colon, which would denote an NTFS alternate data stream
+            format = null;
+        }
+        if (format == null) {
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported image format");
+            return;
+        }
 
         try {
-            String idUrl = URLEncoder.encode(id, StringTools.DEFAULT_ENCODING);
+            Scale scale = parseScale(widthString);
+            Optional<String> indexedName = findIndexedName(pi, FilenameUtils.getBaseName(fileName));
+            if (indexedName.isEmpty()) {
+                sendError(response, HttpServletResponse.SC_NOT_FOUND, "Image not found");
+                return;
+            }
+            String nameUrl = URLEncoder.encode(indexedName.get(), StandardCharsets.UTF_8);
+            // Access is decided for the region and size the redirect target requests, so that thumbnails and unzoomed images stay allowed
+            Map<String, String> params = Map.of(PARAM_REGION, RegionRequest.FULL.toString(), PARAM_SIZE, scale.toString());
+            MediaFileResolver fileResolver = resolver != null ? resolver : new MediaFileResolver();
+            if (!fileResolver.resolve(new MediaRequest(pi, MediaFileKind.PAGE_IMAGE, nameUrl, params, null, AccessContext.of(request))).granted()) {
+                sendError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
 
             String baseUri = DataManager.getInstance()
                     .getRestApiManager()
                     .getContentApiManager()
-                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES_IMAGE).params(pi, idUrl).build())
-                    .orElse(DataManager.getInstance().getConfiguration().getRestApiUrl() + "image/" + pi + "/" + idUrl);
+                    .map(urls -> urls.path(ApiUrls.RECORDS_FILES_IMAGE).paramsEncoded(pi, nameUrl).build())
+                    .orElse(DataManager.getInstance().getConfiguration().getRestApiUrl() + "image/" + pi + "/" + nameUrl);
 
-            Scale scale = parseScale(widthString);
-            String format = FilenameUtils.getExtension(path.getName(3).toString());
             String uri = BeanUtils.getImageDeliveryBean()
                     .getIiif()
-                    .getIIIFImageUrl(baseUri, RegionRequest.FULL, scale, new Rotation(rotation), Colortype.DEFAULT,
-                            ImageFileFormat.getImageFileFormatFromFileExtension(format));
+                    .getIIIFImageUrl(baseUri, RegionRequest.FULL, scale, new Rotation(rotation), Colortype.DEFAULT, format);
             response.sendRedirect(uri);
+        } catch (MediaFileNotFoundException | InvalidMediaFileNameException e) {
+            sendError(response, HttpServletResponse.SC_NOT_FOUND, "Image not found");
         } catch (IllegalRequestException e) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Size parameter must be a number, but is: " + widthString);
-            } catch (IOException e1) {
-                logger.error(e1.getMessage());
-            }
-        } catch (ViewerConfigurationException | ServiceNotImplementedException | IOException e) {
-            try {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
-            } catch (IOException e1) {
-                logger.error(e1.getMessage());
-            }
+            sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Size parameter must be a number, but is: " + widthString);
+        } catch (IndexUnreachableException e) {
+            logger.error("DFG viewer image cannot be resolved, index unreachable: {}", e.getMessage());
+            sendError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Service unavailable");
+        } catch (PresentationException e) {
+            logger.error("DFG viewer image cannot be resolved: {}", e.getMessage());
+            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Image cannot be resolved");
+        } catch (DAOException | ViewerConfigurationException | ServiceNotImplementedException | IOException e) {
+            logger.error("DFG viewer image cannot be delivered: {}", e.getMessage());
+            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Image cannot be delivered");
+        }
+    }
+
+    /**
+     * Returns the indexed name of the page file with the given base name or, if there is none and the base name is a number, of the page with
+     * that order.
+     */
+    private Optional<String> findIndexedName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
+        MediaIndexLookup indexLookup = lookup != null ? lookup : new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        Optional<String> ret = indexLookup.findFileNameByBaseName(pi, baseName);
+        if (ret.isEmpty() && baseName.matches("\\d{1,9}")) {
+            ret = indexLookup.findFileNameByOrder(pi, Integer.parseInt(baseName));
+        }
+        return ret;
+    }
+
+    private static void sendError(HttpServletResponse response, int status, String message) {
+        try {
+            response.sendError(status, message);
+        } catch (IOException e) {
+            logger.error(e.getMessage());
         }
     }
 

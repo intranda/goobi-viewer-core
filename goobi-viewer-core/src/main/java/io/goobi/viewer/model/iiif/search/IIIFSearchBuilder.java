@@ -52,6 +52,7 @@ import io.goobi.viewer.api.rest.AbstractApiUrlManager.ApiPath;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -64,6 +65,7 @@ import io.goobi.viewer.model.iiif.search.model.SearchTermList;
 import io.goobi.viewer.model.iiif.search.parser.AbstractSearchParser;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.PagePermissions;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
@@ -78,6 +80,9 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 public class IIIFSearchBuilder {
 
+    /** Value of the <code>scope</code> parameter restricting the fulltext search to handwritten annotation blocks. */
+    public static final String SCOPE_ANNOTATIONS = "annotations";
+
     private static final String MOTIVATION_NON_PAINTING = "non-painting";
 
     private static final Logger logger = LogManager.getLogger(IIIFSearchBuilder.class);
@@ -89,14 +94,15 @@ public class IIIFSearchBuilder {
 
     private final String query;
     private final String pi;
-    private SearchResultConverter converter;
+    private final SearchResultConverter converter;
     private List<String> motivation = new ArrayList<>();
     private String user = null;
     private String date = null;
     private String min = null;
+    private String scope = null;
     private int page = 1;
     private int hitsPerPage = 20;
-    private AbstractApiUrlManager urls;
+    private final AbstractApiUrlManager urls;
     private final HttpServletRequest request;
     /** Lister for comments; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
     private SolrAnnotationLister<Comment> commentLister = SolrAnnotationLister.comments().publishedOnly();
@@ -225,6 +231,33 @@ public class IIIFSearchBuilder {
     }
 
     /**
+     * Getter for the field <code>scope</code>.
+     *
+     * @return the search scope; {@link #SCOPE_ANNOTATIONS} restricts the search to handwritten annotations, null searches everything
+     */
+    public String getScope() {
+        return scope;
+    }
+
+    /**
+     * Setter for the field <code>scope</code>.
+     *
+     * @param scope {@link #SCOPE_ANNOTATIONS} to search only the fulltext of handwritten annotation blocks; other values are ignored
+     * @return this IIIFSearchBuilder instance for method chaining
+     */
+    public IIIFSearchBuilder setScope(String scope) {
+        this.scope = scope;
+        return this;
+    }
+
+    /**
+     * @return true if the search is restricted to handwritten annotation blocks; false otherwise
+     */
+    boolean isAnnotationScope() {
+        return SCOPE_ANNOTATIONS.equals(scope);
+    }
+
+    /**
      * Setter for the field <code>page</code>.
      *
      * @param page the 1-based result page number; ignored if null
@@ -280,6 +313,9 @@ public class IIIFSearchBuilder {
         if (StringUtils.isNotBlank(getMin())) {
             ignored.add("min");
         }
+        if (StringUtils.isNotBlank(getScope()) && !isAnnotationScope()) {
+            ignored.add("scope");
+        }
         return ignored;
     }
 
@@ -291,6 +327,7 @@ public class IIIFSearchBuilder {
      * @return the search result
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should not return hits outside annotation blocks in annotation scope
      */
     public SearchResult build() throws PresentationException, IndexUnreachableException {
 
@@ -305,21 +342,25 @@ public class IIIFSearchBuilder {
                 mostHits = Math.max(mostHits, fulltextAnnotations.getNumHits());
                 total += fulltextAnnotations.getNumHits();
             }
-            if (motivation.isEmpty() || motivation.contains(MOTIVATION_NON_PAINTING) || motivation.contains(Motivation.DESCRIBING)) {
+            // The annotation scope is about the ALTO text of handwritten annotations only, so no UGC, metadata or comment hits
+            boolean searchNonPainting =
+                    !isAnnotationScope() && (motivation.isEmpty() || motivation.contains(MOTIVATION_NON_PAINTING)
+                            || motivation.contains(Motivation.DESCRIBING));
+            if (searchNonPainting) {
                 AnnotationResultList annotations = searchAnnotations(query, pi, getFirstHitIndex(getPage()), getHitsPerPage(), request);
                 resultList.add(annotations);
                 mostHits = Math.max(mostHits, annotations.getNumHits());
                 total += annotations.getNumHits();
 
             }
-            if (motivation.isEmpty() || motivation.contains(MOTIVATION_NON_PAINTING) || motivation.contains(Motivation.DESCRIBING)) {
+            if (searchNonPainting) {
                 AnnotationResultList metadata = searchMetadata(query, pi, getFirstHitIndex(getPage()), getHitsPerPage());
                 resultList.add(metadata);
                 mostHits = Math.max(mostHits, metadata.getNumHits());
                 total += metadata.getNumHits();
 
             }
-            if (motivation.isEmpty() || motivation.contains(MOTIVATION_NON_PAINTING) || motivation.contains(Motivation.DESCRIBING)) {
+            if (searchNonPainting) {
                 AnnotationResultList annotations = searchComments(query, pi, getFirstHitIndex(getPage()), getHitsPerPage());
                 resultList.add(annotations);
                 mostHits = Math.max(mostHits, annotations.getNumHits());
@@ -669,7 +710,8 @@ public class IIIFSearchBuilder {
 
     /**
      * Checks whether the current request is allowed to view the fulltext of the searched record. Fulltext search hits expose OCR content, so the
-     * search-within endpoint must honour the same VIEW_FULLTEXT privilege as the per-page text endpoint. Errors are treated as denied.
+     * search-within endpoint must honour the same VIEW_FULLTEXT privilege as the per-page text endpoint. Errors are treated as denied. This is
+     * only the record-level gate; {@link #searchFulltext(String, String, int, int)} additionally checks each hit page.
      *
      * @return true if VIEW_FULLTEXT is granted for {@link #pi}, false otherwise
      * @throws IndexUnreachableException
@@ -699,6 +741,15 @@ public class IIIFSearchBuilder {
     private AnnotationResultList searchFulltext(String query, String pi, int firstIndex, int numHits)
             throws PresentationException, IndexUnreachableException {
 
+        AnnotationResultList results = new AnnotationResultList();
+
+        // Hits in blocks tagged with a configured annotation LABEL are marked as such; in annotation scope, only those blocks are searched
+        Map<String, AnnotationStyle> annotationStyles = DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags();
+        if (isAnnotationScope() && annotationStyles.isEmpty()) {
+            return results;
+        }
+        converter.setAnnotationStyles(annotationStyles);
+
         //replace search wildcards with word character regex and replace whitespaces with '|' to facilitate OR search
         String queryRegex = AbstractSearchParser.getQueryRegex(query);
 
@@ -708,20 +759,27 @@ public class IIIFSearchBuilder {
         queryBuilder.append(" +FULLTEXTAVAILABLE:true");
         queryBuilder.append(" +FULLTEXT:").append(query);
 
-        AnnotationResultList results = new AnnotationResultList();
-
         SolrDocumentList docList = DataManager.getInstance()
                 .getSearchIndex()
                 .search(queryBuilder.toString(), SolrSearchIndex.MAX_HITS, getPageSortFields(), FULLTEXTFIELDLIST);
+        if (docList.isEmpty()) {
+            return results;
+        }
+        // Pages can be more restricted than the record, so check each hit page (unknown pages and lookup errors are denied)
+        PagePermissions pagePermissions = AccessConditionUtils.fetchPagePermissions(pi, request);
         for (SolrDocument doc : docList) {
+            Integer pageNo = SolrTools.getAsInt(doc.getFieldValue(SolrConstants.ORDER));
+            if (pageNo == null || !pagePermissions.isFulltextGranted(pageNo)) {
+                continue;
+            }
             Path altoFile = getPath(pi, SolrTools.getSingleFieldStringValue(doc, SolrConstants.FILENAME_ALTO));
             Path fulltextFile = getPath(pi, SolrTools.getSingleFieldStringValue(doc, SolrConstants.FILENAME_FULLTEXT));
-            Integer pageNo = SolrTools.getAsInt(doc.getFieldValue(SolrConstants.ORDER));
             converter.setPageNo(pageNo);
             try {
                 if (altoFile != null && Files.exists(altoFile)) {
-                    results.add(converter.getAnnotationsFromAlto(altoFile, queryRegex));
-                } else if (fulltextFile != null && Files.exists(fulltextFile)) {
+                    results.add(converter.getAnnotationsFromAlto(altoFile, queryRegex, isAnnotationScope()));
+                } else if (!isAnnotationScope() && fulltextFile != null && Files.exists(fulltextFile)) {
+                    // Plain text has no blocks, so it cannot be searched in annotation scope
                     String text = new String(Files.readAllBytes(fulltextFile), StandardCharsets.UTF_8.name());
                     results.add(converter.getAnnotationsFromFulltext(text, pi, pageNo, queryRegex, results.getNumHits(), firstIndex, numHits));
                 }
@@ -815,6 +873,9 @@ public class IIIFSearchBuilder {
         }
         if (StringUtils.isNotBlank(getUser())) {
             path = path.query("user", getUser());
+        }
+        if (StringUtils.isNotBlank(getScope())) {
+            path = path.query("scope", getScope());
         }
         if (page != null) {
             path = path.query("page", page);

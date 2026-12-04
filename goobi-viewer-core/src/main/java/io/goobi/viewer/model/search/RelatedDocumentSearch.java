@@ -68,7 +68,7 @@ public class RelatedDocumentSearch implements Serializable {
     public String search(String pi, String relationshipField) throws PresentationException, IndexUnreachableException {
         List<String> ids = getRelatedProcessIdentifier(pi, relationshipField);
         String searchString = String.format(SEARCH_STRING_FORMAT, ids.stream().collect(Collectors.joining(SEARCH_STRING_IDENTIFIER_SEPARATOR)));
-        return PrettyUrlTools.getAbsolutePageUrl("newSearch5", "-", searchString, 1, searchBean.getSortString(), "-");
+        return PrettyUrlTools.getAbsolutePageUrl("newSearch5", "-", searchString, 1, searchBean.getSortStringEncoded(), "-");
     }
 
     private List<String> getRelatedProcessIdentifier(String pi, String relationshipField) throws PresentationException, IndexUnreachableException {

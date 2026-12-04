@@ -186,6 +186,26 @@ class RecommendationsResolverTest {
     }
 
     @Test
+    void resolve_shouldFlagAudioVideoRecordAsHavingContent() throws Exception {
+        when(topStruct.getMetadataValues("IdentifierRelatedWork")).thenReturn(List.of("AC1"));
+        // Top-level record docs carry no FILENAME, only the MIMETYPE copied from the representative page
+        SolrDocument audio = doc("PI_AUDIO", "Recording", "Audio", SolrConstants.DocType.DOCSTRCT.name(), false, null);
+        audio.setField(SolrConstants.MIMETYPE, "audio/mpeg");
+        SolrDocument video = doc("PI_VIDEO", "Film", "Video", SolrConstants.DocType.DOCSTRCT.name(), false, null);
+        video.setField(SolrConstants.MIMETYPE, "video/mp4");
+        when(searchIndex.search(anyString(), anyInt(), any(), anyList())).thenReturn(docList(audio, video));
+
+        try (MockedStatic<DataManager> dmStatic = mockStatic(DataManager.class)) {
+            dmStatic.when(DataManager::getInstance).thenReturn(dataManager);
+            List<GroupMemberDetail> result = new RecommendationsResolver(imageDelivery, new Random(1L)).resolve(viewManager);
+
+            assertEquals(2, result.size());
+            assertTrue(result.get(0).isHasImages(), "audio record must be linked to the object view");
+            assertTrue(result.get(1).isHasImages(), "video record must be linked to the object view");
+        }
+    }
+
+    @Test
     void resolve_shouldFlagAnchorRecordAsAnchorOrGroup() throws Exception {
         when(topStruct.getMetadataValues("IdentifierRelatedWork")).thenReturn(List.of("AC1"));
         when(searchIndex.search(anyString(), anyInt(), any(), anyList())).thenReturn(docList(

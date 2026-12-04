@@ -109,6 +109,16 @@ public class ConfigurationBean implements Serializable {
     }
 
     /**
+     * Whether handwritten annotation blocks can be told apart from printed text, i.e. whether any {@code altoLayoutTags/annotationTag} is
+     * configured. Gates the immersive view's "only in annotations" search option.
+     *
+     * @return true if at least one annotation layout tag is configured; false otherwise
+     */
+    public boolean isAltoLayoutAnnotationTagsConfigured() {
+        return !DataManager.getInstance().getConfiguration().getAltoLayoutAnnotationTags().isEmpty();
+    }
+
+    /**
      * useTiles.
      *
      * @param pageType name of the page type to look up settings for
@@ -862,10 +872,13 @@ public class ConfigurationBean implements Serializable {
     /**
      * isSearchRisExportEnabled.
      *
-     * @return true if exporting search results in RIS format is enabled, false otherwise
+     * @return always false
+     * @deprecated The legacy RIS export of search results was removed; RIS is the "ris" format of {@code /api/v1/search/export/{format}}.
+     *             Kept only so that themes still referring to it render without errors.
      */
+    @Deprecated(since = "26.04", forRemoval = true)
     public boolean isSearchRisExportEnabled() {
-        return DataManager.getInstance().getConfiguration().isSearchRisExportEnabled();
+        return false;
     }
 
     /**
@@ -1402,6 +1415,15 @@ public class ConfigurationBean implements Serializable {
      */
     public boolean isConfigEditorEnabled() {
         return DataManager.getInstance().getConfiguration().isConfigEditorEnabled();
+    }
+
+    /**
+     * Checks whether the admin developer page is enabled.
+     *
+     * @return true if the admin developer page is enabled, false otherwise
+     */
+    public boolean isDeveloperPageActive() {
+        return DataManager.getInstance().getConfiguration().isDeveloperPageActive();
     }
 
     /**

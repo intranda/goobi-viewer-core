@@ -39,4 +39,14 @@ public class IndexUnreachableException extends Exception implements Serializable
         super(string);
     }
 
+    /**
+     * Creates a new IndexUnreachableException instance with a cause.
+     *
+     * @param string {@link java.lang.String}
+     * @param cause the underlying exception
+     */
+    public IndexUnreachableException(String string, Throwable cause) {
+        super(string, cause);
+    }
+
 }

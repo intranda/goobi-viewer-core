@@ -21,42 +21,26 @@
  */
 package io.goobi.viewer.api.rest.v2.media;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.EXTERNAL_IMAGES;
-import static io.goobi.viewer.api.rest.v2.ApiUrls.RECORDS_FILES_IMAGE_PDF;
 
-import java.io.UnsupportedEncodingException;
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URLEncoder;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 import de.intranda.api.iiif.image.ImageInformation;
 import de.intranda.api.iiif.image.v3.ImageInformation3;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
-import de.unigoettingen.sub.commons.contentlib.imagelib.transform.Region;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.CORSBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerImageInfoBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ImageResource;
-import de.unigoettingen.sub.commons.util.PathConverter;
-import io.goobi.viewer.api.rest.bindings.AccessConditionBinding;
-import io.goobi.viewer.api.rest.filters.AccessConditionRequestFilter;
+import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
+import io.goobi.viewer.api.rest.bindings.CORSBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.ImageBinding;
+import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
-import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.NetTools;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -72,150 +56,189 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.StreamingOutput;
 
 /**
- * REST resource for accessing externally-hosted images via the v2 IIIF image service. Uses ContentServer to proxy external image resource URLs.
+ * Serves externally hosted images through the IIIF Image API 3.0.
+ *
+ * <p>The image url is resolved and checked by the media file resolution filter before a method runs (see {@link MediaFileBinding} and
+ * {@link io.goobi.viewer.api.rest.media.MediaFileResolver#resolveExternalImage}); the methods only deliver the checked url.
  *
  * @author Florian Alpers
  */
 @Path(EXTERNAL_IMAGES)
-@ContentServerBinding
-@AccessConditionBinding
+@ContentBinding
 @CORSBinding
-public class ExternalImageResource extends ImageResource {
+@MediaFileBinding(kind = MediaFileKind.EXTERNAL_IMAGE)
+public class ExternalImageResource {
 
-    private static final Logger logger = LogManager.getLogger(ExternalImageResource.class);
+    private static final String DESCRIPTION_400 = "Invalid image url (malformed or double encoded) or IIIF parameter";
+    private static final String DESCRIPTION_403 = "The image url may not be delivered";
+    private static final String DESCRIPTION_404 = "External image source not available (not found, refused, or unreachable)";
+
+    private final ContainerRequestContext context;
+    private final ImageDeliverySupport support;
+    private final URI resourceURI;
 
     /**
+     * Creates a new ExternalImageResource instance.
+     *
      * @param context JAX-RS container request context
      * @param request current HTTP servlet request
      * @param response current HTTP servlet response
      * @param urls configured API URL manager
-     * @param imageUrl URL-encoded filename/URL of the external image
+     * @param imageUrl escaped url of the external image; documents the path parameter, the url is taken from the media file resolution
      * @param cacheManager content server cache manager
+     * @should not extend the content server image resource
+     * @should build resource uri from request url including the image url
      */
     public ExternalImageResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
-            @Context ApiUrls urls, @Parameter(description = "URL of the image") @PathParam("filename") String imageUrl,
+            @Context ApiUrls urls, @Parameter(description = "URL of the image (URL-encoded), with the characters / \\ | ? + escaped as U002F,"
+                    + " U005C, U007C, U003F and U002B") @PathParam("filename") String imageUrl,
             @Context ContentServerCacheManager cacheManager) {
-        super(context, request, response, "", imageUrl, cacheManager);
+        this.context = context;
+        this.support = new ImageDeliverySupport(request, response, context, cacheManager);
+        // The image request filter runs before the media file resolution and exempts external urls from the size limits
         request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageUrl);
-        request.setAttribute(AccessConditionRequestFilter.REQUIRED_PRIVILEGE, IPrivilegeHolder.PRIV_VIEW_IMAGES);
-        request.setAttribute(ImageResource.IIIF_VERSION, "3.0");
-
-        String requestUrl = request.getRequestURI();
-        String baseImageUrl = EXTERNAL_IMAGES.replace("{filename}", imageUrl);
-        int baseStartIndex = requestUrl.indexOf(baseImageUrl);
-        int baseEndIndex = baseStartIndex + baseImageUrl.length();
-        String imageRequestPath = requestUrl.substring(baseEndIndex);
-
-        List<String> parts = Arrays.stream(imageRequestPath.split("/")).filter(StringUtils::isNotBlank).toList();
-        if (parts.size() == 4) {
-            //image request
-            String region = parts.get(0);
-            String size = parts.get(1);
-            Optional<Integer> scaleWidth = getRequestedWidth(size);
-            request.setAttribute("iiif-info", false);
-            request.setAttribute("iiif-region", region);
-            request.setAttribute("iiif-size", size);
-            request.setAttribute("iiif-rotation", parts.get(2));
-            request.setAttribute("iiif-format", parts.get(3));
-            int maxUnzoomedImageWidth = DataManager.getInstance().getConfiguration().getUnzoomedImageAccessMaxWidth();
-            if (maxUnzoomedImageWidth > 0
-                    && (!(Region.FULL_IMAGE.equals(region) || Region.SQUARE_IMAGE.equals(region))
-                            || scaleWidth.orElse(Integer.MAX_VALUE) > maxUnzoomedImageWidth)) {
-                request.setAttribute(AccessConditionRequestFilter.REQUIRED_PRIVILEGE,
-                        new String[] { IPrivilegeHolder.PRIV_VIEW_IMAGES, IPrivilegeHolder.PRIV_ZOOM_IMAGES });
-            }
-        } else {
-            //image info request
-            request.setAttribute("iiif-info", true);
-        }
+        request.setAttribute(ImageDeliverySupport.IIIF_VERSION, "3.0");
+        this.resourceURI = resourceURI(request);
     }
 
     /**
-     * Fails with an internal error instead of rendering the externally hosted image as a single-page PDF.
-     *
-     * <p>Building the PDF filename reads the {@code pi} request attribute, which is never set on the path for external images, so the
-     * method throws a {@link NullPointerException} before the content server is reached.
-     *
-     * @return streaming output that writes the rendered pdf
-     * @throws ContentLibException if rendering fails
+     * Returns the request url up to the image url segment, which is the identifier of the image.
      */
-    @Override
-    @GET
-    @Path(RECORDS_FILES_IMAGE_PDF)
-    @Produces("application/pdf")
-    @ContentServerPdfBinding
-    @Operation(tags = { "records" }, summary = "Returns the image for the given filename as PDF",
-            description = "This operation currently fails with an internal error for every request; no PDF document is returned.")
-    @ApiResponse(responseCode = "200", description = "PDF rendition of the image",
-            content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")))
-    // Access-denied and error responses are returned as application/json even though the declared content type is application/pdf
-    @ApiResponse(responseCode = "403", description = "Access denied due to access conditions")
-    @ApiResponse(responseCode = "404", description = "Image not found")
-    public StreamingOutput getPdf() throws ContentLibException {
-        String pi = request.getAttribute("pi").toString();
-        String filename = request.getAttribute("filename").toString();
-        logger.trace("getPdf: {}/{}", pi, filename);
-        filename = FilenameUtils.getBaseName(filename);
-        filename = pi + "_" + filename + ".pdf";
-        response.addHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, ClientApplicationManager.isClientApplicationRequest(request)
-                ? NetTools.HTTP_HEADER_VALUE_INLINE : NetTools.HTTP_HEADER_VALUE_ATTACHMENT_FILENAME + filename + "\"");
-
-        if (context.getProperty("param:metsSource") != null) {
-            try {
-                String metsSource = context.getProperty("param:metsSource").toString();
-                String metsPath = PathConverter.getPath(PathConverter.toURI(metsSource)).resolve(pi + ".xml").toUri().toString();
-                context.setProperty("param:metsFile", metsPath);
-            } catch (URISyntaxException e) {
-                logger.error("Failed to convert metsSource {} to METS URI", context.getProperty("metsSource"));
-            }
-
+    static URI resourceURI(HttpServletRequest request) {
+        String requestUrl = request.getRequestURL().toString();
+        String base = EXTERNAL_IMAGES.replace("{filename}", "");
+        int start = requestUrl.indexOf(base);
+        if (start < 0) {
+            return URI.create(requestUrl);
         }
-
-        return super.getPdf();
+        int end = requestUrl.indexOf('/', start + base.length());
+        return URI.create(end < 0 ? requestUrl : requestUrl.substring(0, end));
     }
 
     /**
      * Redirects to the canonical {@code info.json} url of this external image resource.
      *
      * @return a 303 redirect response
+     * @throws ContentLibException if the redirect cannot be built
+     * @should redirect to info json with status 303
      */
-    @Override
     @GET
     @Produces({ MediaType.APPLICATION_JSON, MEDIA_TYPE_APPLICATION_JSONLD })
-    @ContentServerImageInfoBinding
+    @ImageInfoBinding
     @Operation(tags = { "records", "iiif" }, summary = "IIIF image identifier for the given filename. Returns a IIIF 3.0 image information object",
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for the externally hosted"
-                    + " image; the target URL is the resource's own base URL with \"/info.json\" appended.")
+                    + " image; the target URL is the resource's own base URL with \"/info.json\" appended. The redirect itself is not"
+                    + " checked; the image url is checked on the information document the caller is redirected to.")
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
-    @ApiResponse(responseCode = "404", description = "Image not found")
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = "Not returned by the redirect itself; listed because the image url is checked")
+    // The external image server may return an HTML error page that the proxy passes through,
+    // hence text/html is a possible content type for 404 responses.
+    @ApiResponse(responseCode = "404", description = "External image not found (may be returned as text/html by the upstream server)")
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        return super.redirectToCanonicalImageInfo();
+        MediaFiles.requireForInfo(context);
+        return support.redirectToInfo(resourceURI);
     }
 
-    @Override
-    public void createResourceURI(HttpServletRequest request, String directory, String filename) throws IllegalRequestException {
-        super.createResourceURI(request, directory, filename);
-        try {
-            String toReplace = URLEncoder.encode("{pi}", "UTF-8");
-            this.resourceURI = URI.create(this.resourceURI.toString().replace(toReplace, directory));
-        } catch (UnsupportedEncodingException e) {
-            //
-        }
-    }
-
-    @Override
+    /**
+     * Renders the image transformation described by the IIIF path parameters.
+     *
+     * @param region IIIF region
+     * @param size IIIF size
+     * @param rotation IIIF rotation
+     * @param quality IIIF quality
+     * @param format image format
+     * @return a response streaming the image, or 304 if the client holds the current representation
+     * @throws ContentLibException if a parameter is invalid or the image does not exist
+     * @should reject urls that may not be fetched with 400 or 403 on every operation without fetching them
+     * @should take the own host from the configuration and not from the request
+     * @should answer an allowed host that redirects to an internal address with 404
+     */
     @GET
-    @jakarta.ws.rs.Path("/info.json")
-    @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
-    @ContentServerImageInfoBinding
-    @CORSBinding
-    public ImageInformation getInfoAsJson() throws ContentLibException {
-        ImageInformation info = super.getInfoAsJson();
-        return new ImageInformation3(info);
+    @Path("/{region}/{size}/{rotation}/{quality}.{format}")
+    @Produces({ "image/jpeg", "image/png", "image/tif" })
+    @ImageBinding
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image request for the external image of the given filename",
+            description = "Renders the requested region of the externally hosted image at the requested size, rotation and quality in the"
+                    + " requested format, following the IIIF Image API 3.0. Only urls of public hosts, configured image urls, static theme"
+                    + " images and CMS media files are delivered.")
+    @ApiResponse(responseCode = "200", description = "Image data in the requested format",
+            content = { @Content(mediaType = "image/jpeg", schema = @Schema(type = "string", format = "binary")),
+                    @Content(mediaType = "image/png", schema = @Schema(type = "string", format = "binary")),
+                    @Content(mediaType = "image/tif", schema = @Schema(type = "string", format = "binary")) })
+    @ApiResponse(responseCode = "304", description = "The client already holds the current representation (If-None-Match)")
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public Response getImage(
+            @Parameter(description = "IIIF image region: full, square, x,y,w,h or pct:x,y,w,h") @PathParam("region") String region,
+            @Parameter(description = "IIIF image size, e.g. max, full, w,, ,h, pct:n, w,h or !w,h") @PathParam("size") String size,
+            @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
+            @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
+            @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
+        return support.externalImage(MediaFiles.require(context).externalSource(), new IiifImageParameters(region, size, rotation, quality, format));
     }
 
+    /**
+     * Returns the IIIF image information of the external image.
+     *
+     * @return IIIF image information
+     * @throws ContentLibException if the image cannot be found or read
+     * @should return info with tiles when unzoomed image width is limited
+     * @should not deliver denied or unresolved url
+     */
+    @GET
+    @Path("/info.json")
+    @Produces({ MEDIA_TYPE_APPLICATION_JSONLD, MediaType.APPLICATION_JSON })
+    @ImageInfoBinding
+    @CORSBinding
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the external image of the given filename",
+            description = "Returns the IIIF Image API 3.0 information document of the externally hosted image: its dimensions,"
+                    + " available sizes and tiles. Urls that may not be delivered, such as file urls outside the CMS media folder or urls of"
+                    + " internal hosts, are denied.")
+    @ApiResponse(responseCode = "200", description = "IIIF Image API 3.0 image information",
+            content = { @Content(mediaType = MEDIA_TYPE_APPLICATION_JSONLD,
+                    schema = @Schema(type = "object", description = "IIIF Image API 3 image information (info.json)")),
+                    @Content(mediaType = MediaType.APPLICATION_JSON,
+                            schema = @Schema(type = "object", description = "IIIF Image API 3 image information (info.json)")) })
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public ImageInformation getInfoAsJson() throws ContentLibException {
+        return new ImageInformation3(support.externalImageInformation(MediaFiles.require(context).externalSource(), resourceURI));
+    }
+
+    /**
+     * Returns the IIIF 2.1.1 image information of the external image as xml.
+     *
+     * @return IIIF image information
+     * @throws ContentLibException if the image cannot be found or read
+     */
+    @GET
+    @Path("/info.xml")
+    @Produces(MediaType.APPLICATION_XML)
+    @ImageInfoBinding
+    @Operation(tags = { "records", "iiif" }, summary = "IIIF image information for the external image of the given filename as XML",
+            description = "Returns the IIIF Image API 2.1.1 information document of the externally hosted image as XML, with dimensions,"
+                    + " available sizes and tiles. Urls that may not be delivered are denied.")
+    @ApiResponse(responseCode = "200", description = "IIIF image information",
+            content = @Content(mediaType = MediaType.APPLICATION_XML, schema = @Schema(implementation = ImageInformation.class)))
+    @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
+    @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
+    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    public ImageInformation getInfoAsXml() throws ContentLibException {
+        return support.externalImageInformationForXml(MediaFiles.require(context).externalSource(), resourceURI);
+    }
+
+    /**
+     * Returns the public uri of this image resource.
+     *
+     * @return the resource uri
+     */
+    public URI getResourceURI() {
+        return resourceURI;
+    }
 }

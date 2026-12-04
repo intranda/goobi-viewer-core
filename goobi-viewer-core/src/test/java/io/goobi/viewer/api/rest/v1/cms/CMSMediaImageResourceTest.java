@@ -37,7 +37,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import java.nio.file.Path;
+import java.util.List;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.imaging.IIIFUrlHandler;
@@ -123,5 +131,39 @@ class CMSMediaImageResourceTest extends AbstractRestApiTest {
         String resourceURI = resource.getResourceURI().toString();
         assertTrue(resourceURI.startsWith(apiUrl));
         assertTrue(resourceURI.contains(filenameEnc), resourceURI + " should contain " + filenameEnc);
+    }
+
+    /**
+     * @see CMSMediaImageResource#CMSMediaImageResource
+     * @verifies not extend the content server image resource
+     */
+    @Test
+    void cMSMediaImageResource_shouldNotExtendTheContentServerImageResource() {
+        assertEquals(Object.class, CMSMediaImageResource.class.getSuperclass());
+    }
+
+    /**
+     * @see CMSMediaImageResource#redirectToCanonicalImageInfo()
+     * @verifies redirect to info json with status 303
+     */
+    @Test
+    void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() throws ContentLibException {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRequestURL()).thenReturn(new StringBuffer("https://viewer.goobi.io/api/v1/cms/media/files/lorelai.gif"));
+        CMSMediaImageResource resource = new CMSMediaImageResource(resolvedContext(), request,
+                Mockito.mock(HttpServletResponse.class), urls, "lorelai.gif", null);
+        Response redirect = resource.redirectToCanonicalImageInfo();
+        assertEquals(303, redirect.getStatus());
+        assertEquals("https://viewer.goobi.io/api/v1/cms/media/files/lorelai.gif/info.json", redirect.getLocation().toString());
+    }
+
+    /**
+     * Returns a request context carrying the resolution of a CMS media image, as the media file resolution filter stores it.
+     */
+    private static ContainerRequestContext resolvedContext() {
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, MediaFileKind.CMS_MEDIA, List.of("lorelai.gif"),
+                List.of(Path.of("/data/cms/lorelai.gif")), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        return ret;
     }
 }

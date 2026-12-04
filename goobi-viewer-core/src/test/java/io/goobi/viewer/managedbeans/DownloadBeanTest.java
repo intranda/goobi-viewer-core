@@ -26,20 +26,37 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.mq.MessageQueueManager;
 import io.goobi.viewer.controller.mq.MessageStatus;
 import io.goobi.viewer.controller.mq.ViewerMessage;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DownloadException;
+import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.job.TaskType;
+import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 class DownloadBeanTest {
 
@@ -62,6 +79,24 @@ class DownloadBeanTest {
         messageField.setAccessible(true);
         messageField.set(bean, message);
         return bean;
+    }
+
+    /**
+     * Mocks the access checks of {@link DownloadBean#isDownloadAllowed(ViewerMessage)} so that they return the given result. The caller must
+     * close the returned mock.
+     */
+    private static MockedStatic<AccessConditionUtils> mockPdfAccess(boolean granted) {
+        MockedStatic<AccessConditionUtils> acu = mockStatic(AccessConditionUtils.class);
+        acu.when(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(anyString(), any(), anyString(), any()))
+                .thenReturn(granted ? AccessPermission.granted() : AccessPermission.denied());
+        acu.when(() -> AccessConditionUtils.isAllPagesGrantedForPdf(anyString(), any(), any())).thenReturn(granted);
+        return acu;
+    }
+
+    private static void setField(DownloadBean bean, String name, Object value) throws Exception {
+        Field field = DownloadBean.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(bean, value);
     }
 
     /**
@@ -94,7 +129,28 @@ class DownloadBeanTest {
 
         DownloadBean bean = createBeanWithMessage(msg);
 
-        assertThrows(DownloadException.class, bean::downloadFileAction);
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            DownloadException ex = assertThrows(DownloadException.class, bean::downloadFileAction);
+            assertTrue(ex.getMessage().startsWith("Download file not found"), "unexpected message: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * @verifies throw download exception when download is not allowed
+     * @see DownloadBean#downloadFileAction
+     */
+    @Test
+    void downloadFileAction_shouldThrowDownloadExceptionWhenDownloadIsNotAllowed() throws Exception {
+        ViewerMessage msg = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
+        msg.getProperties().put("pi", "PPN123");
+        msg.getProperties().put("path", "/nonexistent/path/to/download.pdf");
+
+        DownloadBean bean = createBeanWithMessage(msg);
+
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(false)) {
+            DownloadException ex = assertThrows(DownloadException.class, bean::downloadFileAction);
+            assertEquals("Download not permitted", ex.getMessage());
+        }
     }
 
     /**
@@ -116,7 +172,10 @@ class DownloadBeanTest {
                 + "file:///opt/digiverso/viewer/data/1/pdf/X/img.pdf could be resolved");
         DownloadBean bean = createBeanWithMessage(msg);
 
-        DownloadException ex = assertThrows(DownloadException.class, bean::openDownloadAction);
+        DownloadException ex;
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            ex = assertThrows(DownloadException.class, bean::openDownloadAction);
+        }
         assertFalse(ex.getMessage().contains("/opt/digiverso"),
                 "DownloadException must not leak filesystem paths; was: " + ex.getMessage());
         assertTrue(ex.getMessage().contains("PPN123"),
@@ -142,8 +201,10 @@ class DownloadBeanTest {
 
         DownloadBean bean = createBeanWithMessage(msg);
 
-        DownloadException ex = assertThrows(DownloadException.class, bean::openDownloadAction);
-        assertEquals("PDF generation failed", ex.getMessage());
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            DownloadException ex = assertThrows(DownloadException.class, bean::openDownloadAction);
+            assertEquals("PDF generation failed", ex.getMessage());
+        }
     }
 
     /**
@@ -161,7 +222,162 @@ class DownloadBeanTest {
 
         DownloadBean bean = createBeanWithMessage(msg);
 
-        assertEquals("abc-123", bean.openDownloadAction());
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            assertEquals("abc-123", bean.openDownloadAction());
+        }
+    }
+
+    /**
+     * @verifies throw record not found exception when download is not allowed
+     * @see DownloadBean#openDownloadAction()
+     */
+    @Test
+    void openDownloadAction_shouldThrowRecordNotFoundExceptionWhenDownloadIsNotAllowed() throws Exception {
+        ViewerMessage msg = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
+        msg.setMessageStatus(MessageStatus.FINISH);
+        msg.setMessageId("abc-123");
+        msg.getProperties().put("pi", "PPN123");
+
+        DownloadBean bean = createBeanWithMessage(msg);
+
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(false)) {
+            assertThrows(RecordNotFoundException.class, bean::openDownloadAction);
+        }
+        assertNull(bean.getMessage());
+    }
+
+    /**
+     * @verifies not look up messages by numeric database id
+     * @see DownloadBean#openDownloadAction()
+     */
+    @Test
+    void openDownloadAction_shouldNotLookUpMessagesByNumericDatabaseId() throws Exception {
+        DownloadBean bean = createBeanWithMessage(null);
+        bean.setDownloadIdentifier("42");
+        MessageQueueManager broker = mock(MessageQueueManager.class);
+        when(broker.getMessageById("42")).thenReturn(Optional.empty());
+        setField(bean, "messageBroker", broker);
+
+        IDAO dao = mock(IDAO.class);
+        DataManager dataManager = mock(DataManager.class);
+        when(dataManager.getDao()).thenReturn(dao);
+        try (MockedStatic<DataManager> dm = mockStatic(DataManager.class)) {
+            dm.when(DataManager::getInstance).thenReturn(dataManager);
+            assertThrows(RecordNotFoundException.class, bean::openDownloadAction);
+        }
+        verify(dao).getViewerMessageByMessageID("42");
+        verify(dao, never()).getViewerMessage(anyLong());
+    }
+
+    /**
+     * @verifies check pdf privilege for pi and logid of pdf job
+     * @see DownloadBean#isDownloadAllowed(ViewerMessage)
+     */
+    @Test
+    void isDownloadAllowed_shouldCheckPdfPrivilegeForPiAndLogidOfPdfJob() throws Exception {
+        ViewerMessage msg = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
+        msg.getProperties().put("pi", "PPN123");
+        msg.getProperties().put("logId", "LOG_0003");
+        HttpServletRequest request = mock(HttpServletRequest.class);
+
+        try (MockedStatic<BeanUtils> beanUtils = mockStatic(BeanUtils.class);
+                MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            beanUtils.when(BeanUtils::getRequest).thenReturn(request);
+            assertTrue(DownloadBean.isDownloadAllowed(msg));
+            acu.verify(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId("PPN123", "LOG_0003",
+                    IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request));
+            acu.verify(() -> AccessConditionUtils.isAllPagesGrantedForPdf("PPN123", "LOG_0003", request));
+        }
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(false)) {
+            assertFalse(DownloadBean.isDownloadAllowed(msg));
+        }
+    }
+
+    /**
+     * @verifies check pdf privilege for entire record of epub job
+     * @see DownloadBean#isDownloadAllowed(ViewerMessage)
+     */
+    @Test
+    void isDownloadAllowed_shouldCheckPdfPrivilegeForEntireRecordOfEpubJob() throws Exception {
+        ViewerMessage msg = new ViewerMessage(TaskType.DOWNLOAD_EPUB.name());
+        msg.getProperties().put("pi", "PPN123");
+        msg.getProperties().put("logId", "LOG_0003");
+
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            assertTrue(DownloadBean.isDownloadAllowed(msg));
+            acu.verify(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(eq("PPN123"), isNull(),
+                    eq(IPrivilegeHolder.PRIV_DOWNLOAD_PDF), any()));
+        }
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(false)) {
+            assertFalse(DownloadBean.isDownloadAllowed(msg));
+        }
+    }
+
+    /**
+     * @verifies return false when pi is blank
+     * @see DownloadBean#isDownloadAllowed(ViewerMessage)
+     */
+    @Test
+    void isDownloadAllowed_shouldReturnFalseWhenPiIsBlank() {
+        ViewerMessage msg = new ViewerMessage(TaskType.DOWNLOAD_PDF.name());
+
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            assertFalse(DownloadBean.isDownloadAllowed(msg));
+        }
+    }
+
+    /**
+     * @verifies return false for other task types
+     * @see DownloadBean#isDownloadAllowed(ViewerMessage)
+     */
+    @Test
+    void isDownloadAllowed_shouldReturnFalseForOtherTaskTypes() {
+        ViewerMessage msg = new ViewerMessage(TaskType.REFRESH_ARCHIVE_TREE.name());
+        msg.getProperties().put("pi", "PPN123");
+
+        try (MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            assertFalse(DownloadBean.isDownloadAllowed(msg));
+        }
+    }
+
+    /**
+     * @see DownloadBean#isPdfDownloadAllowed(String,String)
+     * @verifies return false when download ticket required and session has no ticket
+     */
+    @Test
+    void isPdfDownloadAllowed_shouldReturnFalseWhenDownloadTicketRequiredAndSessionHasNoTicket() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+
+        try (MockedStatic<BeanUtils> beanUtils = mockStatic(BeanUtils.class);
+                MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            beanUtils.when(BeanUtils::getRequest).thenReturn(request);
+            acu.when(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(anyString(), any(), anyString(), any()))
+                    .thenReturn(AccessPermission.granted().setDownloadTicketRequired(true));
+            acu.when(() -> AccessConditionUtils.isHasDownloadTicket("PPN123", session)).thenReturn(false);
+            assertFalse(DownloadBean.isPdfDownloadAllowed("PPN123", null));
+        }
+    }
+
+    /**
+     * @see DownloadBean#isPdfDownloadAllowed(String,String)
+     * @verifies return true when download ticket required and session has ticket
+     */
+    @Test
+    void isPdfDownloadAllowed_shouldReturnTrueWhenDownloadTicketRequiredAndSessionHasTicket() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+
+        try (MockedStatic<BeanUtils> beanUtils = mockStatic(BeanUtils.class);
+                MockedStatic<AccessConditionUtils> acu = mockPdfAccess(true)) {
+            beanUtils.when(BeanUtils::getRequest).thenReturn(request);
+            acu.when(() -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(anyString(), any(), anyString(), any()))
+                    .thenReturn(AccessPermission.granted().setDownloadTicketRequired(true));
+            acu.when(() -> AccessConditionUtils.isHasDownloadTicket("PPN123", session)).thenReturn(true);
+            assertTrue(DownloadBean.isPdfDownloadAllowed("PPN123", null));
+        }
     }
 
     /**

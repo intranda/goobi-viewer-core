@@ -439,19 +439,20 @@ public class SequenceBuilder extends AbstractBuilder {
                 break;
             case ALTO:
                 uri = this.urls.path(RECORDS_FILES, RECORDS_FILES_ALTO)
-                        .params(page.getPi(), URLEncoder.encode(page.getFileName("xml"), StandardCharsets.UTF_8))
+                        .paramsEncoded(page.getPi(), URLEncoder.encode(page.getFileName("xml"), StandardCharsets.UTF_8))
                         .buildURI();
                 break;
             case PLAINTEXT:
                 if (StringUtils.isBlank(page.getFulltextFileName())) {
                     //create for alto file
                     uri = this.urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
-                            .params(page.getPi(), URLEncoder.encode(Path.of(page.getAltoFileName()).getFileName().toString(), StandardCharsets.UTF_8))
+                            .paramsEncoded(page.getPi(),
+                                    URLEncoder.encode(Path.of(page.getAltoFileName()).getFileName().toString(), StandardCharsets.UTF_8))
                             .buildURI();
                 } else {
                     //create for txt file
                     uri = this.urls.path(RECORDS_FILES, RECORDS_FILES_PLAINTEXT)
-                            .params(page.getPi(),
+                            .paramsEncoded(page.getPi(),
                                     URLEncoder.encode(Path.of(page.getFulltextFileName()).getFileName().toString(), StandardCharsets.UTF_8))
                             .buildURI();
                 }

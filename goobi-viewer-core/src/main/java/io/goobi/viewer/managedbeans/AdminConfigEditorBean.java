@@ -54,9 +54,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Attribute;
+import org.jdom2.Document;
 import org.jdom2.Element;
 import org.jdom2.JDOMException;
 import org.omnifaces.util.Faces;
@@ -105,6 +106,9 @@ public class AdminConfigEditorBean implements Serializable {
     private static final long serialVersionUID = -4120457702630667052L;
 
     private static final Logger logger = LogManager.getLogger(AdminConfigEditorBean.class);
+
+    /** Root-level elements of config_viewer.xml that the editor must not change. */
+    private static final Set<String> PROTECTED_CONFIG_VIEWER_ELEMENTS = Set.of("configEditor", "developer");
 
     /** Manual edit locks for files. */
     private static FileLocks fileLocks = new FileLocks();
@@ -200,8 +204,12 @@ public class AdminConfigEditorBean implements Serializable {
             this.fileUploader.upload();
             if (this.fileUploader.isUploaded()) {
                 try {
-                    Files.write(file, this.fileUploader.getFileContents(), StandardOpenOption.CREATE,
-                            StandardOpenOption.TRUNCATE_EXISTING);
+                    byte[] contents = this.fileUploader.getFileContents();
+                    if (Configuration.CONFIG_FILE_NAME.equals(file.getFileName().toString())) {
+                        contents = restoreProtectedElements(new String(contents, StandardCharsets.UTF_8), readFileIfExists(file))
+                                .getBytes(StandardCharsets.UTF_8);
+                    }
+                    Files.write(file, contents, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                     FileRecord uploadedRecord = getRecord(file.getFileName().toString());
                     if (uploadedRecord != null) {
                         this.createBackup(uploadedRecord);
@@ -213,6 +221,9 @@ public class AdminConfigEditorBean implements Serializable {
                 } catch (IOException e) {
                     logger.error("Error uploading file {}: {}", file, e);
                     Messages.error("Error uploading file");
+                } catch (JDOMException e) {
+                    logger.error("Rejected upload of {}, XML not well-formed: {}", file, e.getMessage());
+                    Messages.error("admin__config_editor__error_save_xml_invalid");
                 } finally {
                     this.fileUploader = new FileUploader();
                 }
@@ -220,8 +231,35 @@ public class AdminConfigEditorBean implements Serializable {
         }
     }
 
+    /**
+     * Sends a configuration file of the editor's file list to the client, if the current user may download it.
+     *
+     * @param file file of the file list
+     * @throws IOException if the file cannot be sent
+     * @should not send file if download not allowed
+     */
     public void download(Path file) throws IOException {
+        if (!isDownloadAllowed()) {
+            logger.warn("Config editor download refused: config editor disabled or user is not an administrator");
+            return;
+        }
         Faces.sendFile(file, file.getFileName().toString(), true);
+    }
+
+    /**
+     * Checks whether the current user may download files of the config editor: the editor must be enabled and the user an administrator.
+     *
+     * @return true if downloads are allowed
+     * @should return false if config editor disabled
+     * @should return false if user is not admin
+     * @should return true if config editor enabled and user is admin
+     */
+    static boolean isDownloadAllowed() {
+        if (!DataManager.getInstance().getConfiguration().isConfigEditorEnabled()) {
+            return false;
+        }
+        UserBean userBean = BeanUtils.getUserBean();
+        return userBean != null && userBean.isAdmin();
     }
 
     /**
@@ -615,44 +653,9 @@ public class AdminConfigEditorBean implements Serializable {
                 }
             }
 
-            // if the "config_viewer.xml" is being edited, then the original content of the block <configEditor> should be written back
             if (isConfigViewer()) {
-                logger.debug("Saving {}, changes to config editor settings will be reverted...", Configuration.CONFIG_FILE_NAME);
-                org.jdom2.Document doc = XmlTools.getDocumentFromString(fileContent, StandardCharsets.UTF_8.name());
-                if (doc != null && doc.getRootElement() != null) {
-                    int origConfigEditorMax = DataManager.getInstance().getConfiguration().getConfigEditorBackupFiles();
-                    List<String> origConfigEditorDirectories = DataManager.getInstance().getConfiguration().getConfigEditorDirectories();
-                    Element eleConfigEditor = doc.getRootElement().getChild("configEditor");
-                    // Re-add configEditor element, if removed
-                    if (eleConfigEditor == null) {
-                        eleConfigEditor = new Element("configEditor");
-                        doc.getRootElement().addContent(eleConfigEditor);
-                    }
-                    // Restore previous enabled value
-                    Attribute attEnabled = eleConfigEditor.getAttribute("enabled");
-                    if (attEnabled != null) {
-                        attEnabled.setValue("true");
-                    } else {
-                        eleConfigEditor.setAttribute("enabled", "true");
-                    }
-                    // Restore previous backupFiles value
-                    Attribute attBackupFiles = eleConfigEditor.getAttribute("backupFiles");
-                    if (attBackupFiles != null) {
-                        attBackupFiles.setValue(String.valueOf(origConfigEditorMax));
-                    } else {
-                        eleConfigEditor.setAttribute("backupFiles", String.valueOf(origConfigEditorMax));
-                    }
-                    // Replace directory list
-                    eleConfigEditor.removeChildren("directory");
-                    if (!origConfigEditorDirectories.isEmpty()) {
-                        for (String dir : origConfigEditorDirectories) {
-                            eleConfigEditor.addContent(new Element("directory").setText(dir));
-                        }
-                    }
-                    logger.trace("configEditor settings restored");
-
-                    fileContent = XmlTools.getXMLOutputter().outputString(doc);
-                }
+                logger.debug("Saving {}, changes to protected settings will be reverted...", Configuration.CONFIG_FILE_NAME);
+                fileContent = restoreProtectedElements(fileContent, readFileIfExists(originalPath));
             }
 
             if (unmodifiledFileContent.equals(fileContent)) {
@@ -731,7 +734,7 @@ public class AdminConfigEditorBean implements Serializable {
         }
 
         // refresh the backup metadata
-        backupFiles = backupFolder.listFiles();
+        backupFiles = listFiles(backupFolder);
         int length = backupFiles.length;
         if (length > 0) {
             // Sort by date (descending)
@@ -749,7 +752,7 @@ public class AdminConfigEditorBean implements Serializable {
                         logger.error(e.getMessage(), e);
                     }
                 }
-                backupFiles = backupFolder.listFiles();
+                backupFiles = listFiles(backupFolder);
                 if (backupFiles.length > 1) {
                     sortFilesByDateModified(backupFiles);
                 }
@@ -767,6 +770,17 @@ public class AdminConfigEditorBean implements Serializable {
         }
 
         backupRecordsModel = new ListDataModel<>(backupRecords);
+    }
+
+    /**
+     * Returns the files in the given folder.
+     *
+     * @param folder directory to list
+     * @return the files in the folder; an empty array if the folder cannot be read
+     */
+    private static File[] listFiles(File folder) {
+        File[] files = folder.listFiles();
+        return files != null ? files : new File[0];
     }
 
     /**
@@ -795,6 +809,65 @@ public class AdminConfigEditorBean implements Serializable {
      */
     public boolean isConfigViewer() {
         return currentFileRecord != null && currentFileRecord.getFileName().equals(Configuration.CONFIG_FILE_NAME);
+    }
+
+    /**
+     * Replaces the protected root-level elements of the given new config_viewer.xml content with those of the current content.
+     *
+     * <p>Protected are {@code <configEditor>} (what the editor may access) and {@code <developer>} (shell commands run by the developer
+     * page and the theme pull); neither may be changed through the web UI. Elements are matched by local name in any namespace, as the
+     * configuration reader resolves keys by tag name. If the current content cannot be parsed, the protected elements are dropped, so
+     * the defaults of the bundled configuration apply.
+     *
+     * @param newContent XML content about to be written
+     * @param currentContent XML content currently on disk; may be null or empty
+     * @return newContent with the protected elements taken from currentContent
+     * @throws JDOMException if newContent is not well-formed
+     * @throws IOException
+     * @should keep developer element from current content
+     * @should remove developer element added in new content
+     * @should remove developer element in foreign default namespace
+     * @should keep config editor element from current content
+     * @should drop protected elements if current content is not well-formed
+     */
+    static String restoreProtectedElements(String newContent, String currentContent) throws JDOMException, IOException {
+        Document newDoc = XmlTools.getDocumentFromString(newContent, StandardCharsets.UTF_8.name());
+        Element newRoot = newDoc.getRootElement();
+
+        List<Element> originals = new ArrayList<>();
+        if (StringUtils.isNotBlank(currentContent)) {
+            try {
+                for (Element ele : XmlTools.getDocumentFromString(currentContent, StandardCharsets.UTF_8.name()).getRootElement().getChildren()) {
+                    if (PROTECTED_CONFIG_VIEWER_ELEMENTS.contains(ele.getName())) {
+                        originals.add(ele.clone());
+                    }
+                }
+            } catch (JDOMException e) {
+                logger.warn("Current {} is not well-formed, protected settings fall back to the defaults: {}", Configuration.CONFIG_FILE_NAME,
+                        e.getMessage());
+            }
+        }
+
+        int insertAt = -1;
+        for (Element ele : new ArrayList<>(newRoot.getChildren())) {
+            if (PROTECTED_CONFIG_VIEWER_ELEMENTS.contains(ele.getName())) {
+                if (insertAt < 0) {
+                    insertAt = newRoot.indexOf(ele);
+                }
+                newRoot.removeContent(ele);
+            }
+        }
+        if (insertAt < 0) {
+            newRoot.addContent(originals);
+        } else {
+            newRoot.addContent(insertAt, originals);
+        }
+
+        return XmlTools.getXMLOutputter().outputString(newDoc);
+    }
+
+    private static String readFileIfExists(Path file) throws IOException {
+        return Files.isRegularFile(file) ? Files.readString(file, StandardCharsets.UTF_8) : "";
     }
 
     /**
@@ -848,9 +921,14 @@ public class AdminConfigEditorBean implements Serializable {
      * @param rec {@link io.goobi.viewer.model.administration.configeditor.BackupRecord} for which to download the file
      * @return Navigation outcome
      * @throws java.io.IOException
+     * @should not send file if download not allowed
      */
     public String downloadFile(BackupRecord rec) throws IOException {
         logger.trace("downloadFile: {}", rec != null ? rec.getName() : "null");
+        if (!isDownloadAllowed()) {
+            logger.warn("Config editor backup download refused: config editor disabled or user is not an administrator");
+            return "";
+        }
         if (rec == null) {
             throw new IllegalArgumentException("rec may not be null");
         }

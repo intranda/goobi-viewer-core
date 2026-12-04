@@ -242,10 +242,7 @@ var cmsJS = (function (cms) {
         }
 
         var item = $(ui.item);
-        if (
-            _allowMultipleOccurances &&
-            item.parent().attr('id') === $(_config.sortablesConfig.availableItemList).attr('id')
-        ) {
+        if (_allowMultipleOccurances && item.parent().attr('id') === $(_config.sortablesConfig.availableItemList).attr('id')) {
             ui.item.remove();
         }
     }

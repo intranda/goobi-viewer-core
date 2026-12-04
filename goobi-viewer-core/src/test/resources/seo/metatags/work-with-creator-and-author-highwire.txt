@@ -1,0 +1,4 @@
+
+<meta name="citation_title" content="Beispieltitel mit Verfasserangaben" />
+<meta name="citation_author" content="Mustermann, Max" />
+<meta name="citation_author" content="Musterfrau, Erika" />

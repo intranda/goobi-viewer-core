@@ -80,8 +80,10 @@ var viewerJS = (function (viewer) {
         });
 
         this.config.input.on('keyup', (event) => {
-            if (event.keyCode == 27) {
+            if (event.key === 'Escape') {
                 this.resetFilters();
+                const $returnTarget = this.config.inputToggle?.length ? this.config.inputToggle : this.config.header;
+                $returnTarget?.trigger('focus');
             }
         });
 

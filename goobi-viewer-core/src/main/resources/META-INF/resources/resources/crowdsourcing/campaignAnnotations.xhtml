@@ -94,7 +94,7 @@
                                         <div
                                             id="annotation_body_#{annotation.annotationId}"
                                             class="annotation__body__content_wrapper">
-                                            #{contentBean.cleanUpValue(annotation.body.toString())}
+                                            #{htmlSanitizer.cleanAnnotationBody(annotation.body)}
                                         </div>
                                         <annotationBody
                                             annotationid="#{annotation.annotationId}"

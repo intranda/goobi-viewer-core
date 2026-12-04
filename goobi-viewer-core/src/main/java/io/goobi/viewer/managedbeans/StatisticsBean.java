@@ -45,7 +45,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ApplicationInfo;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ApplicationResource;
 import io.goobi.viewer.Version;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
@@ -69,7 +68,7 @@ public class StatisticsBean implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(StatisticsBean.class);
 
-    private transient Map<String, StatisticsSummary> recordUsageStatisticsMap = new ConcurrentHashMap<>();
+    private final transient Map<String, StatisticsSummary> recordUsageStatisticsMap = new ConcurrentHashMap<>();
 
     /**
      * getCoreVersion.
@@ -96,7 +95,7 @@ public class StatisticsBean implements Serializable {
      */
     public String getContentServerVersion() {
         try {
-            ApplicationInfo info = new ApplicationResource().getApplicationInfo();
+            ApplicationInfo info = ApplicationInfo.load();
             String json = new ObjectMapper().writeValueAsString(info);
             return JsonTools.shortFormatVersionString(json);
         } catch (ContentNotFoundException | IOException e) {

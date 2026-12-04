@@ -28,8 +28,10 @@
             transition: all 0.3s ease-in;
             z-index: 9;
         }
-        &:hover {
-            .grid-item-title {
+
+        &:hover,
+        &:focus-within {
+            .grid-item-title[aria-hidden='true'] {
                 opacity: 0;
             }
             .grid-item-caption {
@@ -37,6 +39,20 @@
             }
             img {
                 transform: scale(1.2);
+            }
+        }
+
+        > a {
+            display: block;
+
+            &:focus-visible::after {
+                content: '';
+                position: absolute;
+                inset: 0;
+                z-index: 11;
+                border: 3px solid var(--outline-focus);
+                box-shadow: inset 0 0 0 2px var(--outline-focus-inner);
+                pointer-events: none;
             }
         }
     }

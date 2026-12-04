@@ -42,8 +42,23 @@ var viewerJS = (function (viewer) {
     const _popoverOnShowAttribute = 'data-popover-onshow';
     const _popoverOnCloseAttribute = 'data-popover-onclose';
     const _popoverWidth = 250; //rounded max-width of bootstrap-popovers
+    const _closeHandlerKey = 'popoverCloseHandler';
+    const _focusableSelector =
+        'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
     viewer.popovers = {
+        /**
+         * The open popover of a trigger. A trigger without aria-describedby falls back to the popover Bootstrap keeps
+         * for it; looking up a missing id would find an element whose id is the text "null".
+         *
+         * @param {HTMLElement} trigger the element that opens the popover
+         * @param {HTMLElement} [fallback] the popover element known to Bootstrap
+         * @returns {HTMLElement|null}
+         */
+        findTip(trigger, fallback) {
+            const id = trigger.getAttribute('aria-describedby');
+            return (id && document.getElementById(id)) || fallback || null;
+        },
         init: function () {
             $(_triggerElementSelector).each((index, element) => {
                 let $element = $(element);
@@ -61,15 +76,21 @@ var viewerJS = (function (viewer) {
 
         initPopover: function ($trigger, $popover) {
             //add manual show shandler
-            $trigger.on('click', (event) => {
-                $trigger.blur();
+            $trigger.on('click', () => {
+                if ($trigger.data('bs.tooltip')) {
+                    $trigger.tooltip('hide');
+                }
                 $trigger.popover('toggle');
             });
+            _bindPopoverKeyboard($trigger);
 
             //add dismiss handler if configured
             if ($trigger.attr(_dismissPopoverAttribute) === _clickOutside) {
                 $trigger.on('shown.bs.popover', (event) => {
                     this.addCloseHandler($trigger);
+                });
+                $trigger.on('hidden.bs.popover', () => {
+                    _removeCloseHandler($trigger);
                 });
             }
 
@@ -143,15 +164,117 @@ var viewerJS = (function (viewer) {
             return popover;
         },
 
+        /**
+         * Closes the popover of the trigger on the next click outside of any popover. Each trigger keeps its own
+         * handler, so closing one popover never removes the handler of another one that is open.
+         *
+         * @param {jQuery} $trigger the element that opened the popover
+         */
         addCloseHandler: function ($trigger) {
-            $('body').on('click.popover', (event) => {
-                if ($(event.target).closest('.popover').length == 0) {
+            _removeCloseHandler($trigger);
+            const handler = (event) => {
+                if ($(event.target).closest('.popover').length === 0) {
                     $trigger.popover('hide');
-                    $('body').off('click.popover');
+                    _removeCloseHandler($trigger);
                 }
-            });
+            };
+            $trigger.data(_closeHandlerKey, handler);
+            $('body').on('click.popover', handler);
         },
     };
+
+    /**
+     * Makes a popover usable by keyboard: it becomes a named dialog, the focus moves into it when it opens, Escape and Tab
+     * past its first or last control close it and return the focus to the trigger, and the trigger reports its state.
+     * Closing it also drops a pending click-outside handler, so the next click on the trigger opens it again.
+     * Triggers that another module already bound (data-a11y-bound) are left alone.
+     *
+     * @param {jQuery} $trigger the element that opens the popover
+     */
+    function _bindPopoverKeyboard($trigger) {
+        const trigger = $trigger.get(0);
+        if (!trigger || trigger.dataset.a11yBound === 'true') {
+            return;
+        }
+        trigger.dataset.a11yBound = 'true';
+        trigger.setAttribute('aria-haspopup', 'dialog');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        const getTip = () => viewer.popovers.findTip(trigger, $trigger.data('bs.popover')?.tip);
+        const close = () => {
+            $trigger.popover('hide');
+            trigger.focus();
+        };
+        const visibleControls = (tip) => [...tip.querySelectorAll(_focusableSelector)].filter((el) => el.getClientRects().length > 0);
+
+        $trigger.on('shown.bs.popover', () => {
+            trigger.setAttribute('aria-expanded', 'true');
+            const tip = getTip();
+            if (!tip) {
+                return;
+            }
+            tip.setAttribute('role', 'dialog');
+            const name =
+                trigger.getAttribute('data-popover-aria-label') ||
+                trigger.getAttribute('aria-label') ||
+                trigger.getAttribute(_popoverTitleAttribute) ||
+                trigger.getAttribute('data-original-title') ||
+                trigger.textContent.trim();
+            if (name) {
+                tip.setAttribute('aria-label', name);
+            }
+            if (tip.dataset.keyboardBound !== 'true') {
+                tip.dataset.keyboardBound = 'true';
+                tip.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        close();
+                    } else if (e.key === 'Tab') {
+                        const controls = visibleControls(tip);
+                        const edge = e.shiftKey ? controls[0] : controls[controls.length - 1];
+                        if (controls.length === 0 || document.activeElement === edge || document.activeElement === tip) {
+                            e.preventDefault();
+                            close();
+                        }
+                    }
+                });
+            }
+            const first = visibleControls(tip)[0];
+            if (first) {
+                first.focus();
+            } else {
+                tip.tabIndex = -1;
+                tip.focus();
+            }
+        });
+
+        let focusWasInside = false;
+        $trigger.on('hide.bs.popover', () => {
+            focusWasInside = Boolean(getTip()?.contains(document.activeElement));
+        });
+
+        $trigger.on('hidden.bs.popover', () => {
+            trigger.setAttribute('aria-expanded', 'false');
+            _removeCloseHandler($trigger);
+            if (focusWasInside && (!document.activeElement || document.activeElement === document.body)) {
+                trigger.focus({ preventScroll: true });
+            }
+        });
+    }
+
+    /**
+     * Removes the click-outside handler that belongs to the trigger, if there is one.
+     *
+     * @param {jQuery} $trigger the element that opened the popover
+     */
+    function _removeCloseHandler($trigger) {
+        const handler = $trigger.data(_closeHandlerKey);
+        if (handler) {
+            $('body').off('click.popover', handler);
+            $trigger.removeData(_closeHandlerKey);
+        }
+    }
 
     function _createPopoverConfig($trigger, $popover) {
         let config = {
@@ -199,3 +322,8 @@ var viewerJS = (function (viewer) {
 
     return viewer;
 })(viewerJS || {}, jQuery);
+
+// CommonJS export for Jest. No-op in the browser where `module` is undefined.
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = viewerJS;
+}

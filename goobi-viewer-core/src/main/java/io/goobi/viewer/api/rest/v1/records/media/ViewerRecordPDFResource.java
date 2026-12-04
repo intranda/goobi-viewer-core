@@ -38,11 +38,12 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.MetsPdfRequest;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfBinding;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentServerPdfInfoBinding;
+import io.goobi.viewer.api.rest.bindings.ContentBinding;
+import io.goobi.viewer.api.rest.bindings.PdfBinding;
+import io.goobi.viewer.api.rest.bindings.PdfInfoBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
+import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -82,7 +83,7 @@ import jakarta.ws.rs.core.StreamingOutput;
  * @author Florian Alpers
  */
 @jakarta.ws.rs.Path(ApiUrls.RECORDS_RECORD)
-@ContentServerBinding
+@ContentBinding
 public class ViewerRecordPDFResource {
 
     private static final Logger logger = LogManager.getLogger(ViewerRecordPDFResource.class);
@@ -98,12 +99,13 @@ public class ViewerRecordPDFResource {
             @Context AbstractApiUrlManager urls,
             @Parameter(description = "Persistent identifier of the record",
                     schema = @Schema(pattern = "^[A-Za-z0-9][A-Za-z0-9_.-]*$")) @PathParam("pi") String pi,
-            @Parameter(description = "allow using single page files from pdf folder to render pdf") @QueryParam("usePdfSource") Boolean usePdfSource)
+            @Parameter(description = "allow using single page files from pdf folder to render pdf; values other than true and false are ignored",
+                    schema = @Schema(type = "boolean")) @QueryParam(PdfRequestFilter.PARAM_USE_PDF_SOURCE) String usePdfSource)
             throws ContentLibException {
         this.pi = requireValidPi(pi);
         this.request = request;
         this.response = response;
-        this.usePdfSource = Optional.ofNullable(usePdfSource).orElse(ContentServerConfiguration.getInstance().getUsePdf());
+        this.usePdfSource = PdfRequestFilter.parseUsePdfSource(usePdfSource, ContentServerConfiguration.getInstance().getUsePdf());
         request.setAttribute("pi", pi);
     }
 
@@ -111,11 +113,12 @@ public class ViewerRecordPDFResource {
      * Generates the PDF for the entire record and streams it to the response.
      *
      * @return streaming output that writes the generated pdf
+     * @should deliver open record and deny restricted record
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF)
     @Produces("application/pdf")
-    @ContentServerPdfBinding
+    @PdfBinding
     @RecordFileDownloadBinding
     @Operation(tags = { "records" }, summary = "Get PDF for entire record",
             description = "Pages are merged into a single PDF on every call; there is no whole-document cache or download queue, though"
@@ -144,6 +147,7 @@ public class ViewerRecordPDFResource {
             } catch (RecordNotFoundException e) {
                 throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
             } catch (PresentationException | IndexUnreachableException | ContentLibException | IOException | URISyntaxException e) {
+                logger.error("Could not create pdf of record {}: {}", pi, e.getMessage(), e);
                 throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
             }
 
@@ -159,7 +163,7 @@ public class ViewerRecordPDFResource {
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about PDF for entire record",
             description = "The size is the sum of the MDNUM_FILESIZE field across all Solr page documents of this record; the record's"
                     + " existence is not verified, so an unknown identifier returns a zero size rather than an error.")
@@ -201,7 +205,7 @@ public class ViewerRecordPDFResource {
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_EPUB_INFO)
     @Produces({ MediaType.APPLICATION_JSON })
-    @ContentServerPdfInfoBinding
+    @PdfInfoBinding
     @Operation(tags = { "records" }, summary = "Get information about epub for entire record",
             description = "Unlike the PDF info operation, this resolves the record's full dataset and reports 404 if it cannot be found,"
                     + " rather than returning zero-sized information for an unknown identifier.")
@@ -222,6 +226,16 @@ public class ViewerRecordPDFResource {
                 | IOException e) {
             throw new ContentNotFoundException("Record not found: " + this.pi, e);
         }
+    }
+
+    /**
+     * Returns whether the pdf is rendered from the single page pdf files of the record where they exist.
+     *
+     * @return the strictly parsed request parameter, or the value configured for the content server
+     * @should take pdf source from parameter or configuration
+     */
+    boolean isUsePdfSource() {
+        return usePdfSource;
     }
 
     /**

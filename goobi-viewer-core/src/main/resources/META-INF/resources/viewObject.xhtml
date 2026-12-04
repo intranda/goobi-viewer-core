@@ -134,22 +134,20 @@
                     <!-- VIEW AUDIO -->
                     <h:panelGroup rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.audio}">
                         <ui:insert name="viewAudio">
-                            <ui:include src="/resources/includes/object/audio.xhtml" />
+                            <ui:fragment rendered="#{activeDocumentBean.viewManager.podcastEpisode}">
+                                <ui:include src="/resources/includes/object/podcast.xhtml" />
+                            </ui:fragment>
+                            <ui:fragment rendered="#{!activeDocumentBean.viewManager.podcastEpisode}">
+                                <ui:include src="/resources/includes/object/audio.xhtml" />
+                            </ui:fragment>
                         </ui:insert>
                     </h:panelGroup>
 
                     <!-- VIEW 3D OBJECT -->
                     <h:panelGroup rendered="#{activeDocumentBean.viewManager.currentPage.mediaType.is3DModel()}">
-                        <ui:fragment rendered="#{activeDocumentBean.viewManager.currentPage.mimeType.matches('.*\\/gl(tf|b)(-binary)?(\\+json)?')}">
-                            <ui:insert name="viewObject3d">
-                                <ui:include src="/resources/includes/object/voyager3d.xhtml" />
-                            </ui:insert>
-                        </ui:fragment>
-                        <ui:fragment rendered="#{!activeDocumentBean.viewManager.currentPage.mimeType.matches('.*\\/gl(tf|b)(-binary)?(\\+json)?')}">
-                            <ui:insert name="viewObject3d">
-                                <ui:include src="/resources/includes/object/object3d.xhtml" />
-                            </ui:insert>
-                        </ui:fragment>
+                        <ui:insert name="viewObject3d">
+                            <ui:include src="/resources/includes/object/voyager3d.xhtml" />
+                        </ui:insert>
                     </h:panelGroup>
 
                     <!-- VIEW WEBARCHIVE -->

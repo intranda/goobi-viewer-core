@@ -81,8 +81,9 @@ class RecordPagesResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Jersey returns 400 Bad Request when it cannot convert a path parameter to the
-     * declared type (Integer). Verifies the documented @ApiResponse(400) is reachable.
+     * Jersey returns 400 Bad Request when it cannot convert a path parameter to the declared type (Integer). Verifies the
+     * documented @ApiResponse(400) is reachable.
+     * 
      * @verifies return 400 when invalid page no
      * @see RecordPagesResource#getCanvas
      */

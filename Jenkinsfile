@@ -5,29 +5,67 @@ def nodeLabel           = 'controller'
 // workspace off the stashes. Leave empty to let Jenkins pick any docker-capable agent,
 // or set a label (e.g. 'docker') to restrict them.
 def verifyNodeLabel     = ''
-def nexusRegistryUrl    = 'https://nexus.intranda.com:4443/'
-def nexusRegistryCredId = 'jenkins-docker'
+// Registry login for pulling mavenDockerImage above (not for pushing the viewer image, see the docker stage).
+def mavenImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
+def mavenImageRegistryCredId = 'jenkins-docker'
+
+// Hard reset of the current workspace, including the theme submodule.
+def resetWorkspace() {
+  sh '''#!/bin/bash -xe
+    git reset --hard HEAD
+    git clean -ffdx
+    git submodule foreach --quiet --recursive 'git reset --hard --quiet && git clean -ffdxq'
+    git submodule update --init --recursive --force
+  '''
+}
+
+def prepareSharedWorkspace() {
+  if (env.SHARED_WORKSPACE_READY != 'true') {
+    if (currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause')) {
+      resetWorkspace()
+    }
+    env.SHARED_WORKSPACE_READY = 'true'
+  }
+  sh 'git submodule update --init --recursive'
+}
+
+def restoreM2() {
+  unstash 'm2-goobi-viewer'
+  sh 'mkdir -p /var/maven/.m2/repository/io/goobi/viewer && cp -r m2-goobi-viewer/. /var/maven/.m2/repository/io/goobi/viewer/ || true'
+}
 
 pipeline {
 
   agent { label nodeLabel }
 
   options {
-    buildDiscarder logRotator(artifactDaysToKeepStr: '', artifactNumToKeepStr: '5', daysToKeepStr: '90', numToKeepStr: '')
+    // Tags: keep only the latest build (Jenkins additionally never discards the last successful/stable build).
+    // Branches: keep 90 days of builds, artifacts of the last 5.
+    buildDiscarder logRotator(
+            numToKeepStr: env.TAG_NAME ? '1' : '',
+            daysToKeepStr: env.TAG_NAME ? '' : '90',
+            artifactNumToKeepStr: env.TAG_NAME ? '1' : '5',
+            artifactDaysToKeepStr: ''
+    )
+    // Keep the stashes of the latest completed build so any top-level stage can be restarted
+    // ("Restart from Stage"). A restarted build copies the stashes of the original one.
+    preserveStashes(buildCount: 1)
     disableConcurrentBuilds()
     timeout(time: 60, unit: 'MINUTES')
   }
 
   environment {
+    BUILD_VERSION        = "${env.TAG_NAME ? env.TAG_NAME.replaceFirst('^v', '') : ''}"
+    MVN_VERSION_ARGS     = "${env.TAG_NAME ? '-Drevision=' + env.TAG_NAME.replaceFirst('^v', '') + ' -Dchangelist=' : ''}"
     GHCR_IMAGE_BASE      = 'ghcr.io/intranda/goobi-viewer'
     DOCKERHUB_IMAGE_BASE = 'intranda/goobi-viewer'
-    NEXUS_IMAGE_BASE     = 'nexus.intranda.com:4443/goobi-viewer'
+    HARBOR_IMAGE_BASE    = 'registry.intranda.com/goobi/viewer'
     NEXUS_BASE           = 'intranda-nexus::https://nexus.intranda.com/repository'
   }
 
   parameters {
     booleanParam(name: 'RUN_SONAR_ANALYSIS', defaultValue: false, description: 'Manually trigger sonar analysis (v* tags and release* branches always do it)')
-    booleanParam(name: 'BUILD_DOCKER_IMAGE', defaultValue: false, description: 'Build & push the Docker image (applies only on develop and v* tags)')
+    booleanParam(name: 'BUILD_DOCKER_IMAGE', defaultValue: false, description: 'Build & push the Docker image (v* tags always do it)')
   }
 
   stages {
@@ -37,44 +75,49 @@ pipeline {
     // ─────────────────────────────────────────────────────────────────────────
     stage('setup') {
       steps {
-        sh 'git reset --hard HEAD && git clean -fdx'
-        sh 'git submodule update --init --recursive'
         script {
-          if (env.TAG_NAME) {
-            env.BUILD_TYPE_NAME = "RELEASE"
-            env.BUILD_TYPE = ""
-          } else {
-            env.BUILD_TYPE_NAME = "SNAPSHOT"
-            env.BUILD_TYPE = "-SNAPSHOT"
+          if (env.TAG_NAME?.startsWith('v') && !(env.TAG_NAME ==~ /^v\d{2}\.\d{2}\.\d+$/)) {
+            error("Tag '${env.TAG_NAME}' does not match the release format vYY.MM.PATCH (e.g. v26.11.0)")
           }
-          env.BUILD_VERSION = sh(
-                  script: "mvn -f pom.xml -q -N -Dchangelist='' help:evaluate -Dexpression=project.version -DforceStdout --no-transfer-progress",
-                  returnStdout: true
-          ).trim()
-          echo "BUILD_VERSION=${env.BUILD_VERSION} TYPE=${env.BUILD_TYPE_NAME}"
+        }
+        resetWorkspace()
+        // Snapshot builds use the root pom's ${revision}, which has to follow the same YY.MM.PATCH scheme
+        // (e.g. 26.11.0 -> 26.11.0-SNAPSHOT). Tag builds override ${revision} with the tag's version, so only
+        // the tag is checked there. The theme is not released on its own and keeps its YY.MM revision.
+        sh '''#!/bin/bash -e
+          [[ -n $TAG_NAME ]] && exit 0
+          revision=$(grep -o -m 1 '<revision>[^<]*</revision>' pom.xml | sed -e 's/<[^>]*>//g')
+          if [[ ! $revision =~ ^[0-9]{2}\\.[0-9]{2}\\.[0-9]+$ ]]; then
+            echo "ERROR: <revision> '$revision' in pom.xml does not match the version format YY.MM.PATCH (e.g. 26.11.0)"
+            exit 1
+          fi
+          echo "Snapshot version: $revision-SNAPSHOT"
+        '''
+        script {
+          env.SHARED_WORKSPACE_READY = 'true'
+          echo "TAG=${env.TAG_NAME ?: '-'} BUILD_VERSION=${env.BUILD_VERSION ?: '(pom)'} MVN_VERSION_ARGS=${env.MVN_VERSION_ARGS ?: '-'}"
         }
       }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. BUILD  (skip tests/lint/depcheck; stash output for later stages)
+    // 2. BUILD  (skip tests/lint/depcheck; stash output for all later stages)
     // ─────────────────────────────────────────────────────────────────────────
     stage('build') {
       agent {
         docker {
           image mavenDockerImage
           alwaysPull true
-          registryUrl nexusRegistryUrl
-          registryCredentialsId nexusRegistryCredId
+          registryUrl mavenImageRegistryUrl
+          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
       }
       steps {
-        sh "mvn -f pom.xml clean install -U -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
-        // Stashes are used by the parallel checkstyle/dependency-check stages
-        // that run in their own workspaces. test/sonar/deploy/docker reuse the
-        // pipeline workspace and don't need to unstash.
+        sh "mvn -f pom.xml clean install -U \$MVN_VERSION_ARGS -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
+        // Every later stage unstashes what it needs instead of relying on the workspace,
+        // so it can be restarted on its own.
         stash name: 'build-output', includes: [
                 '**/target/classes/**',
                 '**/target/generated-sources/**',
@@ -85,7 +128,7 @@ pipeline {
                 '**/target/maven-archiver/**',
                 '**/target/maven-status/**'
         ].join(',')
-        sh 'cp -r /var/maven/.m2/repository/io/goobi/viewer m2-goobi-viewer || true'
+        sh 'rm -rf m2-goobi-viewer && cp -r /var/maven/.m2/repository/io/goobi/viewer m2-goobi-viewer || true'
         stash name: 'm2-goobi-viewer', includes: 'm2-goobi-viewer/**', allowEmpty: true
       }
     }
@@ -99,19 +142,21 @@ pipeline {
       }
       parallel {
 
-        // test reuses the pipeline workspace; build artifacts are already there.
         stage('test') {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl nexusRegistryUrl
-              registryCredentialsId nexusRegistryCredId
+              registryUrl mavenImageRegistryUrl
+              registryCredentialsId mavenImageRegistryCredId
               args mavenDockerArgs
               reuseNode true
             }
           }
           steps {
-            sh "mvn -f pom.xml test -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
+            prepareSharedWorkspace()
+            restoreM2()
+            unstash 'build-output'
+            sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
             step([
                     $class           : 'JacocoPublisher',
                     execPattern      : '**/target/jacoco.exec',
@@ -119,7 +164,7 @@ pipeline {
                     sourcePattern    : '**/src/main/java',
                     exclusionPattern : '**/*Test.class'
             ])
-            sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -Dmaven.main.skip=true --no-transfer-progress"
+            sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
           }
           post {
             // Publish JUnit results even when the stage fails (e.g. the OpenAPI Spectral gate
@@ -127,6 +172,16 @@ pipeline {
             // The Spectral JUnit report is written to target/spectral-openapi-junit.xml.
             always {
               junit testResults: '**/target/surefire-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+            }
+            // Test and coverage reports for the sonar stage, so it can be restarted on its own.
+            success {
+              stash name: 'test-reports', allowEmpty: true, includes: [
+                      '**/target/jacoco.exec',
+                      '**/target/site/jacoco/**',
+                      '**/target/surefire-reports/**',
+                      '**/target/jest-coverage/**',
+                      '**/target/jest-sonar/**'
+              ].join(',')
             }
           }
         }
@@ -142,8 +197,8 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl nexusRegistryUrl
-              registryCredentialsId nexusRegistryCredId
+              registryUrl mavenImageRegistryUrl
+              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -153,11 +208,9 @@ pipeline {
             // which the setup stage's clean never reaches. Wipe leftovers (stale target/
             // artifacts, an outdated package-lock.json) first - it has to happen before
             // anything is unstashed, or it would delete the unstashed content again.
-            sh 'git reset --hard HEAD && git clean -fdx'
-            sh 'git submodule update --init --recursive'
-            unstash 'm2-goobi-viewer'
-            sh 'mkdir -p /var/maven/.m2/repository/io/goobi/viewer && cp -r m2-goobi-viewer/. /var/maven/.m2/repository/io/goobi/viewer/ || true'
-            sh "mvn -f pom.xml checkstyle:checkstyle -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -Dcheckstyle.skip=false --no-transfer-progress"
+            resetWorkspace()
+            restoreM2()
+            sh "mvn -f pom.xml checkstyle:checkstyle \$MVN_VERSION_ARGS -Dcheckstyle.skip=false --no-transfer-progress"
             recordIssues(
                     enabledForFailure: true, aggregatingResults: false,
                     tools: [checkStyle(pattern: '**/target/checkstyle-result.xml', reportEncoding: 'UTF-8')]
@@ -169,23 +222,18 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl nexusRegistryUrl
-              registryCredentialsId nexusRegistryCredId
+              registryUrl mavenImageRegistryUrl
+              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
           }
           steps {
-            // This stage gets its own workspace, which Jenkins reuses across builds and
-            // which the setup stage's clean never reaches. Wipe leftovers (stale target/
-            // artifacts, an outdated package-lock.json) first - it has to happen before
-            // anything is unstashed, or it would delete the unstashed content again.
-            sh 'git reset --hard HEAD && git clean -fdx'
-            sh 'git submodule update --init --recursive'
-            unstash 'm2-goobi-viewer'
-            sh 'mkdir -p /var/maven/.m2/repository/io/goobi/viewer && cp -r m2-goobi-viewer/. /var/maven/.m2/repository/io/goobi/viewer/ || true'
+            // Own workspace, see checkstyle.
+            resetWorkspace()
+            restoreM2()
             unstash 'build-output'
-            sh "mvn -f pom.xml verify -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false --no-transfer-progress"
+            sh "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false --no-transfer-progress"
             dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
           }
         }
@@ -203,24 +251,26 @@ pipeline {
           tag 'v*'
           branch 'release*'
           branch 'sonar*'
-          expression { return params.RUN_SONAR_ANALYSIS == 'true' }
+          expression { return params.RUN_SONAR_ANALYSIS }
         }
       }
       agent {
         docker {
           image mavenDockerImage
-          registryUrl nexusRegistryUrl
-          registryCredentialsId nexusRegistryCredId
+          registryUrl mavenImageRegistryUrl
+          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
       }
       steps {
-        unstash 'm2-goobi-viewer'
-        sh 'mkdir -p /var/maven/.m2/repository/io/goobi/viewer && cp -r m2-goobi-viewer/. /var/maven/.m2/repository/io/goobi/viewer/ || true'
+        prepareSharedWorkspace()
+        restoreM2()
+        unstash 'build-output'
+        unstash 'test-reports'
         withCredentials([string(credentialsId: 'jenkins-sonarcloud', variable: 'TOKEN')]) {
-          sh "mvn -f goobi-viewer-core/pom.xml sonar:sonar -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
-          sh "mvn -f goobi-viewer-connector/pom.xml  sonar:sonar -Drevision=\$BUILD_VERSION -Dchangelist=\$BUILD_TYPE -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
+          sh "mvn -f goobi-viewer-core/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
+          sh "mvn -f goobi-viewer-connector/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
         }
       }
     }
@@ -240,13 +290,16 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl nexusRegistryUrl
-          registryCredentialsId nexusRegistryCredId
+          registryUrl mavenImageRegistryUrl
+          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
       }
       steps {
+        prepareSharedWorkspace()
+        restoreM2()
+        unstash 'build-output'
         script {
           if (env.TAG_NAME) {
             sh '''#!/bin/bash -xe
@@ -259,16 +312,19 @@ pipeline {
         }
         sh '''#!/bin/bash -xe
           ALT_REPO="-DaltDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-releases -DaltSnapshotDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-snapshots"
-          mvn -f pom.xml -N deploy -Drevision=$BUILD_VERSION -Dchangelist=$BUILD_TYPE -Dmaven.main.skip=true -DskipTest -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress
-          mvn -f goobi-viewer-config/pom.xml deploy -Drevision=$BUILD_VERSION -Dchangelist=$BUILD_TYPE -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress
-          mvn -f goobi-viewer-core/pom.xml deploy -Drevision=$BUILD_VERSION -Dchangelist=$BUILD_TYPE -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress
-          mvn -f goobi-viewer-connector/pom.xml deploy -Drevision=$BUILD_VERSION -Dchangelist=$BUILD_TYPE -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress
+          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress"
+          mvn -f pom.xml -N deploy $ARGS
+          mvn -f goobi-viewer-config/pom.xml deploy $ARGS
+          mvn -f goobi-viewer-core/pom.xml deploy $ARGS
+          mvn -f goobi-viewer-connector/pom.xml deploy $ARGS
         '''
       }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 6. DOCKER  (develop and v* tags; reuses build output, build=false)
+    // 6. DOCKER  (v* tags or manual trigger; reuses the build output, build=false;
+    //            restartable on its own via "Restart from Stage" to pick up base
+    //            image updates)
     // ─────────────────────────────────────────────────────────────────────────
     stage('docker') {
       when {
@@ -279,6 +335,8 @@ pipeline {
         }
       }
       steps {
+        prepareSharedWorkspace()
+        unstash 'build-output'
         withCredentials([
                 usernamePassword(
                         credentialsId: 'jenkins-github-container-registry',
@@ -291,44 +349,73 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_PASS'
                 ),
                 usernamePassword(
-                        credentialsId: 'jenkins-docker',
-                        usernameVariable: 'NEXUS_USER',
-                        passwordVariable: 'NEXUS_PASS'
+                        credentialsId: 'intranda-registry',
+                        usernameVariable: 'HARBOR_USER',
+                        passwordVariable: 'HARBOR_PASS'
                 )
         ]) {
-          sh '''
-            echo "$GHCR_PASS"      | docker login ghcr.io                  -u "$GHCR_USER"      --password-stdin
-            echo "$DOCKERHUB_PASS" | docker login docker.io                -u "$DOCKERHUB_USER" --password-stdin
-            echo "$NEXUS_PASS"     | docker login nexus.intranda.com:4443  -u "$NEXUS_USER"     --password-stdin
+          sh '''#!/bin/bash -xe
+            # Never push an image for a commit that is no longer the head of its branch, e.g. when an
+            # older build is restarted after newer commits were built. Tags are not affected.
+            if [[ -z $TAG_NAME ]]; then
+              remote_head=$(git ls-remote origin "refs/heads/$BRANCH_NAME" | cut -f1)
+              local_head=$(git rev-parse HEAD)
+              if [[ -n $remote_head && $remote_head != "$local_head" ]]; then
+                echo "Build commit $local_head was superseded by $remote_head on $BRANCH_NAME, skipping image push."
+                exit 0
+              fi
+            fi
+
+            # Image names (tags without registry) and the registries they are pushed to.
+            names=()
+            platforms=linux/amd64,linux/arm64/v8
+            if [[ -n $TAG_NAME ]]; then
+              registries=("$GHCR_IMAGE_BASE" "$DOCKERHUB_IMAGE_BASE" "$HARBOR_IMAGE_BASE")
+              names+=("$TAG_NAME")
+
+              # Rolling tags: the highest patch of a month also gets vYY.MM, the highest release overall
+              # also gets latest. Computed at build time, so restarting an older patch build doesn't
+              # move them. --force/--prune-tags pick up moved and deleted tags.
+              git fetch --quiet --force --prune --prune-tags --tags origin || true
+              month=${TAG_NAME%.*}
+              mapfile -t release_tags < <(git tag -l 'v*' | grep -E '^v[0-9]{2}\\.[0-9]{2}(\\.[0-9]+)?$' | sort -V)
+              highest=${release_tags[-1]}
+              highest_in_month=$(printf '%s\\n' "${release_tags[@]}" | grep -F "$month." | tail -n 1)
+              echo "Current tag: $TAG_NAME, highest of $month: $highest_in_month, highest overall: $highest"
+              if [[ $highest_in_month == "$TAG_NAME" ]]; then
+                names+=("$month")
+              fi
+              if [[ $highest == "$TAG_NAME" ]]; then
+                names+=(latest)
+              fi
+            else
+              # Rolling :dev tag plus an immutable :dev-<short-sha> tag for the commit
+              registries=("$HARBOR_IMAGE_BASE")
+              names+=(dev "dev-$(git rev-parse --short=7 HEAD)")
+            fi
+
+            tags=()
+            for registry in "${registries[@]}"; do
+              for name in "${names[@]}"; do
+                tags+=(-t "$registry:$name")
+              done
+            done
+
+            docker_login() {
+              echo "$3" | docker login "$1" -u "$2" --password-stdin
+            }
+            docker_login ghcr.io               "$GHCR_USER"      "$GHCR_PASS"
+            docker_login docker.io             "$DOCKERHUB_USER" "$DOCKERHUB_PASS"
+            docker_login registry.intranda.com "$HARBOR_USER"    "$HARBOR_PASS"
 
             docker buildx create --name multiarch-builder --use || docker buildx use multiarch-builder
             docker buildx inspect --bootstrap
 
-            SHORT_SHA=$(git rev-parse --short=7 HEAD)
-
-            if [ -n "$TAG_NAME" ]; then
-              TAGS="-t $GHCR_IMAGE_BASE:$TAG_NAME -t $DOCKERHUB_IMAGE_BASE:$TAG_NAME -t $NEXUS_IMAGE_BASE:$TAG_NAME"
-              # If this tag is the highest v* tag in the upstream repo, also publish as :latest
-              git fetch --tags --quiet origin || true
-              HIGHEST=$(git tag -l 'v*' | sort -V | tail -n 1)
-              echo "Current tag: $TAG_NAME, highest upstream v* tag: $HIGHEST"
-              if [ "$HIGHEST" = "$TAG_NAME" ]; then
-                echo "Tagging as latest"
-                TAGS="$TAGS -t $GHCR_IMAGE_BASE:latest -t $DOCKERHUB_IMAGE_BASE:latest -t $NEXUS_IMAGE_BASE:latest"
-              fi
-              PLATFORMS="linux/amd64,linux/arm64/v8"
-            else
-              # Rolling :dev tag plus an immutable :dev-<short-sha> tag for the commit
-              TAGS="-t $NEXUS_IMAGE_BASE:dev -t $NEXUS_IMAGE_BASE:dev-$SHORT_SHA"
-              PLATFORMS="linux/amd64,linux/arm64/v8"
-            fi
-
-            CACHE="--cache-from type=registry,ref=$NEXUS_IMAGE_BASE:buildcache --cache-to type=registry,ref=$NEXUS_IMAGE_BASE:buildcache,mode=max"
-
+            # --pull and no registry cache: every build (and every restart of this stage) picks up
+            # the current base images and OS package updates.
             docker buildx build --pull --build-arg build=false \
-              --platform $PLATFORMS \
-              $CACHE \
-              $TAGS \
+              --platform "$platforms" \
+              "${tags[@]}" \
               --push .
           '''
         }
@@ -340,16 +427,22 @@ pipeline {
   post {
     always {
       sh 'rm -rf $HOME/.m2/repository/io/goobi/viewer/* || true'
-    }
-    success {
-      // Keep the main built targets (config/core/connector jars + theme-reference
-      // war) as Jenkins build artifacts. The attached test/javadoc jars are still
-      // deployed to Nexus by the deploy stage, but not archived here.
-      archiveArtifacts(
-              artifacts: '**/target/*.jar, **/target/*.war',
-              excludes: '**/target/*-tests.jar, **/target/*-javadoc.jar, **/target/*-sources.jar',
-              fingerprint: true
-      )
+      // Archive from the stash instead of inside the build stage: a build restarted from a later
+      // stage skips the build stage and would otherwise end up without artifacts, while the build
+      // discarder removes the original build (tags keep only the latest one).
+      // Keep the main built targets (config/core/connector jars + theme-reference war); the
+      // attached test/javadoc/sources jars are still deployed to Nexus, but not archived here.
+      script {
+        if (currentBuild.resultIsBetterOrEqualTo('UNSTABLE')) {
+          unstash 'build-output'
+          archiveArtifacts(
+                  artifacts: '**/target/*.jar, **/target/*.war',
+                  excludes: '**/target/*-tests.jar, **/target/*-javadoc.jar, **/target/*-sources.jar',
+                  fingerprint: true,
+                  allowEmptyArchive: true
+          )
+        }
+      }
     }
     changed {
       emailext(
@@ -363,9 +456,12 @@ pipeline {
       emailext(
               subject: '${DEFAULT_SUBJECT}',
               body: '${DEFAULT_CONTENT}',
-              to: 'andrey.kozhushkov@intranda.com',
+              recipientProviders: [requestor(), culprits()],
               attachLog: true
       )
+    }
+    cleanup {
+      cleanWs(deleteDirs: true, disableDeferredWipeout: true, notFailBuild: true, cleanWhenFailure: false)
     }
   }
 }

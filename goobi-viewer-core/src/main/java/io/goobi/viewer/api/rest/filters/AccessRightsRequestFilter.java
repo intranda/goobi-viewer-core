@@ -28,17 +28,14 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
-import de.unigoettingen.sub.commons.contentlib.servlet.rest.ContentExceptionMapper.ErrorMessage;
 import io.goobi.viewer.api.rest.bindings.AccessRightsBinding;
-import io.goobi.viewer.controller.NetTools;
-import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.api.rest.model.ErrorMessage;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.model.iiif.presentation.v3.builder.DataRetriever;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,9 +54,12 @@ import jakarta.ws.rs.ext.Provider;
 /**
  * JAX-RS request filter that evaluates access rights for IIIF Presentation resources.
  * <p>
- * Requests must have set the request attribute {@link FilterTools#ATTRIBUTE_PI} to appropriate values for the filter to work properly. Additionally
- * {@link FilterTools#ATTRIBUTE_LOGID} and {@link FilterTools#ATTRIBUTE_FILENAME} may be set in the request to check access to specific files or child
- * documents.
+ * Requests must have set the request attribute {@link FilterTools#ATTRIBUTE_PI} (or the path parameter <code>pi</code>) to appropriate values for
+ * the filter to work properly. Additionally {@link FilterTools#ATTRIBUTE_LOGID} or {@link FilterTools#ATTRIBUTE_PAGENO} may be set in the request to
+ * check access to child documents or pages.
+ *
+ * <p>Access is decided on record, child document or page level only. Routes that deliver files named in the request are bound with
+ * {@link io.goobi.viewer.api.rest.bindings.MediaFileBinding} instead, which resolves the file in the index before deciding access.
  */
 @Provider
 @AccessRightsBinding({})
@@ -86,7 +86,6 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
         try {
             String pi = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PI);
             String logId = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_LOGID);
-            String filename = (String) servletRequest.getAttribute(FilterTools.ATTRIBUTE_FILENAME);
             Integer pageNo = (Integer) servletRequest.getAttribute(FilterTools.ATTRIBUTE_PAGENO);
 
             if (StringUtils.isBlank(pi)) {
@@ -95,19 +94,17 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
             if (StringUtils.isBlank(logId)) {
                 logId = getPathParameter("logid", "logId", "divId", "divid");
             }
-            if (StringUtils.isBlank(filename)) {
-                filename = getPathParameter("filename", "fileName", "imageUrl", "imageName");
-            }
 
             if (pageNo == null) {
                 pageNo = getInteger(getPathParameter("pageNo", "pageno", "order"));
             }
 
-            filterForAccessConditions(servletRequest, pi, logId, filename, pageNo);
+            filterForAccessConditions(servletRequest, pi, logId, pageNo);
 
         } catch (ServiceNotAllowedException e) {
             String mediaType = MediaType.APPLICATION_JSON;
-            Response response = Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN, e, false)).build();
+            Response response =
+                    Response.status(Status.FORBIDDEN).type(mediaType).entity(new ErrorMessage(Status.FORBIDDEN.getStatusCode(), e)).build();
             request.abortWith(response);
         }
     }
@@ -137,39 +134,25 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
      * @param request HTTP servlet request
      * @param pi persistent identifier of the record
      * @param logid logical structure ID of the element
-     * @param inContentFileName content file name to check access for
      * @param pageNo 1-based physical page order, or null if not page-specific
      * @throws ServiceNotAllowedException
-     * @throws IndexUnreachableException
      */
-    private void filterForAccessConditions(HttpServletRequest request, String pi, String logid, final String inContentFileName, final Integer pageNo)
+    private void filterForAccessConditions(HttpServletRequest request, String pi, String logid, final Integer pageNo)
             throws ServiceNotAllowedException {
-        String contentFileName = StringTools.decodeUrl(inContentFileName);
         boolean access = false;
         try {
-            if (FilterTools.isThumbnail(request)) {
-                access = AccessConditionUtils
-                        .checkAccessPermissionForThumbnail(request.getSession(false), pi, contentFileName, NetTools.getIpAddress(request))
-                        .isGranted();
+            String[] privileges = getRequiredPrivileges(request);
+            if (privileges.length == 0) {
+                privileges = new String[] { IPrivilegeHolder.PRIV_LIST };
+            }
+            if (StringUtils.isBlank(pi)) {
+                throw new ServiceNotAllowedException("Serving this resource is currently impossible Because no persistent identifier is given");
+            } else if (pageNo != null) {
+                access = FilterTools.isGrantedForAllPrivileges(privileges,
+                        privilege -> AccessConditionUtils.checkAccessPermissionByIdentifierAndPageOrder(pi, pageNo, privilege, request));
             } else {
-                String[] privileges = getRequiredPrivileges(request);
-                if (privileges.length == 0) {
-                    privileges = new String[] { IPrivilegeHolder.PRIV_LIST };
-                }
-                if (StringUtils.isBlank(pi)) {
-                    throw new ServiceNotAllowedException("Serving this resource is currently impossible Because no persistent identifier is given");
-                } else if (StringUtils.isNotBlank(contentFileName)) {
-                    access = AccessConditionUtils
-                            .checkAccessPermissionByIdentifierAndFileNameWithSessionMap(request.getSession(false), pi, contentFileName,
-                                    RequiredPrivileges.of(privileges), NetTools.getIpAddress(request), null)
-                            .isGranted();
-                } else if (pageNo != null) {
-                    access = FilterTools.isGrantedForAllPrivileges(privileges,
-                            privilege -> AccessConditionUtils.checkAccessPermissionByIdentifierAndPageOrder(pi, pageNo, privilege, request));
-                } else {
-                    access = FilterTools.isGrantedForAllPrivileges(privileges,
-                            privilege -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, logid, privilege, request));
-                }
+                access = FilterTools.isGrantedForAllPrivileges(privileges,
+                        privilege -> AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, logid, privilege, request));
             }
         } catch (IndexUnreachableException | DAOException e) {
             throw new ServiceNotAllowedException("Serving this resource is currently impossible due to " + e.toString());

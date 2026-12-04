@@ -48,6 +48,8 @@ var cmsJS = (function (cms) {
         reducedMotionQuery.addEventListener('change', updateMotion);
 
         const formatIndex = (value) => String(value).padStart(2, '0');
+        let stepInUse = null;
+        /** Updates scrubber, progress and step buttons. The step button in use stays focusable at the end of the row, where Swiper switches it off and the browser takes its focus away. */
         const syncControls = () => {
             if (swiper.destroyed) return;
             const count = swiper.slides.length;
@@ -73,14 +75,23 @@ var cmsJS = (function (cms) {
                 scrubber.setAttribute('aria-valuetext', `${range} / ${formatIndex(count)}`);
                 if (swiper.wrapperEl.id) scrubber.setAttribute('aria-controls', swiper.wrapperEl.id);
             }
+            const focused = root.ownerDocument.activeElement;
+            const focusGone = !focused || focused === root.ownerDocument.body;
+            if (!focusGone && focused !== stepInUse) {
+                stepInUse = null;
+            }
             [
                 [prev, locked || swiper.isBeginning],
                 [next, locked || swiper.isEnd],
             ].forEach(([button, disabled]) => {
                 if (!button) return;
-                button.disabled = disabled;
+                const inUse = button === stepInUse;
+                button.disabled = disabled && !inUse;
                 button.setAttribute('aria-disabled', String(disabled));
                 button.classList.toggle('swiper-button-disabled', disabled);
+                if (inUse && focusGone) {
+                    button.focus({ preventScroll: true });
+                }
             });
             swiper.slides.forEach((slide) => {
                 const heading = slide.querySelector('.slider-showcase__header');
@@ -112,6 +123,22 @@ var cmsJS = (function (cms) {
         };
         scrubber?.addEventListener('input', scrub);
         scrubber?.addEventListener('keydown', navigate);
+        const holdStep = (event) => {
+            stepInUse = event.currentTarget;
+        };
+        /** Lets go of a step button the focus has really left: not one Swiper has just switched off, and not while the window is in the background. */
+        const releaseStep = (event) => {
+            const button = event.currentTarget;
+            if (button.disabled || root.ownerDocument.activeElement === button) {
+                return;
+            }
+            stepInUse = null;
+            syncControls();
+        };
+        [prev, next].forEach((button) => {
+            button?.addEventListener('focus', holdStep);
+            button?.addEventListener('blur', releaseStep);
+        });
 
         const updateImages = (event) => {
             if (event.target.tagName === 'IMG' && !swiper.destroyed) swiper.update();
@@ -127,12 +154,16 @@ var cmsJS = (function (cms) {
         swiper.on('setTransition', (_swiper, duration) => {
             progress?.style.setProperty('--_showcase-transition-duration', `${duration}ms`);
         });
-        swiper.on('afterInit update resize slidesUpdated snapIndexChange setTranslate lock unlock', syncControls);
+        swiper.on('afterInit update resize slidesUpdated snapIndexChange setTranslate toEdge fromEdge lock unlock', syncControls);
         swiper.on('destroy', () => {
             removalObserver.disconnect();
             reducedMotionQuery.removeEventListener('change', updateMotion);
             scrubber?.removeEventListener('input', scrub);
             scrubber?.removeEventListener('keydown', navigate);
+            [prev, next].forEach((button) => {
+                button?.removeEventListener('focus', holdStep);
+                button?.removeEventListener('blur', releaseStep);
+            });
             swiper.el.removeEventListener('load', updateImages, true);
             swiper.el.removeEventListener('error', updateImages, true);
             if (_sliders.get(root) === swiper) {

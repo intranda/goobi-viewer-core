@@ -21,57 +21,92 @@
  */
 package io.goobi.viewer.api.rest.v1.media;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import jakarta.ws.rs.BadRequestException;
+import java.net.URI;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.container.ContainerRequestContext;
 
 class ExternalImageResourceTest {
 
-    /**
-     * validateImageUrl() must reject non-ASCII characters because they cause URI.create() to
-     * throw IllegalArgumentException (→ HTTP 500) inside the ImageResource constructor.
-     * @verifies reject non ascii characters
-     */
-    @Test
-    void validateImageUrl_shouldRejectNonAsciiCharacters() {
-        // Non-ASCII characters (outside printable ASCII range 0x20–0x7E)
-        assertThrows(BadRequestException.class, () -> ExternalImageResource.validateImageUrl("image\u00e9.jpg"),
-                "Non-ASCII character should be rejected");
-        assertThrows(BadRequestException.class, () -> ExternalImageResource.validateImageUrl("\u00c4\u00f6\u00fc.png"),
-                "German umlauts should be rejected");
+    private static final String ESCAPED_URL = "http:U002FU002Fexample.orgU002Fimage%20a.jpg";
+    private static final String BASE = "https://viewer.example.org/viewer/api/v1/images/external/";
+
+    private static HttpServletRequest request(String suffix) {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRequestURL()).thenReturn(new StringBuffer(BASE + ESCAPED_URL + suffix));
+        Mockito.when(request.getRequestURI()).thenReturn("/viewer/api/v1/images/external/" + ESCAPED_URL + suffix);
+        return request;
+    }
+
+    private static ContainerRequestContext context(AccessPermission access) {
+        URI url = URI.create("http://example.org/image%20a.jpg");
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE,
+                List.of(url.toString()), List.of(), url, access, RequiredPrivileges.of(), true));
+        return ret;
+    }
+
+    private static ExternalImageResource resource(ContainerRequestContext context, String suffix) {
+        return new ExternalImageResource(context, request(suffix), Mockito.mock(HttpServletResponse.class), new ApiUrls(""), ESCAPED_URL, null);
     }
 
     /**
-     * validateImageUrl() must reject bare '%' characters that result from double-encoding
-     * (e.g. %2B%254 → +%4). A literal '%' in the decoded filename causes URI.create() to
-     * throw IllegalArgumentException inside the ImageResource constructor.
-     * @verifies reject bare percent sign
+     * @see ExternalImageResource#ExternalImageResource
+     * @verifies not extend the content server image resource
      */
     @Test
-    void validateImageUrl_shouldRejectBarePercentSign() {
-        assertThrows(BadRequestException.class, () -> ExternalImageResource.validateImageUrl("file%name.jpg"),
-                "Filename with bare '%' should be rejected");
-        assertThrows(BadRequestException.class, () -> ExternalImageResource.validateImageUrl("%"),
-                "Bare '%' should be rejected");
+    void externalImageResource_shouldNotExtendTheContentServerImageResource() {
+        assertEquals(Object.class, ExternalImageResource.class.getSuperclass());
     }
 
     /**
-     * validateImageUrl() must accept normal printable ASCII filenames including common
-     * image filename characters.
-     * @verifies accept valid ascii filenames
+     * @see ExternalImageResource#ExternalImageResource
+     * @verifies build resource uri from request url including the image url
      */
     @Test
-    void validateImageUrl_shouldAcceptValidAsciiFilenames() {
-        assertDoesNotThrow(() -> ExternalImageResource.validateImageUrl("image.jpg"),
-                "Plain filename should be accepted");
-        assertDoesNotThrow(() -> ExternalImageResource.validateImageUrl("path/to/image.tif"),
-                "Path with slashes should be accepted");
-        assertDoesNotThrow(() -> ExternalImageResource.validateImageUrl("file-name_01.png"),
-                "Filename with hyphens and underscores should be accepted");
-        assertDoesNotThrow(() -> ExternalImageResource.validateImageUrl(null),
-                "null should be accepted (handled by JAX-RS before validation)");
+    void externalImageResource_shouldBuildResourceUriFromRequestUrlIncludingTheImageUrl() {
+        for (String suffix : List.of("", "/", "/info.json", "/full/max/0/default.jpg")) {
+            assertEquals(URI.create(BASE + ESCAPED_URL), resource(context(AccessPermission.granted()), suffix).getResourceURI(), suffix);
+        }
+    }
+
+    /**
+     * @see ExternalImageResource#redirectToCanonicalImageInfo()
+     * @verifies redirect to info json with status 303
+     */
+    @Test
+    void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() throws ContentLibException {
+        var redirect = resource(context(AccessPermission.granted()), "").redirectToCanonicalImageInfo();
+        assertEquals(303, redirect.getStatus());
+        assertEquals(URI.create(BASE + ESCAPED_URL + "/info.json"), redirect.getLocation());
+    }
+
+    /**
+     * A denied url never reaches the content server, even if a filter let the request pass.
+     *
+     * @see ExternalImageResource#getInfoAsJson()
+     * @verifies not deliver denied or unresolved url
+     */
+    @Test
+    void getInfoAsJson_shouldNotDeliverDeniedOrUnresolvedUrl() {
+        ExternalImageResource unresolved = resource(Mockito.mock(ContainerRequestContext.class), "/info.json");
+        assertThrows(IllegalStateException.class, unresolved::getInfoAsJson);
+        ExternalImageResource denied = resource(context(AccessPermission.denied()), "/info.json");
+        assertThrows(IllegalStateException.class, denied::getInfoAsJson);
     }
 }
