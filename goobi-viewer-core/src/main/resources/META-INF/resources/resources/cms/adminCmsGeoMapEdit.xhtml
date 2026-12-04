@@ -150,7 +150,7 @@
                                     </div>
                                     <div
                                         id="panelFeatureSet_#{status.index}"
-                                        class="cms__geomap__featureset_panel #{geoMapBean.isActiveFeatureSet(featureSet) ? '-active' : '' }">
+                                        class="cms__geomap__featureset_panel #{geoMapBean.isActiveFeatureSet(featureSet) ? '-active' : (featureSet.queryResultSet ? '' : '-selectable')}">
                                         <div>
                                             <h4>Featureset #{status.index+1}</h4>
                                             <button
@@ -314,37 +314,48 @@
                                                     class="col-2 control-label admin__form-label">
                                                     <label for="solrQueryInput">#{msg.cms__geomaps__searchresults__label}:</label>
                                                 </div>
-                                                <div class="col-9 admin__form-input cms-module__option-control">
+                                                <h:panelGroup
+                                                    id="solrQueryInputGroup"
+                                                    layout="block"
+                                                    styleClass="col-9 admin__form-input cms-module__option-control">
+                                                    <div class="position-relative">
+                                                        <h:inputText
+                                                            id="solrQueryInput"
+                                                            styleClass="form-control"
+                                                            value="#{featureSet.solrQuery}"
+                                                            required="true"
+                                                            requiredMessage="#{msg.error__query_required}">
+                                                            <f:validator
+                                                                validatorId="solrQueryValidator"
+                                                                for="solrQueryInput" />
+                                                            <f:ajax
+                                                                event="blur"
+                                                                render="solrQueryInputGroup mapPanel" />
+                                                        </h:inputText>
+                                                        <div
+                                                            class="input_form__option-message-mark"
+                                                            aria-hidden="true">
+                                                            <util:icon
+                                                                icon="check"
+                                                                styleClass="mark-icon mark-icon--check" />
+                                                            <util:icon
+                                                                icon="exclamation-mark"
+                                                                styleClass="mark-icon mark-icon--exclamation" />
+                                                        </div>
+                                                    </div>
                                                     <div class="input_form__option-message">
                                                         <h:messages
                                                             for="solrQueryInput"
-                                                            infoClass="cms-module__option-message-status success"
-                                                            warnClass="cms-module__option-message-status warning"
-                                                            errorClass="cms-module__option-message-status danger" />
-                                                        <div class="input_form__option-message-mark">
-                                                            <util:icon icon="check" />
-                                                            <util:icon icon="exclamation-mark" />
-                                                        </div>
+                                                            infoClass="input_form__option-message-status success"
+                                                            warnClass="input_form__option-message-status warning"
+                                                            errorClass="input_form__option-message-status danger" />
                                                     </div>
-                                                    <h:inputText
-                                                        id="solrQueryInput"
-                                                        styleClass="form-control"
-                                                        value="#{featureSet.solrQuery}"
-                                                        required="true"
-                                                        requiredMessage="#{msg.error__query_required}">
-                                                        <f:validator
-                                                            validatorId="solrQueryValidator"
-                                                            for="solrQueryInput" />
-                                                        <f:ajax
-                                                            event="blur"
-                                                            render="mapPanel" />
-                                                    </h:inputText>
                                                     <div
                                                         id="queryHelp"
                                                         class="admin__form-help-text">
                                                         #{msg.cms__geomaps__solrquery__help}
                                                     </div>
-                                                </div>
+                                                </h:panelGroup>
                                                 <div class="col-1 admin__form-help-icon">
                                                     <button
                                                         type="button"

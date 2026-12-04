@@ -301,6 +301,24 @@
                                                 binding="#{customWidgetEditBean.previewGroup}" />
                                         </div>
                                     </ui:fragment>
+                                    <!-- WHERE IS THIS WIDGET DISPLAYED -->
+                                    <f:event
+                                        type="preRenderView"
+                                        listener="#{viewBean.put('embeddingPages', cmsSidebarWidgetsBean.getEmbeddingPages(widget))}" />
+                                    <ui:fragment rendered="#{not empty viewBean.get('embeddingPages')}">
+                                        <div class="admin__default-block">
+                                            <h2 class="cms-widgets-overview__single-widget-info-label">#{msg.cms_widgets__usage}</h2>
+                                            <div class="cms-widgets-overview__single-widget-info-data-wrapper">
+                                                <ui:repeat
+                                                    var="page"
+                                                    value="#{viewBean.get('embeddingPages')}">
+                                                    <div class="cms-widgets-overview__single-widget-info-data">
+                                                        <a href="#{page.adminBackendUrl}">#{page.getTitle()}</a>
+                                                    </div>
+                                                </ui:repeat>
+                                            </div>
+                                        </div>
+                                    </ui:fragment>
                                     <div class="admin__default-block">
                                         <div class="d-flex flex-column h-100">
                                             <div>
@@ -322,25 +340,6 @@
                                         <h2>#{msg.title__did_you_know}</h2>
                                         <p class="admin__did-you-know-text">#{msg.cms__edit_widget__sidebar_information}</p>
                                     </div>
-
-                                    <!-- WHERE IS THIS WIDGET DISPLAYED -->
-                                    <f:event
-                                        type="preRenderView"
-                                        listener="#{viewBean.put('embeddingPages', cmsSidebarWidgetsBean.getEmbeddingPages(widget))}" />
-                                    <ui:fragment rendered="#{not empty viewBean.get('embeddingPages')}">
-                                        <div class="admin__default-block">
-                                            <h2 class="cms-widgets-overview__single-widget-info-label">#{msg.cms_widgets__usage}</h2>
-                                            <div class="cms-widgets-overview__single-widget-info-data-wrapper">
-                                                <ui:repeat
-                                                    var="page"
-                                                    value="#{viewBean.get('embeddingPages')}">
-                                                    <div class="cms-widgets-overview__single-widget-info-data">
-                                                        <a href="#{page.adminBackendUrl}">#{page.getTitle()}</a>
-                                                    </div>
-                                                </ui:repeat>
-                                            </div>
-                                        </div>
-                                    </ui:fragment>
                                 </div>
                             </ui:fragment>
                         </div>

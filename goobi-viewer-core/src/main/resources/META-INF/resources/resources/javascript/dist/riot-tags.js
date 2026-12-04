@@ -2365,7 +2365,7 @@ riot.tag2('imagepaginator', '<virtual if="{opts.enablePageNavigation}"><li if="{
 
 });
 
-riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__language-tabs"><ul class="nav nav-tabs"><li each="{language, index in this.opts.languages}" class="admin__language-tab {language == this.currentLanguage ? \'active\' : \'\'}"><a onclick="{this.setCurrentLanguage}">{language}</a></li></ul></div><div class="cms__geomap__featureset_panel "><div class="active"><div class="input_form"><div each="{metadata, index in this.metadataList}" class="input_form__option_group"><div class="input_form__option_label"><label for="input-{metadata.property}">{metadata.label}:</label></div><div class="input_form__option_marker {metadata.required ? \'in\' : \'\'}"><label>*</label></div><div class="input_form__option_control"><input tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type != \'longtext\'}" type="{metadata.type}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"><textarea tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type == \'longtext\'}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"></textarea></div><div><button type="button" class="btn btn--clean" data-toggle="helptext" for="help_{metadata.property}"><svg class="admin-cms-media__upload-icon" viewbox="0 0 24 24" width="200" height="200" aria-hidden="true"><use riot-href="{getIconHref(\'help\')}"></use></svg></button></div><div if="{metadata.helptext}" id="help_{metadata.property}" class="input_form__option_control_helptext">{metadata.helptext}</div></div><div class="admin__geomap-edit-delete-wrapper"><a if="{this.opts.deleteListener}" disabled="{this.mayDelete() ? \'\' : \'disabled\'}" class="btn btn--clean -redlink" onclick="{this.notifyDelete}">{this.opts.deleteLabel}</a></div></div></div></div></div>', '', '', function(opts) {
+riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__language-tabs"><ul class="nav nav-tabs"><li each="{language, index in this.opts.languages}" class="admin__language-tab {language == this.currentLanguage ? \'active\' : \'\'}"><a onclick="{this.setCurrentLanguage}">{language}</a></li></ul></div><div class="cms__geomap__featureset_panel "><div class="active"><div class="input_form"><div each="{metadata, index in this.metadataList}" class="input_form__option_group"><div class="input_form__option_label"><label for="input-{metadata.property}">{metadata.label}:</label></div><div class="input_form__option_marker {metadata.required ? \'in\' : \'\'}"><label>*</label></div><div class="input_form__option_control"><input tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type != \'longtext\'}" type="{metadata.type}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"><textarea tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type == \'longtext\'}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"></textarea></div><div class="input_form__option_help"><button if="{metadata.helptext}" type="button" class="btn btn--clean" onclick="{toggleHelptext}" aria-controls="help_{metadata.property}" aria-expanded="{metadata.showHelptext ? \'true\' : \'false\'}" aria-label="inline help icon"><span class="icon-wrapper" aria-hidden="true"><svg class="icon-svg" aria-hidden="true" focusable="false"><use riot-href="{getIconHref(\'help\')}"></use></svg></span></button></div><div if="{metadata.helptext}" id="help_{metadata.property}" class="input_form__option_control_helptext {metadata.showHelptext ? \'in\' : \'\'}">{metadata.helptext}</div></div><div class="admin__geomap-edit-delete-wrapper"><a if="{this.opts.deleteListener}" disabled="{this.mayDelete() ? \'\' : \'disabled\'}" class="btn btn--clean -redlink" onclick="{this.notifyDelete}">{this.opts.deleteLabel}</a></div></div></div></div></div>', '', '', function(opts) {
     const ensureTrailingSlash = value => value.endsWith('/') ? value : `${value}/`;
     const viewerConfig = window.viewerConfig || {};
     this.iconBasePath = ensureTrailingSlash(viewerConfig.iconBasePath || viewerConfig.contextPath || '/');
@@ -2426,6 +2426,10 @@ riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__languag
  	    this.update();
  	}.bind(this)
 
+ 	this.toggleHelptext = function(event) {
+ 	    event.item.metadata.showHelptext = !event.item.metadata.showHelptext;
+ 	}.bind(this)
+
  	this.notifyDelete = function() {
  	    this.opts.deleteListener.next();
  	}.bind(this)
@@ -2435,7 +2439,7 @@ riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__languag
  	}.bind(this)
 
  	this.mayDelete = function() {
- 	    editable = this.metadataList.find( md => this.isEditable(md));
+ 	    let editable = (this.metadataList || []).find( md => this.isEditable(md));
  	    return editable !== undefined;
  	}.bind(this)
 
