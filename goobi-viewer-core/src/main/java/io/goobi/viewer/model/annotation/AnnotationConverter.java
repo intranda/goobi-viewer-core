@@ -377,8 +377,9 @@ public class AnnotationConverter {
             annotation.setStatus(anno.getPublicationStatus().name());
         }
         if (anno.getCreatorId() != null) {
-            String name = anno.getCreatorIfPresent().map(User::getDisplayName).orElse(null);
-            annotation.setCreator(new Agent(User.getIdAsURI(anno.getCreatorId()), AgentType.PERSON, name));
+            // Only the URI: a stored name would outlive the user account and may contain the e-mail address. Names are resolved from the
+            // user id when displayed.
+            annotation.setCreator(new Agent(User.getIdAsURI(anno.getCreatorId()), AgentType.PERSON, null));
         }
         if (anno instanceof Comment) {
             annotation.setGenerator(new Agent(AnnotationGenerators.COMMENTS, AgentType.SOFTWARE, COMMENTS_GENERATOR_NAME));

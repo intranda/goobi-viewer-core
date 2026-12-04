@@ -921,6 +921,41 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @verifies add annotation status filter
+     * @see SearchHelper#getAllSuffixes(HttpServletRequest, boolean, boolean, boolean, String)
+     */
+    @Test
+    void getAllSuffixes_shouldAddAnnotationStatusFilter() {
+        String filter = " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)";
+        Assertions.assertEquals(filter, SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX);
+
+        // Without request and without any optional suffix
+        String suffix = SearchHelper.getAllSuffixes(null, false, false, false, IPrivilegeHolder.PRIV_LIST);
+        Assertions.assertTrue(suffix.startsWith(filter), suffix);
+
+        // The filter does not depend on the request or on any of the optional suffixes
+        suffix = SearchHelper.getAllSuffixes(null, true, true, true, IPrivilegeHolder.PRIV_LIST);
+        Assertions.assertTrue(suffix.startsWith(filter), suffix);
+    }
+
+    /**
+     * @verifies apply status filter inside join
+     * @see SearchHelper#buildFinalQuery(String, boolean, HttpServletRequest, SearchAggregationType)
+     */
+    @Test
+    void buildFinalQuery_shouldApplyStatusFilterInsideJoin() {
+        String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)"
+                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)"), finalQuery);
+        Assertions.assertEquals(1, finalQuery.split("\\{!join", -1).length - 1, "filter must share the single join expression");
+
+        // With boosting the join is embedded in _query_:"..." and the filter must stay inside
+        finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", true, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        Assertions.assertTrue(finalQuery.startsWith("+(_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)"
+                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)\""), finalQuery);
+    }
+
+    /**
      * @verifies add static suffix
      */
     @Test
@@ -1722,7 +1757,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getQueryForAccessCondition_shouldBuildQueryWithSlashEscapedAccessConditionValueWhenEscapingIsEnabled() {
         Assertions.assertEquals(
-                "+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo"
+                "+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo"
                         + StringTools.SLASH_REPLACEMENT + "bar\"",
                 SearchHelper.getQueryForAccessCondition("foo/bar", true));
     }
@@ -1733,7 +1768,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getQueryForAccessCondition_shouldBuildQueryWithUnescapedSlashesInAccessConditionValueWhenEscapingIsDisabled() {
-        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo/bar\"",
+        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo/bar\"",
                 SearchHelper.getQueryForAccessCondition("foo/bar", false));
     }
 
@@ -1744,7 +1779,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldAddJoinStatementIfAggregateHitsTrue() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
     /**
@@ -1754,7 +1789,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldNotAddJoinStatementIfAggregateHitsFalse() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.NO_AGGREGATION);
-        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals("+(DEFAULT:*) -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
     /**
@@ -1765,7 +1800,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldRemoveExistingJoinStatement() {
         String finalQuery = SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:*", false, null,
                 SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
     /**
@@ -1778,8 +1813,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
                 SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:(foo bar)", true, null,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
-                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(foo bar))")
-                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(foo bar))" + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)")
+                + ") -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 finalQuery);
     }
 
@@ -1793,8 +1828,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
                 SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:(\"foo bar\")", true, null,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
-                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\"))")
-                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\"))" + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)")
+                + ") -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 finalQuery);
     }
 
@@ -2048,7 +2083,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     void parseSearchQueryGroupFromQuery_shouldParsePhraseSearchQueryIntoGroupWithANDOperatorAndCorrectFieldValuePairs() {
         SearchQueryGroup group = SearchHelper.parseSearchQueryGroupFromQuery(
                 "(+(SUPERDEFAULT:\"foo bar\" SUPERFULLTEXT:\"foo bar\" SUPERUGCTERMS:\"foo bar\" SUPERSEARCHTERMS_ARCHIVE:\"foo bar\""
-                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
+                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" ANNOTATION_TEXT:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
                         + " CMS_TEXT_ALL:\"foo bar\") +(SUPERFULLTEXT:\"bla blüp\" FULLTEXT:\"bla blüp\"))",
                 null, null, "en");
         Assertions.assertNotNull(group);
@@ -2072,7 +2107,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     void parseSearchQueryGroupFromQuery_shouldParseRegularSearchQueryAndRecognizeNOTOperatorForNegatedSubquery() {
         SearchQueryGroup group = SearchHelper.parseSearchQueryGroupFromQuery(
                 "(+(SUPERDEFAULT:(foo bar) SUPERFULLTEXT:(foo bar) SUPERUGCTERMS:(foo bar) SUPERSEARCHTERMS_ARCHIVE:(foo bar) DEFAULT:(foo bar)"
-                        + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))"
+                        + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) ANNOTATION_TEXT:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))"
                         + " -(SUPERFULLTEXT:(bla AND blüp) FULLTEXT:(bla AND blüp)))",
                 null, null, "en");
         Assertions.assertNotNull(group);
@@ -2133,7 +2168,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     void parseSearchQueryGroupFromQuery_shouldParseMixedQueryWithPhraseRegularRangeAndFacetItemsIntoSixQueryItems() {
         SearchQueryGroup group = SearchHelper.parseSearchQueryGroupFromQuery(
                 "(+(SUPERDEFAULT:\"foo bar\" SUPERFULLTEXT:\"foo bar\" SUPERUGCTERMS:\"foo bar\" SUPERSEARCHTERMS_ARCHIVE:\"foo bar\""
-                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
+                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" ANNOTATION_TEXT:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
                         + " CMS_TEXT_ALL:\"foo bar\") (SUPERFULLTEXT:(bla AND blüp) FULLTEXT:(bla AND blüp)) +(DOCSTRCT_TOP:\"monograph\")"
                         + " -(MD_YEARPUBLISH:([1900 TO 2000])))",
                 "DC:varia;;MD_CREATOR:bar;;", null, "en");

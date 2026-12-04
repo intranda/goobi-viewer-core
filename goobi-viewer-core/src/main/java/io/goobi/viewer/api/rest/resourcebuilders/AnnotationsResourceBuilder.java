@@ -112,7 +112,7 @@ public class AnnotationsResourceBuilder {
         // Use long arithmetic to prevent integer overflow when page is large (e.g. Integer.MAX_VALUE).
         // Stream.skip() accepts long, so this is safe.
         long first = (long) (page - 1) * MAX_ANNOTATIONS_PER_PAGE;
-        String sortField = "id";
+        String sortField = "annotationId";
 
         List<IAnnotation> annotations = annotations()
                 .getAnnotations(0, SolrSearchIndex.MAX_HITS, sortField, false, null, null)

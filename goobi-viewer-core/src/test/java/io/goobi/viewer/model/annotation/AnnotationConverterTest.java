@@ -163,6 +163,25 @@ class AnnotationConverterTest extends AbstractDatabaseEnabledTest {
     }
 
     /**
+     * @verifies write creator uri without name
+     */
+    @Test
+    void getAsWebAnnotation_shouldWriteCreatorUriWithoutName() throws Exception {
+        CrowdsourcingAnnotation anno = createCampaignAnnotation("{\"type\":\"TextualBody\",\"format\":\"text/plain\",\"value\":\"x\"}");
+        io.goobi.viewer.model.security.user.User user = new io.goobi.viewer.model.security.user.User();
+        user.setId(2L);
+        user.setNickName("nick");
+        user.setEmail("nick@example.com");
+        anno.setCreator(user);
+
+        WebAnnotation wa = converter.getAsWebAnnotation(anno);
+        assertEquals(io.goobi.viewer.model.security.user.User.getIdAsURI(2L), wa.getCreator().getId());
+        assertNull(wa.getCreator().getName());
+        String json = converter.getMapper().writeValueAsString(wa);
+        assertFalse(json.contains("nick"), json);
+    }
+
+    /**
      * @verifies write status
      */
     @Test

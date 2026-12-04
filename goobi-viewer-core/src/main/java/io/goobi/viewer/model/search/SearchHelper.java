@@ -73,6 +73,7 @@ import com.fasterxml.jackson.databind.SequenceWriter;
 import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 
+import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DamerauLevenshtein;
 import io.goobi.viewer.controller.DataFileTools;
@@ -141,6 +142,10 @@ public final class SearchHelper {
     public static final SearchFilter SEARCH_FILTER_ALL = new SearchFilter("filter_ALL", "ALL", false);
     public static final String SEARCH_FILTER_ALL_FIELD = "ALL";
     public static final String TITLE_TERMS = "_TITLE_TERMS";
+    /** Hides ANNOTATION documents that are not published. Appended as the first clause by {@link #getAllSuffixes}. */
+    public static final String ANNOTATION_STATUS_FILTER_SUFFIX =
+            " -(" + SolrConstants.DOCTYPE + ":" + AnnotationIndexFields.DOCTYPE_ANNOTATION + " -" + SolrConstants.ANNOTATION_STATUS + ":"
+                    + AnnotationIndexFields.STATUS_PUBLISHED + ")";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
     public static final String BOOSTING_QUERY_TEMPLATE = "(+" + SolrConstants.PI + ":* +" + SolrConstants.TITLE + ":({0}))^20.0";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
@@ -615,6 +620,7 @@ public final class SearchHelper {
                 case SolrConstants.FULLTEXT:
                 case SolrConstants.NORMDATATERMS:
                 case SolrConstants.UGCTERMS:
+                case SolrConstants.ANNOTATION_TEXT:
                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                 case SolrConstants.CMS_TEXT_ALL:
                     return true;
@@ -639,6 +645,10 @@ public final class SearchHelper {
         // logger.trace("getHitType: {}", doc.getFieldValue(SolrConstants.IDDOC)); //NOSONAR Debug
         String docType = (String) doc.getFieldValue(SolrConstants.DOCTYPE);
         HitType hitType = HitType.getByName(docType);
+        if (DocType.ANNOTATION.name().equals(docType)) {
+            // Annotations count as user-generated content, regardless of motivation (like UGC documents)
+            return HitType.UGC;
+        }
         if (DocType.UGC.name().equals(docType)) {
             // For user-generated content hits use the metadata type for the hit type
             String ugcType = (String) doc.getFieldValue(SolrConstants.UGCTYPE);
@@ -706,7 +716,7 @@ public final class SearchHelper {
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addArchiveFilterSuffix, boolean addStaticQuerySuffix,
             boolean addCollectionBlacklistSuffix, String privilege) {
-        StringBuilder sbSuffix = new StringBuilder("");
+        StringBuilder sbSuffix = new StringBuilder(ANNOTATION_STATUS_FILTER_SUFFIX);
         if (addArchiveFilterSuffix) {
             sbSuffix.append(" -").append(SolrConstants.DOCTYPE).append(':').append(DocType.ARCHIVE.toString());
         }
@@ -3231,6 +3241,7 @@ public final class SearchHelper {
             switch (item.getField()) {
                 case SolrConstants.FULLTEXT:
                 case SolrConstants.UGCTERMS:
+                case SolrConstants.ANNOTATION_TEXT:
                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                 case SEARCH_FILTER_ALL_FIELD:
                     orMode = true;
@@ -3339,6 +3350,9 @@ public final class SearchHelper {
                             if (!ret.contains(SolrConstants.UGCTERMS)) {
                                 ret.add(SolrConstants.UGCTERMS);
                             }
+                            if (!ret.contains(SolrConstants.ANNOTATION_TEXT)) {
+                                ret.add(SolrConstants.ANNOTATION_TEXT);
+                            }
                             if (!ret.contains(SolrConstants.SEARCHTERMS_ARCHIVE)) {
                                 ret.add(SolrConstants.SEARCHTERMS_ARCHIVE);
                             }
@@ -3378,6 +3392,7 @@ public final class SearchHelper {
                     ret.add(SolrConstants.FULLTEXT);
                     ret.add(SolrConstants.NORMDATATERMS);
                     ret.add(SolrConstants.UGCTERMS);
+                    ret.add(SolrConstants.ANNOTATION_TEXT);
                     ret.add(SolrConstants.SEARCHTERMS_ARCHIVE);
                     ret.add(SolrConstants.CMS_TEXT_ALL);
                     ret.add(SolrConstants.CALENDAR_DAY);
@@ -3544,6 +3559,8 @@ public final class SearchHelper {
         if (StringUtils.isNotBlank(rawQuery)) {
             sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(")");
         }
+        // The status filter must be part of the (possibly embedded) join expression, otherwise unpublished annotations make their record findable
+        sbQuery.append(ANNOTATION_STATUS_FILTER_SUFFIX);
 
         // Boosting
         if (boostTopLevelDocstructs) {
@@ -3927,7 +3944,7 @@ public final class SearchHelper {
     public static String getQueryForAccessCondition(final String accessCondition, boolean escapeAccessCondition) {
         String ac = escapeAccessCondition ? BeanUtils.escapeCriticalUrlChracters(accessCondition) : accessCondition;
         return "+(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true " + SolrConstants.DOCTYPE
-                + ":(" + DocType.UGC.name() + " " + DocType.METADATA.name() + " " + DocType.ARCHIVE.name() + ")) +"
+                + ":(" + DocType.UGC.name() + " " + DocType.ANNOTATION.name() + " " + DocType.METADATA.name() + " " + DocType.ARCHIVE.name() + ")) +"
                 + SolrConstants.ACCESSCONDITION + ":\"" + ac + "\"";
     }
 

@@ -33,12 +33,15 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RIS_TEXT;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_TOC;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.List;
 
+import org.apache.solr.common.SolrDocument;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +52,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
 
 import de.intranda.api.annotation.wa.collection.AnnotationCollection;
+import de.intranda.api.annotation.wa.collection.AnnotationPage;
 import de.intranda.api.iiif.presentation.v2.Layer;
+import io.goobi.viewer.api.rest.AnnotationIndexStub;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import jakarta.servlet.http.HttpServletRequest;
@@ -166,20 +171,53 @@ class RecordResourceTest extends AbstractRestApiTest {
     /**
      * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getCommentPageForRecord()}.
      *
-     * @throws JsonProcessingException
-     * @throws JsonMappingException
-     * @verifies return non null result
+     * @verifies return published comments of record
      * @see RecordResource#getCommentPageForRecord
      */
     @Test
-    void getCommentPageForRecord_shouldReturnNonNullResult() throws JsonMappingException, JsonProcessingException {
+    void getCommentPageForRecord_shouldReturnPublishedCommentsOfRecord() throws Exception {
+        SolrDocument doc1 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, 1);
+        SolrDocument doc2 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, 1);
+        SolrDocument doc3 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, 2);
+        AnnotationIndexStub stub = AnnotationIndexStub.install(List.of(doc1, doc2, doc3));
+        try {
+            try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_COMMENTS).params(PI_ANNOTATIONS).build() + "1/")
+                    .request()
+                    .accept(MediaType.APPLICATION_JSON)
+                    .get()) {
+                assertEquals(200, response.getStatus(), "Should return status 200");
+                AnnotationPage page = mapper.readValue(response.readEntity(String.class), AnnotationPage.class);
+                assertEquals("AnnotationPage", page.getType());
+                assertEquals(3, page.getItems().size());
+                assertEquals(
+                        List.of(AnnotationIndexStub.annotationId(doc1), AnnotationIndexStub.annotationId(doc2),
+                                AnnotationIndexStub.annotationId(doc3)),
+                        page.getItems().stream().map(a -> AnnotationIndexStub.lastSegment(a.getId())).toList());
+            }
+            List<String> queries = stub.annotationQueries();
+            assertFalse(queries.isEmpty());
+            queries.forEach(q -> assertTrue(AnnotationIndexStub.filtersPublished(q), q));
+        } finally {
+            stub.restore();
+        }
+    }
+
+    /**
+     * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getCommentPageForRecord()}.
+     *
+     * @verifies return 404 if record has no comments
+     * @see RecordResource#getCommentPageForRecord
+     */
+    @Test
+    void getCommentPageForRecord_shouldReturn404IfRecordHasNoComments() throws Exception {
+        AnnotationIndexStub stub = AnnotationIndexStub.install(List.of());
         try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_COMMENTS).params(PI_ANNOTATIONS).build() + "1/")
                 .request()
                 .accept(MediaType.APPLICATION_JSON)
                 .get()) {
-            // No comments are indexed for this record in the test index (writing to it is forbidden); the lister itself is covered by unit tests.
-            // A record without comments has no valid page, which the endpoint reports as not found
             assertEquals(404, response.getStatus(), "Should return status 404 for a record without comments");
+        } finally {
+            stub.restore();
         }
     }
 

@@ -60,6 +60,7 @@ import de.intranda.api.annotation.oa.OpenAnnotation;
 import de.intranda.api.annotation.oa.SpecificResourceURI;
 import de.intranda.api.annotation.oa.TextQuoteSelector;
 import de.intranda.api.annotation.oa.TextualResource;
+import de.intranda.api.annotation.wa.WebAnnotation;
 import de.intranda.api.iiif.presentation.enums.AnnotationType;
 import de.intranda.api.iiif.search.SearchHit;
 import de.intranda.api.iiif.search.SearchTerm;
@@ -74,6 +75,7 @@ import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.controller.HtmlSanitizer;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.annotation.AltoAnnotationBuilder;
+import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.iiif.presentation.v2.builder.AbstractBuilder;
 import io.goobi.viewer.model.iiif.presentation.v2.builder.OpenAnnotationBuilder;
@@ -93,6 +95,8 @@ import io.goobi.viewer.solr.SolrTools;
 public class SearchResultConverter {
 
     private static final Logger logger = LogManager.getLogger(SearchResultConverter.class);
+
+    private final AnnotationConverter annotationConverter;
 
     private static final int MAX_TEXT_LENGTH = 20;
 
@@ -118,6 +122,7 @@ public class SearchResultConverter {
         };
         this.altoBuilder = new AltoAnnotationBuilder(urls, "oa");
         this.urls = urls;
+        this.annotationConverter = new AnnotationConverter(urls);
         this.pi = pi;
         this.pageNo = pageNo;
     }
@@ -198,15 +203,7 @@ public class SearchResultConverter {
             String before = AbstractSearchParser.getPrecedingText(text, indexStart, Integer.MAX_VALUE);
             String after = AbstractSearchParser.getSucceedingText(text, indexEnd, Integer.MAX_VALUE);
             if (!StringUtils.isAllBlank(before, after)) {
-                TextQuoteSelector textSelector = new TextQuoteSelector();
-                textSelector.setFragment(match);
-                if (StringUtils.isNotBlank(before)) {
-                    textSelector.setPrefix(before);
-                }
-                if (StringUtils.isNotBlank(after)) {
-                    textSelector.setSuffix(after);
-                }
-                hit.addSelector(textSelector);
+                addTextQuoteSelector(hit, match, before, after);
             }
             hit.setMatch(match);
             IAnnotation anno = createAnnotation(pi, comment);
@@ -243,19 +240,63 @@ public class SearchResultConverter {
                 String after = AbstractSearchParser.getSucceedingText(mdText, indexEnd, Integer.MAX_VALUE);
                 after = after.replace(type, "");
                 if (!StringUtils.isAllBlank(before, after)) {
-                    TextQuoteSelector textSelector = new TextQuoteSelector();
-                    textSelector.setFragment(match);
-                    if (StringUtils.isNotBlank(before)) {
-                        textSelector.setPrefix(before);
-                    }
-                    if (StringUtils.isNotBlank(after)) {
-                        textSelector.setSuffix(after);
-                    }
-                    hit.addSelector(textSelector);
+                    addTextQuoteSelector(hit, match, before, after);
                 }
             }
             hit.setMatch(match);
             OpenAnnotation anno = new OpenAnnotationBuilder(urls).createUGCOpenAnnotation(ugc, true);
+            hit.addAnnotation(anno);
+        }
+        return hit;
+    }
+
+    /**
+     * Creates a IIIF Search hit from an ANNOTATION solr document. The text is taken from ANNOTATION_TEXT, the annotation of the hit from
+     * ANNOTATION_JSON.
+     *
+     * @param searchTerms the (unescaped) search terms
+     * @param doc Solr document of type ANNOTATION
+     * @return A search hit matching the search terms within the annotation text; empty if the document contains no readable annotation
+     * @should use annotation json id
+     */
+    public SearchHit convertAnnotationToHit(List<String> searchTerms, SolrDocument doc) {
+        if (doc == null) {
+            throw new IllegalArgumentException("doc may not be null");
+        }
+
+        SearchHit hit = new SearchHit();
+        String text = SolrTools.getSingleFieldStringValue(doc, SolrConstants.ANNOTATION_TEXT);
+        String json = SolrTools.getSingleFieldStringValue(doc, SolrConstants.ANNOTATION_JSON);
+        if (StringUtils.isBlank(text) || StringUtils.isBlank(json) || searchTerms == null || searchTerms.isEmpty()) {
+            return hit;
+        }
+        OpenAnnotation anno;
+        try {
+            WebAnnotation wa = annotationConverter.getMapper().readValue(json, WebAnnotation.class);
+            Object order = doc.getFirstValue(SolrConstants.ORDER);
+            Integer page = order instanceof Number n ? Integer.valueOf(n.intValue()) : null;
+            anno = OpenAnnotationBuilder.toOpenAnnotation(annotationConverter,
+                    annotationConverter.getAsPersistentAnnotation(wa, SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI_TOPSTRUCT), page));
+        } catch (IOException | RuntimeException e) {
+            logger.warn("Cannot read annotation {} (IDDOC {}) of {}: {}", SolrTools.getSingleFieldStringValue(doc, SolrConstants.ANNOTATION_ID),
+                    SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC),
+                    SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI_TOPSTRUCT), e.toString());
+            return hit;
+        }
+
+        text = HtmlSanitizer.cleanCommentPlainText(text);
+        String queryRegex = AbstractSearchParser.getQueryRegex(String.join(" ", searchTerms));
+        Matcher m = Pattern.compile(AbstractSearchParser.getSingleWordRegex(queryRegex)).matcher(text);
+        while (m.find()) {
+            String match = m.group(1);
+            String before = AbstractSearchParser.getPrecedingText(text, m.start(1), Integer.MAX_VALUE);
+            String after = AbstractSearchParser.getSucceedingText(text, m.end(1), Integer.MAX_VALUE);
+            if (!StringUtils.isAllBlank(before, after)) {
+                addTextQuoteSelector(hit, match, before, after);
+            }
+            hit.setMatch(match);
+        }
+        if (StringUtils.isNotBlank(hit.getMatch())) {
             hit.addAnnotation(anno);
         }
         return hit;
@@ -282,15 +323,7 @@ public class SearchResultConverter {
             String before = AbstractSearchParser.getPrecedingText(mdText, indexStart, Integer.MAX_VALUE);
             String after = AbstractSearchParser.getSucceedingText(mdText, indexEnd, Integer.MAX_VALUE);
             if (!StringUtils.isAllBlank(before, after)) {
-                TextQuoteSelector textSelector = new TextQuoteSelector();
-                textSelector.setFragment(match);
-                if (StringUtils.isNotBlank(before)) {
-                    textSelector.setPrefix(before);
-                }
-                if (StringUtils.isNotBlank(after)) {
-                    textSelector.setSuffix(after);
-                }
-                hit.addSelector(textSelector);
+                addTextQuoteSelector(hit, match, before, after);
             }
             hit.setMatch(match);
         }
@@ -627,6 +660,21 @@ public class SearchResultConverter {
 
     private URI getUGCAnnotationURI(String id) {
         return URI.create(urls.path(ANNOTATIONS, ANNOTATIONS_UGC).params(id).query("format", "oa").build());
+    }
+
+    /**
+     * Adds a {@link TextQuoteSelector} for the given match to the hit.
+     */
+    private static void addTextQuoteSelector(SearchHit hit, String match, String before, String after) {
+        TextQuoteSelector textSelector = new TextQuoteSelector();
+        textSelector.setFragment(match);
+        if (StringUtils.isNotBlank(before)) {
+            textSelector.setPrefix(before);
+        }
+        if (StringUtils.isNotBlank(after)) {
+            textSelector.setSuffix(after);
+        }
+        hit.addSelector(textSelector);
     }
 
     private URI getCommentAnnotationURI(String id) {

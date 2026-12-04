@@ -135,7 +135,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " +" + ANNOTATION_GENERATOR + ":" + quote(AnnotationGenerators.COMMENTS.toString());
     }
 
-    static String campaignAnnotationsQuery() {
+    public static String campaignAnnotationsQuery() {
         return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " +" + ANNOTATION_GENERATOR + ":"
                 + ClientUtils.escapeQueryChars(AnnotationGenerators.campaignGeneratorPrefix()) + "*";
     }
@@ -538,7 +538,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         if (StringUtils.isNotBlank(sortField)) {
             for (String field : sortField.split("_")) {
                 String solrField = switch (field) {
-                    case "id" -> ANNOTATION_ID;
+                    case "annotationId" -> ANNOTATION_ID;
                     case "dateCreated" -> DATECREATED;
                     case "dateModified" -> DATEUPDATED;
                     case "targetPI" -> PI_TOPSTRUCT;

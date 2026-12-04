@@ -42,6 +42,7 @@ import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.JDOMException;
 
 import de.intranda.api.annotation.wa.Motivation;
+import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import de.intranda.api.iiif.search.AutoSuggestResult;
 import de.intranda.api.iiif.search.SearchHit;
 import de.intranda.api.iiif.search.SearchResult;
@@ -66,6 +67,7 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -82,6 +84,8 @@ public class IIIFSearchBuilder {
 
     private static final List<String> FULLTEXTFIELDLIST =
             Arrays.asList(SolrConstants.FILENAME_ALTO, SolrConstants.FILENAME_FULLTEXT, SolrConstants.ORDER);
+
+    private static final String SOLR_SPECIAL_CHARS = "+-&|!(){}[]^\"~:\\/?";
 
     private final String query;
     private final String pi;
@@ -529,20 +533,25 @@ public class IIIFSearchBuilder {
      * @param request {@link HttpServletRequest}
      * @return {@link AnnotationResultList}
      */
-    private AnnotationResultList searchAnnotations(String query, String pi, int firstHitIndex, int hitsPerPage, HttpServletRequest request) {
-
-        StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
-        queryBuilder.append(" +DOCTYPE:UGC");
-        queryBuilder.append(" +UGCTERMS:").append(query);
+    AnnotationResultList searchAnnotations(String query, String pi, int firstHitIndex, int hitsPerPage, HttpServletRequest request) {
 
         AnnotationResultList results = new AnnotationResultList();
+        List<String> searchTerms = splitSearchTerms(query);
+        if (searchTerms.isEmpty()) {
+            return results;
+        }
         try {
-            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(query, request);
+            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(
+                    getAnnotationSearchQuery(pi, escapeSearchTerms(searchTerms, false)), request);
             if (firstHitIndex < docList.size()) {
                 List<SolrDocument> filteredDocList = docList.subList(firstHitIndex, Math.min(firstHitIndex + hitsPerPage, docList.size()));
                 for (SolrDocument doc : filteredDocList) {
-                    SearchHit hit = converter.convertUGCToHit(AbstractSearchParser.getQueryRegex(query), doc);
+                    SearchHit hit;
+                    if (isAnnotationDocument(doc)) {
+                        hit = converter.convertAnnotationToHit(searchTerms, doc);
+                    } else {
+                        hit = converter.convertUGCToHit(AbstractSearchParser.getQueryRegex(query), doc);
+                    }
                     if (StringUtils.isNotBlank(hit.getMatch())) {
                         results.add(hit);
                     }
@@ -562,24 +571,100 @@ public class IIIFSearchBuilder {
      * @param request {@link HttpServletRequest}
      * @return {@link SearchTermList}
      */
-    private SearchTermList autoSuggestAnnotations(String query, String pi, HttpServletRequest request) {
-
-        StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
-        queryBuilder.append(" +DOCTYPE:UGC");
-        queryBuilder.append(" +UGCTERMS:").append(query).append("*");
+    SearchTermList autoSuggestAnnotations(String query, String pi, HttpServletRequest request) {
 
         SearchTermList terms = new SearchTermList();
+        List<String> searchTerms = splitSearchTerms(query);
+        if (searchTerms.isEmpty()) {
+            return terms;
+        }
         try {
-            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(query, request);
+            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(
+                    getAnnotationSearchQuery(pi, escapeSearchTerms(searchTerms, true)), request);
             for (SolrDocument doc : docList) {
                 terms.addAll(converter.getSearchTerms(AbstractSearchParser.getAutoSuggestRegex(query), doc,
-                        Collections.singletonList(SolrConstants.UGCTERMS), getMotivation()));
+                        List.of(SolrConstants.UGCTERMS, SolrConstants.ANNOTATION_TEXT), getMotivation()));
             }
         } catch (PresentationException | IndexUnreachableException e) {
             logger.error(e.toString(), e);
         }
         return terms;
+    }
+
+    /**
+     * 
+     * @param doc Solr document
+     * @return true if doc is of type ANNOTATION; false otherwise (UGC)
+     */
+    private static boolean isAnnotationDocument(SolrDocument doc) {
+        return AnnotationIndexFields.DOCTYPE_ANNOTATION.equals(SolrTools.getSingleFieldStringValue(doc, SolrConstants.DOCTYPE));
+    }
+
+    /**
+     * Query for the UGC documents (until phase 4) and the published ANNOTATION documents of a record containing the given (already escaped) terms.
+     *
+     * @param pi Record identifier
+     * @param escapedTerms search terms, escaped for use inside a Solr query
+     * @return Solr query
+     */
+    static String getAnnotationSearchQuery(String pi, String escapedTerms) {
+        return "+" + SolrConstants.PI_TOPSTRUCT + ":\"" + pi.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+                + " +((+" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name() + " +" + SolrConstants.UGCTERMS + ":(" + escapedTerms + "))"
+                // only campaign annotations; comments are found by searchComments
+                + " (" + SolrAnnotationLister.campaignAnnotationsQuery()
+                + " +" + SolrConstants.ANNOTATION_STATUS + ":" + AnnotationIndexFields.STATUS_PUBLISHED
+                + " +" + SolrConstants.ANNOTATION_TEXT + ":(" + escapedTerms + ")))";
+    }
+
+    /**
+     * 
+     * @param query User input
+     * @return Whitespace separated terms of the query
+     */
+    static List<String> splitSearchTerms(String query) {
+        if (StringUtils.isBlank(query)) {
+            return Collections.emptyList();
+        }
+        // braces have no meaning in the annotation text, but SolrTools.cleanUpQuery would resolve even escaped ones
+        // control characters (esp. NUL) would collide with the placeholders of SolrTools.cleanUpQuery; unicode spaces count as separators for Lucene
+        String cleaned = query.replaceAll("[{}\\p{Cntrl}\\p{Z}]", " ").trim();
+        if (cleaned.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return Arrays.asList(cleaned.split("\\s+"));
+    }
+
+    /**
+     * Escapes user input so that it cannot alter the structure of the surrounding Solr query. The truncation wildcard '*' is kept, '?' is escaped because the hit regex does not know it, the operator words
+     * AND, OR and NOT are quoted.
+     *
+     * @param terms Search terms
+     * @param truncateLast If true, a '*' is appended to the last term
+     * @return Terms joined by blanks
+     */
+    static String escapeSearchTerms(List<String> terms, boolean truncateLast) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < terms.size(); i++) {
+            String term = terms.get(i);
+            boolean truncate = truncateLast && i == terms.size() - 1 && !term.endsWith("*");
+            if (i > 0) {
+                sb.append(' ');
+            }
+            if ("AND".equals(term) || "OR".equals(term) || "NOT".equals(term)) {
+                sb.append('"').append(term).append('"');
+                continue;
+            }
+            for (char c : term.toCharArray()) {
+                if (c != '*' && SOLR_SPECIAL_CHARS.indexOf(c) >= 0) {
+                    sb.append('\\');
+                }
+                sb.append(c);
+            }
+            if (truncate) {
+                sb.append('*');
+            }
+        }
+        return sb.toString();
     }
 
     /**

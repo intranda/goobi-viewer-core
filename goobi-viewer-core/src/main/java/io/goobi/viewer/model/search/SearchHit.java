@@ -457,7 +457,7 @@ public class SearchHit implements Comparable<SearchHit> {
                             continue;
                         }
                         // fallthrough
-                    case METADATA, UGC, EVENT:
+                    case METADATA, UGC, ANNOTATION, EVENT:
                         handleMetadataHit(childDoc, fulltext, docType, acccessDeniedType);
                         break;
                     case DOCSTRCT:
@@ -560,7 +560,7 @@ public class SearchHit implements Comparable<SearchHit> {
             // Skip grouped metadata child hits that have no additional (unique) metadata to display
             if (!(DocType.METADATA.equals(docType) && childHit.getFoundMetadata().isEmpty()
                     && ownerHit.getFoundMetadata().isEmpty())) {
-                if (!DocType.UGC.equals(docType)) {
+                if (!DocType.UGC.equals(docType) && !DocType.ANNOTATION.equals(docType)) {
                     // Add all found additional metadata to the owner doc (minus duplicates) so it can be displayed
                     for (StringPair metadata : childHit.getFoundMetadata()) {
                         // Found metadata lists will usually be very short, so it's ok to iterate through the list on every check

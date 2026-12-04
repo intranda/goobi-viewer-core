@@ -23,6 +23,7 @@ package io.goobi.viewer.solr;
 
 import java.util.Locale;
 
+import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 
 /**
@@ -41,6 +42,7 @@ public final class SolrConstants {
         METADATA, // grouped metadata
         EVENT, // LIDO event
         UGC, // user-generated content
+        ANNOTATION, // web annotation (file + Solr document)
         GROUP, // convolute/series
         DOWNLOAD_RESOURCE;
 
@@ -334,6 +336,22 @@ public final class SolrConstants {
     /** Constant <code>FACET_DC="FACET_DC"</code>. */
     public static final String FACET_DC = "FACET_DC";
 
+    /** Constant <code>ANNOTATION_ID</code>. */
+    public static final String ANNOTATION_ID = AnnotationIndexFields.ANNOTATION_ID;
+    /** Constant <code>ANNOTATION_STATUS</code>. */
+    public static final String ANNOTATION_STATUS = AnnotationIndexFields.ANNOTATION_STATUS;
+    /** Constant <code>ANNOTATION_MOTIVATION</code>. */
+    public static final String ANNOTATION_MOTIVATION = AnnotationIndexFields.ANNOTATION_MOTIVATION;
+    /** Constant <code>ANNOTATION_GENERATOR</code>. */
+    public static final String ANNOTATION_GENERATOR = AnnotationIndexFields.ANNOTATION_GENERATOR;
+    /** Constant <code>ANNOTATION_CREATOR</code>. */
+    public static final String ANNOTATION_CREATOR = AnnotationIndexFields.ANNOTATION_CREATOR;
+    /** Constant <code>ANNOTATION_TEXT</code>. */
+    public static final String ANNOTATION_TEXT = AnnotationIndexFields.ANNOTATION_TEXT;
+    /** Constant <code>ANNOTATION_COORDS</code>. */
+    public static final String ANNOTATION_COORDS = AnnotationIndexFields.ANNOTATION_COORDS;
+    /** Constant <code>ANNOTATION_JSON</code>. */
+    public static final String ANNOTATION_JSON = AnnotationIndexFields.ANNOTATION_JSON;
     /** Constant <code>MD_TEXT="MD_TEXT"</code>. */
     public static final String MD_TEXT = "MD_TEXT"; //content of UGC docs
     /** Constant <code>MD_BODY="MD_BODY"</code>. */

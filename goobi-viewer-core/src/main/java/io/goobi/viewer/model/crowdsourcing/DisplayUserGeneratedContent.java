@@ -59,6 +59,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 
 /**
@@ -671,12 +672,22 @@ public class DisplayUserGeneratedContent {
      * @should generate corporation label correctly
      * @should generate address label correctly
      * @should generate comment label correctly
+     * @should use annotation text
+     * @should fall back to label if annotation has no text
      * @should return label field value if ugc type unknown
      * @should return text value for all types if no other fields exist
      */
     public static String generateUgcLabel(StructElement se) {
         if (se == null) {
             throw new IllegalArgumentException("se may not be null");
+        }
+
+        if (DocType.ANNOTATION.name().equals(se.getMetadataValue(SolrConstants.DOCTYPE))) {
+            String annotationText = StringTools.escapeHtmlChars(se.getMetadataValue(SolrConstants.ANNOTATION_TEXT));
+            if (StringUtils.isNotEmpty(annotationText)) {
+                return annotationText;
+            }
+            return se.getMetadataValue(SolrConstants.LABEL);
         }
 
         String text = StringTools.escapeHtmlChars(se.getMetadataValue("MD_TEXT"));

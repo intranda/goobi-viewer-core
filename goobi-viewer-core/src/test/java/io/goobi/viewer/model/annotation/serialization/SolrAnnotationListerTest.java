@@ -340,4 +340,17 @@ class SolrAnnotationListerTest extends AbstractTest {
         assertEquals("desc", sort.getValue().get(0).getTwo());
         assertTrue(capturedQuery().contains("ANNOTATION_CREATOR:\"" + DataManager.getInstance().getConfiguration().getRestApiUrl() + "users/3\""));
     }
+
+    /**
+     * @verifies map annotationId sort field
+     */
+    @Test
+    void getAnnotationsForUser_shouldMapAnnotationIdSortField() throws Exception {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<StringPair>> sort = ArgumentCaptor.forClass(List.class);
+        comments.getAnnotationsForUser(3L, 5, "annotationId", false);
+        verify(index).search(anyString(), eq(0), eq(5), sort.capture(), any(), anyList(), any(), any());
+        assertEquals(AnnotationIndexFields.ANNOTATION_ID, sort.getValue().get(0).getOne());
+        assertEquals("asc", sort.getValue().get(0).getTwo());
+    }
 }

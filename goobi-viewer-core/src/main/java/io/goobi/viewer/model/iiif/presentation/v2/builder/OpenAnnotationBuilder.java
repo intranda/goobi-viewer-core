@@ -56,6 +56,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
+import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
@@ -119,18 +120,29 @@ public class OpenAnnotationBuilder extends AbstractAnnotationBuilder {
         Map<Integer, List<OpenAnnotation>> annoMap = new HashMap<>();
         if (pAnnos != null) {
             for (CrowdsourcingAnnotation pAnno : pAnnos) {
-                if (StringUtils.isBlank(pAnno.getMotivation())) {
-                    pAnno.setMotivation(Motivation.DESCRIBING);
-                } else if (!pAnno.getMotivation().matches(OA_MOTAVATION_REGEX)) {
-                    pAnno.setMotivation(Motivation.convertFromWebAnnotationMotivation(pAnno.getMotivation()));
-                }
-                OpenAnnotation anno = new AnnotationConverter().getAsOpenAnnotation(pAnno);
+                OpenAnnotation anno = toOpenAnnotation(new AnnotationConverter(), pAnno);
                 Integer page = Optional.ofNullable(pAnno).map(CrowdsourcingAnnotation::getTargetPageOrder).orElse(null);
                 List<OpenAnnotation> annoList = annoMap.computeIfAbsent(page, k -> new ArrayList<>());
                 annoList.add(anno);
             }
         }
         return annoMap;
+    }
+
+    /**
+     * Converts the given annotation to an {@link OpenAnnotation}, turning its web annotation motivation into an open annotation motivation.
+     *
+     * @param converter the converter to use
+     * @param pAnno the annotation to convert; its motivation is adjusted
+     * @return the open annotation
+     */
+    public static OpenAnnotation toOpenAnnotation(AnnotationConverter converter, PersistentAnnotation pAnno) {
+        if (StringUtils.isBlank(pAnno.getMotivation())) {
+            pAnno.setMotivation(Motivation.DESCRIBING);
+        } else if (!pAnno.getMotivation().matches(OA_MOTAVATION_REGEX)) {
+            pAnno.setMotivation(Motivation.convertFromWebAnnotationMotivation(pAnno.getMotivation()));
+        }
+        return converter.getAsOpenAnnotation(pAnno);
     }
 
     public IAnnotation getCrowdsourcingAnnotation(String id) throws PresentationException, IndexUnreachableException {

@@ -59,7 +59,7 @@ public class AbstractAnnotationBuilder {
 
     protected static final String[] UGC_SOLR_FIELDS = { SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.UGCTYPE,
             SolrConstants.MD_TEXT, SolrConstants.UGCCOORDS, SolrConstants.MD_BODY, SolrConstants.UGCTERMS, SolrConstants.ACCESSCONDITION,
-            SolrConstants.MD_ANNOTATION_ID };
+            SolrConstants.MD_ANNOTATION_ID, SolrConstants.DOCTYPE, SolrConstants.ANNOTATION_TEXT, SolrConstants.ANNOTATION_JSON };
 
     private final AbstractBuilder restBuilder;
 

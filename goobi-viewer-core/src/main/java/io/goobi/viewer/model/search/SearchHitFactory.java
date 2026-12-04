@@ -42,6 +42,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 
+import de.intranda.api.annotation.wa.Motivation;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
@@ -233,6 +234,17 @@ public class SearchHitFactory {
         return hit;
     }
 
+    /**
+     * Determines the hit type for the given document.
+     *
+     * @param overrideType hit type that takes precedence if not null
+     * @param se struct element of the hit document
+     * @param docType value of the DOCTYPE field
+     * @return the hit type
+     * @should map commenting annotation to comment
+     * @should map other annotation to ugc
+     * @should keep override type
+     */
     public HitType getHitType(HitType overrideType, StructElement se, String docType) {
         HitType hitType = overrideType;
         if (hitType == null) {
@@ -254,6 +266,9 @@ public class SearchHitFactory {
                     hitType = HitType.getByName(ugcType);
                     logger.trace("hit type found: {}", hitType);
                 }
+            } else if (DocType.ANNOTATION.name().equals(docType)) {
+                // Comments are shown as comment hits, all other annotations as generic user-generated content
+                hitType = se.getMetadataValues(SolrConstants.ANNOTATION_MOTIVATION).contains(Motivation.COMMENTING) ? HitType.COMMENT : HitType.UGC;
             }
         }
         return hitType;

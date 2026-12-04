@@ -103,7 +103,7 @@ class SearchQueryItemTest extends AbstractSolrEnabledTest {
             Set<String> searchTerms = new HashSet<>(2);
             Assertions.assertEquals(
                     "(SUPERDEFAULT:(foo bar) SUPERFULLTEXT:(foo bar) SUPERUGCTERMS:(foo bar) SUPERSEARCHTERMS_ARCHIVE:(foo bar) DEFAULT:(foo bar)"
-                            + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))",
+                            + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) ANNOTATION_TEXT:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))",
                     item.generateQuery(searchTerms, true, false));
             Assertions.assertTrue(searchTerms.contains("foo"));
             Assertions.assertTrue(searchTerms.contains("bar"));
@@ -201,7 +201,7 @@ class SearchQueryItemTest extends AbstractSolrEnabledTest {
         Set<String> searchTerms = new HashSet<>(2);
         Assertions.assertEquals(
                 "+(SUPERDEFAULT:(foo bar) SUPERFULLTEXT:(foo bar) SUPERUGCTERMS:(foo bar) SUPERSEARCHTERMS_ARCHIVE:(foo bar) DEFAULT:(foo bar)"
-                        + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))",
+                        + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) ANNOTATION_TEXT:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))",
                 item.generateQuery(searchTerms, true, false));
     }
 
@@ -218,7 +218,7 @@ class SearchQueryItemTest extends AbstractSolrEnabledTest {
         Set<String> searchTerms = new HashSet<>(2);
         Assertions.assertEquals(
                 "+(SUPERDEFAULT:(*foo*) SUPERFULLTEXT:(*foo*) SUPERUGCTERMS:(*foo*) SUPERSEARCHTERMS_ARCHIVE:(*foo*) DEFAULT:(*foo*)"
-                        + " FULLTEXT:(*foo*) NORMDATATERMS:(*foo*) UGCTERMS:(*foo*) SEARCHTERMS_ARCHIVE:(*foo*) CMS_TEXT_ALL:(*foo*))",
+                        + " FULLTEXT:(*foo*) NORMDATATERMS:(*foo*) UGCTERMS:(*foo*) ANNOTATION_TEXT:(*foo*) SEARCHTERMS_ARCHIVE:(*foo*) CMS_TEXT_ALL:(*foo*))",
                 item.generateQuery(searchTerms, true, false));
     }
 

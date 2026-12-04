@@ -171,11 +171,12 @@ public class DefaultURLBuilder implements IURLBuilder {
      *
      * @param ele browse element whose page type to determine
      * @return the PageType appropriate for the given browse element, adjusted for UGC and TEI records
+     * @should return view object for annotation
      */
     protected PageType getPageType(BrowseElement ele) {
         PageType pageType = ele.determinePageType();
         // Hack for linking TEI full-text hits to the full-text page
-        if (DocType.UGC.equals(ele.getDocType())) {
+        if (DocType.UGC.equals(ele.getDocType()) || DocType.ANNOTATION.equals(ele.getDocType())) {
             pageType = PageType.viewObject;
         } else if ("TEI".equals(ele.getLabel())) {
             pageType = PageType.viewFulltext;

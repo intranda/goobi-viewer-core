@@ -43,9 +43,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
+import io.goobi.viewer.api.rest.AnnotationIndexStub;
 import io.goobi.viewer.api.rest.v2.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrConstants;
@@ -73,7 +72,9 @@ class RecordPagesResourceTest extends AbstractRestApiTest {
 
         SolrSearchIndex defaultIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex mockedIndex = Mockito.spy(defaultIndex);
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_ANNOTATIONS + " +" + SolrConstants.ORDER + ":" + PAGENO_ANNOTATIONS;
+        // same query as AccessConditionUtils.getPageQuery (page documents only)
+        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_ANNOTATIONS + " +" + SolrConstants.ORDER + ":" + PAGENO_ANNOTATIONS + " +"
+                + SolrConstants.DOCTYPE + ":" + SolrConstants.DocType.PAGE.name();
         Mockito.when(mockedIndex.search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION))).thenReturn(solrDocs);
 
         DataManager.getInstance().injectSearchIndex(mockedIndex);
@@ -118,49 +119,69 @@ class RecordPagesResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Test method for {@link io.goobi.viewer.api.rest.v2.records.RecordResource#getAnnotationsForRecord(java.lang.String)}.
-     * 
-     * @throws JsonProcessingException
-     * @verifies return annotation page with correct count
+     * Test method for {@link io.goobi.viewer.api.rest.v2.records.RecordPagesResource#getAnnotationsForRecord()}.
+     *
+     * @verifies return published annotations of page with correct count
+     * @see RecordPagesResource#getAnnotationsForRecord
      */
     @Test
-    void getAnnotationsForRecord_shouldReturnAnnotationPageWithCorrectCount() throws JsonProcessingException {
-        // No annotations are indexed for this page in the test index (writing to it is forbidden); the lister itself is covered by unit tests
-        try (Response response = target(urls.path(RECORDS_PAGES, RECORDS_PAGES_ANNOTATIONS).params(PI_ANNOTATIONS, PAGENO_ANNOTATIONS).build())
-                .request()
-                .accept(MediaType.APPLICATION_JSON)
-                .get()) {
-            assertEquals(200, response.getStatus(), "Should return status 200");
-            assertNotNull(response.getEntity(), "Should return user object as JSON");
-            String entity = response.readEntity(String.class);
-            AnnotationPage annoPage = mapper.readValue(entity, AnnotationPage.class);
-            assertNotNull(annoPage);
-            assertEquals("AnnotationPage", annoPage.getType());
-            assertTrue(annoPage.getItems() == null || annoPage.getItems().isEmpty(), "Should contain no annotations");
+    void getAnnotationsForRecord_shouldReturnPublishedAnnotationsOfPageWithCorrectCount() throws Exception {
+        int order = Integer.parseInt(PAGENO_ANNOTATIONS);
+        SolrDocument doc1 = AnnotationIndexStub.campaignAnnotationDoc(PI_ANNOTATIONS, order);
+        SolrDocument doc2 = AnnotationIndexStub.campaignAnnotationDoc(PI_ANNOTATIONS, order);
+        SolrDocument doc3 = AnnotationIndexStub.campaignAnnotationDoc(PI_ANNOTATIONS, order);
+        AnnotationIndexStub stub = AnnotationIndexStub.install(List.of(doc1, doc2, doc3));
+        try {
+            try (Response response = target(urls.path(RECORDS_PAGES, RECORDS_PAGES_ANNOTATIONS).params(PI_ANNOTATIONS, PAGENO_ANNOTATIONS).build())
+                    .request()
+                    .accept(MediaType.APPLICATION_JSON)
+                    .get()) {
+                assertEquals(200, response.getStatus(), "Should return status 200");
+                AnnotationPage annoPage = mapper.readValue(response.readEntity(String.class), AnnotationPage.class);
+                assertEquals("AnnotationPage", annoPage.getType());
+                assertEquals(3, annoPage.getItems().size());
+                assertEquals(
+                        List.of(AnnotationIndexStub.annotationId(doc1), AnnotationIndexStub.annotationId(doc2),
+                                AnnotationIndexStub.annotationId(doc3)),
+                        annoPage.getItems().stream().map(a -> AnnotationIndexStub.lastSegment(a.getId())).toList());
+            }
+            List<String> queries = stub.annotationQueries();
+            assertFalse(queries.isEmpty());
+            queries.forEach(q -> assertTrue(AnnotationIndexStub.filtersPublished(q), q));
+        } finally {
+            stub.restore();
         }
     }
 
     /**
-     * Test method for {@link io.goobi.viewer.api.rest.v2.records.RecordResource#getCommentsForRecord(java.lang.String)}.
-     * 
-     * @throws JsonProcessingException
-     * @verifies return non null result
+     * Test method for {@link io.goobi.viewer.api.rest.v2.records.RecordPagesResource#getCommentsForPage()}.
+     *
+     * @verifies return published comments of page
      * @see RecordPagesResource#getCommentsForPage
      */
     @Test
-    void getCommentsForPage_shouldReturnNonNullResult() throws JsonProcessingException {
-        try (Response response = target(urls.path(RECORDS_PAGES, RECORDS_PAGES_COMMENTS).params(PI_ANNOTATIONS, PAGENO_ANNOTATIONS).build())
-                .request()
-                .accept(MediaType.APPLICATION_JSON)
-                .get()) {
-            assertEquals(200, response.getStatus(), "Should return status 200");
-            assertNotNull(response.getEntity(), "Should return user object as JSON");
-            String entity = response.readEntity(String.class);
-            AnnotationPage annoPage = mapper.readValue(entity, AnnotationPage.class);
-            assertNotNull(annoPage);
-            assertEquals("AnnotationPage", annoPage.getType());
-            // No comments are indexed for this page in the test index (writing to it is forbidden); the lister itself is covered by unit tests
-            assertTrue(annoPage.getItems() == null || annoPage.getItems().isEmpty(), "Should contain no comments");
+    void getCommentsForPage_shouldReturnPublishedCommentsOfPage() throws Exception {
+        int order = Integer.parseInt(PAGENO_ANNOTATIONS);
+        SolrDocument doc1 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, order);
+        SolrDocument doc2 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, order);
+        AnnotationIndexStub stub = AnnotationIndexStub.install(List.of(doc1, doc2));
+        try {
+            try (Response response = target(urls.path(RECORDS_PAGES, RECORDS_PAGES_COMMENTS).params(PI_ANNOTATIONS, PAGENO_ANNOTATIONS).build())
+                    .request()
+                    .accept(MediaType.APPLICATION_JSON)
+                    .get()) {
+                assertEquals(200, response.getStatus(), "Should return status 200");
+                AnnotationPage annoPage = mapper.readValue(response.readEntity(String.class), AnnotationPage.class);
+                assertEquals("AnnotationPage", annoPage.getType());
+                assertEquals(2, annoPage.getItems().size());
+                assertEquals(List.of(AnnotationIndexStub.annotationId(doc1), AnnotationIndexStub.annotationId(doc2)),
+                        annoPage.getItems().stream().map(a -> AnnotationIndexStub.lastSegment(a.getId())).toList());
+            }
+            List<String> queries = stub.annotationQueries();
+            assertFalse(queries.isEmpty());
+            queries.forEach(q -> assertTrue(AnnotationIndexStub.filtersPublished(q), q));
+        } finally {
+            stub.restore();
         }
     }
 

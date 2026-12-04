@@ -658,6 +658,20 @@ public final class AccessConditionUtils {
     }
 
     /**
+     * Builds the query for the PAGE document with the given page order. ANNOTATION documents carry PI_TOPSTRUCT and ORDER as well, so the doctype
+     * restriction is required.
+     *
+     * @param pi identifier of the record
+     * @param pageOrder order property of the page
+     * @return Solr query for the page document
+     * @should restrict to page documents
+     */
+    static String getPageQuery(String pi, int pageOrder) {
+        return "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageOrder + " +" + SolrConstants.DOCTYPE + ":"
+                + DocType.PAGE.name();
+    }
+
+    /**
      * Checks whether the client may access an image (by PI + file name).
      *
      * @param request Calling HttpServiceRequest.
@@ -673,7 +687,7 @@ public final class AccessConditionUtils {
             throw new IllegalArgumentException("page may not be null");
         }
 
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + page.getPi() + " +" + SolrConstants.ORDER + ":" + page.getOrder();
+        String query = getPageQuery(page.getPi(), page.getOrder());
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);
             return checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(), page.getAccessConditions(),
@@ -703,7 +717,7 @@ public final class AccessConditionUtils {
             throw new IllegalArgumentException("page order may not be null");
         }
 
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageOrder;
+        String query = getPageQuery(pi, pageOrder);
 
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);

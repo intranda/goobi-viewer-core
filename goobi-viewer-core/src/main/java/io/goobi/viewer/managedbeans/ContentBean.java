@@ -39,8 +39,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 
 import de.intranda.api.annotation.ITypedResource;
+import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.HtmlSanitizer;
 import io.goobi.viewer.controller.StringTools;
@@ -202,6 +204,22 @@ public class ContentBean implements Serializable {
     }
 
     /**
+     * Builds the query selecting the index document that carries the access condition of the given content: the annotation document (by IDDOC)
+     * for annotations, all UGC documents of the record otherwise.
+     *
+     * @param content the content item to build the query for
+     * @return Solr query
+     * @should query by iddoc for annotations
+     * @should query by topstruct and doctype ugc for ugc documents
+     */
+    static String getAccessQuery(DisplayUserGeneratedContent content) {
+        if (content.getId() != null) {
+            return "+" + SolrConstants.IDDOC + ":" + ClientUtils.escapeQueryChars(AnnotationIndexFields.iddoc(content.getPi(), content.getId()));
+        }
+        return "+" + SolrConstants.PI_TOPSTRUCT + ":" + content.getPi() + " +" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name();
+    }
+
+    /**
      * 
      * @param content the user-generated content item to check access for
      * @param request HTTP servlet request for access condition checks
@@ -210,7 +228,7 @@ public class ContentBean implements Serializable {
     public static boolean isAccessible(DisplayUserGeneratedContent content, HttpServletRequest request) {
         if (content.getAccessCondition() != null) {
             logger.trace("UGC access condition: {}", content.getAccessCondition());
-            String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + content.getPi() + " +" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name();
+            String query = getAccessQuery(content);
             try {
                 if (!AccessConditionUtils.checkAccessPermission(Collections.singleton(content.getAccessCondition()),
                         IPrivilegeHolder.PRIV_VIEW_UGC, query, request).isGranted()) {

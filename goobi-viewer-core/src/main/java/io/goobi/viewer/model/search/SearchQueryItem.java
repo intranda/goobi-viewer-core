@@ -634,6 +634,7 @@ public class SearchQueryItem implements Serializable {
                 fields.add(SolrConstants.FULLTEXT);
                 fields.add(SolrConstants.NORMDATATERMS);
                 fields.add(SolrConstants.UGCTERMS);
+                fields.add(SolrConstants.ANNOTATION_TEXT);
                 fields.add(SolrConstants.SEARCHTERMS_ARCHIVE);
                 fields.add(SolrConstants.CMS_TEXT_ALL);
             } else if (SolrConstants.SUPERDEFAULT.equals(field) || SolrConstants.DEFAULT.equals(field)) {
@@ -836,6 +837,7 @@ public class SearchQueryItem implements Serializable {
                                 case SolrConstants.NORMDATATERMS:
                                 case SolrConstants.SUPERUGCTERMS:
                                 case SolrConstants.UGCTERMS:
+                                case SolrConstants.ANNOTATION_TEXT:
                                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                                 case SolrConstants.CMS_TEXT_ALL:
                                     val = val.toLowerCase();

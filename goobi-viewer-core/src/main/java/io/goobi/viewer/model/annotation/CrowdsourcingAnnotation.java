@@ -21,22 +21,16 @@
  */
 package io.goobi.viewer.model.annotation;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-
 import de.intranda.api.annotation.AbstractAnnotation;
 
 /**
- * An Annotation class to store annotation in a database.
+ * An annotation created within a crowdsourcing campaign. Stored as a WebAnnotation JSON file in the data repository and indexed as an
+ * ANNOTATION document in the search index.
  *
  * @author Florian Alpers
  */
 public class CrowdsourcingAnnotation extends PersistentAnnotation {
 
-    public static final Set<String> VALID_COLUMNS_FOR_ORDER_BY = new HashSet<>(Arrays.asList("annotationId", "dateCreated", "dateModified"));
-
-    
     public CrowdsourcingAnnotation() {
         super();
     }
