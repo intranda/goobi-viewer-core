@@ -33,8 +33,11 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_PROBE_REQUEST_SECTION;
 
 import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Paths;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -51,11 +54,20 @@ import de.intranda.api.iiif.auth.v2.AuthProbeResult2;
 import de.intranda.api.iiif.auth.v2.AuthProbeService2;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileName;
+import io.goobi.viewer.api.rest.media.MediaFileNotFoundException;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
+import io.goobi.viewer.api.rest.media.MediaIndexLookup;
+import io.goobi.viewer.api.rest.media.MediaPaths;
+import io.goobi.viewer.api.rest.media.MediaRequest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.faces.validators.LogIdValidator;
 import io.goobi.viewer.faces.validators.PIValidator;
@@ -63,17 +75,16 @@ import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.authentication.AuthenticationProviderException;
-import io.goobi.viewer.model.viewer.MimeType;
-import io.goobi.viewer.model.viewer.PhysicalElement;
-import io.goobi.viewer.model.viewer.PhysicalElementBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.ws.rs.Encoded;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.OPTIONS;
@@ -117,7 +128,7 @@ public class AuthorizationFlowResource {
 
     /**
      * Allowed client-generated message IDs: letters, digits and {@code . _ : -}, up to 128 characters. Covers counters, timestamps and UUIDs while
-     * keeping markup and quotes out of the HTML page that echoes the ID (GVC-2026-42).
+     * keeping markup and quotes out of the HTML page that echoes the ID.
      */
     private static final Pattern VALID_MESSAGE_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
@@ -170,7 +181,7 @@ public class AuthorizationFlowResource {
      * Token service. Issues a bearer token, if conditions are met.
      * 
      * @param messageId Client-generated message ID; Must be included in the response. Must match {@link #VALID_MESSAGE_ID}, because it is echoed
-     *            in an HTML page (GVC-2026-42)
+     *            in an HTML page
      * @param origin Mandatory origin parameter from the client
      * @return {@link Response}; 400 if origin or messageId are malformed
      * @throws JsonProcessingException
@@ -178,6 +189,7 @@ public class AuthorizationFlowResource {
      * @should return 400 for message id with markup and valid origin
      * @should echo valid message id in invalid request response
      * @should echo valid message id in invalid origin response
+     * @should set frame ancestors policy on missing aspect and invalid origin pages
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_ACCESS_TOKEN)
@@ -195,7 +207,7 @@ public class AuthorizationFlowResource {
             logger.debug("origin invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "origin invalid").build();
         }
-        // messageId is echoed in an HTML page with an inline script (GVC-2026-42)
+        // messageId is echoed in an HTML page with an inline script
         if (StringUtils.isNotEmpty(messageId) && !isValidMessageId(messageId)) {
             logger.debug("messageId invalid");
             return Response.status(Response.Status.BAD_REQUEST.getStatusCode(), "messageId invalid").build();
@@ -207,10 +219,9 @@ public class AuthorizationFlowResource {
             // Validate origin
             if (!origin.equals(getOriginFromSession())) {
                 logger.debug("Invalid origin, expected: {}", getOriginFromSession());
-                return Response
-                        .ok(getTokenServiceResponseBody(JsonTools.getAsJson(new AuthAccessTokenError2(messageId, Profile.INVALID_ORIGIN)), origin),
-                                MediaType.TEXT_HTML)
-                        .build();
+                return generateOkResponseWithoutCookie(
+                        getTokenServiceResponseBody(JsonTools.getAsJson(new AuthAccessTokenError2(messageId, Profile.INVALID_ORIGIN)), origin),
+                        MediaType.TEXT_HTML, origin);
             }
 
             // Check whether someone actually logged in
@@ -220,7 +231,7 @@ public class AuthorizationFlowResource {
                 for (Locale locale : ViewerResourceBundle.getAllLocales()) {
                     error.getHeading().put(locale.getLanguage(), ViewerResourceBundle.getTranslation("notLoggedIn", locale));
                 }
-                return Response.ok(getTokenServiceResponseBody(JsonTools.getAsJson(error), origin), MediaType.TEXT_HTML).build();
+                return generateOkResponseWithoutCookie(getTokenServiceResponseBody(JsonTools.getAsJson(error), origin), MediaType.TEXT_HTML, origin);
             }
 
             //            if (sessionId.equals(servletRequest.getSession().getId())) {
@@ -236,7 +247,7 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it (GVC-2026-42).
+     * Builds a postMessage response body. The JSON is escaped for the script element, so that string values cannot end it.
      *
      * @param jsonMsg JSON content
      * @param origin Client origin
@@ -435,7 +446,7 @@ public class AuthorizationFlowResource {
     @OPTIONS
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST)
     @Produces({ MediaType.APPLICATION_JSON })
-    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for image/text resources")
+    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service CORS preflight for image or PDF resources")
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
     public Response handleProbePreflight(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
@@ -444,21 +455,36 @@ public class AuthorizationFlowResource {
     }
 
     /**
-     * Probe service endpoint (image and text). The session will probably be different here from previous login/token queries.
+     * Probes access to the image service of a record file on behalf of the session the token was issued for.
+     *
+     * <p>Access is decided by the {@link MediaFileResolver} like on the image information routes. Only image and PDF file names are supported;
+     * names that are invalid, of another type, not listed for the record or missing on disk are reported as denied. Decisions are cached in
+     * the token, denials for names that cannot be resolved are not.
      *
      * @param pi record identifier
-     * @param filename name of the content file to check access for
+     * @param filename raw, still percent-encoded name of the content file to check access for
      * @param origin value of the HTTP Origin header from the client request
      * @return {@link Response}
      * @throws JsonProcessingException
+     * @should grant restricted image to user of token session with the right
+     * @should deny restricted image to anonymous token session
+     * @should grant open image to anonymous token session
+     * @should decide plus and percent encoded space alike
+     * @should deny invalid or unknown names without error
+     * @should cache decision under canonical name
+     * @should not cache denial for names that cannot be resolved
+     * @should deny without error for invalidated token session
+     * @should require image information privileges for pdf file
+     * @should report 200 for plus encoded space in file name of open image
+     * @should report 401 for xml file
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST)
     @Produces({ MediaType.APPLICATION_JSON })
-    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for an image or text resource")
+    @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for an image or PDF resource")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
     public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
-            @Parameter(description = "Content file name") @PathParam("filename") String filename, @HeaderParam("Origin") String origin)
+            @Parameter(description = "Content file name") @Encoded @PathParam("filename") String filename, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
         // Sanitize path parameters before logging to prevent log injection (Sonar S5145)
         logger.debug("probeResource: {}/{}", pi.replaceAll("[\r\n]", "_"), filename.replaceAll("[\r\n]", "_"));
@@ -469,36 +495,35 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = pi + "/" + filename + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
-            String key = pi + "_" + filename;
+            String name;
+            try {
+                name = MediaFileName.canonicalize(filename);
+            } catch (InvalidMediaFileNameException e) {
+                logger.debug("Probe for an invalid file name: {}", e.getMessage());
+                return false;
+            }
+            if (!MediaPaths.isPageFileName(name)) {
+                return false;
+            }
+            String key = probeCacheKey("file", pi, name);
             Boolean access = token.hasPermission(key);
             if (access == null) {
-                try {
-                    MimeType mediaType = MimeType.of(Paths.get(filename));
-                    // mediaType is derived from user-controlled filename; sanitize before logging
-                    logger.trace("Base mime type: {}", mediaType.toString().replaceAll("[\r\n]", "_"));
-                    if (mediaType.isAllowsImageView()) {
-                        // Image/text access check
-                        access = AccessConditionUtils
-                                .checkAccess(DataManager.getInstance().getBearerTokenManager().getTokenSessionMap().get(token.getAccessToken()),
-                                        mediaType.getType(), pi, filename, NetTools.getIpAddress(servletRequest), false)
-                                .isGranted();
-                    } else {
-                        logger.warn("Unsupported mime type: {}", mediaType.toString().replaceAll("[\r\n]", "_"));
-                    }
-                    token.addPermission(key, access);
-                } catch (IndexUnreachableException | DAOException | IOException e) {
-                    logger.error(e.getMessage());
+                Optional<Boolean> decision = resolveAccess(token, ctx -> MediaRequest.forImageInfo(pi, filename, ctx));
+                if (decision.isEmpty()) {
                     return false;
                 }
+                access = decision.get();
+                token.addPermission(key, access);
             }
             return access;
         });
     }
 
     /**
-     * 
+     * Answers the CORS preflight request of the page PDF probe.
+     *
      * @param pi Record identifier
-     * @param order Page number
+     * @param page Page number
      * @param origin Client origin
      * @return {@link Response}
      */
@@ -509,18 +534,22 @@ public class AuthorizationFlowResource {
     @ApiResponse(responseCode = "200", description = "CORS preflight response for probe endpoint")
     @ApiResponse(responseCode = "403", description = "Origin header missing")
     public Response handleProbePreflight(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
-            @Parameter(description = "Page number") @PathParam("order") int order, @HeaderParam("Origin") String origin) {
-        return handleProbePreflightCommon(origin, "pdf/" + pi + "/" + order);
+            @Parameter(description = "Page number") @PathParam("page") int page, @HeaderParam("Origin") String origin) {
+        return handleProbePreflightCommon(origin, "pdf/" + pi + "/" + page);
     }
 
     /**
-     * Probe service endpoint (page PDF). The session will probably be different here from previous login/token queries.
-     * 
+     * Probes access to the PDF of a page on behalf of the session the token was issued for.
+     *
+     * <p>Access to the file of the page is decided by the {@link MediaFileResolver} like on the page PDF route. Decisions are cached in the
+     * token, denials for pages that cannot be resolved are not.
+     *
      * @param pi Record identifier
-     * @param order Page number
+     * @param page Page number
      * @param origin HTTP Origin header value for CORS
      * @return {@link Response}
      * @throws JsonProcessingException
+     * @should check requested page
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST_PDF)
@@ -528,9 +557,9 @@ public class AuthorizationFlowResource {
     @Operation(tags = { "auth", "iiif" }, summary = "IIIF Auth 2.0 probe service — checks access permission for a page PDF")
     @ApiResponse(responseCode = "200", description = "IIIF Auth 2.0 probe result indicating access status (200 granted, 401 denied)")
     public Response probeResource(@Parameter(description = "Record identifier") @PathParam("pi") String pi,
-            @Parameter(description = "Page number") @PathParam("order") int order, @HeaderParam("Origin") String origin)
+            @Parameter(description = "Page number") @PathParam("page") int page, @HeaderParam("Origin") String origin)
             throws JsonProcessingException {
-        logger.debug("probeResource: pdf/{}/{}", pi, order);
+        logger.debug("probeResource: pdf/{}/{}", pi.replaceAll("[\r\n]", "_"), page);
         if (StringUtils.isEmpty(origin)) {
             logger.warn("No Origin header found.");
         }
@@ -538,20 +567,67 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/resolver/" + pi + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
-            String key = "/pdf/" + pi + "/" + order + "/";
+            String key = probeCacheKey("pdf", pi, String.valueOf(page));
             Boolean access = token.hasPermission(key);
             if (access == null) {
+                Optional<String> fileName;
                 try {
-                    PhysicalElement page = new PhysicalElementBuilder().setPi(pi).setOrder(order).build();
-                    access = AccessConditionUtils.checkAccessPermissionForPagePdf(servletRequest, page).isGranted();
-                    token.addPermission(key, access);
-                } catch (IndexUnreachableException | DAOException e) {
-                    logger.error(e.getMessage());
+                    fileName = new MediaIndexLookup(DataManager.getInstance().getSearchIndex()).findFileNameByOrder(pi, page);
+                } catch (IndexUnreachableException | PresentationException e) {
+                    logger.error("Page file of a probe cannot be looked up: {}", e.getMessage());
                     return false;
                 }
+                if (fileName.isEmpty()) {
+                    return false;
+                }
+                String rawName = URLEncoder.encode(fileName.get(), StandardCharsets.UTF_8);
+                Optional<Boolean> decision = resolveAccess(token, ctx -> new MediaRequest(pi, MediaFileKind.PAGE_PDF, rawName, null, null, ctx));
+                if (decision.isEmpty()) {
+                    return false;
+                }
+                access = decision.get();
+                token.addPermission(key, access);
             }
             return access;
         });
+    }
+
+    /**
+     * Returns the key under which a probe decision is cached in the token; the length prefix keeps record identifier and name apart.
+     *
+     * @param type type of the probe
+     * @param pi record identifier
+     * @param name canonical file name or page number
+     * @return cache key
+     */
+    static String probeCacheKey(String type, String pi, String name) {
+        return type + "|" + pi.length() + ":" + pi + "|" + name;
+    }
+
+    /**
+     * Resolves a record file and decides access to it on behalf of the session the token was issued for.
+     *
+     * @param token access token of the probe request
+     * @param request creates the media request for the access context of the token session
+     * @return the access decision; empty if the file cannot be resolved or no decision could be made
+     */
+    private Optional<Boolean> resolveAccess(AuthAccessToken2 token, Function<AccessContext, MediaRequest> request) {
+        HttpSession tokenSession = DataManager.getInstance().getBearerTokenManager().getTokenSessionMap().get(token.getAccessToken());
+        try {
+            AccessContext context = AccessContext.ofSession(tokenSession, NetTools.getIpAddress(servletRequest));
+            return Optional.of(new MediaFileResolver().resolve(request.apply(context)).granted());
+        } catch (InvalidMediaFileNameException | MediaFileNotFoundException e) {
+            logger.debug("Probed file cannot be resolved: {}", e.getMessage());
+            return Optional.empty();
+        } catch (IllegalStateException e) {
+            // The token outlives its session; once the session is invalidated (e.g. by logout), every attribute access throws
+            logger.warn("Session of the probe token is no longer valid: {}", e.getMessage());
+            return Optional.empty();
+        } catch (IndexUnreachableException | PresentationException | DAOException | IOException e) {
+            // The message may contain a file system path; it is only logged
+            logger.error("Access to a probed file cannot be decided: {}", e.getMessage());
+            return Optional.empty();
+        }
     }
 
     /**
@@ -709,7 +785,7 @@ public class AuthorizationFlowResource {
         // Delegate to common handler
         String path = "/probe/" + pi + "/section/" + logId + "/privilege/" + privilege + "/"; //NOSONAR URL, not path
         return handleProbeCommon(origin, path, token -> {
-            // Malformed identifiers must not reach the Solr access check query (GVC-2026-31)
+            // Malformed identifiers must not reach the Solr access check query
             if (!PIValidator.validatePi(pi) || !LogIdValidator.validateLogId(logId)) {
                 logger.debug("Invalid record or section identifier in probe request");
                 return false;
@@ -799,6 +875,22 @@ public class AuthorizationFlowResource {
     private Response generateOkResponse(Object entity, String mediaType, String origin) {
         return Response.ok(entity, mediaType)
                 .header("Set-Cookie", generateCookie())
+                .header("Content-Security-Policy", "frame-ancestors 'self' " + origin)
+                .build();
+    }
+
+    /**
+     * Generates a 200 response that the client may embed in a frame on the given origin, without a session cookie.
+     *
+     * <p>The explicit Content-Security-Policy keeps the API's sandbox policy off the page, so its postMessage script can run.
+     *
+     * @param entity Response entity
+     * @param mediaType Response mime type
+     * @param origin Client origin; must already be validated against {@link #VALID_ORIGIN}
+     * @return {@link Response}
+     */
+    private static Response generateOkResponseWithoutCookie(Object entity, String mediaType, String origin) {
+        return Response.ok(entity, mediaType)
                 .header("Content-Security-Policy", "frame-ancestors 'self' " + origin)
                 .build();
     }

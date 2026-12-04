@@ -47,9 +47,6 @@ import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
-import de.unigoettingen.sub.commons.contentlib.imagelib.ImageType;
-import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
@@ -4872,11 +4869,12 @@ class ConfigurationTest extends AbstractTest {
         assertEquals(7, DataManager.getInstance().getConfiguration().getTokenExpirationDays());
     }
 
+    /**
+     * @see Configuration#getWebApiMaxResultRows()
+     * @verifies return correct value
+     */
     @Test
-    void testInstalledContentServerConfig() {
-        assertEquals(true, ContentServerConfiguration.getInstance().forceConvertToRGB(null));
-        assertEquals(false, ContentServerConfiguration.getInstance().scaleWithScalr(null));
-        assertEquals(false, ContentServerConfiguration.getInstance().scaleWithScalr(new ImageType(ImageFileFormat.TIFF)));
-        assertEquals(true, ContentServerConfiguration.getInstance().scaleWithScalr(new ImageType(ImageFileFormat.JP2)));
+    void getWebApiMaxResultRows_shouldReturnCorrectValue() {
+        assertEquals(1500, DataManager.getInstance().getConfiguration().getWebApiMaxResultRows());
     }
 }

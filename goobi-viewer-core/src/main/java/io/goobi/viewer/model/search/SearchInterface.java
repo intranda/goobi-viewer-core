@@ -72,7 +72,7 @@ public interface SearchInterface {
      * @return the last result list page number
      */
     public int getLastPage();
-    
+
     /**
      * @return The selected result group name or advanced search template
      */
@@ -89,6 +89,16 @@ public interface SearchInterface {
      * @return the search string for the selected sort option
      */
     public String getSortString();
+
+    /**
+     * Returns the sort string for use in URLs, with the ";" between multiple sort fields percent-encoded. Use this instead of
+     * {@link #getSortString()} whenever the sort string is written into a link or redirect URL.
+     *
+     * @return the URL-encoded sort string for the selected sort option
+     */
+    public default String getSortStringEncoded() {
+        return SearchHelper.encodeSortStringForUrl(getSortString());
+    }
 
     /**
      * Sets the sorting search string.
@@ -199,6 +209,7 @@ public interface SearchInterface {
     public boolean isExplicitSearchPerformed();
 
     public boolean isQuickFiltersOrigin();
+
     public void setQuickFiltersOrigin(boolean quickFiltersOrigin);
 
     public List<QuickFilterField> getQuickFilterFields();
@@ -206,9 +217,13 @@ public interface SearchInterface {
     public String getQuickFilterTemplateName();
 
     public String getQuickFilterDateFrom();
+
     public void setQuickFilterDateFrom(String quickFilterDateFrom);
+
     public String getQuickFilterDateTo();
+
     public void setQuickFilterDateTo(String quickFilterDateTo);
+
     public Map<String, String> getQuickFilterValues();
 
     /**

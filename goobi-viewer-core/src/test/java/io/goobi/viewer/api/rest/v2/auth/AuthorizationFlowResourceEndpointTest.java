@@ -26,6 +26,7 @@ import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_ACCESS_TOKEN;
 import static io.goobi.viewer.api.rest.v2.ApiUrls.AUTH_LOGIN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.ws.rs.core.MediaType;
@@ -39,11 +40,11 @@ import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.v2.AbstractRestApiTest;
 
 /**
- * Endpoint tests for the IIIF Auth 2.0 token service of {@link AuthorizationFlowResource} (GVC-2026-42).
+ * Endpoint tests for the IIIF Auth 2.0 token service of {@link AuthorizationFlowResource}.
  */
 class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
 
-    private static final String SCRIPT_PAYLOAD = "</script><script>document.title='gvc42'</script>";
+    private static final String SCRIPT_PAYLOAD = "</script><script>document.title='xss-marker'</script>";
 
     private Response requestToken(String messageId, String origin) {
         String url = urls.path(AUTH, AUTH_ACCESS_TOKEN).build();
@@ -111,6 +112,59 @@ class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
     }
 
     /**
+     * @see AuthorizationFlowResource#accessTokenService(String,String)
+     * @verifies set frame ancestors policy on missing aspect and invalid origin pages
+     */
+    @Test
+    void accessTokenService_shouldSetFrameAncestorsPolicyOnMissingAspectAndInvalidOriginPages() throws Exception {
+        String sessionId = startLoginSession("https://client.example");
+
+        assertFrameAncestorsPage(requestToken("msg-1", "https://client.example", sessionId), "https://client.example", "missingAspect");
+        assertFrameAncestorsPage(requestToken("msg-2", "https://other.example", sessionId), "https://other.example", "invalidOrigin");
+    }
+
+    /**
+     * Calls the login service, which stores the given origin in a new session, and returns that session's ID.
+     *
+     * @param origin Client origin
+     * @return ID of the session that holds the origin
+     */
+    private String startLoginSession(String origin) {
+        String url = urls.path(AUTH, AUTH_LOGIN).build();
+        try (Response response = target(url).queryParam("origin", origin)
+                .property(ClientProperties.FOLLOW_REDIRECTS, false)
+                .request()
+                .get()) {
+            assertEquals(307, response.getStatus());
+            String setCookie = response.getHeaderString("Set-Cookie");
+            return setCookie.substring(setCookie.indexOf("JSESSIONID=") + "JSESSIONID=".length()).split(";")[0];
+        }
+    }
+
+    private Response requestToken(String messageId, String origin, String sessionId) {
+        String url = urls.path(AUTH, AUTH_ACCESS_TOKEN).build();
+        return target(url).queryParam("messageId", messageId)
+                .queryParam("origin", origin)
+                .request()
+                .accept(MediaType.TEXT_HTML)
+                .cookie("JSESSIONID", sessionId)
+                .get();
+    }
+
+    private static void assertFrameAncestorsPage(Response response, String origin, String profile) {
+        try (response) {
+            String entity = response.readEntity(String.class);
+            assertEquals(200, response.getStatus(), entity);
+            assertTrue(entity.contains(profile), entity);
+            assertTrue(entity.contains("postMessage"), entity);
+            String csp = response.getHeaderString("Content-Security-Policy");
+            assertEquals("frame-ancestors 'self' " + origin, csp);
+            assertFalse(csp.contains("sandbox"), csp);
+            assertNull(response.getHeaderString("Set-Cookie"));
+        }
+    }
+
+    /**
      * @see AuthorizationFlowResource#loginService(String)
      * @verifies not log session id or cookie values
      */
@@ -123,7 +177,7 @@ class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
             try (Response response = target(url).queryParam("origin", "https://client.example")
                     .property(ClientProperties.FOLLOW_REDIRECTS, false)
                     .request()
-                    .cookie("JSESSIONID", "gvc89-cookie-value")
+                    .cookie("JSESSIONID", "test-cookie-value")
                     .get()) {
                 assertEquals(307, response.getStatus());
                 setCookie[0] = response.getHeaderString("Set-Cookie");
@@ -131,7 +185,7 @@ class AuthorizationFlowResourceEndpointTest extends AbstractRestApiTest {
         });
 
         assertTrue(log.contains("loginService"), log);
-        assertFalse(log.contains("gvc89-cookie-value"), log);
+        assertFalse(log.contains("test-cookie-value"), log);
         String sessionId = setCookie[0].substring("JSESSIONID=".length()).split(";")[0];
         assertFalse(sessionId.isEmpty(), setCookie[0]);
         assertFalse(log.contains(sessionId), log);

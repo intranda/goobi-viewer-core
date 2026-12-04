@@ -85,8 +85,11 @@ import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager.ApiPath;
 import io.goobi.viewer.api.rest.bindings.AuthorizationBinding;
 import io.goobi.viewer.api.rest.bindings.IIIFPresentationBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
 import io.goobi.viewer.api.rest.model.LayoutTagIndex;
 import io.goobi.viewer.api.rest.model.ner.DocumentReference;
 import io.goobi.viewer.api.rest.resourcebuilders.AnnotationsResourceBuilder;
@@ -114,7 +117,6 @@ import io.goobi.viewer.controller.json.JsonMetadataConfiguration;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -123,7 +125,6 @@ import io.goobi.viewer.model.iiif.presentation.v2.builder.OpenAnnotationBuilder;
 import io.goobi.viewer.model.iiif.presentation.v2.builder.WebAnnotationBuilder;
 import io.goobi.viewer.model.iiif.search.IIIFSearchBuilder;
 import io.goobi.viewer.model.search.SearchHelper;
-import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
@@ -144,6 +145,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -164,6 +166,8 @@ public class RecordResource {
     private HttpServletRequest servletRequest;
     @Context
     private HttpServletResponse servletResponse;
+    @Context
+    private ContainerRequestContext requestContext;
     @Inject
     private ApiUrls urls;
 
@@ -480,7 +484,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "200", description = "IIIF 2.1.1 manifest for the record",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(oneOf = { Manifest2.class, Collection2.class })))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
-    // 403 is returned by AccessConditionRequestFilter when the record is not found in the Solr index
+    // 403 is returned by IIIFPresentationRequestFilter when the record is not found in the Solr index
     @ApiResponse(responseCode = "403", description = "Access denied or record not accessible (e.g. record not found in index)")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
     @Operation(tags = { "records", "iiif" }, summary = "Get IIIF 2.1.1 manifest for record",
@@ -537,7 +541,7 @@ public class RecordResource {
     @ApiResponse(responseCode = "200", description = "IIIF layer for the given record and layer name",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Layer.class)))
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
-    // 403 is returned by AccessConditionRequestFilter when the record is not found in the Solr index
+    // 403 is returned by IIIFPresentationRequestFilter when the record is not found in the Solr index
     @ApiResponse(responseCode = "403", description = "Access denied or record not accessible (e.g. record not found in index)")
     @ApiResponse(responseCode = "404", description = "No record or layer found for the given identifiers")
     @IIIFPresentationBinding
@@ -675,13 +679,18 @@ public class RecordResource {
      *
      * <p>Text is assembled from plaintext files where available, falling back to text extracted from ALTO for pages
      * without one. The aggregate size is capped by a configured maximum; a request whose combined text would exceed it is
-     * rejected in favor of {@link #getPlaintextAsZip()}.
+     * rejected in favor of {@link #getPlaintextAsZip()}. Access requires the list permission for the record; only pages whose own fulltext
+     * view permission is granted are included.
      *
      * @return the concatenated plaintext of the record
      * @throws ContentLibException if the aggregate plaintext size exceeds the configured limit
+     * @should deliver text of pages with at sign in file name
+     * @should return 403 for restricted record
+     * @should deliver text of pages that grant the full text when the record denies it
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_PLAINTEXT)
+    @MediaFileBinding(kind = MediaFileKind.PLAINTEXT, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ MediaType.TEXT_PLAIN })
     @Operation(tags = { "records" }, summary = "Get entire plaintext of record within a single text file",
             description = "Text is assembled from plaintext files where available, falling back to ALTO-derived text for pages without"
@@ -693,11 +702,13 @@ public class RecordResource {
                     + " (use /plaintext.zip instead)")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     @CORSBinding
     @IIIFPresentationBinding
     public String getPlaintext() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
         // Declares ContentLibException so IllegalRequestException raised by the aggregate-size
         // guard in TextResourceBuilder.getFulltext propagates to ContentExceptionMapper (HTTP 400).
+        MediaFiles.require(requestContext);
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
@@ -709,13 +720,15 @@ public class RecordResource {
      * Returns the plain-text transcription of the record as a ZIP archive containing one text file per page.
      *
      * <p>Unlike {@link #getPlaintext()}, there is no aggregate size limit here since each page is written to its own
-     * file inside the archive.
+     * file inside the archive. Access requires the fulltext view permission for the record; only pages whose own fulltext view permission is
+     * granted are included.
      *
      * @return a streaming ZIP archive of one text file per page
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if access to the record's fulltext is denied
+     * @throws ContentLibException if no text file is found or the archive cannot be written
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_PLAINTEXT_ZIP)
+    @MediaFileBinding(kind = MediaFileKind.PLAINTEXT, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ "application/zip" })
     @Operation(tags = { "records" }, summary = "Get entire plaintext of record as a zip archive of text files per page",
             description = "Unlike /plaintext, this endpoint has no aggregate size limit because each page is written to its own file"
@@ -725,10 +738,11 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getPlaintextAsZip()
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
         logger.trace("getPlaintextAsZip: {}", pi);
-        checkFulltextAccessConditions(pi);
+        MediaFiles.require(requestContext);
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
             String filename = pi + "_plaintext.zip";
@@ -743,14 +757,15 @@ public class RecordResource {
      *
      * <p>The result is not well-formed XML because it repeats the XML declaration and root element once per page; use
      * {@link #getAltoAsZip()} for parsable per-page files. The aggregate size is capped by a configured maximum, beyond
-     * which the request is rejected in favor of that endpoint.
+     * which the request is rejected in favor of that endpoint. Access requires the fulltext view permission for the record; only pages whose own
+     * fulltext view permission is granted are included.
      *
      * @return the concatenated ALTO document
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if access to the record's fulltext is denied
      * @throws ContentLibException if the aggregate ALTO size exceeds the configured limit
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_ALTO)
+    @MediaFileBinding(kind = MediaFileKind.ALTO, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get entire alto document for record",
             description = "The response concatenates the ALTO XML of every page, which is not well-formed XML since the declaration and"
@@ -762,8 +777,9 @@ public class RecordResource {
                     + " (use /alto.zip instead)")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getAlto() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
-        checkFulltextAccessConditions(pi);
+        MediaFiles.require(requestContext);
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
@@ -774,14 +790,15 @@ public class RecordResource {
      * Returns the ALTO XML of the record as a ZIP archive containing one well-formed file per page.
      *
      * <p>Unlike {@link #getAlto()}, there is no aggregate size limit here since each page is written to its own file in
-     * the archive.
+     * the archive. Access requires the fulltext view permission for the record; only pages whose own fulltext view permission is granted are
+     * included.
      *
      * @return a streaming ZIP archive of one ALTO file per page
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException if access to the record's fulltext is denied
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if no ALTO files exist for the record
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_ALTO_ZIP)
+    @MediaFileBinding(kind = MediaFileKind.ALTO, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ "application/zip" })
     @Operation(tags = { "records" }, summary = "Get a zip archive of alto documents per page",
             description = "Unlike /alto, this endpoint has no aggregate size limit because each page is written to its own well-formed"
@@ -791,8 +808,9 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getAltoAsZip() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
-        checkFulltextAccessConditions(pi);
+        MediaFiles.require(requestContext);
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
             String filename = pi + "_alto.zip";
@@ -802,8 +820,21 @@ public class RecordResource {
         return builder.getAltoAsZip(pi, servletRequest);
     }
 
+    /**
+     * Returns the CMDI document of the record in the requested language.
+     *
+     * <p>The language must be a configured language code. The file is resolved by the media file resolution (see
+     * {@link io.goobi.viewer.api.rest.media.MediaFileResolver#resolve(io.goobi.viewer.api.rest.media.MediaRequest)}); access requires the fulltext
+     * view permission for the record.
+     *
+     * @param language language code
+     * @return the CMDI document
+     * @throws ContentNotFoundException if the resolved file cannot be read
+     * @should return 400 for unknown language
+     */
     @GET
     @jakarta.ws.rs.Path(RECORDS_CMDI_LANG)
+    @MediaFileBinding(kind = MediaFileKind.CMDI, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get CMDI record file in the requested language.",
             description = "If possible, directly read a CMDI file associated with the record")
@@ -811,20 +842,37 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or language code")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No CMDI file found for the given record")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getCmdiLanguage(
             @Parameter(description = "preferred language for the TEI file, in ISO-639 format") @PathParam("lang") final String language)
-            throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
-        checkFulltextAccessConditions(pi);
+            throws ContentNotFoundException {
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
 
-        return builder.getCmdiDocument(pi,
-                language == null ? servletRequest.getLocale().getLanguage() : StringTools.stripPatternBreakingChars(language));
+        return builder.getCmdiDocument(file);
     }
 
+    /**
+     * Returns the TEI document of the record in the requested language, or the full texts of its pages converted to TEI if it has none.
+     *
+     * <p>The language must be a configured language code. The file is resolved by the media file resolution (see
+     * {@link io.goobi.viewer.api.rest.media.MediaFileResolver#resolve(io.goobi.viewer.api.rest.media.MediaRequest)}); access requires the fulltext
+     * view permission for the record, and converted pages are only included if their own fulltext view permission is granted.
+     *
+     * @param language language code
+     * @return the TEI document
+     * @throws PresentationException if the index rejects a query
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if the full texts cannot be read
+     * @throws ContentLibException if no text is found
+     * @should return 400 for unknown language
+     * @should return 403 for restricted record
+     */
     @GET
     @jakarta.ws.rs.Path(RECORDS_TEI_LANG)
+    @MediaFileBinding(kind = MediaFileKind.TEI, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get TEI record file in the requested language.",
             description = "If possible, directly read a TEI file associated with the record, otherwise convert all fulltexts to TEI documents")
@@ -832,20 +880,31 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier or language code")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No TEI file found for the given record")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getTeiLanguage(
             @Parameter(description = "preferred language for the TEI file, in ISO-639 format") @PathParam("lang") final String language)
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
-        checkFulltextAccessConditions(pi);
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
 
-        return builder.getTeiDocument(pi,
-                language == null ? servletRequest.getLocale().getLanguage() : StringTools.stripPatternBreakingChars(language), servletRequest);
+        return builder.getTeiDocument(pi, file, servletRequest);
     }
 
+    /**
+     * Returns the TEI document of the record in the language of the request locale; see {@link #getTeiLanguage(String)}.
+     *
+     * @return the TEI document
+     * @throws PresentationException if the index rejects a query
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if the full texts cannot be read
+     * @throws ContentLibException if no text is found
+     * @should return 403 for restricted record
+     */
     @GET
     @jakarta.ws.rs.Path(RECORDS_TEI)
+    @MediaFileBinding(kind = MediaFileKind.TEI, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ MediaType.TEXT_XML })
     @Operation(tags = { "records" }, summary = "Get text of record in TEI format.",
             description = "If possible, directly read a TEI file associated with the record, otherwise convert all fulltexts to TEI documents")
@@ -853,38 +912,49 @@ public class RecordResource {
     @ApiResponse(responseCode = "400", description = "Invalid record identifier")
     @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public String getTei() throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
-        checkFulltextAccessConditions(pi);
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
         }
 
-        return builder.getTeiDocument(pi, servletRequest.getLocale().getLanguage(), servletRequest);
+        return builder.getTeiDocument(pi, file, servletRequest);
     }
 
+    /**
+     * Returns the TEI document of the record in the requested language as zip archive; see {@link #getTeiLanguage(String)}.
+     *
+     * @param language language code; the language of the request locale if missing
+     * @return the zip archive
+     * @throws PresentationException if the index rejects a query
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if the full texts cannot be read
+     * @throws ContentLibException if no text is found or the archive cannot be written
+     */
     @GET
     @jakarta.ws.rs.Path(RECORDS_TEI_ZIP)
+    @MediaFileBinding(kind = MediaFileKind.TEI, param = MediaFileBinding.NO_FILE_NAME)
     @Produces({ "application/zip" })
     @Operation(tags = { "records" }, summary = "Get text of record in TEI format as a zip file.",
             description = "If possible, directly read a TEI file associated with the record, otherwise convert all fulltexts to TEI documents")
     @ApiResponse(responseCode = "200", description = "ZIP archive of TEI files",
             content = @Content(mediaType = "application/zip", schema = @Schema(type = "string", format = "binary")))
-    @ApiResponse(responseCode = "400", description = "Invalid record identifier")
-    // 403 is returned by checkFulltextAccessConditions when the record is not accessible
-    @ApiResponse(responseCode = "403", description = "Access denied or record not accessible (e.g. record not found in index)")
+    @ApiResponse(responseCode = "400", description = "Invalid record identifier or language code")
+    @ApiResponse(responseCode = "403", description = "Access to this record is restricted")
     @ApiResponse(responseCode = "404", description = "No record found for the given identifier")
+    @ApiResponse(responseCode = "503", description = MediaFiles.DESCRIPTION_INDEX_UNREACHABLE)
     public StreamingOutput getTeiAsZip(
             @Parameter(description = "preferred language for the TEI file, in ISO-639 format") @QueryParam("lang") final String language)
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
-        checkFulltextAccessConditions(pi);
+        Path file = MediaFiles.require(requestContext).path();
         if (servletResponse != null) {
             servletResponse.setCharacterEncoding(StringTools.DEFAULT_ENCODING);
             String filename = pi + "_tei.zip";
             servletResponse.addHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, NetTools.HTTP_HEADER_VALUE_ATTACHMENT_FILENAME + filename + "\"");
         }
 
-        return builder.getTeiAsZip(pi, language == null ? servletRequest.getLocale().getLanguage() : StringTools.stripPatternBreakingChars(language),
-                servletRequest);
+        return builder.getTeiAsZip(pi, file, servletRequest);
     }
 
     /**
@@ -1163,7 +1233,7 @@ public class RecordResource {
      * Returns the RSS feed (with iTunes elements) of a podcast show. The feed serves the legal deposit mandate and is blocked from podcast
      * directories.
      *
-     * <p>No {@code @AccessConditionBinding}: the show is a GROUP document without pages; access is checked by the builder.
+     * <p>No access binding: the show is a GROUP document without pages; access is checked by the builder.
      *
      * @return RSS 2.0 feed
      * @throws ContentNotFoundException if no podcast show with this PI exists
@@ -1206,28 +1276,6 @@ public class RecordResource {
             throw new ContentNotFoundException("No record found for PI: " + pi);
         }
         return new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
-    }
-
-    /**
-     * Throw an AccessDenied error if the request doesn't satisfy the access conditions.
-     *
-     * @param pi persistent identifier of the record to check access for
-     * @throws ServiceNotAllowedException
-     */
-    private void checkFulltextAccessConditions(String pi) throws ServiceNotAllowedException {
-        // logger.trace("checkFulltextAccessConditions: {}", pi); //NOSONAR Debug
-        boolean access = false;
-        try {
-            access = AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, null, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, servletRequest)
-                    .isGranted();
-        } catch (IndexUnreachableException | DAOException e) {
-            logger.error(String.format("Cannot check fulltext access for pi %s: %s", pi, e.toString()));
-        } catch (RecordNotFoundException e) {
-            //
-        }
-        if (!access) {
-            throw new ServiceNotAllowedException("Access to fulltext of " + pi + " not allowed");
-        }
     }
 
     /**

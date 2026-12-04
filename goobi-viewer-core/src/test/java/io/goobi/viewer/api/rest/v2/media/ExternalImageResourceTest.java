@@ -24,29 +24,45 @@ package io.goobi.viewer.api.rest.v2.media;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.net.URI;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.container.ContainerRequestContext;
 
 class ExternalImageResourceTest {
 
-    private static final String FILE_URL = "file:///data/images/image.jpg";
+    private static final String ESCAPED_URL = "http:U002FU002Fexample.orgU002Fimage%20a.jpg";
+    private static final String BASE = "https://viewer.example.org/viewer/api/v2/images/external/";
 
-    private static HttpServletRequest request(String url) {
+    private static HttpServletRequest request(String suffix) {
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
-        Mockito.when(request.getRequestURI()).thenReturn("/viewer/api/v2/images/external/" + url + "/info.json");
-        Mockito.when(request.getScheme()).thenReturn("https");
-        Mockito.when(request.getServerName()).thenReturn("viewer.example.org");
-        Mockito.when(request.getServerPort()).thenReturn(443);
-        Mockito.when(request.getContextPath()).thenReturn("/viewer");
-        Mockito.when(request.getServletPath()).thenReturn("/api/v2");
+        Mockito.when(request.getRequestURL()).thenReturn(new StringBuffer(BASE + ESCAPED_URL + suffix));
+        Mockito.when(request.getRequestURI()).thenReturn("/viewer/api/v2/images/external/" + ESCAPED_URL + suffix);
         return request;
+    }
+
+    private static ContainerRequestContext context(AccessPermission access) {
+        URI url = URI.create("http://example.org/image%20a.jpg");
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE,
+                List.of(url.toString()), List.of(), url, access, RequiredPrivileges.of(), true));
+        return ret;
+    }
+
+    private static ExternalImageResource resource(ContainerRequestContext context, String suffix) {
+        return new ExternalImageResource(context, request(suffix), Mockito.mock(HttpServletResponse.class), new ApiUrls(""), ESCAPED_URL, null);
     }
 
     /**
@@ -59,27 +75,38 @@ class ExternalImageResourceTest {
     }
 
     /**
+     * @see ExternalImageResource#ExternalImageResource
+     * @verifies build resource uri from request url including the image url
+     */
+    @Test
+    void externalImageResource_shouldBuildResourceUriFromRequestUrlIncludingTheImageUrl() {
+        for (String suffix : List.of("", "/", "/info.json", "/full/max/0/default.jpg")) {
+            assertEquals(URI.create(BASE + ESCAPED_URL), resource(context(AccessPermission.granted()), suffix).getResourceURI(), suffix);
+        }
+    }
+
+    /**
      * @see ExternalImageResource#redirectToCanonicalImageInfo()
      * @verifies redirect to info json with status 303
      */
     @Test
     void redirectToCanonicalImageInfo_shouldRedirectToInfoJsonWithStatus303() throws ContentLibException {
-        ExternalImageResource resource = new ExternalImageResource(Mockito.mock(ContainerRequestContext.class),
-                request("http%3A%2F%2Fexample.org%2Fimage.jpg"), Mockito.mock(HttpServletResponse.class), new ApiUrls(""),
-                "http://example.org/image.jpg", null);
-        assertEquals(303, resource.redirectToCanonicalImageInfo().getStatus());
+        var redirect = resource(context(AccessPermission.granted()), "").redirectToCanonicalImageInfo();
+        assertEquals(303, redirect.getStatus());
+        assertEquals(URI.create(BASE + ESCAPED_URL + "/info.json"), redirect.getLocation());
     }
 
     /**
+     * A denied url never reaches the content server, even if a filter let the request pass.
+     *
      * @see ExternalImageResource#getInfoAsJson()
-     * @verifies throw access error for file url before checking existence
+     * @verifies not deliver denied or unresolved url
      */
     @Test
-    void getInfoAsJson_shouldThrowAccessErrorForFileUrlBeforeCheckingExistence() {
-        HttpServletRequest request = request("file%3A%2F%2F%2Fdata%2Fimages%2Fimage.jpg");
-        Mockito.when(request.getAttribute("error")).thenReturn(new ServiceNotAllowedException("denied"));
-        ExternalImageResource resource = new ExternalImageResource(Mockito.mock(ContainerRequestContext.class), request,
-                Mockito.mock(HttpServletResponse.class), new ApiUrls(""), FILE_URL, null);
-        assertThrows(ServiceNotAllowedException.class, resource::getInfoAsJson);
+    void getInfoAsJson_shouldNotDeliverDeniedOrUnresolvedUrl() {
+        ExternalImageResource unresolved = resource(Mockito.mock(ContainerRequestContext.class), "/info.json");
+        assertThrows(IllegalStateException.class, unresolved::getInfoAsJson);
+        ExternalImageResource denied = resource(context(AccessPermission.denied()), "/info.json");
+        assertThrows(IllegalStateException.class, denied::getInfoAsJson);
     }
 }

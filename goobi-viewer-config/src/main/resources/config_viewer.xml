@@ -440,7 +440,10 @@
         <!-- URL patterns for external image urls which should be served via the contentServner
              All image urls (= page filenames in SOLR) which match one of the externalContent.restrictedUrls.urls
              Will not be delivered to the client directly, but rather embedded within a contentServer IIIF url, so the actual image
-             is requested by the viewer/contentServer and not the client -->
+             is requested by the viewer/contentServer and not the client.
+             Each pattern must match the whole url. Matching urls are fetched by the server from any address, including internal ones, so
+             end the host with a slash (e.g. https?://img\.example\.org/.*): a pattern like https?://img\.example\.org.* would also match
+             img.example.org.evil.tld -->
         <externalContent>
             <restrictedUrls>
                 <url>https?://external/restricted/.*</url>
@@ -831,8 +834,6 @@
             <format name="ris"     enabled="false" xslt="solr2ris.xsl"     contentType="text/plain"      fileExtension="ris" />
             <format name="endnote" enabled="false" xslt="solr2endnote.xsl" contentType="application/xml" fileExtension="xml" />
             <format name="bibtex"  enabled="false" xslt="solr2bibtex.xsl"  contentType="text/plain"      fileExtension="bib" />
-            <!-- DEPRECATED ris/@enabled: legacy per-record RIS citation string embedded in search hits. Default is false. -->
-            <ris enabled="false" />
         </export>
 
         <!-- useFacetsAsExpandQuery/@enabled: If true, currently active facets will be used to build the expand query to produce child hits,
@@ -2580,7 +2581,7 @@
                 <logo>https://www.intranda.com/wp-content/uploads/2014/07/intranda_logo_blue_2014.png</logo>
             </provider>
 
-            <!-- discloseContentLocation: Show source file location of image requests in Content-Location HTTP header. Default is true. -->
+            <!-- discloseContentLocation: no effect; image routes never send a Content-Location header. -->
             <discloseContentLocation>false</discloseContentLocation>
         </iiif>
 
@@ -2589,6 +2590,11 @@
         <authorization>
             <token>test</token>
         </authorization>
+
+        <!-- maxResultRows: upper limit for the number of results a single request may return or process. Applies to the search result
+             exports (/search/export/xml and the XSLT formats of /search/export/{format}), the RSS feeds (REST and /rss servlet),
+             /records/list and /index/query. Larger requested values are reduced to this limit. Default is 1000. -->
+        <maxResultRows>1000</maxResultRows>
 
         <!-- If @enabled is 'true' add a Access-Control-Allow-Origin Header with this value to all REST-api calls referencing the @CORSBinding annotation -->
         <cors enabled="false">*</cors>

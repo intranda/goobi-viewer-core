@@ -107,7 +107,7 @@ public class SearchResultConverter {
 
     private String pi;
     private Integer pageNo;
-    private AbstractApiUrlManager urls;
+    private final AbstractApiUrlManager urls;
     private Map<String, AnnotationStyle> annotationStyles = Collections.emptyMap();
 
     /**

@@ -1230,7 +1230,7 @@ public class Search implements Serializable {
             String s = sortString.replaceAll("[\n\r]", "_"); //NOSONAR sortString is guaranteed non-null inside the StringUtils.isNotBlank guard
             logger.trace("setSortString: {}", s);
             if (!"-".equals(sortString) && !SearchHelper.isValidSortString(sortString)) {
-                // Defence in depth (GVC-2026-45): the sort string is written into the paginator script and sent to Solr
+                // Defence in depth: the sort string is written into the paginator script and sent to Solr
                 logger.warn("Invalid sort string ignored: {}", s);
                 this.sortString = null;
                 sortFields = SearchHelper.parseSortString(null, null);

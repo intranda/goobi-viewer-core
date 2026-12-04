@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt><title>mediatest_restricted en</title></titleStmt>
+      <publicationStmt><p>synthetic test data</p></publicationStmt>
+      <sourceDesc><p>synthetic test data</p></sourceDesc>
+    </fileDesc>
+  </teiHeader>
+  <text xml:lang="en">
+    <body><p>mediatestteien</p></body>
+  </text>
+</TEI>

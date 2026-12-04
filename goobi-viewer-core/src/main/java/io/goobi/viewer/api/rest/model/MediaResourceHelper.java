@@ -71,6 +71,26 @@ public class MediaResourceHelper {
         return url;
     }
 
+    /**
+     * Sets content type and content disposition headers for a file generated while the response is written, such as an archive; the
+     * disposition is the one configured for the mime type. No content length is announced.
+     *
+     * @param servletResponse response to set the headers on
+     * @param filename file name announced in an attachment disposition
+     * @param mimeType mime type of the generated file
+     * @should set configured disposition without content length
+     */
+    public void setGeneratedContentHeaders(HttpServletResponse servletResponse, String filename, String mimeType) {
+        servletResponse.setContentType(mimeType);
+        servletResponse.setHeader(NetTools.HTTP_HEADER_CONTENT_TYPE, mimeType);
+        String contentDisposition = config.getMediaTypeHandling(mimeType);
+        if ("attachment".equals(contentDisposition)) {
+            servletResponse.setHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, NetTools.buildAttachmentContentDisposition(filename));
+        } else {
+            servletResponse.setHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION, contentDisposition);
+        }
+    }
+
     public String setContentHeaders(HttpServletResponse servletResponse, String filename, Path path) throws IOException {
         return setContentHeaders(null, servletResponse, filename, path, false);
     }

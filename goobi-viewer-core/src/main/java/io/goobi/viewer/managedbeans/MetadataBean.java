@@ -69,7 +69,7 @@ public class MetadataBean {
     private ActiveDocumentBean activeDocumentBean;
 
     /** Metadata blocks for the docstruct hierarchy from the anchor to the current element. */
-    private Map<Integer, List<MetadataElement>> metadataElementMap = new HashMap<>();
+    private final Map<Integer, List<MetadataElement>> metadataElementMap = new HashMap<>();
     private Locale currentMetadataLocale;
 
     /** List of LIDO events. */

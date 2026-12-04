@@ -21,10 +21,14 @@
  */
 package io.goobi.viewer.controller.imaging;
 
+import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,10 +38,16 @@ import org.mockito.Mockito;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.util.PathConverter;
+import de.unigoettingen.sub.commons.util.PublicHostPolicy;
+import de.unigoettingen.sub.commons.util.StreamUtils;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.api.rest.media.ContentServerConnectionPool;
+import io.goobi.viewer.api.rest.media.CountingHttpServer;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -259,6 +269,24 @@ class ImageHandlerTest extends AbstractTest {
     }
 
     /**
+     * @see ImageHandler#getImageInformation(PhysicalElement, PageType)
+     * @verifies encode plus sign in filename
+     */
+    @Test
+    void getImageInformation_shouldEncodePlusSignInFilename()
+            throws URISyntaxException, ContentLibException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        PhysicalElement page = Mockito.mock(PhysicalElement.class);
+        Mockito.when(page.getFilepath()).thenReturn("IMG+2020 03.tif");
+        Mockito.when(page.getImageWidth()).thenReturn(800);
+        Mockito.when(page.getImageHeight()).thenReturn(1200);
+        Mockito.when(page.getMimeType()).thenReturn("image/tiff");
+        Mockito.when(page.getPi()).thenReturn("PPN1234");
+
+        ImageInformation info = handler.getImageInformation(page, PageType.viewObject);
+        Assertions.assertEquals(TestUtils.APPLICATION_ROOT_URL + "api/v1/records/PPN1234/files/images/IMG%2B2020%2003.tif", info.getId().toString());
+    }
+
+    /**
      * @verifies encode umlauts in filename
      */
     @Test
@@ -299,4 +327,74 @@ class ImageHandlerTest extends AbstractTest {
         Assertions.assertEquals(page.getImageHeight(), info.getHeight());
     }
 
+
+    /**
+     * @see ImageHandler#getImageInformation(String)
+     * @verifies not fetch url of internal host
+     */
+    @Test
+    void getImageInformation_shouldNotFetchUrlOfInternalHost() throws Exception {
+        try (CountingHttpServer internal = CountingHttpServer.serving()) {
+            String url = "http://127.0.0.1:" + internal.port() + "/x.jpg";
+            Assertions.assertThrows(ContentLibException.class, () -> handler.getImageInformation(url));
+            Assertions.assertThrows(ContentLibException.class,
+                    () -> handler.getImageInformation("HTTP://127.0.0.1:" + internal.port() + "/x.jpg"));
+            Assertions.assertThrows(ContentLibException.class,
+                    () -> handler.getImageInformation("http://localhost:" + internal.port() + "/iiif/x/info.json"));
+            PhysicalElement page = Mockito.mock(PhysicalElement.class);
+            Mockito.when(page.getFilepath()).thenReturn(url);
+            Mockito.when(page.getPi()).thenReturn("PPN123");
+            Assertions.assertThrows(ContentLibException.class, () -> handler.getImageInformation(page));
+            Assertions.assertEquals(0, internal.hits());
+        }
+        for (String url : List.of("http://169.254.169.254/latest/meta-data/x.jpg", "http://[::1]/x.jpg", "http://10.0.0.5/x.jpg")) {
+            Assertions.assertThrows(ContentLibException.class, () -> handler.getImageInformation(url), url);
+        }
+    }
+
+    /**
+     * @see ImageHandler#getImageInformation(String)
+     * @verifies fetch configured external url
+     */
+    @Test
+    void getImageInformation_shouldFetchConfiguredExternalUrl() throws Exception {
+        Configuration original = DataManager.getInstance().getConfiguration();
+        try (CountingHttpServer configured = CountingHttpServer.serving()) {
+            Configuration config = Mockito.spy(original);
+            Mockito.when(config.getRestrictedImageUrls()).thenReturn(List.of("http://127\\.0\\.0\\.1:" + configured.port() + "/.*"));
+            DataManager.getInstance().injectConfiguration(config);
+            // The test server answers with text and without content type, so the content server fails after the request was made
+            Assertions.assertThrows(Exception.class,
+                    () -> handler.getImageInformation("http://127.0.0.1:" + configured.port() + "/x.jpg"));
+            Assertions.assertTrue(configured.hits() > 0);
+        } finally {
+            DataManager.getInstance().injectConfiguration(original);
+        }
+    }
+
+    /**
+     * The public address literal of the allowed url is connected to the loopback address (see {@link ContentServerConnectionPool}).
+     *
+     * @see ImageHandler#getImageInformation(String)
+     * @verifies keep redirects of public host off internal addresses
+     */
+    @Test
+    void getImageInformation_shouldKeepRedirectsOfPublicHostOffInternalAddresses() throws Exception {
+        String publicLiteral = "93.184.216.43";
+        try (ContentServerConnectionPool pool = ContentServerConnectionPool
+                .install(ContentServerConnectionPool.simulatingPublicHosts(Set.of(publicLiteral), PublicHostPolicy.DNS_RESOLVER));
+                CountingHttpServer internal = CountingHttpServer.serving();
+                CountingHttpServer allowed = CountingHttpServer.redirectingTo("http://127.0.0.1:" + internal.port() + "/x.jpg")) {
+            Assertions.assertThrows(ContentLibException.class,
+                    () -> handler.getImageInformation("http://" + publicLiteral + ":" + allowed.port() + "/x.jpg"));
+            Assertions.assertTrue(allowed.hits() > 0);
+            Assertions.assertEquals(0, internal.hits());
+            Assertions.assertFalse(PublicHostPolicy.isPublicAddressRequired(publicLiteral));
+            // The restriction ends with the lookup: a later fetch of this thread is not restricted
+            try (InputStream in = StreamUtils.getInputStreamFromUri(URI.create("http://127.0.0.1:" + internal.port() + "/x.jpg"), null, null, null,
+                    null, null, 2000)) {
+                Assertions.assertEquals("internal", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+    }
 }

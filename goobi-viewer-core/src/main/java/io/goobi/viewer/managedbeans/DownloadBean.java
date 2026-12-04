@@ -60,6 +60,7 @@ import io.goobi.viewer.model.job.download.DownloadJob;
 import io.goobi.viewer.model.job.download.EpubDownloadJob;
 import io.goobi.viewer.model.job.download.PdfDownloadJob;
 import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.goobi.viewer.model.statistics.usage.RequestType;
@@ -390,17 +391,25 @@ public class DownloadBean implements Serializable {
     /**
      * Checks the PDF download privilege for the given record or structure element itself and for all pages it contains.
      *
+     * <p>If the granting licence requires a download ticket, the current session must hold a download ticket for the record.
+     *
      * @param pi record identifier
      * @param logId structure element LOGID; blank or "-" for the entire record
      * @return true if the PDF of the record or structure element may be downloaded; false otherwise
+     * @should return false when download ticket required and session has no ticket
+     * @should return true when download ticket required and session has ticket
      */
-    private static boolean isPdfDownloadAllowed(String pi, String logId) {
+    static boolean isPdfDownloadAllowed(String pi, String logId) {
         HttpServletRequest request = BeanUtils.getRequest();
         String useLogId = StringUtils.isBlank(logId) || "-".equals(logId) ? null : logId;
         try {
-            return AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, useLogId, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request)
-                    .isGranted()
-                    && AccessConditionUtils.isAllPagesGrantedForPdf(pi, useLogId, request);
+            AccessPermission access =
+                    AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, useLogId, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request);
+            if (access.isGranted() && access.isDownloadTicketRequired()
+                    && !AccessConditionUtils.isHasDownloadTicket(pi, request != null ? request.getSession(false) : null)) {
+                return false;
+            }
+            return access.isGranted() && AccessConditionUtils.isAllPagesGrantedForPdf(pi, useLogId, request);
         } catch (IndexUnreachableException | DAOException | RecordNotFoundException e) {
             logger.error("Cannot check PDF download access for {}/{}: {}", pi, logId, e.getMessage());
             return false;

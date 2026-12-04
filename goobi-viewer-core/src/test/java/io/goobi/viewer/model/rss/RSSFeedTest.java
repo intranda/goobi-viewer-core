@@ -92,4 +92,22 @@ class RSSFeedTest extends AbstractDatabaseAndSolrEnabledTest {
             Assertions.assertNotNull(item.getTitle());
         }
     }
+
+    /**
+     * @see RSSFeed#limitItems(int)
+     * @verifies limit items to configured maximum
+     */
+    @Test
+    void limitItems_shouldLimitItemsToConfiguredMaximum() {
+        Assertions.assertEquals(DataManager.getInstance().getConfiguration().getWebApiMaxResultRows(), RSSFeed.limitItems(Integer.MAX_VALUE));
+    }
+
+    /**
+     * @see RSSFeed#limitItems(int)
+     * @verifies return configured feed items for negative value
+     */
+    @Test
+    void limitItems_shouldReturnConfiguredFeedItemsForNegativeValue() {
+        Assertions.assertEquals(DataManager.getInstance().getConfiguration().getRssFeedItems(), RSSFeed.limitItems(-1));
+    }
 }

@@ -24,6 +24,7 @@ package io.goobi.viewer.websockets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
 
@@ -103,4 +104,13 @@ class DownloadTaskEndpointTest extends AbstractTest {
         assertEquals(serverTemplate, mqCaptor.getValue().getProperties().get("urlTemplate"));
     }
 
+
+    /**
+     * @see DownloadTaskEndpoint#toUri(Path)
+     * @verifies encode each segment
+     */
+    @Test
+    void toUri_shouldEncodeEachSegment() {
+        assertEquals("sub%20dir/a%2Bb%2050%25.pdf", DownloadTaskEndpoint.toUri(Path.of("sub dir", "a+b 50%.pdf")).toString());
+    }
 }

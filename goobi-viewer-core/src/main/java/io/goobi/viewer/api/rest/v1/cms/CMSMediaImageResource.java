@@ -25,7 +25,6 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.MEDIA_TYPE_APPLICATION_JSONLD;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.CMS_MEDIA_FILES_FILE_IMAGE;
 
 import java.net.URI;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
@@ -35,14 +34,17 @@ import org.apache.commons.lang3.StringUtils;
 import de.intranda.api.iiif.image.ImageInformation;
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.service.IiifImageParameters;
-import de.unigoettingen.sub.commons.contentlib.service.ImageLocator;
 import io.goobi.viewer.api.rest.bindings.ImageBinding;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
+import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.bindings.PdfBinding;
 import de.unigoettingen.sub.commons.util.PathConverter;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
+import io.goobi.viewer.api.rest.filters.FilterTools;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.resourcebuilders.ImageDeliverySupport;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
@@ -65,22 +67,25 @@ import jakarta.ws.rs.core.StreamingOutput;
 /**
  * Serves CMS media images through the IIIF Image API 2.1.1 with optional resizing, as single-page pdf and as original gif.
  *
+ * <p>The requested file is resolved in the CMS media folder by the media file resolution filter before a method runs (see
+ * {@link MediaFileBinding}); the methods only deliver the resolved file.
+ *
  * @author Florian Alpers
  */
 @jakarta.ws.rs.Path(CMS_MEDIA_FILES_FILE_IMAGE)
 @CORSBinding
+@MediaFileBinding(kind = MediaFileKind.CMS_MEDIA)
 public class CMSMediaImageResource {
 
-    private static final String DESCRIPTION_400 = "Invalid filename or IIIF parameter";
+    private static final String DESCRIPTION_400 = "Invalid file name or IIIF parameter";
     private static final String DESCRIPTION_403 =
             "Always returned at present: CMS media has no record context for the PDF access check, so the PDF request filter denies every request";
     private static final String DESCRIPTION_404 = "Image not found";
 
+    private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
 
-    private URI imageURI;
-    private URI resourceURI;
-    private ContentLibException initializationException;
+    private final URI resourceURI;
 
     /**
      * Creates a new CMSMediaImageResource instance.
@@ -89,24 +94,19 @@ public class CMSMediaImageResource {
      * @param request current HTTP servlet request
      * @param response current HTTP servlet response
      * @param urls configured API URL manager
-     * @param filename name of the CMS media image file
+     * @param filename name of the CMS media image file; documents the path parameter, the file is taken from the media file resolution
      * @param cacheManager content server cache manager
      * @should not extend the content server image resource
      */
     public CMSMediaImageResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,
             @Context ApiUrls urls,
-            @Parameter(description = "Filename of the image") @PathParam("filename") String filename,
+            @Parameter(description = "Name of the file in the CMS media folder (URL-encoded)") @PathParam("filename") String filename,
             @Context ContentServerCacheManager cacheManager) {
-        try {
-            this.imageURI = ImageLocator.resolveImageUri("", ImageLocator.decode(getMediaFileUrl(filename).toString()));
-        } catch (IllegalRequestException e) {
-            this.initializationException = e;
-        }
+        this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
-        if (this.imageURI != null) {
-            request.setAttribute("filename", this.imageURI.toString());
-        }
+        // The image request filter runs before the media file resolution and exempts the public CMS media folder from the size limits
+        request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, cmsMediaFolderUri());
 
         String baseImageUrl = (ApiUrls.CMS_MEDIA + ApiUrls.CMS_MEDIA_FILES_FILE).replace("{filename}", "");
         String requestUrl = new String(request.getRequestURL());
@@ -137,11 +137,9 @@ public class CMSMediaImageResource {
         }
     }
 
-    private static URI getMediaFileUrl(String filename) {
-        Path folder = Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
-                DataManager.getInstance().getConfiguration().getCmsMediaFolder());
-        Path file = folder.resolve(Paths.get(filename).getFileName());
-        return PathConverter.toURI(file);
+    private static String cmsMediaFolderUri() {
+        return PathConverter.toURI(Paths.get(DataManager.getInstance().getConfiguration().getViewerHome(),
+                DataManager.getInstance().getConfiguration().getCmsMediaFolder())).toString();
     }
 
     /**
@@ -159,10 +157,10 @@ public class CMSMediaImageResource {
             description = "Redirects (HTTP 303) to the canonical IIIF image information document (info.json) for this CMS media image; the"
                     + " target URL is the resource's own base URL with \"/info.json\" appended.")
     @ApiResponse(responseCode = "303", description = "Redirect to the canonical IIIF image information (info.json)")
-    @ApiResponse(responseCode = "400", description = "Invalid filename — non-image extension filenames are rejected by the fallback handler")
+    @ApiResponse(responseCode = "400", description = "Invalid file name — non-image extension filenames are rejected by the fallback handler")
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public Response redirectToCanonicalImageInfo() throws ContentLibException {
-        throwInitializationException();
+        MediaFiles.requireForInfo(context);
         return support.redirectToInfo(resourceURI);
     }
 
@@ -170,7 +168,8 @@ public class CMSMediaImageResource {
      * Streams the CMS media image file unchanged, as an original gif.
      *
      * @return streaming output that copies the source file
-     * @throws ContentLibException if the source file cannot be found or read
+     * @throws ContentLibException if the source file cannot be read
+     * @should return 404 for jpeg and gif bytes for gif
      */
     @GET
     @jakarta.ws.rs.Path("/full.gif")
@@ -178,14 +177,15 @@ public class CMSMediaImageResource {
     @ImageBinding
     @Operation(tags = { "iiif" }, summary = "Returns the CMS image file of the given filename unchanged as gif",
             description = "Delivers the source file of the CMS media image byte for byte, without any IIIF transformation. Intended for"
-                    + " animated gif files, whose animation a IIIF image request would lose.")
+                    + " animated gif files, whose animation a IIIF image request would lose; other files are not found.")
     @ApiResponse(responseCode = "200", description = "The unchanged image file",
             content = @Content(mediaType = "image/gif", schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
-    @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
+    @ApiResponse(responseCode = "404", description = "Image not found, or the image is not a gif file")
     public StreamingOutput getGif() throws ContentLibException {
-        throwInitializationException();
-        return support.originalFile(imageURI);
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        ImageDeliverySupport.requireGif(resolved);
+        return support.originalFile(ImageDeliverySupport.imageSourceURI(resolved));
     }
 
     /**
@@ -207,8 +207,7 @@ public class CMSMediaImageResource {
     @ApiResponse(responseCode = "403", description = DESCRIPTION_403)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public StreamingOutput getPdf() throws ContentLibException {
-        throwInitializationException();
-        return support.pdf(imageURI);
+        return support.pdf(MediaFiles.require(context));
     }
 
     /**
@@ -220,7 +219,8 @@ public class CMSMediaImageResource {
      * @param quality IIIF quality
      * @param format image format
      * @return a response streaming the image, or 304 if the client holds the current representation
-     * @throws ContentLibException if a parameter is invalid or the image does not exist
+     * @throws ContentLibException if a parameter is invalid or the image cannot be read
+     * @should reject attack names with 400 or 404 on every operation
      */
     @GET
     @jakarta.ws.rs.Path("/{region}/{size}/{rotation}/{quality}.{format}")
@@ -242,15 +242,16 @@ public class CMSMediaImageResource {
             @Parameter(description = "IIIF rotation in degrees, optionally prefixed with ! for mirroring") @PathParam("rotation") String rotation,
             @Parameter(description = "IIIF image quality: default, color, gray or bitonal") @PathParam("quality") String quality,
             @Parameter(description = "Image format: jpg, png or tif") @PathParam("format") String format) throws ContentLibException {
-        throwInitializationException();
-        return support.image(imageURI, new IiifImageParameters(region, size, rotation, quality, format));
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        return support.image(ImageDeliverySupport.imageSourceURI(resolved), new IiifImageParameters(region, size, rotation, quality, format));
     }
 
     /**
      * Returns the IIIF image information of the CMS media image.
      *
      * @return IIIF image information
-     * @throws ContentLibException if the image cannot be found or read
+     * @throws ContentLibException if the image cannot be read
+     * @should return info with tiles when unzoomed image width is limited
      */
     @GET
     @jakarta.ws.rs.Path("/info.json")
@@ -266,8 +267,8 @@ public class CMSMediaImageResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsJson() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformation(imageURI, resourceURI);
+        ResolvedMediaFile resolved = MediaFiles.requireForInfo(context);
+        return support.imageInformation(ImageDeliverySupport.imageSourceURI(resolved), resourceURI);
     }
 
     /**
@@ -288,17 +289,8 @@ public class CMSMediaImageResource {
     @ApiResponse(responseCode = "400", description = DESCRIPTION_400)
     @ApiResponse(responseCode = "404", description = DESCRIPTION_404)
     public ImageInformation getInfoAsXml() throws ContentLibException {
-        throwInitializationException();
-        return support.imageInformationForXml(imageURI, resourceURI);
-    }
-
-    /**
-     * Returns the source image uri of the CMS media file.
-     *
-     * @return the image uri, or null if it could not be resolved
-     */
-    public URI getImageURI() {
-        return imageURI;
+        ResolvedMediaFile resolved = MediaFiles.require(context);
+        return support.imageInformationForXml(ImageDeliverySupport.imageSourceURI(resolved), resourceURI);
     }
 
     /**
@@ -308,11 +300,5 @@ public class CMSMediaImageResource {
      */
     public URI getResourceURI() {
         return resourceURI;
-    }
-
-    private void throwInitializationException() throws ContentLibException {
-        if (initializationException != null) {
-            throw initializationException;
-        }
     }
 }

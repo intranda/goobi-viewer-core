@@ -78,4 +78,35 @@ class SearchFunctionalityTest extends AbstractSolrEnabledTest {
         sf.setSearchBean(sb);
         Assertions.assertEquals("PI:AC16139576", sf.getSearchStringInternal());
     }
+
+    /**
+     * @verifies encode semicolons in sort string
+     */
+    @Test
+    void getParameterPath_shouldEncodeSemicolonsInSortString() {
+        SearchFunctionality sf = new SearchFunctionality(null, "https://example.com/search/");
+        sf.setSearchBean(new SearchBean());
+        sf.setActiveContext("monographs"); // Must be a configured result group
+        sf.setQueryString("FOO:bar");
+        sf.setPageNo(2);
+        sf.setSortString("SORT_TITLE;SORT_CREATOR");
+
+        URI uri = sf.getParameterPath();
+        Assertions.assertTrue(uri.getRawPath().startsWith("monographs/FOO%3Abar/2/SORT_TITLE%3BSORT_CREATOR/"), uri.getRawPath());
+    }
+
+    /**
+     * @verifies encode semicolons in sort string
+     */
+    @Test
+    void getSortUrl_shouldEncodeSemicolonsInSortString() {
+        SearchFunctionality sf = new SearchFunctionality(null, "https://example.com/search/");
+        sf.setSearchBean(new SearchBean());
+        sf.setActiveContext("monographs"); // Must be a configured result group
+        sf.setQueryString("FOO:bar");
+        sf.setPageNo(2);
+
+        String result = sf.getSortUrl("SORT_TITLE;SORT_CREATOR", true);
+        Assertions.assertTrue(result.startsWith("https://example.com/search/monographs/FOO%3Abar/2/!SORT_TITLE%3BSORT_CREATOR/"), result);
+    }
 }

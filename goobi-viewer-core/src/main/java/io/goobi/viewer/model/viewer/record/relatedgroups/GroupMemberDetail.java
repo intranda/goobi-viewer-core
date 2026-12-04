@@ -39,6 +39,7 @@ public class GroupMemberDetail implements Serializable {
     private final String thumbnailUrl;
     private final String docStructType;
     private final boolean anchorOrGroup;
+    /** True if the record has images or other media (audio, video, 3D...) that the object view can display. */
     private final boolean hasImages;
 
     public GroupMemberDetail(String pi, String title, String subtitle, String yearPublish, String thumbnailUrl, String docStructType,
@@ -81,6 +82,9 @@ public class GroupMemberDetail implements Serializable {
         return anchorOrGroup;
     }
 
+    /**
+     * @return true if the record has images or other media (audio, video, 3D...) that the object view can display; false otherwise
+     */
     public boolean isHasImages() {
         return hasImages;
     }

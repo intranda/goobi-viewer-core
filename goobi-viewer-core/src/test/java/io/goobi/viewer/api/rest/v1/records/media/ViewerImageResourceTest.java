@@ -27,6 +27,7 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_IMAGE_INFO;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_IMAGE_PDF;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -34,6 +35,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 
@@ -46,6 +48,9 @@ import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -53,7 +58,9 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.WebApplicationException;
@@ -70,7 +77,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     private static final String PI = "PPN743674162";
     private static final String FILENAME = "00000010";
     private static final String PI_SPECIAL_CHARACTERS = "4fda256e-70b3-11ea-b891-08606e6a464a";
-    private static final String FILENAME_SPECIAL_CHARACTERS = "IMG+20200322+144253.jpg";
+    private static final String FILENAME_SPECIAL_CHARACTERS = "IMG 20200322 144253.jpg";
     private static final String REGION = "full";
     private static final String SIZE = "5,5";
     private static final String ROTATION = "0";
@@ -153,7 +160,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
             assertNotNull(response.getEntity(), "Should return user object as JSON");
             String responseString = response.readEntity(String.class);
             JSONObject info = new JSONObject(responseString);
-            assertTrue(info.getString("@id").endsWith(id.replace(" ", "+")));
+            assertTrue(info.getString("@id").endsWith(id.replace("%20", "+")), info.getString("@id") + " should end with " + id.replace("%20", "+"));
         }
     }
 
@@ -174,17 +181,16 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
             String contentLocation = response.getHeaderString("Content-Location");
             byte[] entity = response.readEntity(byte[].class);
             assertEquals(200, status, "Should return status 200. Error message: " + new String(entity));
-            assertEquals("file:///opt/digiverso/viewer/data/2/media/" + PI_SPECIAL_CHARACTERS.replace("+", "%20") + "/"
-                    + FILENAME_SPECIAL_CHARACTERS.replace("+", "%20"), contentLocation);
+            assertNull(contentLocation);
             assertTrue(entity.length >= 5 * 5 * 8 * 3); //entity is at least as long as the image data
         }
     }
 
     /**
-     * @verifies return image data with content location
+     * @verifies return image data without content location
      */
     @Test
-    void getImage_shouldReturnImageDataWithContentLocation() {
+    void getImage_shouldReturnImageDataWithoutContentLocation() {
         String url = urls.path(RECORDS_FILES_IMAGE, RECORDS_FILES_IMAGE_IIIF)
                 .params(PI, FILENAME + ".tif", REGION, SIZE, ROTATION, QUALITY, FORMAT)
                 .build();
@@ -196,7 +202,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
             String contentLocation = response.getHeaderString("Content-Location");
             byte[] entity = response.readEntity(byte[].class);
             assertEquals(200, status, "Should return status 200. Error message: " + new String(entity));
-            assertEquals("file:///opt/digiverso/viewer/data/1/media/" + PI + "/" + FILENAME + ".tif", contentLocation);
+            assertNull(contentLocation);
             assertTrue(entity.length >= 5 * 5 * 8 * 3); //entity is at least as long as the image data
         }
     }
@@ -227,6 +233,9 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
         ContainerRequestContext context = Mockito.mock(ContainerRequestContext.class);
         Mockito.when(context.getPropertyNames()).thenReturn(List.of("param:imageSource"));
         Mockito.when(context.getProperty("param:imageSource")).thenReturn(repo);
+        ResolvedMediaFile resolved = new ResolvedMediaFile(PI, MediaFileKind.PAGE_PDF, List.of(FILENAME + ".tif"),
+                List.of(Paths.get(repo, PI, FILENAME + ".tif")), null, AccessPermission.granted(), RequiredPrivileges.of(), true);
+        Mockito.when(context.getProperty(MediaFiles.PROPERTY)).thenReturn(resolved);
 
         RecordsFilesImageResource resource =
                 new RecordsFilesImageResource(context, request, response, PI, FILENAME + ".tif", ContentServerCacheManager.getInstance());

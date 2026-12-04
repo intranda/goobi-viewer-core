@@ -32,14 +32,14 @@ import java.util.List;
 public class CardCatalogRegister {
 
     private boolean available;
-    private List<RegisterDrawer> drawers = new ArrayList<>();
+    private final List<RegisterDrawer> drawers = new ArrayList<>();
 
     public static class RegisterDrawer {
 
         private String id;
         private String label;
         private int entryCount;
-        private List<Range> ranges = new ArrayList<>();
+        private final List<Range> ranges = new ArrayList<>();
 
         public String getId() {
             return id;

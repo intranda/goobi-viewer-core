@@ -45,7 +45,7 @@ class AbstractApiUrlManagerTest extends AbstractTest {
      */
     @Test
     void replaceApiPathParams_shouldEncodeQueryFragmentAndPathDelimiters() {
-        // GVC-2026-33: JAX-RS hands over decoded path parameters; inserted raw, "?" would start a query string in the built URL
+        // JAX-RS hands over decoded path parameters; inserted raw, "?" would start a query string in the built URL
         Assertions.assertEquals("/records/PPN1/files/images/x/full.pdf%3Fimages=file:%2F%2F%2Fetc%2Fhostname/max/0/default.jpg",
                 AbstractApiUrlManager.replaceApiPathParams("/records/{pi}/files/images/{filename}/{region}/{size}/{rotation}/{quality}.{format}",
                         new Object[] { "PPN1", "x", "full.pdf?images=file:///etc/hostname", "max", "0", "default", "jpg" }));
@@ -85,7 +85,16 @@ class AbstractApiUrlManagerTest extends AbstractTest {
     void encodePathSegment_shouldKeepIiifParameterSyntax() {
         Assertions.assertEquals("!200,200", AbstractApiUrlManager.encodePathSegment("!200,200"));
         Assertions.assertEquals("pct:12.5", AbstractApiUrlManager.encodePathSegment("pct:12.5"));
-        Assertions.assertEquals("IMG+20200322+144253.jpg", AbstractApiUrlManager.encodePathSegment("IMG+20200322+144253.jpg"));
+    }
+
+    /**
+     * @see AbstractApiUrlManager#encodePathSegment(String)
+     * @verifies encode plus sign
+     */
+    @Test
+    void encodePathSegment_shouldEncodePlusSign() {
+        Assertions.assertEquals("IMG%2B20200322%2B144253.jpg", AbstractApiUrlManager.encodePathSegment("IMG+20200322+144253.jpg"));
+        Assertions.assertEquals("a%20b%2Bc", AbstractApiUrlManager.encodePathSegment("a b+c"));
     }
 
     /**

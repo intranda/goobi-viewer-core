@@ -300,10 +300,10 @@ class UserBeanTest extends AbstractDatabaseEnabledTest {
     @Test
     void completeLogin_shouldNotLogSessionIds() throws Exception {
         HttpSession mockSession = Mockito.mock(HttpSession.class);
-        Mockito.when(mockSession.getId()).thenReturn("gvc89-old-session-id");
+        Mockito.when(mockSession.getId()).thenReturn("test-old-session-id");
         HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
         Mockito.when(mockRequest.getSession(false)).thenReturn(mockSession);
-        Mockito.when(mockRequest.changeSessionId()).thenReturn("gvc89-new-session-id");
+        Mockito.when(mockRequest.changeSessionId()).thenReturn("test-new-session-id");
 
         User user = DataManager.getInstance().getDao().getUserByEmail(userActive_email);
         Assertions.assertNotNull(user);
@@ -322,8 +322,8 @@ class UserBeanTest extends AbstractDatabaseEnabledTest {
 
         Mockito.verify(mockRequest).changeSessionId();
         Assertions.assertTrue(log.contains("Session id rotated after login"), log);
-        Assertions.assertFalse(log.contains("gvc89-old-session-id"), log);
-        Assertions.assertFalse(log.contains("gvc89-new-session-id"), log);
+        Assertions.assertFalse(log.contains("test-old-session-id"), log);
+        Assertions.assertFalse(log.contains("test-new-session-id"), log);
     }
 
     /**

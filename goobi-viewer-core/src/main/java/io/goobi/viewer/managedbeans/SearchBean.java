@@ -39,15 +39,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
@@ -60,12 +55,9 @@ import org.apache.solr.common.SolrDocument;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
-import io.goobi.viewer.api.rest.model.tasks.Task;
-import io.goobi.viewer.api.rest.model.tasks.TaskParameter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
-import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.PrettyUrlTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
@@ -78,8 +70,6 @@ import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.bookmark.BookmarkList;
 import io.goobi.viewer.model.cms.pages.CMSPage;
-import io.goobi.viewer.model.export.RISExport;
-import io.goobi.viewer.model.job.TaskType;
 import io.goobi.viewer.model.maps.GeoMap;
 import io.goobi.viewer.model.maps.Location;
 import io.goobi.viewer.model.maps.ManualFeatureSet;
@@ -203,7 +193,7 @@ public class SearchBean implements SearchInterface, Serializable {
     private int currentHitIndex = -1;
     /** Number by which currentHitIndex shall be increased or decreased. */
     private int hitIndexOperand = 0;
-    private SearchFacets facets = new SearchFacets();
+    private final SearchFacets facets = new SearchFacets();
     /** User-selected Solr field name by which the search results shall be sorted. A leading exclamation mark means descending sorting. */
     private SearchSortingOption searchSortingOption;
     /** Keep lists of select values, once generated, for performance reasons. */
@@ -238,7 +228,7 @@ public class SearchBean implements SearchInterface, Serializable {
     private String filterQuery = "";
 
     /** Reusable Random object. */
-    private Random random = new SecureRandom();
+    private final Random random = new SecureRandom();
 
     /**
      * Random sort field generated for the currently active search, cached and reused (instead of re-rolled on every request) so that reloading,
@@ -576,12 +566,12 @@ public class SearchBean implements SearchInterface, Serializable {
             case StringConstants.PRETTY_SEARCHTERM5:
             case StringConstants.PRETTY_NEWSEARCH5:
                 return PrettyUrlTools.getAbsolutePageUrl(prettyUrl, getActiveContext(), getExactSearchString(),
-                        getCurrentPage(), getSortString(), getFacets().getActiveFacetString()) + subThemeParam;
+                        getCurrentPage(), getSortStringEncoded(), getFacets().getActiveFacetString()) + subThemeParam;
             case StringConstants.PRETTY_CMSSEARCH6:
                 Optional<ViewerPath> oPath = ViewHistory.getCurrentView(BeanUtils.getRequest());
                 return oPath.map(pagePath -> {
                     return PrettyUrlTools.getAbsolutePageUrl(prettyUrl, pagePath.getCmsPage().getId(),
-                            getActiveContext(), this.getExactSearchString(), pagePath.getCmsPage().getListPage(), this.getSortString(),
+                            getActiveContext(), this.getExactSearchString(), pagePath.getCmsPage().getListPage(), this.getSortStringEncoded(),
                             this.getFacets().getActiveFacetString());
                 }).orElse("");
             default:
@@ -1339,10 +1329,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 queries.add(customQuery);
             }
         }
-        if (this.facets != null) {
-            List<String> facetQueries = this.facets.generateFacetFilterQueries(true);
-            queries.addAll(facetQueries);
-        }
+        queries.addAll(this.facets.generateFacetFilterQueries(true));
         return queries;
     }
 
@@ -1359,12 +1346,10 @@ public class SearchBean implements SearchInterface, Serializable {
                 query += " +(" + customQuery + ")";
             }
         }
-        if (this.facets != null) {
-            List<String> facetQueries = this.facets.generateFacetFilterQueries(true);
-            String facetQuery = StringUtils.join(facetQueries, SolrConstants.SOLR_QUERY_AND);
-            if (StringUtils.isNotBlank(facetQuery)) {
-                query += " +(" + facetQuery + ")";
-            }
+        List<String> facetQueries = this.facets.generateFacetFilterQueries(true);
+        String facetQuery = StringUtils.join(facetQueries, SolrConstants.SOLR_QUERY_AND);
+        if (StringUtils.isNotBlank(facetQuery)) {
+            query += " +(" + facetQuery + ")";
         }
         return query;
     }
@@ -1664,7 +1649,7 @@ public class SearchBean implements SearchInterface, Serializable {
      *
      * <p>
      * The sort string comes from the URL. Values that are not plain sort fields (see {@link SearchHelper#isValidSortString(String)}) are replaced
-     * with the default sort (GVC-2026-45).
+     * with the default sort.
      *
      * @should use default sort for invalid sort string
      * @should keep valid descending sort string
@@ -1861,7 +1846,7 @@ public class SearchBean implements SearchInterface, Serializable {
 
     /**
      * Sets the active advanced search template. The value comes from the URL (search context), so only configured template names are accepted;
-     * anything else is treated like "-", i.e. the default template (GVC-2026-45).
+     * anything else is treated like "-", i.e. the default template.
      *
      * @param advancedSearchFieldTemplate Template name for advanced search fields
      * @should set configured template name
@@ -2077,7 +2062,7 @@ public class SearchBean implements SearchInterface, Serializable {
         Optional<ViewerPath> oPath = ViewHistory.getCurrentView(BeanUtils.getRequest());
         if (oPath.isPresent() && oPath.get().isCmsPage()) {
             String url = PrettyUrlTools.getAbsolutePageUrl(StringConstants.PRETTY_CMSSEARCH6, oPath.get().getCmsPage().getId(),
-                    getActiveContext(), this.getExactSearchString(), oPath.get().getCmsPage().getListPage(), this.getSortString(),
+                    getActiveContext(), this.getExactSearchString(), oPath.get().getCmsPage().getListPage(), this.getSortStringEncoded(),
                     this.getFacets().getActiveFacetString());
             logger.trace("redirecting to url: {}", url);
             PrettyUrlTools.redirectToUrl(url);
@@ -2782,95 +2767,13 @@ public class SearchBean implements SearchInterface, Serializable {
     /**
      * exportSearchAsRisAction.
      *
-     * @return the empty navigation outcome string after writing the RIS export to the HTTP response
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @return the empty navigation outcome string
+     * @deprecated Superseded by the generic XSLT export endpoint {@code /api/v1/search/export/{format}}.
+     *             The RIS format button in the search list links directly to that endpoint.
      */
-    public String exportSearchAsRisAction() throws IndexUnreachableException {
-        logger.trace("exportSearchAsRisAction");
-        final FacesContext facesContext = FacesContext.getCurrentInstance();
-
-        String currentQuery = SearchHelper.prepareQuery(searchStringInternal);
-        String finalQuery = SearchHelper.buildFinalQuery(currentQuery, true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Locale locale = navigationHelper.getLocale();
-        // Shared export timeout in seconds (config <search><export> @timeout), applies to all formats
-        int timeout = DataManager.getInstance().getConfiguration().getSearchExportTimeout(); //[s]
-
-        BiConsumer<HttpServletRequest, Task> task = (request, job) -> {
-            if (!facesContext.getResponseComplete()) {
-                try {
-                    if (Thread.interrupted()) {
-                        job.setError("Execution cancelled");
-                    } else {
-                        Callable<Boolean> download = new Callable<Boolean>() {
-
-                            @Override
-                            public Boolean call() {
-                                try {
-                                    RISExport export = new RISExport();
-                                    export.executeSearch(finalQuery, currentSearch.getAllSortFields(),
-                                            facets.generateFacetFilterQueries(true), null, searchTerms, locale, proximitySearchDistance);
-                                    if (export.isHasResults()) {
-                                        ((HttpServletResponse) facesContext.getExternalContext().getResponse())
-                                                .addHeader(NetTools.HTTP_HEADER_CONTENT_DISPOSITION,
-                                                        NetTools.HTTP_HEADER_VALUE_ATTACHMENT_FILENAME + export.getFileName() + "\"");
-                                        return export.writeToResponse(facesContext.getExternalContext().getResponseOutputStream());
-                                    }
-                                    return false;
-                                } catch (IndexUnreachableException | DAOException | PresentationException | ViewerConfigurationException
-                                        | IOException e) {
-                                    logger.error(e.getMessage(), e);
-                                    return false;
-                                } finally {
-                                    facesContext.responseComplete();
-                                }
-                            }
-                        };
-
-                        downloadComplete = new FutureTask<>(download);
-                        EXECUTOR.submit(downloadComplete);
-                        downloadComplete.get(timeout, TimeUnit.SECONDS);
-                    }
-                } catch (TimeoutException e) {
-                    job.setError("Timeout for RIS download");
-                } catch (InterruptedException e) {
-                    job.setError("Timeout for RIS download");
-                    Thread.currentThread().interrupt();
-                } catch (ExecutionException e) {
-                    logger.error(e.getMessage(), e);
-                    job.setError("Failed to create RIS export");
-                }
-            } else {
-                job.setError("Response is already committed");
-            }
-        };
-
-        try {
-            Task excelCreationJob = new Task(new TaskParameter(TaskType.SEARCH_EXCEL_EXPORT), task);
-            Long jobId = DataManager.getInstance().getRestApiJobManager().addTask(excelCreationJob);
-            Future<?> ready = DataManager.getInstance()
-                    .getRestApiJobManager()
-                    .triggerTaskInThread(jobId, (HttpServletRequest) facesContext.getExternalContext().getRequest());
-            ready.get(timeout, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            logger.debug("Download interrupted");
-            Thread.currentThread().interrupt();
-        } catch (ExecutionException e) {
-            logger.debug("Download execution error", e);
-            Messages.error("download_internal_error");
-        } catch (TimeoutException e) {
-            logger.debug("Downloadtimed out");
-            Messages.error("download_timeout");
-
-        } finally {
-            if (downloadReady != null && !downloadReady.isDone()) {
-                downloadReady.cancel(true);
-            }
-            if (downloadComplete != null && !downloadComplete.isDone()) {
-                downloadComplete.cancel(true);
-            }
-            this.downloadComplete = null;
-            this.downloadReady = null;
-        }
+    @Deprecated(since = "26.04", forRemoval = true)
+    public String exportSearchAsRisAction() {
+        logger.warn("exportSearchAsRisAction is deprecated and no longer functional; use /api/v1/search/export/ris instead");
         return "";
     }
 
@@ -3044,7 +2947,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 .append('/')
                 .append(getCurrentPage())
                 .append('/')
-                .append(getSortString())
+                .append(getSortStringEncoded())
                 .append('/')
                 .append(facets.getActiveFacetString())
                 .append('/')
@@ -3092,7 +2995,7 @@ public class SearchBean implements SearchInterface, Serializable {
         String exactSearchString = getExactSearchString();
         ret = ViewerPathBuilder.resolve(ret, exactSearchString);
         ret = ViewerPathBuilder.resolve(ret, Integer.toString(getCurrentPage()));
-        ret = ViewerPathBuilder.resolve(ret, getSortString());
+        ret = ViewerPathBuilder.resolve(ret, getSortStringEncoded());
         ret = ViewerPathBuilder.resolve(ret, StringTools.encodeUrl(getFacets().getActiveFacetString()));
 
         return ret;
@@ -3190,9 +3093,6 @@ public class SearchBean implements SearchInterface, Serializable {
      * @should return false if no facet has content
      */
     public boolean isHasAvailableFacetFields() {
-        if (facets == null) {
-            return false;
-        }
         // Resolve the language via BeanUtils (as in setSortString() etc.) instead of the injected navigationHelper:
         // the helper may be absent, and SolrTools.isHasWrongLanguageCode() rejects a null language with an IllegalArgumentException
         String language = BeanUtils.getLocale().getLanguage();
@@ -3460,7 +3360,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return true if search hits with coordinates available; false otherwise
      */
     public boolean isShowGeoFacetMap() {
-        return currentSearch != null && facets != null && (currentSearch.isHasGeoLocationHits() || facets.getGeoFacetting().hasFeature());
+        return currentSearch != null && (currentSearch.isHasGeoLocationHits() || facets.getGeoFacetting().hasFeature());
     }
 
     /**
@@ -3636,7 +3536,7 @@ public class SearchBean implements SearchInterface, Serializable {
                         getActiveContext(),
                         getExactSearchString(),
                         getCurrentPage(),
-                        getSortString(),
+                        getSortStringEncoded(),
                         facets.getActiveFacetString());
             case SearchHelper.SEARCH_TYPE_TERMS:
                 return PrettyUrlTools.getAbsolutePageUrl(
@@ -3644,7 +3544,7 @@ public class SearchBean implements SearchInterface, Serializable {
                         getActiveContext(),
                         getExactSearchString(),
                         getCurrentPage(),
-                        getSortString(),
+                        getSortStringEncoded(),
                         facets.getActiveFacetString());
             default:
                 return PrettyUrlTools.getAbsolutePageUrl(
@@ -3652,7 +3552,7 @@ public class SearchBean implements SearchInterface, Serializable {
                         getActiveContext(),
                         getExactSearchString(),
                         getCurrentPage(),
-                        getSortString(),
+                        getSortStringEncoded(),
                         facets.getActiveFacetString());
         }
     }

@@ -1742,7 +1742,7 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
         SearchBean defaultBean = new SearchBean();
         defaultBean.setSortString("-");
 
-        searchBean.setSortString("strdist(\"-gvc45-\",PI_TOPSTRUCT,edit)");
+        searchBean.setSortString("strdist(\"-sortmarker-\",PI_TOPSTRUCT,edit)");
         Assertions.assertEquals(defaultBean.getSortString(), searchBean.getSortString());
         Assertions.assertFalse(searchBean.getSortString().contains("\""));
         Assertions.assertTrue(searchBean.getSearchSortingOption() == null || searchBean.getSearchSortingOption().isDefaultOption());
@@ -1757,6 +1757,17 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
         searchBean.setSortString("!SORT_TITLE");
         Assertions.assertEquals("!SORT_TITLE", searchBean.getSortString());
         Assertions.assertFalse(searchBean.getSearchSortingOption().isDefaultOption());
+    }
+
+    /**
+     * @see SearchBean#getSortStringEncoded()
+     * @verifies encode semicolons between sort fields
+     */
+    @Test
+    void getSortStringEncoded_shouldEncodeSemicolonsBetweenSortFields() {
+        searchBean.setSortString("SORT_TITLE;!SORT_CREATOR");
+        Assertions.assertEquals("SORT_TITLE;!SORT_CREATOR", searchBean.getSortString());
+        Assertions.assertEquals("SORT_TITLE%3B!SORT_CREATOR", searchBean.getSortStringEncoded());
     }
 
     /**

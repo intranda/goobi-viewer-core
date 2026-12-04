@@ -89,6 +89,7 @@ public class Application extends ResourceConfig {
      * Constructor with custom injection binder for tests.
      *
      * @param binder custom injection binder used in tests
+     * @should contain media file resolution filter in v1 and v2
      */
     public Application(AbstractBinder binder) {
         super();
@@ -110,6 +111,7 @@ public class Application extends ResourceConfig {
         packages(true, "io.goobi.viewer.api.rest.v2");
         packages(true, "io.goobi.viewer.api.rest.filters");
         packages(true, "io.goobi.viewer.api.rest.exceptions");
+        packages(true, "io.goobi.viewer.api.rest.media");
         packages(true, "io.swagger");
         // Use setStatus() instead of sendError() so the servlet container's <error-page> mapping
         // does not intercept JAX-RS error responses and replace them with HTML pages.

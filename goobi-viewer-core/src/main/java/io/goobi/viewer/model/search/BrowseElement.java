@@ -77,7 +77,6 @@ import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.metadata.MetadataParameter;
 import io.goobi.viewer.model.metadata.MetadataParameter.MetadataParameterType;
-import io.goobi.viewer.model.metadata.MetadataTools;
 import io.goobi.viewer.model.metadata.MetadataValue;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
@@ -173,8 +172,6 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
     @JsonIgnore
     private String contextObject;
     private String url;
-    @JsonIgnore
-    private String risExport;
     @JsonIgnore
     private String sidebarPrevUrl;
     @JsonIgnore
@@ -387,21 +384,6 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
         if (hierarchy.top() != null && hierarchy.top().isLidoRecord()) {
             populateEvents(hierarchy.top(), searchTerms);
         }
-        if (DataManager.getInstance().getConfiguration().isSearchRisExportEnabled()) {
-            // This runs before initCoreFields() sets anchor/pi, so getNumVolumes() can't be used yet. Count from the struct element and pre-fill
-            // the numVolumes cache, so a later getNumVolumes() call for display reuses this query.
-            Long liveNumVolumes = null;
-            if (structElement.isAnchor()) {
-                try {
-                    liveNumVolumes = SearchHelper.getVolumeCount(structElement.getPi());
-                    numVolumes = liveNumVolumes;
-                    numVolumesComputed = true;
-                } catch (IndexUnreachableException | PresentationException e) {
-                    logger.warn("Could not count volumes for anchor '{}', omitting NV from RIS export: {}", structElement.getPi(), e.getMessage());
-                }
-            }
-            risExport = MetadataTools.generateRIS(structElement.getDocStructType(), structElement.getMetadataFields(), liveNumVolumes);
-        }
     }
 
     /**
@@ -510,6 +492,8 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
 
     /**
      * Resolves the thumbnail URL and, if access denied placeholder images are configured, checks thumbnail access permissions.
+     *
+     * @should not change image number of anchor in first volume thumbnail mode
      */
     private void initThumbnail(StructElement structElement, ThumbnailHandler thumbs, User user)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -524,6 +508,9 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
 
         String thumbnailPi = pi;
         StructElement thumbnailSource = structElement;
+        // Page number of the thumbnail, only for the access check below. Do not write it to imageNo: the hit URL would then point to
+        // the first volume's page while carrying the anchor's PI.
+        int thumbnailPageNo = imageNo;
         if ((isAnchor() || isGroup()) && StringConstants.ANCHOR_THUMBNAIL_MODE_FIRSTVOLUME
                 .equals(DataManager.getInstance().getConfiguration().getAnchorThumbnailMode())) {
             StructElement firstVolume = structElement.getFirstVolume(new ArrayList<>(ThumbnailHandler.REQUIRED_SOLR_FIELDS));
@@ -531,8 +518,15 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
                 thumbnailPi = firstVolume.getPi();
                 thumbnailSource = firstVolume;
                 logger.trace("Using first volume for thumbnail: {}", thumbnailPi);
+                thumbnailPageNo = 1;
                 String thumbPageNo = firstVolume.getMetadataValue(SolrConstants.THUMBPAGENO);
-                imageNo = StringUtils.isNotBlank(thumbPageNo) ? Integer.parseInt(thumbPageNo) : 1;
+                if (StringUtils.isNotBlank(thumbPageNo)) {
+                    try {
+                        thumbnailPageNo = Integer.parseInt(thumbPageNo);
+                    } catch (NumberFormatException e) {
+                        logger.debug("No valid thumbnail page number found for first volume {}, using 1", thumbnailPi);
+                    }
+                }
             }
         }
 
@@ -550,7 +544,7 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
             return;
         }
 
-        PhysicalElement pe = ThumbnailHandler.getPage(thumbnailPi, imageNo);
+        PhysicalElement pe = ThumbnailHandler.getPage(thumbnailPi, thumbnailPageNo);
         if (pe != null) {
             accessPermissionThumbnail = pe.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS, user);
         }
@@ -1404,10 +1398,6 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
         }
 
         return sb.toString();
-    }
-
-    public String getRisExport() {
-        return risExport;
     }
 
     /**

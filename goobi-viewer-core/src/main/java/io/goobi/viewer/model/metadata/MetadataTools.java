@@ -763,7 +763,7 @@ public final class MetadataTools {
      * Retrieves authority data record from the given URL, using proxy configuration, if configured.
      * <p>
      * Only URLs whose host is in {@link io.goobi.viewer.controller.Configuration#getAuthorityDataAllowedHosts()} are fetched, so that the URL
-     * (which may come from a request) cannot make the server send requests to internal services (GVC-2026-41).
+     * (which may come from a request) cannot make the server send requests to internal services.
      *
      * @param url Authority data record URL
      * @return {@link Record} if found; null if not found or if the URL is not an allowed authority data URL

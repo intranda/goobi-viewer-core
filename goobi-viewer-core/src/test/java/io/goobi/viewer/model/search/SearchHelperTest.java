@@ -229,7 +229,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(
                 " +(ACCESSCONDITION:\"OPENACCESS\""
                         + " ACCESSCONDITION:\"license type 2 name\""
-                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + "))",
+                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + ")"
+                        + " (+ACCESSCONDITION:\"moving wall\" +" + SearchHelper.getMovingWallQuery() + "))",
                 suffix);
     }
 
@@ -266,7 +267,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
                     " +(ACCESSCONDITION:\"OPENACCESS\""
                             + " ACCESSCONDITION:\"license type 2 name\""
                             + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + ")"
-                            + " ACCESSCONDITION:\"restriction on access\")",
+                            + " ACCESSCONDITION:\"restriction on access\""
+                            + " (+ACCESSCONDITION:\"moving wall\" +" + SearchHelper.getMovingWallQuery() + "))",
                     suffix);
         }
     }
@@ -282,7 +284,8 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertEquals(
                 " +(ACCESSCONDITION:\"OPENACCESS\""
                         + " ACCESSCONDITION:\"license type 2 name\""
-                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + "))",
+                        + " (+ACCESSCONDITION:\"restriction on access\" +" + SearchHelper.getMovingWallQuery() + ")"
+                        + " (+ACCESSCONDITION:\"moving wall\" +" + SearchHelper.getMovingWallQuery() + "))",
                 suffix);
     }
 
@@ -2626,6 +2629,28 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     void buildGroupCooccurrenceBoostQuery_shouldReturnEmptyStringForFewerThanTwoMetadataFields() {
         List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"));
         Assertions.assertEquals("", SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f));
+    }
+
+    /**
+     * @see SearchHelper#encodeSortStringForUrl(String)
+     * @verifies encode semicolons
+     */
+    @Test
+    void encodeSortStringForUrl_shouldEncodeSemicolons() {
+        Assertions.assertEquals("SORT_TITLE%3BSORT_CREATOR", SearchHelper.encodeSortStringForUrl("SORT_TITLE;SORT_CREATOR"));
+        Assertions.assertEquals("FACET_DC%3B", SearchHelper.encodeSortStringForUrl("FACET_DC;"));
+    }
+
+    /**
+     * @see SearchHelper#encodeSortStringForUrl(String)
+     * @verifies leave values without semicolons unchanged
+     */
+    @Test
+    void encodeSortStringForUrl_shouldLeaveValuesWithoutSemicolonsUnchanged() {
+        Assertions.assertEquals("!SORT_TITLE", SearchHelper.encodeSortStringForUrl("!SORT_TITLE"));
+        Assertions.assertEquals("-", SearchHelper.encodeSortStringForUrl("-"));
+        Assertions.assertEquals("SORT_TITLE%3BSORT_CREATOR", SearchHelper.encodeSortStringForUrl("SORT_TITLE%3BSORT_CREATOR"));
+        Assertions.assertNull(SearchHelper.encodeSortStringForUrl(null));
     }
 
     /**

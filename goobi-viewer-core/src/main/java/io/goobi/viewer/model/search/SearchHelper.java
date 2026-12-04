@@ -4034,8 +4034,24 @@ public final class SearchHelper {
     }
 
     /**
+     * Encodes a sort string for use as a URL path segment. The ";" separating multiple sort fields is percent-encoded (%3B) because Tomcat treats
+     * an unencoded ";" in the path as the start of a path parameter, and web servers in front of the viewer may reject such requests.
+     *
+     * @param sortString semicolon-separated sort field string
+     * @return sortString with ";" replaced by "%3B"; null if sortString is null
+     * @should encode semicolons
+     * @should leave values without semicolons unchanged
+     */
+    public static String encodeSortStringForUrl(String sortString) {
+        if (sortString == null) {
+            return null;
+        }
+        return sortString.replace(";", "%3B");
+    }
+
+    /**
      * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending
-     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected (GVC-2026-45).
+     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
      *
      * @param sortString semicolon-separated sort field string
      * @return true if every sort field is a plain field name; false otherwise

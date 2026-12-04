@@ -134,7 +134,7 @@ public class CmsBean implements Serializable {
     private List<CMSStaticPage> staticPages = null;
     private String currentWorkPi = "";
     private Optional<CMSMediaHolder> selectedMediaHolder = Optional.empty();
-    private HashMap<Long, Boolean> editablePages = new HashMap<>();
+    private final HashMap<Long, Boolean> editablePages = new HashMap<>();
     private List<String> solrSortFields = null;
     private List<String> solrGroupFields = null;
     private String test = "";

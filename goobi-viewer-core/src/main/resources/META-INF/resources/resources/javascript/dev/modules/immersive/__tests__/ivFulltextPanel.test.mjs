@@ -71,15 +71,22 @@ test('opening the panel loads the page text; a page without text shows the empty
 
 test('a failed text request shows the error label, not "no full text"', async () => {
     global.fetch = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }));
-    const { open, box } = mountMarkup();
-    open();
-    await flush();
-    await flush();
-    expect(box.textContent).toBe('Volltext nicht ladbar');
-    expect(box.classList.contains('-error')).toBe(true);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const { open, box } = mountMarkup();
+        open();
+        await flush();
+        await flush();
+        expect(box.textContent).toBe('Volltext nicht ladbar');
+        expect(box.classList.contains('-error')).toBe(true);
+        expect(warn).toHaveBeenCalledWith('immersive layout annotations failed', expect.any(Error));
+    } finally {
+        warn.mockRestore();
+    }
 });
 
 test('double-page mode disables the rail button and closes an open fulltext panel', () => {
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ resources: [] }) }));
     const { fulltext, viewer, panels, btn, open } = mountMarkup();
     expect(btn.getAttribute('aria-disabled')).toBe('false');
     open();

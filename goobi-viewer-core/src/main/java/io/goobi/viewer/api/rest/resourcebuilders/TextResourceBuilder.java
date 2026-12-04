@@ -35,6 +35,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
@@ -65,6 +66,9 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
+import io.goobi.viewer.api.rest.media.InvalidMediaFileNameException;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFileResolver;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -77,6 +81,7 @@ import io.goobi.viewer.controller.XmlTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.exceptions.UncheckedPresentationException;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
@@ -345,22 +350,24 @@ public class TextResourceBuilder {
     }
 
     /**
+     * Returns the plain text of one page, read with {@link #getFulltext(Path)}, as TEI document with a header built from the record.
      *
      * @param pi persistent identifier of the work
-     * @param filename file name of the plain-text page to convert
-     * @return Plain text extracted from TEI
-     * @throws PresentationException
-     * @throws ContentLibException
-     * @throws IndexUnreachableException
+     * @param file resolved plain text or ALTO file of the page
+     * @return the TEI document
+     * @throws PresentationException if the index rejects the query
+     * @throws ContentLibException if the record does not exist or the text cannot be read or converted
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    public String getFulltextAsTEI(String pi, String filename)
+    public String getFulltextAsTEI(String pi, Path file)
             throws PresentationException, ContentLibException, IndexUnreachableException {
 
         SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
         if (solrDoc != null) {
 
+            String filename = file.getFileName().toString();
             try {
-                String text = getFulltext(pi, filename);
+                String text = getFulltext(file);
                 HtmlToTEIConvert textConverter = new HtmlToTEIConvert();
                 text = convert(textConverter, text, filename);
 
@@ -381,27 +388,61 @@ public class TextResourceBuilder {
     }
 
     /**
+     * Returns the TEI document of the record in the given language, or the full texts of its pages converted to TEI if it has none.
+     *
+     * <p>Requires {@link IPrivilegeHolder#PRIV_VIEW_FULLTEXT} for the record, like the routes that deliver the TEI document.
      *
      * @param pi persistent identifier of the work
      * @param langCode ISO language code for the requested TEI version
-     * @param request {@link HttpServletRequest}
+     * @param request {@link HttpServletRequest}; its user, client and address are checked
      * @return TEI document as {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws IOException
-     * @throws ContentLibException
+     * @throws PresentationException if the index rejects a query or the access cannot be checked
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if the TEI folder cannot be read
+     * @throws ContentLibException if access is denied, the record does not exist, the language is unknown or no text is found
+     * @should deny tei of restricted record
      */
     public String getTeiDocument(String pi, String langCode, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
+        try {
+            if (!AccessConditionUtils.checkAccessPermissionByIdentifierAndLogId(pi, null, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, request)
+                    .isGranted()) {
+                throw new ServiceNotAllowedException("Access to fulltext of " + pi + " not allowed");
+            }
+        } catch (RecordNotFoundException e) {
+            throw new ContentNotFoundException(EXCEPTION_NO_DOCUMENT_FOUND + pi);
+        } catch (DAOException e) {
+            throw new PresentationException("Access to fulltext cannot be checked: " + e.getMessage());
+        }
+        Optional<Path> teiFile;
+        try {
+            teiFile = MediaFileResolver.locateLanguageFile(pi, MediaFileKind.TEI, langCode);
+        } catch (InvalidMediaFileNameException e) {
+            throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
+        }
+        return getTeiDocument(pi, teiFile.orElse(null), request);
+    }
 
-        final Language language = DataManager.getInstance().getLanguageHelper().getLanguage(langCode);
-        java.nio.file.Path teiPath = DataFileTools.getDataFilePath(pi, DataManager.getInstance().getConfiguration().getTeiFolder(), null, null);
-        java.nio.file.Path filePath = getDocumentLanguageVersion(teiPath, language);
+    /**
+     * Returns the given TEI document of the record, or the full texts of its pages converted to TEI if there is none. Access to the record is not
+     * checked here; the full texts are only taken from pages whose {@link IPrivilegeHolder#PRIV_VIEW_FULLTEXT} is granted.
+     *
+     * @param pi persistent identifier of the work
+     * @param teiFile resolved TEI file of the record; null if the record has none in the requested language
+     * @param request {@link HttpServletRequest}
+     * @return TEI document as {@link String}
+     * @throws PresentationException if the index rejects a query
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if the full texts cannot be read
+     * @throws ContentLibException if the record does not exist or no text is found
+     */
+    public String getTeiDocument(String pi, Path teiFile, HttpServletRequest request)
+            throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
 
-        if (filePath != null && Files.isRegularFile(filePath)) {
+        if (teiFile != null) {
             // TEI-based records
             try {
-                Document doc = XmlTools.readXmlFile(filePath);
+                Document doc = XmlTools.readXmlFile(teiFile);
                 return XmlTools.getXMLOutputter().outputString(doc);
             } catch (FileNotFoundException e) {
                 logger.debug(e.getMessage());
@@ -444,28 +485,25 @@ public class TextResourceBuilder {
     }
 
     /**
+     * Returns the given TEI document of the record as zip archive, or the full texts of its pages converted to TEI, one document per page, if
+     * there is none. Access to the record is not checked here; the full texts are only taken from pages whose
+     * {@link IPrivilegeHolder#PRIV_VIEW_FULLTEXT} is granted.
      *
      * @param pi persistent identifier of the work
-     * @param langCode ISO language code for the requested TEI version
+     * @param teiFile resolved TEI file of the record; null if the record has none in the requested language
      * @param request {@link HttpServletRequest}
      * @return {@link StreamingOutput}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws IOException
-     * @throws ContentLibException
+     * @throws PresentationException if the index rejects a query
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if the full texts cannot be read
+     * @throws ContentLibException if the record does not exist, no text is found or the archive cannot be written
      */
-    public StreamingOutput getTeiAsZip(String pi, String langCode, HttpServletRequest request)
+    public StreamingOutput getTeiAsZip(String pi, Path teiFile, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException, IOException, ContentLibException {
 
-        final Language language = DataManager.getInstance().getLanguageHelper().getLanguage(langCode);
-        java.nio.file.Path teiPath = DataFileTools.getDataFilePath(pi, DataManager.getInstance().getConfiguration().getTeiFolder(), null, null);
-        java.nio.file.Path filePath = getDocumentLanguageVersion(teiPath, language);
-
-        if (filePath != null && Files.isRegularFile(filePath)) {
-
+        if (teiFile != null) {
             String filename = pi + "_tei.zip";
-            return writeZipFile(Collections.singletonList(filePath), filename);
-
+            return writeZipFile(Collections.singletonList(teiFile), filename);
         }
 
         // All full-text pages as TEI
@@ -506,49 +544,72 @@ public class TextResourceBuilder {
     }
 
     /**
+     * Returns the given CMDI document.
      *
-     * @param pi persistent identifier of the work
-     * @param langCode ISO language code for the requested CMDI version
+     * @param cmdiFile resolved CMDI file of the record
      * @return CMDI document as {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentNotFoundException
-     * @throws IOException
+     * @throws ContentNotFoundException if the file cannot be read as XML
      */
-    public String getCmdiDocument(String pi, String langCode)
-            throws PresentationException, IndexUnreachableException, ContentNotFoundException, IOException {
-        final Language language = DataManager.getInstance().getLanguageHelper().getLanguage(langCode);
-        java.nio.file.Path cmdiPath = DataFileTools.getDataFolder(pi, DataManager.getInstance().getConfiguration().getCmdiFolder());
-        java.nio.file.Path filePath = getDocumentLanguageVersion(cmdiPath, language);
-        if (filePath != null && Files.isRegularFile(filePath)) {
-            try {
-                Document doc = XmlTools.readXmlFile(filePath);
-                return XmlTools.getXMLOutputter().outputString(doc);
-            } catch (FileNotFoundException e) {
-                logger.debug(e.getMessage());
-            } catch (IOException | JDOMException e) {
-                logger.error(e.getMessage(), e);
-            }
+    public String getCmdiDocument(Path cmdiFile) throws ContentNotFoundException {
+        try {
+            Document doc = XmlTools.readXmlFile(cmdiFile);
+            return XmlTools.getXMLOutputter().outputString(doc);
+        } catch (FileNotFoundException e) {
+            logger.debug(e.getMessage());
+        } catch (IOException | JDOMException e) {
+            logger.error(e.getMessage(), e);
         }
-
         throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
     }
 
-    public String getContentAsText(String contentFolder, String pi, String fileName)
-            throws PresentationException, IndexUnreachableException, ContentNotFoundException {
+    /**
+     * Returns the content of a resolved text file.
+     *
+     * @param file resolved file
+     * @return the content, read as UTF-8
+     * @throws ContentNotFoundException if the file cannot be read
+     */
+    public String getContentAsText(Path file) throws ContentNotFoundException {
+        try {
+            return FileTools.getStringFromFile(file.toFile(), StringTools.DEFAULT_ENCODING);
+        } catch (FileNotFoundException e) {
+            logger.debug(e.getMessage());
+        } catch (IOException e) {
+            logger.error(e.getMessage(), e);
+        }
+        throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
+    }
 
-        java.nio.file.Path file = DataFileTools.getDataFilePath(pi, contentFolder, null, fileName);
-        if (file != null && Files.isRegularFile(file)) {
+    /**
+     * Returns the ALTO document of a resolved ALTO file.
+     *
+     * @param file resolved ALTO file
+     * @return StringPair(ALTO,charset)
+     * @throws ContentNotFoundException if the file cannot be read
+     */
+    public StringPair getAltoDocument(Path file) throws ContentNotFoundException {
+        return new StringPair(getContentAsText(file), StringTools.DEFAULT_ENCODING);
+    }
+
+    /**
+     * Returns the plain text of a page from a resolved file: the content of a plain text file, or the text of an ALTO file (name ending in
+     * <code>.xml</code>).
+     *
+     * @param file resolved plain text or ALTO file
+     * @return plain text of the page
+     * @throws ContentNotFoundException if the file cannot be read
+     * @should read stored text and convert alto
+     */
+    public String getFulltext(Path file) throws ContentNotFoundException {
+        if (file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".xml")) {
             try {
-                return FileTools.getStringFromFile(file.toFile(), StringTools.DEFAULT_ENCODING);
-            } catch (FileNotFoundException e) {
-                logger.debug(e.getMessage());
+                return ALTOTools.getFulltext(file, StringTools.DEFAULT_ENCODING);
             } catch (IOException e) {
                 logger.error(e.getMessage(), e);
+                throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
             }
         }
-
-        throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
+        return getContentAsText(file);
     }
 
     /**
@@ -667,7 +728,8 @@ public class TextResourceBuilder {
      * query total), and resolving each bare filename to a filesystem {@link java.nio.file.Path}.
      *
      * <p>
-     * Files present in Solr but absent from disk are silently skipped. Legacy filenames on disk that are absent from Solr are never returned.
+     * Files present in Solr but absent from disk or outside their folder are silently skipped. Legacy filenames on disk that are absent from Solr
+     * are never returned.
      *
      * @param pi persistent identifier of the record
      * @param filenameField Solr field to query, e.g. {@code SolrConstants.FILENAME_ALTO}
@@ -681,14 +743,13 @@ public class TextResourceBuilder {
         List<String> filenames = AccessConditionUtils.fetchAccessibleFileNames(
                 pi, filenameField, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, request);
         List<java.nio.file.Path> result = new ArrayList<>(filenames.size());
+        List<String> folderNames =
+                altFoldername != null && !altFoldername.equals(foldername) ? List.of(foldername, altFoldername) : List.of(foldername);
         for (String filename : filenames) {
             try {
-                java.nio.file.Path path = DataFileTools.getDataFilePath(pi, foldername, altFoldername, filename);
-                // Skip files that Solr knows about but which no longer exist on disk
-                if (path != null && Files.isRegularFile(path)) {
-                    result.add(path);
-                }
-            } catch (PresentationException | IndexUnreachableException e) {
+                // Files that Solr knows about but which no longer exist on disk or lie outside their folder are skipped
+                MediaFileResolver.locateRecordFile(pi, folderNames, filename).ifPresent(result::add);
+            } catch (PresentationException | IndexUnreachableException | IOException e) {
                 // Log and skip individual files that cannot be resolved; do not abort the whole list
                 logger.error("Error resolving data file path for {}/{}: {}", pi, filename, e.getMessage());
             }
@@ -797,40 +858,6 @@ public class TextResourceBuilder {
                 .map(Identifier::new)
                 .ifPresent(header::addIdentifier);
         return header;
-    }
-
-    /**
-     * Returns the first file on the given folder path that contains the requested language code in its name. ISO-3 files are preferred, with a
-     * fallback to ISO-2.
-     *
-     * @param folder directory path to search for language-specific files
-     * @param language the requested document language
-     * @return Path of the requested file; null if not found
-     * @throws IOException
-     */
-    private static java.nio.file.Path getDocumentLanguageVersion(java.nio.file.Path folder, Language language) throws IOException {
-        if (language == null) {
-            throw new IllegalArgumentException("language may not be null");
-        }
-        if (folder == null || !Files.isDirectory(folder)) {
-            return null;
-        }
-
-        java.nio.file.Path ret;
-        // This will return the file with the requested language or alternatively the first file in the TEI folder
-        try (Stream<java.nio.file.Path> teiFiles = Files.list(folder)) {
-            ret = teiFiles.filter(path -> path.getFileName().toString().endsWith("_" + language.getIsoCode() + ".xml")).findFirst().orElse(null);
-        }
-        // Fallback to ISO-2
-        if (ret == null) {
-            try (Stream<java.nio.file.Path> teiFiles = Files.list(folder)) {
-                ret = teiFiles.filter(path -> path.getFileName().toString().endsWith("_" + language.getIsoCodeOld() + ".xml"))
-                        .findFirst()
-                        .orElse(null);
-            }
-        }
-
-        return ret;
     }
 
     /**

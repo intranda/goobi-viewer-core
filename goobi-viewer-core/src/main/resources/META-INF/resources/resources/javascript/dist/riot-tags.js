@@ -212,7 +212,7 @@ riot.tag2('adminmediaupload', '<div class="admin-cms-media__upload-wrapper"><div
                 }
             };
 
-            return fetch(this.opts.postUrl + this.files[i].name, {
+            return fetch(this.opts.postUrl + encodeURIComponent(this.files[i].name), {
                 method: "HEAD",
                 redirect: 'follow'
             })

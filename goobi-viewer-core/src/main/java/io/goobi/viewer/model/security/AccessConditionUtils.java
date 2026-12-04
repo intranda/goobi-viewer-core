@@ -82,6 +82,9 @@ public final class AccessConditionUtils {
 
     private static final Logger logger = LogManager.getLogger(AccessConditionUtils.class);
 
+    /** Session attribute holding the identifier of the record whose permissions are currently cached. */
+    private static final String SESSION_ATTRIBUTE_CURRENT_PI = "currentPi";
+
     /** Maximum number of identifiers per Solr terms query before chunking kicks in. */
     private static final int PERMISSION_BATCH_CHUNK_SIZE = 500;
 
@@ -227,6 +230,8 @@ public final class AccessConditionUtils {
      * @should work correctly with urls
      * @should use correct field names for json files
      * @should use correct field names for vtt files
+     * @should escape file name
+     * @should build exactly escaped query for injection forms
      */
     static String generateAccessCheckQuery(String identifier, String fileName) {
         if (StringUtils.isEmpty(fileName)) {
@@ -235,14 +240,14 @@ public final class AccessConditionUtils {
 
         StringBuilder sbQuery = new StringBuilder();
         String useFileField = SolrConstants.FILENAME;
-        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
-        String baseFileName = FilenameUtils.getBaseName(simpleFileName);
-        sbQuery.append('+').append(SolrConstants.PI_TOPSTRUCT).append(':').append(identifier);
+        sbQuery.append('+').append(SolrConstants.PI_TOPSTRUCT).append(':').append(escapeTerm(identifier));
         //if fileName is an absolute http(s) url, assume that the filename is exactly the entire url
         if (fileName.matches("https?:\\/\\/.*")) {
-            sbQuery.append(" +").append(useFileField).append(":\"").append(fileName).append('"');
+            sbQuery.append(" +").append(useFileField).append(':').append(phrase(fileName));
             return sbQuery.toString();
         }
+        String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
+        String baseFileName = FilenameUtils.getBaseName(simpleFileName);
         // Different media types have the file name in different fields
         String extension = FilenameUtils.getExtension(fileName).toLowerCase();
         switch (extension) {
@@ -255,61 +260,61 @@ public final class AccessConditionUtils {
             case "wav":
                 sbQuery.append(" +").append(useFileField).append(':');
                 // Escape whitespaces etc. for wildcard searches
-                sbQuery.append(ClientUtils.escapeQueryChars(baseFileName)).append(".*");
+                sbQuery.append(escapeTerm(baseFileName)).append(".*");
                 break;
             case "txt":
                 sbQuery.append(" +(")
                         .append(SolrConstants.FILENAME_FULLTEXT)
-                        .append(":\"")
-                        .append(fileName)
-                        .append("\" ")
+                        .append(':')
+                        .append(phrase(fileName))
+                        .append(' ')
                         .append(SolrConstants.FILENAME_FULLTEXT_SHORT)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "xml":
-                String altoFileName = "\"" + fileName + "\"";
-                if (!altoFileName.contains("/")) {
+                String altoFileName = phrase(fileName);
+                if (!fileName.contains("/")) {
                     // Basic file name with no alto folder path received
-                    altoFileName = "*/" + identifier + "/" + fileName;
+                    altoFileName = "*\\/" + escapeTerm(identifier) + "\\/" + escapeTerm(fileName);
                 }
                 sbQuery.append(" +(")
                         .append(SolrConstants.FILENAME_ALTO)
                         .append(':')
                         .append(altoFileName)
-                        .append(" ")
+                        .append(' ')
                         .append(SolrConstants.FILENAME_ALTO_SHORT)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "tif", "tiff", "jpg", "jpeg", "png", "gif", "jp2":
                 // Image files are usually listed in FILENAME, but records whose main file is not an image (e.g. podcast episodes with a cover
                 // image) list them in the format specific field only
                 sbQuery.append(" +(")
                         .append(useFileField)
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\" ")
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(' ')
                         .append(getImageFileNameField(extension))
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "json", "vtt":
                 // Transcripts (e.g. of podcast episodes) are listed in FILENAME_JSON or FILENAME_VTT; FILENAME keeps the default behaviour
                 sbQuery.append(" +(")
                         .append(useFileField)
                         .append(':')
-                        .append(ClientUtils.escapeQueryChars(simpleFileName))
+                        .append(escapeTerm(simpleFileName))
                         .append(".* ")
                         .append(SolrConstants.FILENAME)
                         .append('_')
                         .append(extension.toUpperCase())
-                        .append(":\"")
-                        .append(simpleFileName)
-                        .append("\")");
+                        .append(':')
+                        .append(phrase(simpleFileName))
+                        .append(')');
                 break;
             case "obj":
             case "gltf":
@@ -318,16 +323,38 @@ public final class AccessConditionUtils {
             case "epub":
             case "warc":
             case "wacz":
-                sbQuery.append(" +").append(useFileField).append(":\"").append(simpleFileName).append('"');
+                sbQuery.append(" +").append(useFileField).append(':').append(phrase(simpleFileName));
                 break;
 
             default:
                 // Escape whitespaces etc. for wildcard searches
-                sbQuery.append(" +").append(useFileField).append(':').append(ClientUtils.escapeQueryChars(simpleFileName)).append(".*");
+                sbQuery.append(" +").append(useFileField).append(':').append(escapeTerm(simpleFileName)).append(".*");
                 break;
         }
 
         return sbQuery.toString();
+    }
+
+    /**
+     * Escapes a value for use as (part of) a Solr query term: query syntax characters and whitespace as by
+     * {@link ClientUtils#escapeQueryChars(String)}, and <code>$</code>, since Solr expands <code>${...}</code> macros in query parameters before
+     * parsing them.
+     *
+     * @param value raw value
+     * @return escaped value
+     */
+    private static String escapeTerm(String value) {
+        return ClientUtils.escapeQueryChars(value).replace("$", "\\$");
+    }
+
+    /**
+     * Returns a value as quoted Solr phrase, with backslashes, quotes and <code>$</code> (macro expansion) escaped.
+     *
+     * @param value raw value
+     * @return quoted and escaped value
+     */
+    private static String phrase(String value) {
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + '"';
     }
 
     /**
@@ -336,7 +363,7 @@ public final class AccessConditionUtils {
      * @param extension lower case file extension of an image file
      * @return name of the format specific file name field
      */
-    private static String getImageFileNameField(String extension) {
+    public static String getImageFileNameField(String extension) {
         return switch (extension) {
             case "tif" -> SolrConstants.FILENAME + "_TIFF";
             case "jpg" -> SolrConstants.FILENAME + "_JPEG";
@@ -353,9 +380,10 @@ public final class AccessConditionUtils {
      * @param fileName Thumbnail file name or URL.
      * @return Generated Solr query
      * @should build valid query for url file name
+     * @should escape file name
      */
     static String generateThumbnailAccessCheckQuery(String identifier, String fileName) {
-        return "+%s:%s +%s:\"%s\"".formatted(SolrConstants.PI, ClientUtils.escapeQueryChars(identifier), SolrConstants.THUMBNAIL, fileName);
+        return "+%s:%s +%s:%s".formatted(SolrConstants.PI, escapeTerm(identifier), SolrConstants.THUMBNAIL, phrase(fileName));
     }
 
     /**
@@ -390,6 +418,7 @@ public final class AccessConditionUtils {
      * @should build clause for image file
      * @should return null for non image file
      * @should return null for url
+     * @should escape file name
      */
     static String generateGroupThumbnailAccessCheckClause(String identifier, String fileName) {
         if (StringUtils.isEmpty(identifier) || StringUtils.isEmpty(fileName) || fileName.matches("https?:\\/\\/.*")) {
@@ -400,8 +429,8 @@ public final class AccessConditionUtils {
         }
 
         String simpleFileName = FileTools.getPathFromUrlString(fileName).getFileName().toString();
-        String value = (identifier + "/" + simpleFileName).replace("\\", "\\\\").replace("\"", "\\\"");
-        return "+%s:%s +%s:\"%s\"".formatted(SolrConstants.DOCTYPE, DocType.GROUP.name(), SolrConstants.THUMBNAIL, value);
+        return "+%s:%s +%s:%s".formatted(SolrConstants.DOCTYPE, DocType.GROUP.name(), SolrConstants.THUMBNAIL,
+                phrase(identifier + "/" + simpleFileName));
     }
 
     /**
@@ -475,7 +504,8 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address
      * @param client client application requesting access
      * @param query Solr query used to retrieve the hits (used for moving wall checks)
-     * @return First denied {@link AccessPermission}; otherwise the first granted one; denied if hits are empty
+     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege
+     *         requires one; denied if hits are empty
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @throws DAOException
@@ -485,11 +515,13 @@ public final class AccessConditionUtils {
      * @should deny if any hit is denied
      * @should require all privileges
      * @should deny if no hits
+     * @should require download ticket if any granted privilege requires one
      */
-    static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
+    public static AccessPermission checkAccessPermissionForFileHits(List<SolrDocument> hits, RequiredPrivileges requiredPrivileges,
             List<LicenseType> licenseTypes, User user, String ipAddress, Optional<ClientApplication> client, String query)
             throws IndexUnreachableException, PresentationException, DAOException {
         AccessPermission ret = null;
+        boolean downloadTicketRequired = false;
         for (SolrDocument doc : hits) {
             Collection<Object> fieldValues = doc.getFieldValues(SolrConstants.ACCESSCONDITION);
             if (fieldValues == null) {
@@ -513,10 +545,11 @@ public final class AccessConditionUtils {
                 if (ret == null) {
                     ret = access;
                 }
+                downloadTicketRequired |= access.isDownloadTicketRequired();
             }
         }
 
-        return ret != null ? ret : AccessPermission.denied();
+        return ret != null ? ret.setDownloadTicketRequired(downloadTicketRequired) : AccessPermission.denied();
     }
 
     /**
@@ -794,7 +827,7 @@ public final class AccessConditionUtils {
      */
     public static boolean isAllPagesGrantedForPdf(String pi, String logId, HttpServletRequest request) {
         StructurePagePermissions permissions = getStructurePagePermissions(pi, IPrivilegeHolder.PRIV_DOWNLOAD_PDF, request);
-        // An unknown LOGID must not pass just because it is not in the denied set (GVC-2026-31)
+        // An unknown LOGID must not pass just because it is not in the denied set
         return isKnownLogId(permissions.knownLogIds(), logId) && isAllPagesGranted(permissions.deniedLogIds(), logId);
     }
 
@@ -1105,22 +1138,42 @@ public final class AccessConditionUtils {
      */
     public static AccessPermission checkAccessPermissionByIdentifierAndLogId(String identifier, String logId, String privilegeName,
             HttpServletRequest request) throws IndexUnreachableException, DAOException, RecordNotFoundException {
-        // logger.trace("checkAccessPermissionByIdentifierAndLogId({}, {}, {})", identifier, logId, privilegeName); //NOSONAR Debug
+        if (StringUtils.isEmpty(identifier)) {
+            return AccessPermission.denied();
+        }
+        return checkAccessPermissionByIdentifierAndLogIdInContext(identifier, logId, privilegeName, AccessContext.of(request));
+    }
+
+    /**
+     * Checks whether the user, client and IP address of the given access context have the given access permission to the element with the given
+     * identifier and LOGID. The outcome is cached in the session of the context, under the same key as
+     * {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}.
+     *
+     * @param identifier The PI to check.
+     * @param logId The LOGID to check (optional).
+     * @param privilegeName Particular privilege for which to check the permission.
+     * @param context user, client, IP address and session on whose behalf the permission is checked
+     * @return {@link AccessPermission}
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if the license types cannot be loaded
+     * @throws RecordNotFoundException if no element with the given identifier and LOGID exists
+     * @should use user of context
+     * @should throw RecordNotFoundException if record not found
+     */
+    public static AccessPermission checkAccessPermissionByIdentifierAndLogIdInContext(String identifier, String logId, String privilegeName,
+            AccessContext context) throws IndexUnreachableException, DAOException, RecordNotFoundException {
         if (StringUtils.isEmpty(identifier)) {
             return AccessPermission.denied();
         }
 
         String attributeName = IPrivilegeHolder.PREFIX_PRIV + privilegeName + "_" + identifier + "_" + logId;
-        AccessPermission ret = (AccessPermission) getSessionPermission(attributeName, request != null ? request.getSession(false) : null);
-        if (ret != null) {
-            // logger.trace("Permission '{}' already in session: {}", attributeName, ret.isGranted()); //NOSONAR Debug
-            return ret;
+        if (getSessionPermission(attributeName, context.session()) instanceof AccessPermission cached) {
+            return cached;
         }
 
         String query = buildAccessCheckQueryForIdentifierAndLogId(identifier, logId);
         // Fetch two rows so that an ambiguous LOGID can be detected
         int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
-
         try {
             SolrDocumentList results = DataManager.getInstance()
                     .getSearchIndex()
@@ -1135,11 +1188,9 @@ public final class AccessConditionUtils {
                 return AccessPermission.denied();
             }
 
-            ret = checkAccessPermissionBySolrDoc(results.get(0), query, privilegeName, request);
-
-            // Add permission check outcome to user session
-            addSessionPermission(attributeName, ret, request != null ? request.getSession(false) : null);
-
+            AccessPermission ret = checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
+                    getAccessConditions(results.get(0)), privilegeName, context.user(), context.ipAddress(), context.client(), query);
+            addSessionPermission(attributeName, ret, context.session());
             return ret;
         } catch (PresentationException e) {
             logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());
@@ -1809,16 +1860,7 @@ public final class AccessConditionUtils {
         }
         // logger.debug("Permissions found, " + permissions.size() + " items."); //NOSONAR Debug
         // new pi -> remove PRIV_ caches tied to the previous pi so they do not accumulate
-        if (session != null && !pi.equals(session.getAttribute("currentPi"))) {
-            // Remove only PRIV_ keys that refer to the old pi, capturing it before currentPi is
-            // overwritten. Removing just the current attributeName would leave stale
-            // PRIV_VIEW_IMAGES_<oldPi>_* and similar entries accumulating in the session; removing all
-            // PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
-            String oldPi = (String) session.getAttribute("currentPi");
-            session.setAttribute("currentPi", pi);
-            if (oldPi != null) {
-                removePrivAttributesForPi(session, oldPi);
-            }
+        if (switchCurrentRecord(session, pi)) {
             session.removeAttribute(attributeName);
             permissions = new HashMap<>();
             // logger.trace("PI has changed, old-pi PRIV_ attributes purged."); //NOSONAR Debug
@@ -2492,13 +2534,38 @@ public final class AccessConditionUtils {
     }
 
     /**
+     * Stores the given pi as the current record of the session and removes the cached permissions of the previous record if the record changed.
+     *
+     * <p>Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
+     * PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
+     *
+     * @param session HTTP session; may be null
+     * @param pi persistent identifier of the record that is accessed now
+     * @return true if the current record of the session changed; false otherwise
+     * @should remove permissions of previous record on change
+     * @should keep permissions if record unchanged
+     */
+    public static boolean switchCurrentRecord(HttpSession session, String pi) {
+        if (session == null || pi == null || pi.equals(session.getAttribute(SESSION_ATTRIBUTE_CURRENT_PI))) {
+            return false;
+        }
+        String oldPi = (String) session.getAttribute(SESSION_ATTRIBUTE_CURRENT_PI);
+        session.setAttribute(SESSION_ATTRIBUTE_CURRENT_PI, pi);
+        if (oldPi != null) {
+            removePrivAttributesForPi(session, oldPi);
+        }
+        return true;
+    }
+
+    /**
      * Removes all PRIV_* session attributes whose key references the given pi. The key schemes used in this class are
      * <ul>
      * <li>{@code PRIV_<privilegeType>_<pi>_<fileName>} (see line 1113),</li>
      * <li>{@code PRIV_<privilegeName>_<identifier>} (see line 756),</li>
-     * <li>{@code PRIV_DOWNLOAD_ORIGINAL_CONTENT_<identifier>} (see line 828).</li>
+     * <li>{@code PRIV_DOWNLOAD_ORIGINAL_CONTENT_<identifier>} (see line 828),</li>
+     * <li>{@code PRIV_MEDIA|<kind>|<privileges>|<pi length>:<pi>|<fileName>} (media file resolutions).</li>
      * </ul>
-     * The middle-match catches the first scheme, the suffix-match catches the other two.
+     * The middle-match catches the first scheme, the suffix-match the second and third, the length-prefixed match the last.
      *
      * <p>
      * Package-private so the unit test can exercise it in isolation from the Solr/DB-backed permission pipeline.
@@ -2507,6 +2574,7 @@ public final class AccessConditionUtils {
      * @param pi persistent identifier whose cached PRIV_* attributes should be removed
      * @return number of attributes removed
      * @should remove only PRIV_ attributes of the given pi
+     * @should remove media resolutions of the given pi only
      */
     static int removePrivAttributesForPi(HttpSession session, String pi) {
         if (session == null || pi == null) {
@@ -2521,10 +2589,11 @@ public final class AccessConditionUtils {
         Set<String> toRemove = new HashSet<>();
         String middle = "_" + pi + "_";
         String suffix = "_" + pi;
+        String lengthPrefixed = "|" + pi.length() + ":" + pi + "|";
         while (attributeNames.hasMoreElements()) {
             String name = attributeNames.nextElement();
             if (name.startsWith(IPrivilegeHolder.PREFIX_PRIV)
-                    && (name.contains(middle) || name.endsWith(suffix))) {
+                    && (name.contains(middle) || name.endsWith(suffix) || name.contains(lengthPrefixed))) {
                 toRemove.add(name);
             }
         }

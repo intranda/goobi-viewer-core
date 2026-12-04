@@ -63,31 +63,28 @@ public abstract class AbstractTest {
     }
 
     /**
-     * Builds a configuration from a file and a footer file and installs it.
+     * Loads the content server configuration from a file and makes it the one ICS uses.
+     *
+     * <p>ICS reads the footer file named in {@code watermark/@configFile} of the configuration, so the footer path is not used.
      *
      * @param path path of a config_contentServer.xml
      * @param footerPath path of a config_imageFooter.xml
      * @return the installed configuration
-     * @throws IOException
+     * @throws IOException if the file cannot be read
      */
     public static ContentServerConfiguration install(String path, String footerPath) throws IOException {
-        return ContentServerConfiguration.fromFiles(Path.of(path), Path.of(footerPath));
+        return installContentServerConfiguration(Path.of(path));
     }
 
     /**
-     * Builds the content server configuration from the ICS defaults with the given file as the layer above them, the way the viewer builds it from
-     * its packaged file, and installs it in ICS.
+     * Loads the content server configuration from the given file and makes it the one ICS uses.
      *
      * @param layer the file standing in for the packaged {@code config_contentServer.xml}
      * @return the installed configuration
      * @throws IOException if the file cannot be read
      */
     public static ContentServerConfiguration installContentServerConfiguration(Path layer) throws IOException {
-
-        ContentServerConfiguration config = ContentServerConfiguration.fromFiles(layer, null);
-        ContentServerConfiguration.install(config);
-        return config;
-
+        return ContentServerConfiguration.getInstance(layer.toAbsolutePath().toString());
     }
 
     @BeforeEach

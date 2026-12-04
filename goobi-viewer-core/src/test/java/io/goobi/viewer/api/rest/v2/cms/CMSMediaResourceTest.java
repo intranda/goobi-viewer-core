@@ -48,10 +48,16 @@ import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.api.rest.filters.UserLoggedInFilter;
+import io.goobi.viewer.api.rest.media.MediaFileKind;
+import io.goobi.viewer.api.rest.media.MediaFiles;
+import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.model.security.user.User;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Response;
 
 class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
@@ -169,7 +175,22 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
     }
 
     /**
-     * @see CMSMediaResource#getSvgContent(String, HttpServletResponse)
+     * @see CMSMediaResource#uploadMediaFiles(boolean, String, InputStream, FormDataContentDisposition)
+     * @verifies reject file names outside the media file name rules
+     */
+    @Test
+    void uploadMediaFiles_shouldRejectFileNamesOutsideTheMediaFileNameRules() throws Exception {
+        Path mediaFolder = getCmsMediaFolder();
+        for (String name : List.of("x:y.jpg", "a$b.jpg", "aU0025b.png")) {
+            InputStream in = new ByteArrayInputStream("test".getBytes(StandardCharsets.UTF_8));
+            Response response = resource.uploadMediaFiles(true, name, in, null);
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus(), name);
+            assertFalse(Files.exists(mediaFolder.resolve(name)), name);
+        }
+    }
+
+    /**
+     * @see CMSMediaResource#getSvgContent(ContainerRequestContext, HttpServletResponse)
      * @verifies set sandbox and nosniff headers
      */
     @Test
@@ -177,7 +198,7 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
         Path file = createCmsMediaFile("gvc-sandbox-test-v2.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
         try {
             HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
-            assertNotNull(CMSMediaResource.getSvgContent("gvc-sandbox-test-v2.svg", response));
+            assertNotNull(CMSMediaResource.getSvgContent(resolvedContext(file), response));
             Mockito.verify(response).setHeader("Content-Security-Policy", "sandbox");
             Mockito.verify(response).setHeader("X-Content-Type-Options", "nosniff");
         } finally {
@@ -186,7 +207,7 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
     }
 
     /**
-     * @see CMSMediaResource#getMediaItemContent(String, HttpServletResponse)
+     * @see CMSMediaResource#getMediaItemContent(ContainerRequestContext, HttpServletResponse)
      * @verifies set sandbox and nosniff headers
      */
     @Test
@@ -194,7 +215,7 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
         Path file = createCmsMediaFile("gvc-sandbox-test-v2.html", "<p>fragment</p>");
         try {
             HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
-            assertTrue(CMSMediaResource.getMediaItemContent("gvc-sandbox-test-v2.html", response).contains("fragment"));
+            assertTrue(CMSMediaResource.getMediaItemContent(resolvedContext(file), response).contains("fragment"));
             Mockito.verify(response).setHeader("Content-Security-Policy", "sandbox");
             Mockito.verify(response).setHeader("X-Content-Type-Options", "nosniff");
         } finally {
@@ -220,5 +241,15 @@ class CMSMediaResourceTest extends AbstractDatabaseEnabledTest {
                 Files.delete(file.getParent());
             }
         }
+    }
+
+    /**
+     * Returns a request context carrying the resolution of a CMS media file, as the media file resolution filter stores it.
+     */
+    private static ContainerRequestContext resolvedContext(Path file) {
+        ContainerRequestContext ret = Mockito.mock(ContainerRequestContext.class);
+        Mockito.when(ret.getProperty(MediaFiles.PROPERTY)).thenReturn(new ResolvedMediaFile(null, MediaFileKind.CMS_MEDIA_FILE,
+                List.of(file.getFileName().toString()), List.of(file), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
+        return ret;
     }
 }
