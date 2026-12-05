@@ -221,3 +221,99 @@ describe('viewer.tinyConfig', () => {
         expect(typeof viewerJS.tinyConfig).toBe('object');
     });
 });
+
+describe('viewer.initRequiredInputs', () => {
+    function setup() {
+        document.body.innerHTML = `
+            <input id="mail" data-require-input-text="group" />
+            <input id="pw" data-require-input-text="group" />
+            <input id="no" type="radio" name="terms" data-require-input-checkbox="uncheckedChecker" checked />
+            <input id="yes" type="radio" name="terms" data-require-input-checkbox="group" />
+            <button id="submit" data-require-input="group">Submit</button>`;
+        viewerJS.initRequiredInputs();
+    }
+
+    // value set without a key press, then only an 'input' event: what autofill, password managers and a context-menu paste do
+    function fill(id, value) {
+        const field = document.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    const submit = () => document.getElementById('submit');
+
+    test('disables the submit button initially', () => {
+        setup();
+        expect(submit().disabled).toBe(true);
+    });
+
+    test('enables the submit button on input events once all fields are filled and the box is checked', () => {
+        setup();
+        document.getElementById('yes').checked = true;
+        fill('mail', 'a@example.org');
+        expect(submit().disabled).toBe(true);
+        fill('pw', 'secret');
+        expect(submit().disabled).toBe(false);
+    });
+
+    test('disables the submit button again when a field is emptied via an input event', () => {
+        setup();
+        document.getElementById('yes').checked = true;
+        fill('mail', 'a@example.org');
+        fill('pw', 'secret');
+        fill('pw', '');
+        expect(submit().disabled).toBe(true);
+    });
+
+    test('keeps the submit button disabled while the required box is unchecked', () => {
+        setup();
+        fill('mail', 'a@example.org');
+        fill('pw', 'secret');
+        expect(submit().disabled).toBe(true);
+    });
+
+    test('enables the submit button right away when the page comes back with everything filled', () => {
+        document.body.innerHTML = `
+            <input data-require-input-text="refill" value="Ada" />
+            <textarea data-require-input-text="refill">Hello</textarea>
+            <button id="submit" data-require-input="refill">Submit</button>`;
+        viewerJS.initRequiredInputs();
+        expect(submit().disabled).toBe(false);
+    });
+
+    test('keeps checking a field that was replaced after init, as a JSF ajax render does', () => {
+        document.body.innerHTML = `
+            <div id="group"><input id="mail" data-require-input-text="rerender" /></div>
+            <button id="submit" data-require-input="rerender">Submit</button>`;
+        viewerJS.initRequiredInputs();
+        document.getElementById('group').innerHTML = '<input id="mail" data-require-input-text="rerender" />';
+        fill('mail', 'a@example.org');
+        expect(submit().disabled).toBe(false);
+        fill('mail', '');
+        expect(submit().disabled).toBe(true);
+    });
+
+    test('supports group names with JSF client id characters', () => {
+        document.body.innerHTML = `
+            <input id="mail" data-require-input-text="form:j_idt1" />
+            <button id="submit" data-require-input="form:j_idt1">Submit</button>`;
+        viewerJS.initRequiredInputs();
+        expect(submit().disabled).toBe(true);
+        fill('mail', 'a@example.org');
+        expect(submit().disabled).toBe(false);
+    });
+
+    test('re-checks when a radio unchecks the required box', () => {
+        setup();
+        fill('mail', 'a@example.org');
+        fill('pw', 'secret');
+        const yes = document.getElementById('yes');
+        yes.checked = true;
+        yes.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(submit().disabled).toBe(false);
+        const no = document.getElementById('no');
+        no.checked = true;
+        no.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(submit().disabled).toBe(true);
+    });
+});

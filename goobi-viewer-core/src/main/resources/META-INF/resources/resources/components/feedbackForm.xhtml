@@ -27,7 +27,9 @@
                         for="#{cc.clientId}:feedbackForm:feedbackName"
                         class="col-lg-3 control-label">
                         <span class="feedback-modal__label-span">#{msg.name}:</span>
-                        <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                        <span
+                            class="feedback-modal__label-required-field"
+                            aria-hidden="true">(#{msg.form__required_field})</span>
                     </label>
                     <div class="col-12 col-lg-9">
                         <h:messages
@@ -42,6 +44,7 @@
                             styleClass="form-control"
                             pt:autocomplete="name"
                             pt:aria-required="true"
+                            pt:data-require-input-text="feedbackPage_#{cc.clientId}"
                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                             pt:aria-describedby="#{component.valid ? null : cc.clientId.concat(':feedbackForm:feedbackNameMessages')}"
                             value="#{cc.attrs.bean.feedback.name}"
@@ -84,7 +87,9 @@
                         for="#{cc.clientId}:feedbackForm:feedbackEmail"
                         class="col-lg-3 control-label">
                         <span class="feedback-modal__label-span">#{msg.email}:</span>
-                        <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                        <span
+                            class="feedback-modal__label-required-field"
+                            aria-hidden="true">(#{msg.form__required_field})</span>
                     </label>
                     <div class="cms-module__option-control col-12 col-lg-9">
                         <div class="cms-module__option-message">
@@ -110,6 +115,7 @@
                             pt:autocomplete="email"
                             pt:type="email"
                             pt:aria-required="true"
+                            pt:data-require-input-text="feedbackPage_#{cc.clientId}"
                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                             pt:aria-describedby="#{component.valid ? null : cc.clientId.concat(':feedbackForm:feedbackEmailMessages')}"
                             required="true"
@@ -230,7 +236,9 @@
                         for="#{cc.clientId}:feedbackForm:feedbackMessage"
                         class="col-lg-3 control-label">
                         <span class="feedback-modal__label-span">#{msg.message}:</span>
-                        <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                        <span
+                            class="feedback-modal__label-required-field"
+                            aria-hidden="true">(#{msg.form__required_field})</span>
                     </label>
                     <div class="col-12 col-lg-9">
                         <h:messages
@@ -244,6 +252,7 @@
                             id="feedbackMessage"
                             styleClass="form-control"
                             pt:aria-required="true"
+                            pt:data-require-input-text="feedbackPage_#{cc.clientId}"
                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                             pt:aria-describedby="#{component.valid ? null : cc.clientId.concat(':feedbackForm:feedbackMessageMessages')}"
                             value="#{cc.attrs.bean.feedback.message}"
@@ -264,13 +273,15 @@
                             for="#{cc.clientId}:feedbackForm:feedbackSecurityQuestion"
                             class="col-lg-3 control-label">
                             <span class="feedback-modal__label-span">#{msg.user__security_question}:</span>
-                            <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                            <span
+                                class="feedback-modal__label-required-field"
+                                aria-hidden="true">(#{msg.form__required_field})</span>
                         </label>
                         <div class="col-12 col-12 col-lg-9 composite-control pt-0">
                             <span
                                 id="feedbackSecurityQuestionText"
                                 class="control-label d-block pb-1">
-                                #{msg[cc.attrs.bean.captchaBean.securityQuestion.questionKey]}:
+                                #{msg[cc.attrs.bean.captchaBean.securityQuestion.questionKey]}
                             </span>
                             <h:messages
                                 id="feedbackSecurityQuestionMessages"
@@ -286,6 +297,7 @@
                                 required="true"
                                 requiredMessage="#{msg.user__security_question_required_msg}"
                                 pt:aria-required="true"
+                                pt:data-require-input-text="feedbackPage_#{cc.clientId}"
                                 pt:aria-invalid="#{component.valid ? null : 'true'}"
                                 pt:aria-describedby="#{component.valid ? null : cc.clientId.concat(':feedbackForm:feedbackSecurityQuestionMessages')}"
                                 pt:aria-labelledby="feedbackSecurityQuestion feedbackSecurityQuestionText"
@@ -298,10 +310,18 @@
             <!-- ACTION -->
             <div class="form-group form-row">
                 <div class="col-sm-12 d-flex justify-content-end">
+                    <!-- EXPLAINS WHY THE SUBMIT BUTTON IS DISABLED, FOR SCREEN READERS ONLY (see viewerJS.initRequiredInputs) -->
+                    <p
+                        id="#{cc.clientId}:feedbackSubmitHint"
+                        class="sr-only">
+                        #{msg.form__submit_hint}
+                    </p>
                     <h:commandButton
                         id="button2"
                         styleClass="btn btn--full"
                         value="#{msg.submit}"
+                        pt:data-require-input="feedbackPage_#{cc.clientId}"
+                        pt:aria-describedby="#{cc.clientId}:feedbackSubmitHint"
                         action="#{cc.attrs.bean.submitFeedbackAction(false)}" />
                 </div>
             </div>
