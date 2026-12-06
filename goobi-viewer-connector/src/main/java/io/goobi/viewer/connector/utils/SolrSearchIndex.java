@@ -226,7 +226,35 @@ public class SolrSearchIndex implements Closeable {
      */
     public QueryResponse search(String query, int first, int rows, List<String> sortFields, List<String> fieldList, Map<String, String> params)
             throws SolrServerException, IOException {
+        return search(query, null, first, rows, sortFields, fieldList, params);
+    }
+
+    /**
+     * Pure Solr search method with filter queries. Filter queries are sent as separate <code>fq</code> parameters, so the main query cannot
+     * change or remove them.
+     *
+     * @param query {@link java.lang.String}
+     * @param filterQueries Filter queries to apply; blank entries are ignored
+     * @param first {@link java.lang.Integer}
+     * @param rows {@link java.lang.Integer}
+     * @param sortFields a {@link java.util.List} object.
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @param params Additional query parameters.
+     * @return {@link org.apache.solr.client.solrj.response.QueryResponse}
+     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws IOException
+     * @should apply filter queries
+     */
+    public QueryResponse search(String query, List<String> filterQueries, int first, int rows, List<String> sortFields, List<String> fieldList,
+            Map<String, String> params) throws SolrServerException, IOException {
         SolrQuery solrQuery = new SolrQuery(query);
+        if (filterQueries != null) {
+            for (String filterQuery : filterQueries) {
+                if (StringUtils.isNotBlank(filterQuery)) {
+                    solrQuery.addFilterQuery(filterQuery);
+                }
+            }
+        }
         solrQuery.setStart(first);
         solrQuery.setRows(rows - first);
 
