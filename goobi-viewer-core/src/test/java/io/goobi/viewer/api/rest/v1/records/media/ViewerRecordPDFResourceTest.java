@@ -23,6 +23,7 @@ package io.goobi.viewer.api.rest.v1.records.media;
 
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PDF;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RECORD;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
@@ -39,9 +41,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.LostConnectionException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
@@ -52,6 +56,7 @@ import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
+import io.goobi.viewer.model.job.download.PdfDownloadJob;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.BadRequestException;
@@ -154,6 +159,21 @@ class ViewerRecordPDFResourceTest extends AbstractRestApiTest {
         assertFalse(resource("FALSE").isUsePdfSource());
         assertEquals(configured, resource("junk").isUsePdfSource());
         assertEquals(configured, resource(null).isUsePdfSource());
+    }
+
+    /**
+     * @see ViewerRecordPDFResource#getPdf()
+     * @verifies not throw when client aborts connection
+     */
+    @Test
+    void getPdf_shouldNotThrowWhenClientAbortsConnection() throws ContentLibException {
+        try (MockedConstruction<PdfDownloadJob> jobs = Mockito.mockConstruction(PdfDownloadJob.class,
+                (job, context) -> Mockito.doThrow(new LostConnectionException("Client aborted connection during pdf generation"))
+                        .when(job)
+                        .create(Mockito.any(OutputStream.class)))) {
+            ViewerRecordPDFResource resource = resource("false");
+            assertDoesNotThrow(() -> resource.getPdf().write(OutputStream.nullOutputStream()));
+        }
     }
 
     private ViewerRecordPDFResource resource(String usePdfSource) throws ContentLibException {
