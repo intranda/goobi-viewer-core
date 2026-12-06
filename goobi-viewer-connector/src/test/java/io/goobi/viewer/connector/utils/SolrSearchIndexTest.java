@@ -100,6 +100,23 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see SolrSearchIndex#search(String,List,int,int,List,List,Map)
+     * @verifies apply filter queries
+     */
+    @Test
+    void search_shouldApplyFilterQueries() throws Exception {
+        SolrSearchIndex searchIndex = DataManager.getInstance().getSearchIndex();
+        String query = SolrConstants.PI + ":PPN517154005";
+        Assertions.assertEquals(1, searchIndex.search(query, null, 0, 10, null, null, null).getResults().size());
+        Assertions.assertEquals(0,
+                searchIndex.search(query, List.of(" ", "-" + SolrConstants.PI + ":PPN517154005"), 0, 10, null, null, null).getResults().size());
+        // A filter query cannot be removed by local parameters in the main query
+        Assertions.assertEquals(0, searchIndex.search("{!lucene v='" + query + "'} AND foo", List.of("-" + query), 0, 10, null, null, null)
+                .getResults()
+                .size());
+    }
+
+    /**
      * @see SolrSearchIndex#search(String,int,int,List,List,Map)
      * @verifies sort results correctly
      */

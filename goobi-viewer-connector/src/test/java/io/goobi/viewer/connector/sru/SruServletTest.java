@@ -72,6 +72,32 @@ class SruServletTest extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see SruServlet#generateSearchRetrieve(SruRequestParameter,SolrSearchIndex,String)
+     * @verifies apply access filter if query contains local parameters
+     */
+    @Test
+    void generateSearchRetrieve_shouldApplyAccessFilterIfQueryContainsLocalParameters() throws Exception {
+        String suffix = " -" + SolrConstants.PI_TOPSTRUCT + ":PPN517154005";
+
+        // Control: the record is found without the filter
+        SruRequestParameter parameter = new SruRequestParameter(SruOperation.SEARCHRETRIEVE, "1.2", "{!lucene v='PI:PPN517154005'}", 1, 10,
+                null, Metadata.SOLR, null, null, null, null, null, null, 5, 10);
+        Element eleSearchRetrieve = SruServlet.generateSearchRetrieve(parameter, DataManager.getInstance().getSearchIndex(), null);
+        Assertions.assertEquals("1", eleSearchRetrieve.getChildText("numberOfRecords", SruServlet.SRU_NAMESPACE));
+
+        // Local parameters in the query must not remove the filter
+        eleSearchRetrieve = SruServlet.generateSearchRetrieve(parameter, DataManager.getInstance().getSearchIndex(), suffix);
+        Assertions.assertEquals("0", eleSearchRetrieve.getChildText("numberOfRecords", SruServlet.SRU_NAMESPACE));
+
+        // Local parameters in the query must not remove the work/anchor restriction
+        parameter = new SruRequestParameter(SruOperation.SEARCHRETRIEVE, "1.2",
+                "{!lucene v='+" + SolrConstants.PI_TOPSTRUCT + ":PPN517154005 +" + SolrConstants.DOCTYPE + ":PAGE'}", 1, 10, null,
+                Metadata.SOLR, null, null, null, null, null, null, 5, 10);
+        eleSearchRetrieve = SruServlet.generateSearchRetrieve(parameter, DataManager.getInstance().getSearchIndex(), null);
+        Assertions.assertEquals("0", eleSearchRetrieve.getChildText("numberOfRecords", SruServlet.SRU_NAMESPACE));
+    }
+
+    /**
      * @see SruServlet#createWrongSchemaDocument(SruRequestParameter,String)
      * @verifies create document correctly
      */
@@ -132,25 +158,142 @@ class SruServletTest extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see SruServlet#generateSearchQuery(String,Metadata,String)
+     * @see SruServlet#createQuerySyntaxErrorDocument(String)
+     * @verifies create document correctly
+     */
+    @Test
+    void createQuerySyntaxErrorDocument_shouldCreateDocumentCorrectly() {
+        Document doc = SruServlet.createQuerySyntaxErrorDocument("1.2");
+        Assertions.assertNotNull(doc);
+        Element eleRoot = doc.getRootElement();
+        Assertions.assertNotNull(eleRoot);
+        Assertions.assertEquals("1.2", eleRoot.getChildText("version", SruServlet.SRU_NAMESPACE));
+
+        Element eleDiagnostic = eleRoot.getChild("diagnostic", SruServlet.SRU_NAMESPACE);
+        Assertions.assertNotNull(eleDiagnostic);
+        Element eleUri = eleDiagnostic.getChild("uri", SruServlet.DIAG_NAMESPACE);
+        Assertions.assertNotNull(eleUri);
+        Assertions.assertEquals("info:srw/diagnostic/1/10", eleUri.getText());
+        Assertions.assertEquals("Query syntax error / query", eleDiagnostic.getChildText("message", SruServlet.DIAG_NAMESPACE));
+    }
+
+    /**
+     * @see SruServlet#isQueryAllowed(String)
+     * @verifies return false if query null
+     */
+    @Test
+    void isQueryAllowed_shouldReturnFalseIfQueryNull() {
+        Assertions.assertFalse(SruServlet.isQueryAllowed(null));
+    }
+
+    /**
+     * @see SruServlet#isQueryAllowed(String)
+     * @verifies return false for local parameters at the start
+     */
+    @Test
+    void isQueryAllowed_shouldReturnFalseForLocalParametersAtTheStart() {
+        Assertions.assertFalse(SruServlet.isQueryAllowed("{!lucene v='*:*'}"));
+        Assertions.assertFalse(SruServlet.isQueryAllowed("{!join from=PI_TOPSTRUCT to=PI}FULLTEXT:foo"));
+    }
+
+    /**
+     * @see SruServlet#isQueryAllowed(String)
+     * @verifies return false for nested local parameters
+     */
+    @Test
+    void isQueryAllowed_shouldReturnFalseForNestedLocalParameters() {
+        Assertions.assertFalse(SruServlet.isQueryAllowed("dc.title=foo AND {!join from=DC to=DC}FULLTEXT:bar"));
+    }
+
+    /**
+     * @see SruServlet#isQueryAllowed(String)
+     * @verifies return false for magic fields
+     */
+    @Test
+    void isQueryAllowed_shouldReturnFalseForMagicFields() {
+        Assertions.assertFalse(SruServlet.isQueryAllowed("_query_:\"foo\""));
+        Assertions.assertFalse(SruServlet.isQueryAllowed("foo AND _VAL_:\"termfreq(FULLTEXT,'bar')\""));
+    }
+
+    /**
+     * @see SruServlet#isQueryAllowed(String)
+     * @verifies return true for cql and dc queries
+     */
+    @Test
+    void isQueryAllowed_shouldReturnTrueForCqlAndDcQueries() {
+        Assertions.assertTrue(SruServlet.isQueryAllowed("dc.identifier=urn:nbn:foo;bar:123"));
+        Assertions.assertTrue(SruServlet.isQueryAllowed("anywhere=foo AND title=\"bar baz\""));
+    }
+
+    /**
+     * @see SruServlet#generateSearchQuery(String)
      * @verifies throw {@link IllegalArgumentException} if sruQuery null
      */
     @Test
     void generateSearchQuery_shouldThrowLinkIllegalArgumentExceptionIfSruQueryNull() {
-        Assertions.assertThrows(IllegalArgumentException.class, () -> SruServlet.generateSearchQuery(null, Metadata.LIDO, null));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> SruServlet.generateSearchQuery(null));
     }
 
     /**
-     * @see SruServlet#generateSearchQuery(String,Metadata,String)
+     * @see SruServlet#generateSearchQuery(String)
      * @verifies create query correctly
      */
     @Test
     void generateSearchQuery_shouldCreateQueryCorrectly() {
-        String result = SruServlet.generateSearchQuery("dc.identifier=urn:nbn:foo;bar:123", Metadata.LIDO, " -DC:a.*");
-        Assertions.assertEquals("URN:urn:nbn:foo;bar:123 AND SOURCEDOCFORMAT:LIDO AND (ISWORK:true OR ISANCHOR:true) -DC:a.*", result);
+        Assertions.assertEquals("URN:urn:nbn:foo;bar:123", SruServlet.generateSearchQuery("dc.identifier=urn:nbn:foo;bar:123"));
+        Assertions.assertEquals("*:foo", SruServlet.generateSearchQuery("anywhere=foo"));
+    }
 
-        result = SruServlet.generateSearchQuery("anywhere=foo", Metadata.MARCXML, null);
-        Assertions.assertEquals("*:foo AND SOURCEDOCFORMAT:METS AND (ISWORK:true OR ISANCHOR:true)", result);
+    /**
+     * @see SruServlet#generateFilterQueries(Metadata,String)
+     * @verifies add work and anchor filter
+     */
+    @Test
+    void generateFilterQueries_shouldAddWorkAndAnchorFilter() {
+        List<String> result = SruServlet.generateFilterQueries(Metadata.SOLR, null);
+        Assertions.assertEquals(List.of("+(ISWORK:true ISANCHOR:true)"), result);
+    }
+
+    /**
+     * @see SruServlet#generateFilterQueries(Metadata,String)
+     * @verifies add source format filter for lido
+     */
+    @Test
+    void generateFilterQueries_shouldAddSourceFormatFilterForLido() {
+        List<String> result = SruServlet.generateFilterQueries(Metadata.LIDO, null);
+        Assertions.assertEquals(List.of("+(ISWORK:true ISANCHOR:true)", "+SOURCEDOCFORMAT:LIDO"), result);
+    }
+
+    /**
+     * @see SruServlet#generateFilterQueries(Metadata,String)
+     * @verifies add source format filter for mets based schemas
+     */
+    @Test
+    void generateFilterQueries_shouldAddSourceFormatFilterForMetsBasedSchemas() {
+        for (Metadata md : new Metadata[] { Metadata.METS, Metadata.MODS, Metadata.MARCXML }) {
+            List<String> result = SruServlet.generateFilterQueries(md, null);
+            Assertions.assertEquals(List.of("+(ISWORK:true ISANCHOR:true)", "+SOURCEDOCFORMAT:METS"), result, md.name());
+        }
+    }
+
+    /**
+     * @see SruServlet#generateFilterQueries(Metadata,String)
+     * @verifies add suffix as separate filter query
+     */
+    @Test
+    void generateFilterQueries_shouldAddSuffixAsSeparateFilterQuery() {
+        List<String> result = SruServlet.generateFilterQueries(Metadata.LIDO, " -DC:a.* +(ACCESSCONDITION:\"OPENACCESS\")");
+        Assertions.assertEquals(3, result.size());
+        Assertions.assertEquals("-DC:a.* +(ACCESSCONDITION:\"OPENACCESS\")", result.get(2));
+    }
+
+    /**
+     * @see SruServlet#generateFilterQueries(Metadata,String)
+     * @verifies skip blank suffix
+     */
+    @Test
+    void generateFilterQueries_shouldSkipBlankSuffix() {
+        Assertions.assertEquals(1, SruServlet.generateFilterQueries(Metadata.DC, " ").size());
     }
     
     /**
