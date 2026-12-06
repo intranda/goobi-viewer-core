@@ -35,6 +35,7 @@ import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibPdfException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.LostConnectionException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.MetsPdfRequest;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
@@ -114,6 +115,7 @@ public class ViewerRecordPDFResource {
      *
      * @return streaming output that writes the generated pdf
      * @should deliver open record and deny restricted record
+     * @should not throw when client aborts connection
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF)
@@ -146,7 +148,15 @@ public class ViewerRecordPDFResource {
                 job.create(out);
             } catch (RecordNotFoundException e) {
                 throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
-            } catch (PresentationException | IndexUnreachableException | ContentLibException | IOException | URISyntaxException e) {
+            } catch (LostConnectionException e) {
+                // The client is gone, so there is nobody left to receive an error status
+                logger.debug("Client aborted pdf download of record {}", pi);
+            } catch (ContentLibException e) {
+                // Mostly data problems of the record (missing image files, METS without file references)
+                logger.warn("Could not create pdf of record {}: {}", pi, e.getMessage());
+                logger.debug(e.getMessage(), e);
+                throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
+            } catch (PresentationException | IndexUnreachableException | IOException | URISyntaxException e) {
                 logger.error("Could not create pdf of record {}: {}", pi, e.getMessage(), e);
                 throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
             }
