@@ -33,6 +33,7 @@ import org.glassfish.jersey.server.ResourceConfig;
 import org.glassfish.jersey.server.ServerProperties;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
+import io.goobi.viewer.api.rest.RestPackageScanner;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
@@ -107,12 +108,8 @@ public class Application extends ResourceConfig {
         register(MultiPartFeature.class);
         //inject properties into Resources classes
         register(injectionBinder);
-        //define Java packages to observe
-        packages(true, "io.goobi.viewer.api.rest.v2");
-        packages(true, "io.goobi.viewer.api.rest.filters");
-        packages(true, "io.goobi.viewer.api.rest.exceptions");
-        packages(true, "io.goobi.viewer.api.rest.media");
-        packages(true, "io.swagger");
+        RestPackageScanner.registerPackages(this, "io.goobi.viewer.api.rest.v2", "io.goobi.viewer.api.rest.filters",
+                "io.goobi.viewer.api.rest.exceptions", "io.goobi.viewer.api.rest.media", "io.swagger");
         // Use setStatus() instead of sendError() so the servlet container's <error-page> mapping
         // does not intercept JAX-RS error responses and replace them with HTML pages.
         property(ServerProperties.RESPONSE_SET_STATUS_OVER_SEND_ERROR, true);
