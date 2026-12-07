@@ -73,6 +73,8 @@ public final class IndexerTools {
     public static final String SUFFIX_ALTO_CROWDSOURCING = "_altocrowd";
     /** Constant <code>SUFFIX_USER_GENERATED_CONTENT="_ugc"</code>. */
     public static final String SUFFIX_USER_GENERATED_CONTENT = "_ugc";
+    /** Constant <code>SUFFIX_ANNOTATIONS="_annotations"</code>. */
+    public static final String SUFFIX_ANNOTATIONS = "_annotations";
     /** Constant <code>SUFFIX_CMS="_cms"</code>. */
     public static final String SUFFIX_CMS = "_cms";
 
@@ -115,7 +117,7 @@ public final class IndexerTools {
                 } else {
                     Messages.info("reIndexRecordSuccess");
                 }
-            } catch (DAOException | RecordNotFoundException e) {
+            } catch (DAOException | RecordNotFoundException | RuntimeException e) {
                 logger.error("Failed to reindex record {}: {}", pi, e.getMessage(), e);
                 Messages.error("reIndexRecordFailure");
             }
@@ -131,11 +133,15 @@ public final class IndexerTools {
         logger.debug("Re-indexing CMS page {}", page.getId());
         // Submit to managed executor instead of creating an untracked thread
         EXECUTOR.submit(() -> {
-            if (!reIndexCMSPage(page, augmenters)) {
-                logger.error("Failed to re-index CMS page {}", page);
-                Messages.error("reIndexCmsPageFailure");
-            } else {
-                Messages.info("reIndexCmsPageSuccess");
+            try {
+                if (!reIndexCMSPage(page, augmenters)) {
+                    logger.error("Failed to re-index CMS page {}", page);
+                    Messages.error("reIndexCmsPageFailure");
+                } else {
+                    Messages.info("reIndexCmsPageSuccess");
+                }
+            } catch (RuntimeException e) {
+                logger.error("Failed to re-index CMS page {}: {}", page, e.getMessage(), e);
             }
         });
     }
@@ -207,9 +213,10 @@ public final class IndexerTools {
         File annotationsDir =
                 new File(DataManager.getInstance().getConfiguration().getHotfolder(),
                         pi + SUFFIX_USER_GENERATED_CONTENT);
+        File webAnnotationsDir = new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_ANNOTATIONS);
         File cmsDir = new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_CMS);
 
-        String namingScheme = findNamingScheme(pi, "xml", fulltextDir, altoDir, annotationsDir, cmsDir);
+        String namingScheme = findNamingScheme(pi, "xml", fulltextDir, altoDir, annotationsDir, webAnnotationsDir, cmsDir);
 
         // Export related CMS page contents
         try {
@@ -229,6 +236,9 @@ public final class IndexerTools {
                 module.augmentReIndexRecord(pi, dataRepository, namingScheme);
             } catch (IndexAugmenterException e) {
                 logger.error(e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // A faulty module must neither prevent other augmenters nor the record XML copy
+                logger.error("Module augmentation of record {} failed: {}", pi, e.getMessage(), e);
             }
         }
 
@@ -324,6 +334,9 @@ public final class IndexerTools {
                 }
             } catch (IndexAugmenterException e) {
                 logger.error(e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // A faulty module must not prevent other augmenters; trigger file is still written
+                logger.error("Module augmentation of page {}/{} failed: {}", pi, page, e.getMessage(), e);
             }
         }
 
@@ -400,6 +413,7 @@ public final class IndexerTools {
      * @return Available file naming scheme
      * @should return original baseName if no files exist
      * @should return alternative naming scheme if initial name already exists
+     * @should return alternative naming scheme if annotations folder exists
      */
     static String findNamingScheme(String baseName, String extension, File... otherFiles) {
         String namingScheme = baseName;

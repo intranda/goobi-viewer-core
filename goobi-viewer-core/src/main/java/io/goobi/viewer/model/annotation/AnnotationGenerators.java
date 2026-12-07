@@ -34,6 +34,9 @@ public final class AnnotationGenerators {
     /** Generator of annotations created by the comment function. */
     public static final URI COMMENTS = URI.create("https://goobi.io/ns/annotation/generator/comments");
 
+    /** Generator of annotations created by the crowdsourcing module from user generated content. */
+    public static final URI CROWDSOURCING_MODULE = URI.create("https://goobi.io/ns/annotation/generator/crowdsourcing-module");
+
     private AnnotationGenerators() {
     }
 
@@ -43,5 +46,14 @@ public final class AnnotationGenerators {
      */
     public static boolean isComments(URI generator) {
         return COMMENTS.equals(generator);
+    }
+
+    /**
+     * @param generator generator URI of an annotation, may be null
+     * @return true if the generator is the crowdsourcing module
+     * @should recognize module generator
+     */
+    public static boolean isCrowdsourcingModule(URI generator) {
+        return CROWDSOURCING_MODULE.equals(generator);
     }
 }

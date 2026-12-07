@@ -24,6 +24,7 @@ package io.goobi.viewer.model.security.user;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +40,7 @@ import org.mockito.ArgumentCaptor;
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
@@ -52,6 +54,9 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
     private SolrAnnotationLister<Comment> commentLister;
     private AnnotationSaver commentSaver;
     private AnnotationDeleter commentDeleter;
+    private SolrAnnotationLister<CrowdsourcingAnnotation> campaignLister;
+    private AnnotationSaver campaignSaver;
+    private AnnotationDeleter campaignDeleter;
 
     @SuppressWarnings("unchecked")
     @BeforeEach
@@ -64,6 +69,16 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
         UserTools.setCommentLister(commentLister);
         UserTools.setCommentSaver(commentSaver);
         UserTools.setCommentDeleter(commentDeleter);
+
+        campaignLister = mock(SolrAnnotationLister.class);
+        campaignSaver = mock(AnnotationSaver.class);
+        campaignDeleter = mock(AnnotationDeleter.class);
+        when(campaignLister.getAllAnnotationsForUserStrict(any())).thenReturn(List.of());
+        when(campaignSaver.save(any())).thenReturn(true);
+        when(campaignDeleter.delete(any())).thenReturn(true);
+        UserTools.setCampaignAnnotationLister(campaignLister);
+        UserTools.setCampaignAnnotationSaver(campaignSaver);
+        UserTools.setCampaignAnnotationDeleter(campaignDeleter);
     }
 
     @AfterEach
@@ -71,6 +86,18 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
         UserTools.setCommentLister(null);
         UserTools.setCommentSaver(null);
         UserTools.setCommentDeleter(null);
+        UserTools.setCampaignAnnotationLister(null);
+        UserTools.setCampaignAnnotationSaver(null);
+        UserTools.setCampaignAnnotationDeleter(null);
+    }
+
+    private static CrowdsourcingAnnotation createCampaignAnnotation(User owner, String annotationId) {
+        CrowdsourcingAnnotation annotation = new CrowdsourcingAnnotation();
+        annotation.setAnnotationId(annotationId);
+        annotation.setCreatorId(owner.getId());
+        // equals() ignores the annotation id, so make the instances distinguishable for mock matching
+        annotation.setTargetPI("PI_" + annotationId);
+        return annotation;
     }
 
     private static Comment createComment(User owner, String annotationId) {
@@ -150,6 +177,83 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
         Assertions.assertNotNull(saved.getCreatorId());
         Assertions.assertNotEquals(user.getId(), saved.getCreatorId());
         Assertions.assertEquals(UserTools.checkAndCreateAnonymousUser().getId(), saved.getCreatorId());
+    }
+
+    /**
+     * @verifies delete campaign annotations of user
+     */
+    @Test
+    void deleteUserPublicContributions_shouldDeleteCampaignAnnotationsOfUser() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        CrowdsourcingAnnotation a1 = createCampaignAnnotation(user, "a1");
+        CrowdsourcingAnnotation a2 = createCampaignAnnotation(user, "a2");
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(a1, a2));
+
+        Assertions.assertTrue(UserTools.deleteUserPublicContributions(user));
+
+        verify(campaignDeleter).delete(a1, a2);
+    }
+
+    /**
+     * @verifies return false if campaign annotations cannot be listed
+     */
+    @Test
+    void deleteUserPublicContributions_shouldReturnFalseIfCampaignAnnotationsCannotBeListed() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenThrow(new IndexUnreachableException("down"));
+
+        Assertions.assertFalse(UserTools.deleteUserPublicContributions(user));
+        verify(campaignDeleter, never()).delete(any());
+    }
+
+    /**
+     * @verifies rewrite campaign annotation creator
+     */
+    @Test
+    void anonymizeUserPublicContributions_shouldRewriteCampaignAnnotationCreator() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        CrowdsourcingAnnotation a1 = createCampaignAnnotation(user, "a1");
+        CrowdsourcingAnnotation a2 = createCampaignAnnotation(user, "a2");
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(a1, a2));
+
+        Assertions.assertTrue(UserTools.anonymizeUserPublicContributions(user));
+
+        ArgumentCaptor<PersistentAnnotation> captor = ArgumentCaptor.forClass(PersistentAnnotation.class);
+        verify(campaignSaver, times(2)).save(captor.capture());
+        Long anonId = UserTools.checkAndCreateAnonymousUser().getId();
+        Assertions.assertEquals(2, captor.getAllValues().size());
+        for (PersistentAnnotation saved : captor.getAllValues()) {
+            Assertions.assertEquals(anonId, saved.getCreatorId());
+        }
+    }
+
+    /**
+     * @verifies continue if one campaign annotation cannot be saved
+     */
+    @Test
+    void anonymizeUserPublicContributions_shouldContinueIfOneCampaignAnnotationCannotBeSaved() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        CrowdsourcingAnnotation a1 = createCampaignAnnotation(user, "a1");
+        CrowdsourcingAnnotation a2 = createCampaignAnnotation(user, "a2");
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(a1, a2));
+        when(campaignSaver.save(a1)).thenThrow(new IOException("question removed"));
+
+        Assertions.assertFalse(UserTools.anonymizeUserPublicContributions(user));
+
+        verify(campaignSaver).save(a1);
+        verify(campaignSaver).save(a2);
+    }
+
+    /**
+     * @verifies return false if campaign annotations cannot be listed
+     */
+    @Test
+    void anonymizeUserPublicContributions_shouldReturnFalseIfCampaignAnnotationsCannotBeListed() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenThrow(new IndexUnreachableException("down"));
+
+        Assertions.assertFalse(UserTools.anonymizeUserPublicContributions(user));
+        verify(campaignSaver, never()).save(any());
     }
 
     /**
