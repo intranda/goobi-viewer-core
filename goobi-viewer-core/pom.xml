@@ -935,6 +935,18 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-dependency-plugin</artifactId>
 				<executions>
+					<!-- runtime classpath for TomcatJarScanFilterTest, which checks the JarScanFilter in the shipped context.xml -->
+					<execution>
+						<id>runtime-classpath</id>
+						<phase>generate-test-resources</phase>
+						<goals>
+							<goal>build-classpath</goal>
+						</goals>
+						<configuration>
+							<includeScope>runtime</includeScope>
+							<outputFile>${project.build.directory}/runtime-classpath.txt</outputFile>
+						</configuration>
+					</execution>
 					<execution>
 						<id>analyze</id>
 						<goals>
