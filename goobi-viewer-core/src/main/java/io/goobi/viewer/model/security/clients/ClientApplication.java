@@ -25,7 +25,6 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.net.util.SubnetUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -534,16 +533,14 @@ public class ClientApplication extends AbstractLicensee implements Serializable 
             ip = NetTools.ADDRESS_LOCALHOST_IPV4;
         }
 
-        // Workaround for single IP ranges (isInRange() doesn't seem to match these)
+        // Shortcut for single-address ranges
         if (subnetMask.endsWith("/32") && subnetMask.substring(0, subnetMask.length() - 3).equals(ip)) {
             // logger.trace("Exact IP match: {}", inIp); //NOSONAR Debug
             return true;
         }
 
         try {
-            SubnetUtils subnetUtils = new SubnetUtils(subnetMask);
-            subnetUtils.setInclusiveHostCount(true);
-            return subnetUtils.getInfo().isInRange(ip);
+            return NetTools.isIpInSubnet(subnetMask, ip);
         } catch (IllegalArgumentException e) {
             return false;
         }
