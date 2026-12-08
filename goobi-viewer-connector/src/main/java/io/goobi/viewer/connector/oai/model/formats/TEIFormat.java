@@ -152,7 +152,7 @@ public class TEIFormat extends Format {
      * @param versionDiscriminatorField If not null, each value of this field will be created as an individual record
      * @param requestedVersion If not null, only the record with the exact value will be added
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @return {@link ElementErrorInfo}
+     * @return {@link Element}
      * @throws IOException
      * @throws JDOMException
      * @throws SolrServerException

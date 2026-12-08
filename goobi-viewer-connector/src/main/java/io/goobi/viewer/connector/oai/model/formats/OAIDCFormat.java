@@ -39,8 +39,6 @@ import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.Element;
 import org.jdom2.Namespace;
 
-import com.ctc.wstx.shaded.msv_core.verifier.ErrorInfo.ElementErrorInfo;
-
 import io.goobi.viewer.connector.DataManager;
 import io.goobi.viewer.connector.oai.RequestHandler;
 import io.goobi.viewer.connector.oai.enums.Metadata;
@@ -215,7 +213,7 @@ public class OAIDCFormat extends Format {
      * @param nsOaiDoc
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @return {@link ElementErrorInfo}
+     * @return {@link Element}
      * @throws SolrServerException
      * @throws IOException
      * @should generate element correctly

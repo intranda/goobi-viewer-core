@@ -97,4 +97,50 @@ class LitteraProviderTest extends AbstractDatabaseEnabledTest {
         Assertions.assertTrue(provider.login(user_id, user_pw_invalid).get().isRefused());
     }
 
+    /**
+     * @see LitteraProvider#deserialize(String)
+     * @verifies return successful response if root attribute is true
+     */
+    @Test
+    void deserialize_shouldReturnSuccessfulResponseIfRootAttributeIsTrue() throws IOException {
+        Assertions.assertTrue(LitteraProvider.deserialize(RESPONSE_USER_VALID).isAuthenticationSuccessful());
+    }
+
+    /**
+     * @see LitteraProvider#deserialize(String)
+     * @verifies return unsuccessful response if root attribute is false
+     */
+    @Test
+    void deserialize_shouldReturnUnsuccessfulResponseIfRootAttributeIsFalse() throws IOException {
+        Assertions.assertFalse(LitteraProvider.deserialize(RESPONSE_USER_INVALID).isAuthenticationSuccessful());
+    }
+
+    /**
+     * @see LitteraProvider#deserialize(String)
+     * @verifies read flag from child element
+     */
+    @Test
+    void deserialize_shouldReadFlagFromChildElement() throws IOException {
+        Assertions.assertTrue(LitteraProvider.deserialize("<Response><authenticationSuccessful>true</authenticationSuccessful></Response>")
+                .isAuthenticationSuccessful());
+    }
+
+    /**
+     * @see LitteraProvider#deserialize(String)
+     * @verifies return unsuccessful response if flag missing
+     */
+    @Test
+    void deserialize_shouldReturnUnsuccessfulResponseIfFlagMissing() throws IOException {
+        Assertions.assertFalse(LitteraProvider.deserialize("<Response />").isAuthenticationSuccessful());
+    }
+
+    /**
+     * @see LitteraProvider#deserialize(String)
+     * @verifies throw IOException if xml malformed
+     */
+    @Test
+    void deserialize_shouldThrowIOExceptionIfXmlMalformed() {
+        Assertions.assertThrows(IOException.class, () -> LitteraProvider.deserialize("<Response authenticationSuccessful=\"true\""));
+    }
+
 }

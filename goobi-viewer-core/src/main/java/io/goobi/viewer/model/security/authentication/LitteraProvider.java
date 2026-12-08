@@ -33,11 +33,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import com.fasterxml.jackson.core.JsonParseException;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.dataformat.xml.XmlMapper;
+import org.jdom2.Element;
+import org.jdom2.JDOMException;
 
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.XmlTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.authentication.model.LitteraAuthenticationResponse;
@@ -61,6 +61,7 @@ public class LitteraProvider extends HttpAuthenticationProvider {
     protected static final String TYPE_USER_PASSWORD = "userPassword";
     private static final String QUERY_PARAMETER_ID = "id";
     private static final String QUERY_PARAMETER_PW = "pw";
+    private static final String RESPONSE_FLAG = "authenticationSuccessful";
 
     /**
      * Creates a new LitteraProvider instance.
@@ -112,14 +113,29 @@ public class LitteraProvider extends HttpAuthenticationProvider {
     }
 
     /**
+     * Parses the Littera XML response; the success flag is read from the root attribute or, failing that, from a child element of the same name.
+     *
      * @param xml XML response string from Littera authentication endpoint
      * @return {@link LitteraAuthenticationResponse}
-     * @throws IOException
-     * @throws JsonMappingException
-     * @throws JsonParseException
+     * @throws IOException if the response is not well-formed XML
+     * @should return successful response if root attribute is true
+     * @should return unsuccessful response if root attribute is false
+     * @should read flag from child element
+     * @should return unsuccessful response if flag missing
+     * @should throw IOException if xml malformed
      */
-    private static LitteraAuthenticationResponse deserialize(String xml) throws IOException {
-        return new XmlMapper().readValue(xml, LitteraAuthenticationResponse.class);
+    static LitteraAuthenticationResponse deserialize(String xml) throws IOException {
+        Element root;
+        try {
+            root = XmlTools.getDocumentFromString(xml, null).getRootElement();
+        } catch (JDOMException e) {
+            throw new IOException("Malformed Littera authentication response", e);
+        }
+        String flag = root.getAttributeValue(RESPONSE_FLAG);
+        if (flag == null) {
+            flag = root.getChildTextTrim(RESPONSE_FLAG);
+        }
+        return new LitteraAuthenticationResponse(Boolean.parseBoolean(flag));
     }
 
     /**
