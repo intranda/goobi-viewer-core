@@ -303,13 +303,20 @@
 				</executions>
 			</plugin>
 			<plugin>
+				<groupId>org.cyclonedx</groupId>
+				<artifactId>cyclonedx-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
 				<groupId>org.owasp</groupId>
 				<artifactId>dependency-check-maven</artifactId>
 				<configuration>
-					<!--failBuildOnCVSS>5.0</failBuildOnCVSS-->
+					<failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
 					<skipProvidedScope>true</skipProvidedScope>
 					<assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
-					<knownExploitedEnabled>false</knownExploitedEnabled>
+					<knownExploitedEnabled>true</knownExploitedEnabled>
+					<!-- CISA's own GitHub copy of the Known Exploited Vulnerabilities catalog: the default
+						 cisa.gov feed URL answers the plugin with 403 Forbidden, which aborts the analysis. -->
+					<knownExploitedUrl>https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json</knownExploitedUrl>
 					<!-- Kept in sync with the core module's configuration. The connector has no
 						 package.json of its own, so this is a no-op here, but a divergent value
 						 would suggest the npm analysis is deliberately handled differently. -->

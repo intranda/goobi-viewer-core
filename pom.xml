@@ -41,6 +41,12 @@
 		<maven.compiler.release>21</maven.compiler.release>
 		<skipTests>true</skipTests>
 		<skipDependencyCheck>true</skipDependencyCheck>
+		<!-- CVSS score at or above which dependency-check fails the build. 11 is above the CVSS maximum
+			 of 10, so a plain build never fails on findings; Jenkins overrides it via -DfailBuildOnCVSS
+			 depending on the cvssGate stage in the Jenkinsfile. -->
+		<failBuildOnCVSS>11</failBuildOnCVSS>
+		<!-- Set to true to skip writing target/bom.json (CycloneDX SBOM) in core and connector -->
+		<skipSbom>false</skipSbom>
 		<checkstyle.skip>true</checkstyle.skip>
 		<checkstyle.max.violations>0</checkstyle.max.violations>
 		<maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
@@ -85,6 +91,7 @@
 		<buildnumber-maven-plugin.version>3.3.1</buildnumber-maven-plugin.version>
 		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
 		<versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
+		<cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
 		<dependency-check-maven.version>12.2.2</dependency-check-maven.version>
 		<flatten-maven-plugin.version>1.8.0</flatten-maven-plugin.version>
 
@@ -333,6 +340,35 @@
 					<artifactId>dependency-check-maven</artifactId>
 					<version>${dependency-check-maven.version}</version>
 				</plugin>
+				<!-- SBOM of the shipped Java dependencies as target/bom.json. Only compile and runtime scope:
+					 test, provided (servlet container) and system dependencies are not part of the delivery.
+					 Not attached, so it is neither installed nor deployed; Jenkins archives it. -->
+				<plugin>
+					<groupId>org.cyclonedx</groupId>
+					<artifactId>cyclonedx-maven-plugin</artifactId>
+					<version>${cyclonedx-maven-plugin.version}</version>
+					<executions>
+						<execution>
+							<phase>package</phase>
+							<goals>
+								<goal>makeBom</goal>
+							</goals>
+						</execution>
+					</executions>
+					<configuration>
+						<projectType>library</projectType>
+						<schemaVersion>1.6</schemaVersion>
+						<outputFormat>json</outputFormat>
+						<outputName>bom</outputName>
+						<includeCompileScope>true</includeCompileScope>
+						<includeRuntimeScope>true</includeRuntimeScope>
+						<includeProvidedScope>false</includeProvidedScope>
+						<includeSystemScope>false</includeSystemScope>
+						<includeTestScope>false</includeTestScope>
+						<skipAttach>true</skipAttach>
+						<skip>${skipSbom}</skip>
+					</configuration>
+				</plugin>
 			</plugins>
 		</pluginManagement>
 
@@ -387,4 +423,24 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Sonatype OSS Index credentials for dependency-check, read from the environment so they
+			 never appear on the command line. Without them the OSS Index analyzer stays disabled.
+			 Errors of the OSS Index service (outage, rejected token) only log a warning and disable
+			 the analyzer; otherwise they would fail every build, whatever the CVSS gate stage. -->
+		<profile>
+			<id>ossindex-credentials</id>
+			<activation>
+				<property>
+					<name>env.OSSINDEX_TOKEN</name>
+				</property>
+			</activation>
+			<properties>
+				<ossIndexUsername>${env.OSSINDEX_USER}</ossIndexUsername>
+				<ossIndexPassword>${env.OSSINDEX_TOKEN}</ossIndexPassword>
+				<ossIndexWarnOnlyOnRemoteErrors>true</ossIndexWarnOnlyOnRemoteErrors>
+			</properties>
+		</profile>
+	</profiles>
 </project>

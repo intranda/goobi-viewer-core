@@ -1,9 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
 
+    <!-- Every <suppress> entry starts its <notes> with one analysis line in the CycloneDX
+         vulnerability-analysis vocabulary, followed by the human-readable description:
+
+           analysis: false_positive
+               The scanner matched the wrong component or version.
+           analysis: not_affected / <justification>
+               The component is ours, but the vulnerability does not apply. Justification is one of
+               code_not_present, code_not_reachable, requires_configuration, requires_dependency,
+               requires_environment, protected_by_compiler, protected_at_runtime,
+               protected_at_perimeter, protected_by_mitigating_control.
+           analysis: exploitable / accepted until YYYY-MM-DD
+               The vulnerability applies and is accepted for a limited time. The <suppress> element
+               then also carries until="YYYY-MM-DDZ" with the same date, so the finding returns
+               automatically once the date has passed.
+
+         The line is checked by goobi-viewer-core/gulp/__tests__/dependencySuppressions.test.js,
+         which runs in the CI build. The comment above each entry keeps the full reasoning. -->
+
     <!-- CVE-2006-0197 is an X.Org vulnerability from 2006, incorrectly matched against jbibtex (a Java BibTeX parser) -->
     <suppress>
         <notes><![CDATA[
+        analysis: false_positive
         file name: jbibtex-1.0.20.jar
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.jbibtex/jbibtex@.*$</packageUrl>
@@ -15,6 +34,7 @@
          transitively via ICS. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_present
         file name: pdfbox-3.0.7.jar - path traversal in the ExtractEmbeddedFiles example, not in the library
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.apache\.pdfbox/pdfbox.*@.*$</packageUrl>
@@ -29,6 +49,7 @@
          dependencies still reports it. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_present
         file name: braces:2.3.2 - build-time only, via gulp@4/glob-watcher and via riot@3.12.0/riot-cli/chokidar
         ]]></notes>
         <packageUrl regex="true">^pkg:npm/braces@.*$</packageUrl>
@@ -39,11 +60,38 @@
          glob-watcher, gulp-cli and matchdep, and riot@3.12.0 via riot-cli/chokidar. Not deployed. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_present
         file name: micromatch:3.1.10 - build-time only, via gulp@4 and via riot@3.12.0/riot-cli/chokidar
         ]]></notes>
         <packageUrl regex="true">^pkg:npm/micromatch@.*$</packageUrl>
         <cve>CVE-2024-4067</cve>
         <vulnerabilityName>GHSA-952p-6rrq-rcjv</vulnerabilityName>
+    </suppress>
+
+    <!-- decode-uri-component 0.2.2 arrives only through build tools: gulp-sourcemaps (css/source-map-resolve)
+         and gulp@4 (glob-watcher/micromatch/snapdragon/source-map-resolve). It is not among the libraries
+         copied into the web application and node_modules is never deployed. npm audit offers no fix within
+         the current major versions of gulp and gulp-sourcemaps. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_present
+        file name: decode-uri-component:0.2.2 - build-time only, via gulp-sourcemaps and gulp@4
+        ]]></notes>
+        <packageUrl regex="true">^pkg:npm/decode-uri-component@.*$</packageUrl>
+        <vulnerabilityName>GHSA-qr28-fpjm-wq7f</vulnerabilityName>
+        <vulnerabilityName>GHSA-vcc3-ghjq-m6fr</vulnerabilityName>
+    </suppress>
+
+    <!-- glob 7.2.3 is used only by build and test tools: @stoplight/spectral-cli (OpenAPI lint), gulp@4
+         (vinyl-fs/glob-stream) and jest. The advisory concerns the glob command line, which none of them
+         calls; the package is not copied into the web application. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_present
+        file name: glob:7.2.3 - build- and test-time only, via spectral-cli, gulp@4 and jest
+        ]]></notes>
+        <packageUrl regex="true">^pkg:npm/glob@.*$</packageUrl>
+        <vulnerabilityName>GHSA-c6wh-w8c3-cv3g</vulnerabilityName>
     </suppress>
 
 
@@ -69,6 +117,7 @@
          be upgraded independently; re-evaluate all five once Solr ships a version with a fixed Jetty. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
         file name: jetty-*.jar / http2-client-10.0.26.jar - client-only usage transitive of solr-solrj, cannot be upgraded independently
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.eclipse\.jetty.*@.*$</packageUrl>
@@ -90,6 +139,7 @@
          above stays valid and would otherwise have to be redone when the match returns. -->
     <suppress>
         <notes><![CDATA[
+        analysis: false_positive
         file name: angus-activation-2.0.3.jar - JAF implementation mismatched against the angus_mail CPE, no SMTP code
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.eclipse\.angus/angus\-activation@.*$</packageUrl>
@@ -104,6 +154,7 @@
          again instead of silently inheriting this suppression. -->
     <suppress>
         <notes><![CDATA[
+        analysis: false_positive
         file name: rewrite-config-prettyfaces-10.0.2.Final.jar - embedded pom.xml references commons-beanutils 1.9.4 as metadata only, not a runtime dependency
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/commons\-beanutils/commons\-beanutils@1\.9\.4$</packageUrl>
@@ -118,6 +169,7 @@
          upgrade is evaluated again. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
         file name: leaflet:1.9.4 - bindPopup() HTML rendering, only trusted strings or DOM elements are passed
         ]]></notes>
         <packageUrl regex="true">^pkg:npm/leaflet@1\.9\.4$</packageUrl>
@@ -129,6 +181,7 @@
          Voyager story build and runs in the browser only; it can only be replaced together with Voyager. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / requires_environment
         file name: voyager-story.min.js (bundled moment.js 2.29.4) - locale path traversal is Node.js-only
         ]]></notes>
         <filePath regex="true">.*/libs/voyager/.*$</filePath>

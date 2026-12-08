@@ -1,0 +1,17 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": { "type": "application", "group": "io.goobi.viewer", "name": "viewer-core-npm", "bom-ref": "viewer-core-npm" }
+  },
+  "components": [
+    { "type": "library", "name": "leaflet", "version": "1.9.4", "bom-ref": "pkg:npm/leaflet@1.9.4", "purl": "pkg:npm/leaflet@1.9.4" },
+    { "type": "library", "name": "shared", "version": "1.0.0", "bom-ref": "shared-ref" }
+  ],
+  "dependencies": [
+    { "ref": "viewer-core-npm", "dependsOn": ["pkg:npm/leaflet@1.9.4", "shared-ref"] },
+    { "ref": "pkg:npm/leaflet@1.9.4" },
+    { "ref": "shared-ref" }
+  ]
+}

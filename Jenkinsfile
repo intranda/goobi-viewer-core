@@ -8,6 +8,16 @@ def verifyNodeLabel     = ''
 // Registry login for pulling mavenDockerImage above (not for pushing the viewer image, see the docker stage).
 def mavenImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
 def mavenImageRegistryCredId = 'jenkins-docker'
+// Vulnerability gate of the dependency-check stage:
+//   report - findings are only published, the build result is unaffected
+//   warn   - a finding with CVSS >= cvssThreshold makes the build UNSTABLE
+//   fail   - a finding with CVSS >= cvssThreshold makes the build FAIL
+// Do not raise to warn/fail before the NVD data on the agents is kept up to date.
+def cvssGate      = 'report'
+def cvssThreshold = '7.0'
+// Images of the release-sbom stage, pinned exactly so the release SBOM is reproducible.
+def sbomNodeImage = 'node:22.23.5-alpine3.25'
+def sbomCliImage  = 'cyclonedx/cyclonedx-cli:0.27.2'
 
 // Hard reset of the current workspace, including the theme submodule.
 def resetWorkspace() {
@@ -126,7 +136,8 @@ pipeline {
                 '**/target/*.war',
                 '**/target/.flattened-pom.xml',
                 '**/target/maven-archiver/**',
-                '**/target/maven-status/**'
+                '**/target/maven-status/**',
+                '**/target/bom.json'
         ].join(',')
         sh 'rm -rf m2-goobi-viewer && cp -r /var/maven/.m2/repository/io/goobi/viewer m2-goobi-viewer || true'
         stash name: 'm2-goobi-viewer', includes: 'm2-goobi-viewer/**', allowEmpty: true
@@ -233,8 +244,58 @@ pipeline {
             resetWorkspace()
             restoreM2()
             unstash 'build-output'
-            sh "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false --no-transfer-progress"
-            dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
+            script {
+              if (!(cvssGate in ['report', 'warn', 'fail'])) {
+                error("Unknown cvssGate '${cvssGate}' - expected report, warn or fail")
+              }
+              // The key is read from the environment, never passed as -DnvdApiKey, so it stays out of the log.
+              def depCheck = "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false -DnvdApiKeyEnvironmentVariable=NVD_API_KEY --no-transfer-progress"
+              // OSSINDEX_USER/OSSINDEX_TOKEN activate the ossindex-credentials profile of the parent pom.
+              withCredentials([
+                      string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY'),
+                      usernamePassword(credentialsId: 'OssindexSonatypeToken', usernameVariable: 'OSSINDEX_USER', passwordVariable: 'OSSINDEX_TOKEN')
+              ]) {
+                // First run without threshold, so every module writes its report: when the core
+                // breaches the gate, Maven skips the connector, which depends on it.
+                try {
+                  sh depCheck
+                } finally {
+                  dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
+                }
+                // Second run applies the threshold; it repeats the analysis on the cached data.
+                if (cvssGate == 'warn') {
+                  catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                    sh "${depCheck} -DfailBuildOnCVSS=${cvssThreshold}"
+                  }
+                } else if (cvssGate == 'fail') {
+                  sh "${depCheck} -DfailBuildOnCVSS=${cvssThreshold}"
+                }
+              }
+              // Freshness guard, independent of cvssGate: results on stale NVD data are not trustworthy.
+              // "Last Modified" is the newest NVD change in the local data; "Last Checked" only
+              // records the last update attempt. Exit 2: older than 7 days, exit 3: no readable timestamp.
+              def nvdAge = sh(returnStatus: true, script: '''#!/bin/bash
+                reports=$(find . -path '*/target/dependency-check-report.xml')
+                if [ -z "$reports" ]; then echo "No dependency-check report found"; exit 3; fi
+                now=$(date +%s)
+                rc=0
+                for report in $reports; do
+                  ts=$(grep -A1 '<name>NVD API Last Modified</name>' "$report" | sed -n 's:.*<timestamp>\\(.*\\)</timestamp>.*:\\1:p')
+                  if [ -z "$ts" ] || ! t=$(date -d "$ts" +%s 2>/dev/null); then
+                    echo "$report: no readable NVD timestamp"; exit 3
+                  fi
+                  age=$(( (now - t) / 86400 ))
+                  echo "$report: NVD data $age day(s) old ($ts)"
+                  if [ "$age" -gt 7 ]; then rc=2; fi
+                done
+                exit $rc
+              ''')
+              if (nvdAge == 2) {
+                unstable('NVD database older than 7 days - vulnerability results are not trustworthy')
+              } else if (nvdAge != 0) {
+                unstable('No readable NVD timestamp in the dependency-check reports - data age unknown')
+              }
+            }
           }
         }
 
@@ -272,6 +333,35 @@ pipeline {
           sh "mvn -f goobi-viewer-core/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
           sh "mvn -f goobi-viewer-connector/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
         }
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5a. RELEASE SBOM  (develop and v* tags only; merges the Maven and npm SBOMs
+    //                    of the core into one CycloneDX file and validates it)
+    // ─────────────────────────────────────────────────────────────────────────
+    stage('release-sbom') {
+      when {
+        anyOf {
+          branch 'develop'
+          tag 'v*'
+        }
+      }
+      steps {
+        prepareSharedWorkspace()
+        unstash 'build-output'
+        sh "test -s goobi-viewer-core/target/bom.json || { echo 'Maven SBOM missing - was the build run with -DskipSbom?'; exit 1; }"
+        script {
+          // Without a tag BUILD_VERSION is empty and the script takes the version from the Maven SBOM.
+          docker.image(sbomNodeImage).inside {
+            sh 'node goobi-viewer-core/gulp/sbom/releaseSbom.js --maven goobi-viewer-core/target/bom.json --npm goobi-viewer-core/src/main/sbom/bom-npm.cdx.json --version "$BUILD_VERSION" --out goobi-viewer-core/target/viewer-core-release.cdx.json'
+          }
+          docker.image(sbomCliImage).inside('--entrypoint=') {
+            sh 'cyclonedx validate --input-file goobi-viewer-core/target/viewer-core-release.cdx.json --input-version v1_6 --fail-on-errors'
+          }
+        }
+        // Stashed so that post can archive it in a build restarted from a later stage.
+        stash name: 'release-sbom', includes: 'goobi-viewer-core/target/viewer-core-release.cdx.json'
       }
     }
 
@@ -430,13 +520,19 @@ pipeline {
       // Archive from the stash instead of inside the build stage: a build restarted from a later
       // stage skips the build stage and would otherwise end up without artifacts, while the build
       // discarder removes the original build (tags keep only the latest one).
-      // Keep the main built targets (config/core/connector jars + theme-reference war); the
-      // attached test/javadoc/sources jars are still deployed to Nexus, but not archived here.
+      // Keep the main built targets (config/core/connector jars + theme-reference war) and the
+      // SBOMs; the attached test/javadoc/sources jars are still deployed to Nexus, but not archived here.
       script {
         if (currentBuild.resultIsBetterOrEqualTo('UNSTABLE')) {
           unstash 'build-output'
+          // Only develop and v* builds have a release SBOM.
+          try {
+            unstash 'release-sbom'
+          } catch (e) {
+            echo 'No release SBOM in this build'
+          }
           archiveArtifacts(
-                  artifacts: '**/target/*.jar, **/target/*.war',
+                  artifacts: '**/target/*.jar, **/target/*.war, **/target/bom.json, **/target/viewer-core-release.cdx.json, goobi-viewer-core/src/main/sbom/bom-npm.cdx.json',
                   excludes: '**/target/*-tests.jar, **/target/*-javadoc.jar, **/target/*-sources.jar',
                   fingerprint: true,
                   allowEmptyArchive: true

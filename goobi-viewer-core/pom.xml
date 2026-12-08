@@ -1353,12 +1353,19 @@
 				<artifactId>versions-maven-plugin</artifactId>
 			</plugin>
 			<plugin>
+				<groupId>org.cyclonedx</groupId>
+				<artifactId>cyclonedx-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
 				<groupId>org.owasp</groupId>
 				<artifactId>dependency-check-maven</artifactId>
                 <configuration>
-					<!--failBuildOnCVSS>5.0</failBuildOnCVSS-->
+					<failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
 					<assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
-					<knownExploitedEnabled>false</knownExploitedEnabled>
+					<knownExploitedEnabled>true</knownExploitedEnabled>
+					<!-- CISA's own GitHub copy of the Known Exploited Vulnerabilities catalog: the default
+						 cisa.gov feed URL answers the plugin with 403 Forbidden, which aborts the analysis. -->
+					<knownExploitedUrl>https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json</knownExploitedUrl>
 					<!-- Enabled on purpose: without the npm audit API the ~1500 packages from
 						 package-lock.json are only matched via CPE against the NVD, which almost
 						 never hits for npm. A comparison run found 1 npm issue with the analyzer
