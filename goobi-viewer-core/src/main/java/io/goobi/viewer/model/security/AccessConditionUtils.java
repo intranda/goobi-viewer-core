@@ -975,6 +975,7 @@ public final class AccessConditionUtils {
      * @should mark owner and all ancestors of denied page
      * @should not mark anything if all pages granted
      * @should mark top element for denied page without known owner
+     * @should mark top element of volume for denied page without known owner
      * @should mark owner and all ancestors of area on denied page
      * @should not mark owner of area on granted page
      */
@@ -982,7 +983,6 @@ public final class AccessConditionUtils {
             Predicate<Set<String>> granted) {
         Map<String, String> logIdMap = new HashMap<>();
         Map<String, String> parentMap = new HashMap<>();
-        Set<String> rootIddocs = new HashSet<>();
         for (SolrDocument doc : docstructDocs) {
             String iddoc = SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC);
             if (iddoc == null) {
@@ -992,10 +992,13 @@ public final class AccessConditionUtils {
             String parentIddoc = SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC_PARENT);
             if (StringUtils.isNotEmpty(parentIddoc)) {
                 parentMap.put(iddoc, parentIddoc);
-            } else {
-                rootIddocs.add(iddoc);
             }
         }
+        // Only parents within this record count: the top element of a volume refers to its anchor (a different record) via IDDOC_PARENT,
+        // so a root is an element without a parent in this record rather than an element without IDDOC_PARENT
+        parentMap.values().removeIf(parentIddoc -> !logIdMap.containsKey(parentIddoc));
+        Set<String> rootIddocs = new HashSet<>(logIdMap.keySet());
+        rootIddocs.removeAll(parentMap.keySet());
 
         // Owners of denied pages, plus owners of areas on denied pages (their PDF contains the image of the whole page)
         List<String> deniedOwnerIddocs = new ArrayList<>();

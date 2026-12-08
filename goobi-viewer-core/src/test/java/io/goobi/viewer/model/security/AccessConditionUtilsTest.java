@@ -2014,6 +2014,22 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
+     * @verifies mark top element of volume for denied page without known owner
+     */
+    @Test
+    void collectLogIdsWithDeniedPages_shouldMarkTopElementOfVolumeForDeniedPageWithoutKnownOwner() {
+        // The top element of a volume has an IDDOC_PARENT that refers to its anchor, which is not part of the record
+        List<SolrDocument> docstructDocs = List.of(createDocstructDoc("1", "anchor", "LOG_0000"), createDocstructDoc("2", "1", "LOG_0001"));
+        List<SolrDocument> pageDocs = List.of(createPageDoc(null, "restricted"), createPageDoc("999", "restricted"));
+
+        Set<String> result =
+                AccessConditionUtils.collectLogIdsWithDeniedPages(pageDocs, docstructDocs, List.of(), c -> !c.contains("restricted"));
+        assertEquals(Set.of("LOG_0000"), result);
+        assertFalse(AccessConditionUtils.isAllPagesGranted(result, null));
+    }
+
+    /**
+     * @see AccessConditionUtils#collectLogIdsWithDeniedPages(List, List, List, java.util.function.Predicate)
      * @verifies mark owner and all ancestors of area on denied page
      */
     @Test
