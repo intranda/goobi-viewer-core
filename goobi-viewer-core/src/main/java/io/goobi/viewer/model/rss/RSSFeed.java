@@ -86,7 +86,7 @@ public final class RSSFeed {
 
     /** Constant <code>FIELDS</code>. */
     private static final String[] FIELDS = { SolrConstants.ACCESSCONDITION, SolrConstants.DATECREATED, SolrConstants.FILENAME, SolrConstants.FULLTEXT,
-            SolrConstants.IDDOC, SolrConstants.LABEL, SolrConstants.TITLE, SolrConstants.DOCSTRCT, SolrConstants.DOCTYPE, SolrConstants.IDDOC_PARENT,
+            SolrConstants.IDDOC, SolrConstants.LABEL, SolrConstants.TITLE, SolrConstants.DOCSTRCT, SolrConstants.DOCTYPE, SolrConstants.IDDOC_OWNER,
             SolrConstants.PI_PARENT, SolrConstants.ISANCHOR, SolrConstants.ISWORK, SolrConstants.LOGID, SolrConstants.MIMETYPE,
             SolrConstants.PERSON_ONEFIELD, SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.PLACEPUBLISH,
             SolrConstants.PUBLISHER, SolrConstants.THUMBNAIL, SolrConstants.THUMBPAGENO, SolrConstants.URN, SolrConstants.YEARPUBLISH,
@@ -226,15 +226,7 @@ public final class RSSFeed {
                 }
                 if (page) {
                     // Find page owner docstruct to extract its metadata
-                    List<SolrDocument> ownerDocs = DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(new StringBuilder(SolrConstants.IDDOC).append(':')
-                                    .append(doc.getFieldValue(SolrConstants.IDDOC_PARENT))
-                                    .toString(), 0, 1, null, null, Arrays.asList(FIELDS))
-                            .getResults();
-                    if (!ownerDocs.isEmpty()) {
-                        ownerDoc = ownerDocs.get(0);
-                    }
+                    ownerDoc = findOwnerDoc(doc);
                 }
             }
 
@@ -442,6 +434,40 @@ public final class RSSFeed {
      * @param doc Solr document to extract the representative page number from
      * @return Representative page number, if found in doc; otherwise 1
      */
+    /**
+     * Loads the structure element document that owns the given page document.
+     *
+     * @param pageDoc page document
+     * @return Owner structure element document; null if the page has no owner or the owner was not found
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     */
+    private static SolrDocument findOwnerDoc(SolrDocument pageDoc) throws PresentationException, IndexUnreachableException {
+        String query = buildOwnerQuery(pageDoc);
+        if (query == null) {
+            return null;
+        }
+        List<SolrDocument> ownerDocs = DataManager.getInstance().getSearchIndex().search(query, 0, 1, null, null, Arrays.asList(FIELDS)).getResults();
+        return ownerDocs.isEmpty() ? null : ownerDocs.get(0);
+    }
+
+    /**
+     * Builds the query for the structure element document that owns the given page document. Pages reference their owner via IDDOC_OWNER;
+     * IDDOC_PARENT only exists on structure element documents.
+     *
+     * @param pageDoc page document
+     * @return Solr query for the owner structure element document; null if the page has no IDDOC_OWNER
+     * @should build query from IDDOC_OWNER
+     * @should return null if page has no owner
+     */
+    static String buildOwnerQuery(SolrDocument pageDoc) {
+        String ownerIddoc = SolrTools.getSingleFieldStringValue(pageDoc, SolrConstants.IDDOC_OWNER);
+        if (StringUtils.isBlank(ownerIddoc)) {
+            return null;
+        }
+        return SolrConstants.IDDOC + ":\"" + ownerIddoc + '"';
+    }
+
     private static int getRepresentativePageNumber(SolrDocument doc) {
         if (doc.containsKey(SolrConstants.THUMBPAGENO)) {
             Integer pageNo = SolrTools.getSingleFieldIntegerValue(doc, SolrConstants.THUMBPAGENO);
@@ -541,15 +567,7 @@ public final class RSSFeed {
                 }
                 if (page) {
                     // Find page owner docstruct to extract its metadata
-                    List<SolrDocument> ownerDocs = DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(new StringBuilder(SolrConstants.IDDOC).append(':')
-                                    .append(doc.getFieldValue(SolrConstants.IDDOC_PARENT))
-                                    .toString(), 0, 1, null, null, Arrays.asList(FIELDS))
-                            .getResults();
-                    if (!ownerDocs.isEmpty()) {
-                        ownerDoc = ownerDocs.get(0);
-                    }
+                    ownerDoc = findOwnerDoc(doc);
                 }
             }
 
