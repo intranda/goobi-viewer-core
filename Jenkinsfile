@@ -257,8 +257,12 @@ pipeline {
               ]) {
                 // First run without threshold, so every module writes its report: when the core
                 // breaches the gate, Maven skips the connector, which depends on it.
+                // Its output is also kept in a file for the OSS Index check below.
                 try {
-                  sh depCheck
+                  sh """#!/bin/bash
+                    set -o pipefail
+                    ${depCheck} 2>&1 | tee dependency-check-run.log
+                  """
                 } finally {
                   dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
                 }
@@ -294,6 +298,17 @@ pipeline {
                 unstable('NVD database older than 7 days - vulnerability results are not trustworthy')
               } else if (nvdAge != 0) {
                 unstable('No readable NVD timestamp in the dependency-check reports - data age unknown')
+              }
+              // OSS Index errors only log a warning (see the ossindex-credentials profile), so a rejected or
+              // expired token would silently drop most findings. The analyzer reports being switched off as
+              // "... disabled due to missing credentials" or "... invalid credentials, disabling the analyzer".
+              def ossIndex = sh(returnStatus: true, script: '''#!/bin/bash
+                if [ ! -f dependency-check-run.log ]; then echo "No dependency-check output to check"; exit 3; fi
+                if grep -E 'OSS Index.*disabl|\\(Sonatype OSS Index Analyzer\\)' dependency-check-run.log; then exit 2; fi
+                exit 0
+              ''')
+              if (ossIndex != 0) {
+                unstable('Sonatype OSS Index analyzer was disabled or failed - its findings are missing from the report')
               }
             }
           }
