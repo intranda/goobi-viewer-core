@@ -271,11 +271,7 @@ public class MessageQueueManager {
             return false;
         }
         try {
-            // ActiveMQ 6.2.5+ rejects file:// URIs as "remote-file" in its XBean loader (default allowed protocols: "file,classpath").
-            // Pass the absolute path directly as the xbean scheme-specific-part; the URI(scheme, ssp, fragment) constructor
-            // handles any necessary character encoding, and Spring resolves it to a local FileSystemResource.
-            URI xbeanUri = new URI("xbean", this.config.getConfigFilePath().toAbsolutePath().toString(), null);
-            broker = BrokerFactory.createBroker(xbeanUri.toString(), false);
+            broker = createBroker(this.config);
             broker.setUseJmx(true);
             broker.start();
 
@@ -710,4 +706,21 @@ public class MessageQueueManager {
         return "JMSType='" + escaped + "'";
     }
 
+    /**
+     * Creates the embedded broker described by the given configuration, without starting it.
+     *
+     * @param config ActiveMQ configuration
+     * @return configured broker
+     * @throws Exception if the broker cannot be created; BrokerFactory declares no narrower type
+     * @should configure broker from viewer configuration
+     * @should configure broker from test configuration
+     * @should enforce authentication queue permissions and scheduled delivery
+     */
+    static BrokerService createBroker(ActiveMQConfig config) throws Exception {
+        // ActiveMQ 6.2.5+ rejects file:// URIs as "remote-file" in its XBean loader (default allowed protocols: "file,classpath").
+        // Pass the absolute path directly as the xbean scheme-specific-part; the URI(scheme, ssp, fragment) constructor
+        // handles any necessary character encoding, and Spring resolves it to a local FileSystemResource.
+        URI xbeanUri = new URI("xbean", config.getConfigFilePath().toAbsolutePath().toString(), null);
+        return BrokerFactory.createBroker(xbeanUri.toString(), false);
+    }
 }
