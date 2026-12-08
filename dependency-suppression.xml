@@ -10,13 +10,14 @@
         <cve>CVE-2006-0197</cve>
     </suppress>
 
-    <!-- CVE-2026-23907 and CVE-2026-33929 only affect the ExtractEmbeddedFiles example program, not the PDFBox library itself -->
+    <!-- CVE-2026-33929 only affects the ExtractEmbeddedFiles example program, not the PDFBox library itself.
+         The NVD matches it against the library CPE anyway (fixed in 3.0.8). PDFBox reaches the tree
+         transitively via ICS. -->
     <suppress>
         <notes><![CDATA[
-        file name: pdfbox-3.0.7.jar / pdfbox-io-3.0.7.jar
+        file name: pdfbox-3.0.7.jar - path traversal in the ExtractEmbeddedFiles example, not in the library
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.apache\.pdfbox/pdfbox.*@.*$</packageUrl>
-        <cve>CVE-2026-23907</cve>
         <cve>CVE-2026-33929</cve>
     </suppress>
 
@@ -109,15 +110,29 @@
         <cve>CVE-2025-48734</cve>
     </suppress>
 
-    <!-- CVE-2026-44825 is hardcoded credentials in the "bin/solr auth enable" setup CLI script of the
-         Solr server distribution. goobi-viewer only consumes solr-api/solr-solrj as a Java client
-         library against an externally run Solr server; it never ships or invokes bin/solr. -->
+    <!-- CVE-2025-69993: Leaflet's bindPopup() renders string content as HTML, by design and in every
+         version up to 1.9.4; there is no fixed 1.x release. The viewer calls bindPopup() in two places,
+         neither passes record data as a string: viewerJS.leaflet.js passes a configured message text,
+         viewerJS.geoMap.featureGroup.js passes a DOM element built by createPopup(). Whatever reaches
+         that element is the viewer's own escaping concern, not Leaflet's. Pinned to 1.9.4 so that an
+         upgrade is evaluated again. -->
     <suppress>
         <notes><![CDATA[
-        file name: solr-api-9.10.1.jar / solr-solrj-zookeeper-9.10.1.jar - client library only, bin/solr CLI is not part of this project
+        file name: leaflet:1.9.4 - bindPopup() HTML rendering, only trusted strings or DOM elements are passed
         ]]></notes>
-        <packageUrl regex="true">^pkg:maven/org\.apache\.solr/solr.*@.*$</packageUrl>
-        <cve>CVE-2026-44825</cve>
+        <packageUrl regex="true">^pkg:npm/leaflet@1\.9\.4$</packageUrl>
+        <cve>CVE-2025-69993</cve>
+    </suppress>
+
+    <!-- CVE-2026-17495 is a path traversal through a crafted locale name when moment loads locale files
+         via require(), which only happens under Node.js. The affected copy is bundled into the third-party
+         Voyager story build and runs in the browser only; it can only be replaced together with Voyager. -->
+    <suppress>
+        <notes><![CDATA[
+        file name: voyager-story.min.js (bundled moment.js 2.29.4) - locale path traversal is Node.js-only
+        ]]></notes>
+        <filePath regex="true">.*/libs/voyager/.*$</filePath>
+        <cve>CVE-2026-17495</cve>
     </suppress>
 
 </suppressions>
