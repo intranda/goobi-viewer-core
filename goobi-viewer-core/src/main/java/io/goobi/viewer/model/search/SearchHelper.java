@@ -150,6 +150,8 @@ public final class SearchHelper {
             " -(" + SolrConstants.DOCTYPE + ":" + AnnotationIndexFields.DOCTYPE_ANNOTATION + " -" + SolrConstants.ANNOTATION_STATUS + ":"
                     + AnnotationIndexFields.STATUS_PUBLISHED + ")";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
+    /** Placeholder for the user's filter suffix inside the nested join of precise expand queries; replaced when the search is executed. */
+    static final String PLACEHOLDER_NESTED_FILTER_SUFFIX = "_NESTED_FILTER_SUFFIX_";
     /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
     public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
@@ -3465,6 +3467,21 @@ public final class SearchHelper {
     }
 
     /**
+     * Escapes the given query for embedding inside a <code>_query_:"..."</code> string literal: backslashes first, then double quotes.
+     *
+     * @param query query to escape
+     * @return escaped query; empty string if query is null
+     * @should escape backslashes and quotation marks
+     * @should return empty string if query null
+     */
+    public static String escapeForNestedQuery(String query) {
+        if (query == null) {
+            return "";
+        }
+        return query.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
      * Creates a Solr expand query string out of advanced search query item groups.
      *
      * @param group advanced search query group containing the query items
@@ -3476,9 +3493,36 @@ public final class SearchHelper {
      * @should put item sequences with same field into common parentheses
      */
     public static String generateAdvancedExpandQuery(SearchQueryGroup group, boolean allowFuzzySearch) {
+        // Check the switch first; only ask the index for the IDDOC_OWNERS field if the group qualifies for a precise expand query
+        boolean preciseChildHitsAvailable = group != null && DataManager.getInstance().getConfiguration().isSearchAdvancedPreciseChildHits()
+                && isPreciseExpandQueryApplicable(group) && isIddocOwnersFieldAvailable();
+        return generateAdvancedExpandQuery(group, allowFuzzySearch, preciseChildHitsAvailable);
+    }
+
+    /**
+     * Creates a Solr expand query string out of advanced search query item groups.
+     *
+     * @param group advanced search query group containing the query items
+     * @param allowFuzzySearch if true, fuzzy search tokens are included in the query
+     * @param preciseChildHitsAvailable if true, groups combining full-text and metadata items get a precise expand query
+     * @return Solr expand query string
+     * @should generate precise expand query for metadata and fulltext items
+     * @should escape phrase inside nested join query
+     * @should keep not operator in precise expand query
+     * @should fall back to or operator if precise child hits unavailable
+     * @should fall back to or operator if all fields item present
+     * @should fall back to or operator if only fulltext items present
+     */
+    static String generateAdvancedExpandQuery(SearchQueryGroup group, boolean allowFuzzySearch, boolean preciseChildHitsAvailable) {
         logger.trace("generateAdvancedExpandQuery");
         if (group == null) {
             return "";
+        }
+        if (preciseChildHitsAvailable && isPreciseExpandQueryApplicable(group)) {
+            String preciseExpandQuery = generatePreciseAdvancedExpandQuery(group, allowFuzzySearch);
+            if (!preciseExpandQuery.isEmpty()) {
+                return preciseExpandQuery;
+            }
         }
         StringBuilder sbGroup = new StringBuilder();
 
@@ -3503,28 +3547,10 @@ public final class SearchHelper {
 
         //        StringBuilder sbSameFieldGroup = new StringBuilder();
         for (SearchQueryItem item : group.getQueryItems()) {
-            if (item.getField() == null) {
+            if (item.getField() == null || isSkippedInExpandQuery(item.getField())) {
                 continue;
             }
             // logger.trace("item field: {}", item.getField()); //NOSONAR Debug
-            // Skip fields that exist in all child docs (e.g. PI_TOPSTRUCT) so that searches within a record don't return every single doc.
-            // CALENDAR_DAY (YEARMONTHDAY) is also skipped: the date filter is already enforced on the parent-level search,
-            // and its generateQuery() emits an {!join from=IDDOC to=IDDOC_OWNER} sub-query that — in the OR-mode expand context
-            // used for search-in-record — matches every page of every date-matching issue, producing spurious sub-hits for
-            // pages that don't contain the actual search term.
-            switch (item.getField()) {
-                case SolrConstants.PI_TOPSTRUCT:
-                case SolrConstants.PI_ANCHOR:
-                case SolrConstants.DC:
-                case SolrConstants.DOCSTRCT:
-                case SolrConstants.BOOKMARKS:
-                case SolrConstants.CALENDAR_DAY:
-                    continue;
-                default:
-                    if (item.getField().startsWith(SolrConstants.PREFIX_GROUPID)) {
-                        continue;
-                    }
-            }
             String itemQuery = item.generateQuery(new HashSet<>(), false, allowFuzzySearch);
             //            if (item.isSameFieldGroupStart() || item.isSameFieldGroupCopy()) {
             //                // Put a group of same-field items into a single query
@@ -3568,6 +3594,186 @@ public final class SearchHelper {
         }
 
         return "";
+    }
+
+    /**
+     * Checks whether query items with the given field are left out of advanced search expand queries.
+     *
+     * @param field query item field
+     * @return true if items with the given field are not part of the expand query; false otherwise
+     */
+    private static boolean isSkippedInExpandQuery(String field) {
+        // Skip fields that exist in all child docs (e.g. PI_TOPSTRUCT) so that searches within a record don't return every single doc.
+        // CALENDAR_DAY (YEARMONTHDAY) is also skipped: the date filter is already enforced on the parent-level search,
+        // and its generateQuery() emits an {!join from=IDDOC to=IDDOC_OWNER} sub-query that — in the OR-mode expand context
+        // used for search-in-record — matches every page of every date-matching issue, producing spurious sub-hits for
+        // pages that don't contain the actual search term.
+        switch (field) {
+            case SolrConstants.PI_TOPSTRUCT:
+            case SolrConstants.PI_ANCHOR:
+            case SolrConstants.DC:
+            case SolrConstants.DOCSTRCT:
+            case SolrConstants.BOOKMARKS:
+            case SolrConstants.CALENDAR_DAY:
+                return true;
+            default:
+                return field.startsWith(SolrConstants.PREFIX_GROUPID);
+        }
+    }
+
+    /**
+     * Checks whether the given group qualifies for a precise expand query: at least one AND line on FULLTEXT, at least one AND line on
+     * another (non-hierarchical) field and no items on all fields, UGC terms or archive search terms. Items without a value are ignored.
+     *
+     * @param group advanced search query group
+     * @return true if a precise expand query can be generated for the given group; false otherwise
+     * @should return true for and metadata and and fulltext items
+     * @should return false if no metadata item
+     * @should return false if fulltext item not and
+     * @should return false if all fields item present
+     * @should ignore items without value
+     */
+    static boolean isPreciseExpandQueryApplicable(SearchQueryGroup group) {
+        boolean andFulltext = false;
+        boolean andOther = false;
+        for (SearchQueryItem item : group.getQueryItems()) {
+            if (item.getField() == null || isSkippedInExpandQuery(item.getField())
+                    || item.getLines().stream().allMatch(line -> StringUtils.isBlank(line.getValue()))) {
+                continue;
+            }
+            switch (item.getField()) {
+                case SolrConstants.UGCTERMS:
+                case SolrConstants.SEARCHTERMS_ARCHIVE:
+                case SEARCH_FILTER_ALL_FIELD:
+                    return false;
+                default:
+                    break;
+            }
+            // Hierarchical items are applied as record-level facet filters by the main query
+            if (item.isHierarchical()) {
+                continue;
+            }
+            boolean andLine = item.getLines()
+                    .stream()
+                    .anyMatch(line -> SearchItemOperator.AND == line.getOperator() && StringUtils.isNotBlank(line.getValue()));
+            if (SolrConstants.FULLTEXT.equals(item.getField())) {
+                andFulltext |= andLine;
+            } else {
+                andOther |= andLine;
+            }
+        }
+
+        return andFulltext && andOther;
+    }
+
+    /**
+     * Checks whether the index contains IDDOC_OWNERS values (cached field list), which precise expand queries depend on.
+     *
+     * @return true if the index contains the IDDOC_OWNERS field; false otherwise
+     */
+    private static boolean isIddocOwnersFieldAvailable() {
+        try {
+            if (DataManager.getInstance().getSearchIndex().getAllFieldNames().contains(SolrConstants.IDDOC_OWNERS)) {
+                return true;
+            }
+            logger.debug("Precise child hits are enabled, but the index contains no {} values.", SolrConstants.IDDOC_OWNERS);
+        } catch (IndexUnreachableException e) {
+            logger.warn("Could not check for {} field: {}", SolrConstants.IDDOC_OWNERS, e.getMessage());
+        }
+
+        return false;
+    }
+
+    /**
+     * Inserts the given filter suffix into the nested join of a precise expand query (replacing {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}), so
+     * that only structure elements the current user may list can select pages. This is done when the search is executed rather than when the
+     * expand query is generated, because expand queries are persisted with saved searches and must not contain user-specific filters.
+     *
+     * @param expandQuery expand query, possibly containing the placeholder
+     * @param filterSuffix filter suffix of the current user (access conditions etc.); may be null or empty
+     * @return expand query with the placeholder replaced by the escaped filter suffix; expandQuery unchanged if it contains no placeholder
+     * @should replace placeholder with escaped filter suffix
+     * @should remove placeholder if filter suffix empty
+     * @should return query unchanged if no placeholder
+     */
+    static String applyNestedQueryFilterSuffix(String expandQuery, String filterSuffix) {
+        if (expandQuery == null || !expandQuery.contains(PLACEHOLDER_NESTED_FILTER_SUFFIX)) {
+            return expandQuery;
+        }
+        return expandQuery.replace(PLACEHOLDER_NESTED_FILTER_SUFFIX, escapeForNestedQuery(filterSuffix));
+    }
+
+    /**
+     * Prepares the given expand query for execution: precise expand queries get the current user's filter suffix inside their nested join. If
+     * the index contains no IDDOC_OWNERS field (anymore), e.g. when a saved precise search is executed on an index with an older schema, no
+     * expand query is used (no child hits) instead of letting the search fail on an undefined field. Other expand queries are returned
+     * unchanged, without any index or session lookups.
+     *
+     * @param expandQuery raw expand query
+     * @return expand query to execute; empty string if a precise expand query cannot be executed on the current index
+     * @should return query unchanged if no placeholder
+     */
+    public static String prepareExpandQuery(String expandQuery) {
+        if (expandQuery == null || !expandQuery.contains(PLACEHOLDER_NESTED_FILTER_SUFFIX)) {
+            return expandQuery;
+        }
+        if (!isIddocOwnersFieldAvailable()) {
+            logger.warn("Precise expand query requires the {} field, which the index does not contain. Child hits will not be listed.",
+                    SolrConstants.IDDOC_OWNERS);
+            return "";
+        }
+        return applyNestedQueryFilterSuffix(expandQuery, getAllSuffixes());
+    }
+
+    /**
+     * Generates an expand query that only returns structure elements matching all items (full-text items via their SUPERFULLTEXT) and
+     * those pages matching the full-text items that belong to the page range of one of these structure elements (IDDOC_OWNERS). The nested
+     * join contains {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}, which must be replaced with the user's filter suffix before execution (see
+     * {@link #prepareExpandQuery(String)}).
+     *
+     * @param group advanced search query group
+     * @param allowFuzzySearch if true, fuzzy search tokens are included in the query
+     * @return Solr expand query string; empty string if no structure element or page clause could be generated
+     */
+    private static String generatePreciseAdvancedExpandQuery(SearchQueryGroup group, boolean allowFuzzySearch) {
+        StringBuilder sbDocstruct = new StringBuilder();
+        StringBuilder sbPage = new StringBuilder();
+        for (SearchQueryItem item : group.getQueryItems()) {
+            if (item.getField() == null || isSkippedInExpandQuery(item.getField()) || item.isHierarchical()) {
+                continue;
+            }
+            // Operators are kept as generated so that the structure element has to match all AND items
+            String docstructItemQuery = item.generateQuery(new HashSet<>(), true, allowFuzzySearch);
+            if (StringUtils.isNotEmpty(docstructItemQuery)) {
+                sbDocstruct.append(' ').append(docstructItemQuery);
+            }
+            if (SolrConstants.FULLTEXT.equals(item.getField())) {
+                String pageItemQuery = item.generateQuery(new HashSet<>(), false, allowFuzzySearch);
+                if (StringUtils.isNotEmpty(pageItemQuery)) {
+                    sbPage.append(pageItemQuery).append(' ');
+                }
+            }
+        }
+        if (sbDocstruct.isEmpty() || sbPage.isEmpty()) {
+            return "";
+        }
+
+        String docstructQuery = "+" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name() + sbDocstruct;
+        String ret = new StringBuilder(" +((").append(docstructQuery)
+                .append(") (")
+                .append(sbPage)
+                .append("+_query_:\"{!join from=")
+                .append(SolrConstants.IDDOC)
+                .append(" to=")
+                .append(SolrConstants.IDDOC_OWNERS)
+                .append('}')
+                .append(escapeForNestedQuery(docstructQuery))
+                .append(' ')
+                .append(PLACEHOLDER_NESTED_FILTER_SUFFIX)
+                .append("\"))")
+                .toString();
+        logger.trace("precise expand query generated: {}", ret);
+        return ret;
     }
 
     /**

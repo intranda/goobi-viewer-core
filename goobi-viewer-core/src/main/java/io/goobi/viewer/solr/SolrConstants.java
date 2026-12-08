@@ -157,6 +157,8 @@ public final class SolrConstants {
     public static final String IDDOC = "IDDOC";
     /** Constant <code>IDDOC_OWNER="IDDOC_OWNER"</code>. */
     public static final String IDDOC_OWNER = "IDDOC_OWNER";
+    /** Constant <code>IDDOC_OWNERS="IDDOC_OWNERS"</code>. IDDOCs of all structure elements whose page range contains a page. */
+    public static final String IDDOC_OWNERS = "IDDOC_OWNERS";
     /** Constant <code>IDDOC_PARENT="IDDOC_PARENT"</code>. */
     public static final String IDDOC_PARENT = "IDDOC_PARENT";
     /** Constant <code>IDDOC_TOPSTRUCT="IDDOC_TOPSTRUCT"</code>. */

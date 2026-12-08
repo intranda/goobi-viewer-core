@@ -624,7 +624,9 @@ public class SearchQueryItem implements Serializable {
             if (SearchHelper.SEARCH_FILTER_ALL.getField().equals(this.field)) {
                 // Search everywhere
                 if (aggregateHits) {
-                    // When doing an aggregated search, make sure to include both SUPER and regular fields (because sub-elements don't have the SUPER)
+                    // When doing an aggregated search, make sure to include both SUPER and regular fields (pages and most sub-elements
+                    // don't have the SUPER fields; sub-elements only get SUPERFULLTEXT if init.aggregateFulltextToDocstructs is enabled
+                    // in the indexer)
                     fields.add(SolrConstants.SUPERDEFAULT);
                     fields.add(SolrConstants.SUPERFULLTEXT);
                     fields.add(SolrConstants.SUPERUGCTERMS);
