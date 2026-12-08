@@ -353,7 +353,8 @@ pipeline {
 
     // ─────────────────────────────────────────────────────────────────────────
     // 5a. RELEASE SBOM  (develop and v* tags only; merges the Maven and npm SBOMs
-    //                    of the core into one CycloneDX file and validates it)
+    //                    of the core into one CycloneDX file, derives the VEX
+    //                    document from the suppressions and validates both)
     // ─────────────────────────────────────────────────────────────────────────
     stage('release-sbom') {
       when {
@@ -370,13 +371,16 @@ pipeline {
           // Without a tag BUILD_VERSION is empty and the script takes the version from the Maven SBOM.
           docker.image(sbomNodeImage).inside {
             sh 'node goobi-viewer-core/gulp/sbom/releaseSbom.js --maven goobi-viewer-core/target/bom.json --npm goobi-viewer-core/src/main/sbom/bom-npm.cdx.json --version "$BUILD_VERSION" --out goobi-viewer-core/target/viewer-core-release.cdx.json'
+            // VEX: the assessments of dependency-suppression.xml, linked to the components of this release SBOM.
+            sh 'node goobi-viewer-core/gulp/sbom/vex.js --suppressions dependency-suppression.xml --sbom goobi-viewer-core/target/viewer-core-release.cdx.json --out goobi-viewer-core/target/viewer-core-release.vex.json'
           }
           docker.image(sbomCliImage).inside('--entrypoint=') {
             sh 'cyclonedx validate --input-file goobi-viewer-core/target/viewer-core-release.cdx.json --input-version v1_6 --fail-on-errors'
+            sh 'cyclonedx validate --input-file goobi-viewer-core/target/viewer-core-release.vex.json --input-version v1_6 --fail-on-errors'
           }
         }
-        // Stashed so that post can archive it in a build restarted from a later stage.
-        stash name: 'release-sbom', includes: 'goobi-viewer-core/target/viewer-core-release.cdx.json'
+        // Stashed so that post can archive both in a build restarted from a later stage.
+        stash name: 'release-sbom', includes: 'goobi-viewer-core/target/viewer-core-release.cdx.json,goobi-viewer-core/target/viewer-core-release.vex.json'
       }
     }
 
@@ -547,7 +551,7 @@ pipeline {
             echo 'No release SBOM in this build'
           }
           archiveArtifacts(
-                  artifacts: '**/target/*.jar, **/target/*.war, **/target/bom.json, **/target/viewer-core-release.cdx.json, goobi-viewer-core/src/main/sbom/bom-npm.cdx.json',
+                  artifacts: '**/target/*.jar, **/target/*.war, **/target/bom.json, **/target/viewer-core-release.cdx.json, **/target/viewer-core-release.vex.json, goobi-viewer-core/src/main/sbom/bom-npm.cdx.json',
                   excludes: '**/target/*-tests.jar, **/target/*-javadoc.jar, **/target/*-sources.jar',
                   fingerprint: true,
                   allowEmptyArchive: true

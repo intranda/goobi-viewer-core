@@ -8,14 +8,12 @@ classifies the decision in the CycloneDX vulnerability-analysis vocabulary:
     analysis: not_affected / <justification>
     analysis: exploitable / accepted until YYYY-MM-DD   (plus until="YYYY-MM-DDZ" on <suppress>)
 
-The line makes the suppressions usable as the source of a later VEX document
+The line makes the suppressions the source of the VEX document (sbom/vex.js)
 and lets the release check tell real accepted risks from scanner noise. The
 header comment of dependency-suppression.xml documents the format for the
 people who edit it; the Jest test in __tests__ runs checkSuppressions() on the
 checked-in file, so a malformed entry fails the build.
 */
-const XML = require('pixl-xml');
-
 const STATES = ['false_positive', 'not_affected', 'exploitable'];
 
 const JUSTIFICATIONS = [
@@ -107,6 +105,9 @@ function problemOf(entry) {
  * Returns one message per faulty entry, empty when all entries are valid.
  */
 function checkSuppressions(xmlText) {
+    // Required here, not at the top: the VEX script uses parseAnalysisLine() in a
+    // container without node_modules.
+    const XML = require('pixl-xml');
     const doc = XML.parse(xmlText, { preserveAttributes: true });
     const entries = XML.alwaysArray(doc.suppress || []);
     const errors = [];
