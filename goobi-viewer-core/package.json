@@ -106,7 +106,7 @@
     "simplebar": "~6.3.0",
     "sweetalert2": "~11.26.0",
     "swiper": "~12.1.0",
-    "tinymce": "8.11.0",
+    "tinymce": "8.11.1",
     "tone": "^15.1.22",
     "verovio": "^5.6.0",
 	"@podlove/web-player": "5.13.0"
