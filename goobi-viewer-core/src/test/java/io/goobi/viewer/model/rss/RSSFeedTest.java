@@ -24,6 +24,7 @@ package io.goobi.viewer.model.rss;
 import java.util.Collections;
 import java.util.List;
 
+import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,8 @@ import com.rometools.rome.feed.synd.SyndFeed;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
 
 class RSSFeedTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -109,5 +112,36 @@ class RSSFeedTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void limitItems_shouldReturnConfiguredFeedItemsForNegativeValue() {
         Assertions.assertEquals(DataManager.getInstance().getConfiguration().getRssFeedItems(), RSSFeed.limitItems(-1));
+    }
+
+    /**
+     * @see RSSFeed#buildOwnerQuery(SolrDocument)
+     * @verifies build query from IDDOC_OWNER
+     */
+    @Test
+    void buildOwnerQuery_shouldBuildQueryFromIDDOC_OWNER() throws Exception {
+        SolrDocument pageDoc = DataManager.getInstance()
+                .getSearchIndex()
+                .getFirstDoc("+" + SolrConstants.DOCTYPE + ":" + DocType.PAGE.name() + " +" + SolrConstants.IDDOC_OWNER + ":*", null);
+        Assertions.assertNotNull(pageDoc, "test index must contain pages with an owner");
+        String ownerIddoc = (String) pageDoc.getFirstValue(SolrConstants.IDDOC_OWNER);
+
+        String query = RSSFeed.buildOwnerQuery(pageDoc);
+        Assertions.assertEquals(SolrConstants.IDDOC + ":\"" + ownerIddoc + "\"", query);
+        SolrDocument ownerDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        Assertions.assertNotNull(ownerDoc);
+        Assertions.assertEquals(DocType.DOCSTRCT.name(), ownerDoc.getFieldValue(SolrConstants.DOCTYPE));
+    }
+
+    /**
+     * @see RSSFeed#buildOwnerQuery(SolrDocument)
+     * @verifies return null if page has no owner
+     */
+    @Test
+    void buildOwnerQuery_shouldReturnNullIfPageHasNoOwner() {
+        SolrDocument pageDoc = new SolrDocument();
+        pageDoc.setField(SolrConstants.DOCTYPE, DocType.PAGE.name());
+        pageDoc.setField(SolrConstants.IDDOC_PARENT, "1");
+        Assertions.assertNull(RSSFeed.buildOwnerQuery(pageDoc));
     }
 }
