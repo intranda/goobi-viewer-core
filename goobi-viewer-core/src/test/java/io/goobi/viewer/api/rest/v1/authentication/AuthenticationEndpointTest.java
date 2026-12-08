@@ -93,6 +93,8 @@ class AuthenticationEndpointTest extends AbstractRestApiTest {
         jwksServer = new TestServlet();
         jwksServer.when(r -> "/jwks-single".equals(r.path()), MediaType.APPLICATION_JSON, jwks(jwk(KID_1, keyPair1)));
         jwksServer.when(r -> "/jwks-multi".equals(r.path()), MediaType.APPLICATION_JSON, jwks(jwk(KID_1, keyPair1), jwk(KID_2, keyPair2)));
+        jwksServer.when(r -> "/jwks-oct".equals(r.path()), MediaType.APPLICATION_JSON,
+                jwks("{\"kty\":\"oct\",\"kid\":\"" + KID_1 + "\",\"k\":\"c2VjcmV0\"}"));
     }
 
     @AfterAll
@@ -599,5 +601,14 @@ class AuthenticationEndpointTest extends AbstractRestApiTest {
     @Test
     void verifyOpenIdToken_shouldReturnNullIfKeySetCannotBeLoaded() {
         assertNull(verify(sign(validClaims().withKeyId(KID_1), keyPair1), "/missing"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if key with matching kid is not an RSA key
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfKeyWithMatchingKidIsNotAnRSAKey() {
+        assertNull(verify(sign(validClaims().withKeyId(KID_1), keyPair1), "/jwks-oct"));
     }
 }

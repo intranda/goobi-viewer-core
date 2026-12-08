@@ -22,13 +22,21 @@
 package io.goobi.viewer.api.rest.v1.authentication;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigInteger;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.security.PublicKey;
+import java.net.URL;
+import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.RSAPublicKeySpec;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,14 +47,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-import com.auth0.jwk.JwkException;
-import com.auth0.jwk.JwkProvider;
-import com.auth0.jwk.UrlJwkProvider;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
@@ -604,6 +612,7 @@ public class AuthenticationEndpoint {
      * @should return null if algorithm not RS256
      * @should return null if jwks uri null
      * @should return null if key set cannot be loaded
+     * @should return null if key with matching kid is not an RSA key
      */
     static DecodedJWT verifyOpenIdToken(String token, String jwksUri, String issuer, String clientId) {
         // logger.trace(token);
@@ -616,17 +625,19 @@ public class AuthenticationEndpoint {
         }
         RSAKeyProvider keyProvider = null;
         try {
-            final JwkProvider provider = new UrlJwkProvider(new URI(jwksUri).toURL());
+            final URL jwksUrl = new URI(jwksUri).toURL();
 
             keyProvider = new RSAKeyProvider() {
                 @Override
                 public RSAPublicKey getPublicKeyById(String kid) {
                     //Received 'kid' value might be null if it wasn't defined in the Token's header
-                    PublicKey publicKey;
                     try {
-                        publicKey = provider.get(kid).getPublicKey();
-                        return (RSAPublicKey) publicKey;
-                    } catch (JwkException e) {
+                        RSAPublicKey publicKey = findRsaPublicKey(fetchJwks(jwksUrl), kid);
+                        if (publicKey == null) {
+                            logger.error("No RSA key found in {} with kid {}", jwksUrl, kid);
+                        }
+                        return publicKey;
+                    } catch (IOException | JSONException | GeneralSecurityException | IllegalArgumentException e) {
                         logger.error(e.getMessage(), e);
                     }
                     return null;
@@ -670,6 +681,52 @@ public class AuthenticationEndpoint {
             logger.error(exception);
             return null;
         }
+    }
+
+    /**
+     * Loads the JSON Web Key Set from the given URL.
+     *
+     * @param jwksUrl URL of the JWKS endpoint
+     * @return response body
+     * @throws IOException if the key set cannot be loaded
+     */
+    private static String fetchJwks(URL jwksUrl) throws IOException {
+        URLConnection connection = jwksUrl.openConnection();
+        connection.setRequestProperty("Accept", "application/json");
+        try (InputStream in = connection.getInputStream()) {
+            return IOUtils.toString(in, StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * Selects the signing key from a JSON Web Key Set: the key whose kid matches, or the only key of the set if the token names no kid.
+     *
+     * @param jwks JSON Web Key Set
+     * @param kid key ID from the token header; may be null
+     * @return the selected key; null if no key matches or the matching key is not an RSA key
+     * @throws GeneralSecurityException if the key parameters do not form a valid RSA key
+     */
+    private static RSAPublicKey findRsaPublicKey(String jwks, String kid) throws GeneralSecurityException {
+        JSONArray keys = new JSONObject(jwks).getJSONArray("keys");
+        JSONObject match = null;
+        if (kid == null) {
+            if (keys.length() == 1) {
+                match = keys.getJSONObject(0);
+            }
+        } else {
+            for (int i = 0; i < keys.length(); i++) {
+                if (kid.equals(keys.getJSONObject(i).optString("kid", null))) {
+                    match = keys.getJSONObject(i);
+                    break;
+                }
+            }
+        }
+        if (match == null || !"RSA".equals(match.optString("kty", null))) {
+            return null;
+        }
+        BigInteger modulus = new BigInteger(1, Base64.getUrlDecoder().decode(match.getString("n")));
+        BigInteger exponent = new BigInteger(1, Base64.getUrlDecoder().decode(match.getString("e")));
+        return (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus, exponent));
     }
 
     /**
