@@ -103,6 +103,46 @@ class StructElementTest extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see StructElement#getParent()
+     * @verifies return null if parent IDDOC does not exist
+     */
+    @Test
+    void getParent_shouldReturnNullIfParentIDDOCDoesNotExist() throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC, "child-of-missing-parent");
+        doc.setField(SolrConstants.DOCTYPE, DocType.DOCSTRCT.name());
+        doc.setField(SolrConstants.IDDOC_PARENT, "1603570634117");
+        StructElement se = new StructElement("child-of-missing-parent", doc);
+
+        Assertions.assertNull(se.getParent());
+    }
+
+    /**
+     * @see StructElement#StructElement(String,SolrDocument,SolrDocument)
+     * @verifies merge PI_PARENT from docToMerge
+     */
+    @Test
+    void StructElement_shouldMergePI_PARENTFromDocToMerge() throws Exception {
+        SolrDocument volumeDoc = DataManager.getInstance()
+                .getSearchIndex()
+                .getFirstDoc("+" + SolrConstants.ISWORK + ":true +" + SolrConstants.PI_PARENT + ":*", null);
+        Assertions.assertNotNull(volumeDoc, "test index must contain volumes");
+        String parentPi = (String) volumeDoc.getFieldValue(SolrConstants.PI_PARENT);
+        // Page docs carry IDDOC_OWNER but neither PI_PARENT nor IDDOC_PARENT
+        SolrDocument pageDoc = new SolrDocument();
+        pageDoc.setField(SolrConstants.IDDOC, "page-of-volume");
+        pageDoc.setField(SolrConstants.DOCTYPE, DocType.PAGE.name());
+        pageDoc.setField(SolrConstants.IDDOC_OWNER, volumeDoc.getFieldValue(SolrConstants.IDDOC));
+
+        StructElement se = new StructElement("page-of-volume", pageDoc, volumeDoc);
+
+        Assertions.assertEquals(parentPi, se.getMetadataValue(SolrConstants.PI_PARENT));
+        StructElement parent = se.getParent();
+        Assertions.assertNotNull(parent);
+        Assertions.assertEquals(parentPi, parent.getPi());
+    }
+
+    /**
      * @verifies return true if current record is volume
      */
     @Test
