@@ -21,7 +21,6 @@
  */
 package io.goobi.viewer.controller;
 
-import java.io.BufferedInputStream;
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -69,9 +68,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.ibm.icu.text.CharsetDetector;
-import com.ibm.icu.text.CharsetMatch;
-
 import de.unigoettingen.sub.commons.util.PathConverter;
 
 /**
@@ -80,6 +76,9 @@ import de.unigoettingen.sub.commons.util.PathConverter;
 public final class FileTools {
 
     private static final Logger logger = LogManager.getLogger(FileTools.class);
+
+    /** Number of leading bytes inspected for charset detection. */
+    private static final int CHARSET_DETECTION_SAMPLE_SIZE = 8000;
 
     /** Private constructor. */
     private FileTools() {
@@ -167,11 +166,11 @@ public final class FileTools {
     }
 
     /**
-     * Uses ICU4J to determine the charset of the given InputStream. Clients are responsible for closing the input stream. Do not re-use this stream
-     * for any other operations.
+     * Determines the charset of the given InputStream from its first bytes, see {@link StringTools#getCharset(byte[])}. Clients are responsible for
+     * closing the input stream. Do not re-use this stream for any other operations.
      *
      * @param input open stream whose charset should be detected
-     * @return Detected charset name; null if not detected.
+     * @return Detected charset name
      * @throws java.io.IOException if any.
      * @should detect charset correctly
      * @should not close stream
@@ -182,16 +181,7 @@ public final class FileTools {
      * @should detect windows-1252 if C1 range bytes present
      */
     static String getCharset(InputStream input) throws IOException {
-        CharsetDetector cd = new CharsetDetector();
-        try (BufferedInputStream bis = new BufferedInputStream(input)) {
-            cd.setText(bis);
-            CharsetMatch cm = cd.detect();
-            if (cm != null) {
-                return cm.getName();
-            }
-        }
-
-        return null;
+        return StringTools.getCharset(input.readNBytes(CHARSET_DETECTION_SAMPLE_SIZE));
     }
 
     /**

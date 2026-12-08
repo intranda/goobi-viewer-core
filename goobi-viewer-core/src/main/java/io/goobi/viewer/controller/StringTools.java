@@ -30,6 +30,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
@@ -60,9 +61,6 @@ import org.apache.commons.text.similarity.FuzzyScore;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.ibm.icu.text.CharsetDetector;
-import com.ibm.icu.text.CharsetMatch;
-
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 
 /**
@@ -88,6 +86,8 @@ public final class StringTools {
     public static final String DEFAULT_ENCODING = StandardCharsets.UTF_8.name();
     /** Constant <code>DEFAULT_CHARSET="UTF-8"</code>. */
     public static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
+    /** Number of leading code unit pairs inspected to recognise UTF-16 without byte order mark. */
+    private static final int UTF16_SAMPLE_PAIRS = 30;
     /** Shared CSPRNG for security token generation. */
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -386,14 +386,98 @@ public final class StringTools {
      * @return Charset of the given input
      */
     public static String getCharset(String input) {
-        CharsetDetector cd = new CharsetDetector();
-        cd.setText(input.getBytes());
-        CharsetMatch cm = cd.detect();
-        if (cm != null) {
-            return cm.getName();
-        }
+        return getCharset(input.getBytes());
+    }
 
+    /**
+     * Determines the charset of the given bytes.
+     *
+     * <p>Byte order marks, UTF-16 without byte order mark and valid UTF-8 are recognised. Any other input is taken as single-byte Western
+     * European text: windows-1252 if it contains bytes from the C1 range 0x80-0x9F, which ISO-8859-1 leaves unassigned, otherwise ISO-8859-1.
+     *
+     * @param bytes raw bytes whose charset should be detected
+     * @return charset name
+     * @should return UTF-8 for ASCII text
+     * @should return UTF-8 if multibyte sequence truncated at end
+     * @should return UTF-8 for empty input
+     * @should detect UTF-32 by byte order mark
+     */
+    public static String getCharset(byte[] bytes) {
+        String charset = getCharsetFromByteOrderMark(bytes);
+        if (charset == null) {
+            charset = guessUtf16WithoutByteOrderMark(bytes);
+        }
+        if (charset == null && isValidUtf8(bytes)) {
+            charset = StandardCharsets.UTF_8.name();
+        }
+        if (charset == null) {
+            charset = StandardCharsets.ISO_8859_1.name();
+            for (byte b : bytes) {
+                int value = b & 0xFF;
+                if (value >= 0x80 && value <= 0x9F) {
+                    charset = "windows-1252";
+                    break;
+                }
+            }
+        }
+        return charset;
+    }
+
+    private static String getCharsetFromByteOrderMark(byte[] b) {
+        if (b.length >= 4 && b[0] == 0 && b[1] == 0 && (b[2] & 0xFF) == 0xFE && (b[3] & 0xFF) == 0xFF) {
+            return "UTF-32BE";
+        }
+        if (b.length >= 4 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE && b[2] == 0 && b[3] == 0) {
+            return "UTF-32LE";
+        }
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) {
+            return StandardCharsets.UTF_8.name();
+        }
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF) {
+            return StandardCharsets.UTF_16BE.name();
+        }
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE) {
+            return StandardCharsets.UTF_16LE.name();
+        }
         return null;
+    }
+
+    /**
+     * Recognises UTF-16 text without byte order mark by its zero high bytes, which Latin script text has in most code units.
+     */
+    private static String guessUtf16WithoutByteOrderMark(byte[] b) {
+        int pairs = Math.min(b.length / 2, UTF16_SAMPLE_PAIRS);
+        if (pairs < 2) {
+            return null;
+        }
+        int littleEndian = 0;
+        int bigEndian = 0;
+        for (int i = 0; i < pairs; i++) {
+            byte first = b[2 * i];
+            byte second = b[2 * i + 1];
+            if (first != 0 && second == 0) {
+                littleEndian++;
+            } else if (first == 0 && second != 0) {
+                bigEndian++;
+            }
+        }
+        if (littleEndian * 2 > pairs) {
+            return StandardCharsets.UTF_16LE.name();
+        }
+        if (bigEndian * 2 > pairs) {
+            return StandardCharsets.UTF_16BE.name();
+        }
+        return null;
+    }
+
+    /**
+     * Checks whether the bytes are valid UTF-8; a multibyte sequence cut off at the end counts as valid, since the input may be a sample.
+     */
+    private static boolean isValidUtf8(byte[] bytes) {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        return !decoder.decode(ByteBuffer.wrap(bytes), CharBuffer.allocate(bytes.length), false).isError();
     }
 
     /**

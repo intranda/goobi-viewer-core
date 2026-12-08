@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -576,5 +577,43 @@ class StringToolsTest {
                 StringTools.formatPdfDownloadFilename("prefix_{PI}_{LOGID}.pdf", "PPN123", null));
         assertEquals("prefix_PPN123.pdf",
                 StringTools.formatPdfDownloadFilename("prefix_{PI}_{LOGID}.pdf", "PPN123", ""));
+    }
+
+    /**
+     * @see StringTools#getCharset(byte[])
+     * @verifies return UTF-8 for ASCII text
+     */
+    @Test
+    void getCharset_shouldReturnUTF8ForASCIIText() {
+        Assertions.assertEquals("UTF-8", StringTools.getCharset("<?xml version=\"1.0\"?><mei/>".getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    /**
+     * @see StringTools#getCharset(byte[])
+     * @verifies return UTF-8 if multibyte sequence truncated at end
+     */
+    @Test
+    void getCharset_shouldReturnUTF8IfMultibyteSequenceTruncatedAtEnd() {
+        byte[] bytes = "Gr\u00F6\u00DFe \u00E4".getBytes(StandardCharsets.UTF_8);
+        Assertions.assertEquals("UTF-8", StringTools.getCharset(Arrays.copyOf(bytes, bytes.length - 1)));
+    }
+
+    /**
+     * @see StringTools#getCharset(byte[])
+     * @verifies return UTF-8 for empty input
+     */
+    @Test
+    void getCharset_shouldReturnUTF8ForEmptyInput() {
+        Assertions.assertEquals("UTF-8", StringTools.getCharset(new byte[0]));
+    }
+
+    /**
+     * @see StringTools#getCharset(byte[])
+     * @verifies detect UTF-32 by byte order mark
+     */
+    @Test
+    void getCharset_shouldDetectUTF32ByByteOrderMark() {
+        Assertions.assertEquals("UTF-32BE", StringTools.getCharset(new byte[] { 0, 0, (byte) 0xFE, (byte) 0xFF, 0, 0, 0, 0x41 }));
+        Assertions.assertEquals("UTF-32LE", StringTools.getCharset(new byte[] { (byte) 0xFF, (byte) 0xFE, 0, 0, 0x41, 0, 0, 0 }));
     }
 }

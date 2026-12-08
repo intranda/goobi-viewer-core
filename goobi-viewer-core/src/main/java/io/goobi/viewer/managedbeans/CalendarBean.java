@@ -49,8 +49,6 @@ import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
-import com.ibm.icu.text.RuleBasedNumberFormat;
-
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -1290,9 +1288,33 @@ public class CalendarBean implements Serializable {
      * @should append period for languages without own rule
      */
     public String getCenturyLabel(Integer century, Locale locale) {
-        RuleBasedNumberFormat format = new RuleBasedNumberFormat(locale, RuleBasedNumberFormat.ORDINAL);
-        return format.format(century);
+        int number = Math.abs(century);
+        // U+2212 MINUS SIGN, as in the CLDR ordinal formats
+        String digits = (century < 0 ? "\u2212" : "") + number;
+        String language = locale != null ? locale.getLanguage() : "";
+        return switch (language) {
+            case "en" -> digits + getEnglishOrdinalSuffix(number);
+            case "fr" -> digits + (number == 1 ? "er" : "e");
+            case "nl" -> digits + "e";
+            case "es" -> digits + ".\u00BA";
+            case "it", "pt" -> digits + "\u00BA";
+            case "ja" -> "\u7B2C" + digits;
+            case "ar", "he", "iw" -> digits;
+            default -> digits + ".";
+        };
+    }
 
+    private static String getEnglishOrdinalSuffix(int number) {
+        int lastTwoDigits = number % 100;
+        if (lastTwoDigits >= 11 && lastTwoDigits <= 13) {
+            return "th";
+        }
+        return switch (number % 10) {
+            case 1 -> "st";
+            case 2 -> "nd";
+            case 3 -> "rd";
+            default -> "th";
+        };
     }
 
 }
