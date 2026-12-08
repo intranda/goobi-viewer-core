@@ -250,6 +250,7 @@ pipeline {
               }
               // The key is read from the environment, never passed as -DnvdApiKey, so it stays out of the log.
               def depCheck = "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false -DnvdApiKeyEnvironmentVariable=NVD_API_KEY --no-transfer-progress"
+              def depCheckFailed = false
               // OSSINDEX_USER/OSSINDEX_TOKEN activate the ossindex-credentials profile of the parent pom.
               withCredentials([
                       string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY'),
@@ -258,22 +259,39 @@ pipeline {
                 // First run without threshold, so every module writes its report: when the core
                 // breaches the gate, Maven skips the connector, which depends on it.
                 // Its output is also kept in a file for the OSS Index check below.
+                // Without a threshold this run only fails for infrastructure reasons (typically an NVD
+                // outage while an agent without local data downloads the full database), so outside
+                // the fail gate it marks the build UNSTABLE instead of blocking deploy and release.
+                def firstRun
                 try {
-                  sh """#!/bin/bash
+                  firstRun = sh(returnStatus: true, script: """#!/bin/bash
                     set -o pipefail
                     ${depCheck} 2>&1 | tee dependency-check-run.log
-                  """
+                  """)
                 } finally {
                   dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
                 }
+                if (firstRun != 0) {
+                  depCheckFailed = true
+                  def reason = 'dependency-check could not complete (e.g. NVD unreachable) - this build has no vulnerability results'
+                  if (cvssGate == 'fail') {
+                    error(reason)
+                  }
+                  unstable(reason)
+                }
                 // Second run applies the threshold; it repeats the analysis on the cached data.
-                if (cvssGate == 'warn') {
+                if (depCheckFailed) {
+                  echo 'Skipping the threshold run and the data checks: the analysis did not complete'
+                } else if (cvssGate == 'warn') {
                   catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
                     sh "${depCheck} -DfailBuildOnCVSS=${cvssThreshold}"
                   }
                 } else if (cvssGate == 'fail') {
                   sh "${depCheck} -DfailBuildOnCVSS=${cvssThreshold}"
                 }
+              }
+              if (depCheckFailed) {
+                return
               }
               // Freshness guard, independent of cvssGate: results on stale NVD data are not trustworthy.
               // "Last Modified" is the newest NVD change in the local data; "Last Checked" only
