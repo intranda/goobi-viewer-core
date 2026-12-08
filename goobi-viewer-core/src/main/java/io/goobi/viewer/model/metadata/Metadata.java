@@ -923,6 +923,8 @@ public class Metadata implements MetadataListElement, Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @should use default value of no value found
+     * @should use anchorfield values from anchor struct element
+     * @should not fail if anchor struct element has no topstruct
      */
     public boolean populate(StructElement se, StructElement anchorSe, String ownerIddoc, List<StringPair> sortFields,
             Map<String, Set<String>> searchTerms, int truncateLength, Locale locale)
@@ -1004,7 +1006,8 @@ public class Metadata implements MetadataListElement, Serializable {
             } else if (MetadataParameterType.ANCHORFIELD.equals(param.getType())) {
                 // Use anchor value, if the parameter has the type "anchorfield"
                 if (anchorSe != null) {
-                    vals = getMetadata(anchorSe.getTopStruct().getMetadataFields(), param.getKey(), locale);
+                    // anchorSe is the anchor itself; its getTopStruct() would be null for an element that failed to load
+                    vals = getMetadata(anchorSe.getMetadataFields(), param.getKey(), locale);
                 } else {
                     // Add empty parameter if there is no anchor
                     setParamValue(0, getParams().indexOf(param), Collections.singletonList(""), null, null, null, null,

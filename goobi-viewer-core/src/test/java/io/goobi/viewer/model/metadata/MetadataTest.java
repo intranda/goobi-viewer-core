@@ -188,6 +188,54 @@ class MetadataTest extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see Metadata#populate(StructElement, StructElement, String, List, Map, int, Locale)
+     * @verifies use anchorfield values from anchor struct element
+     */
+    @Test
+    void populate_shouldUseAnchorfieldValuesFromAnchorStructElement() throws Exception {
+        SolrDocument anchorDoc = new SolrDocument();
+        anchorDoc.setField(SolrConstants.IDDOC, "anchor-iddoc");
+        anchorDoc.setField(SolrConstants.ISANCHOR, true);
+        anchorDoc.setField("MD_TITLE", "Anchor title");
+        StructElement anchorSe = new StructElement("anchor-iddoc", anchorDoc);
+        Assertions.assertTrue(anchorSe.isAnchor());
+
+        SolrDocument volumeDoc = new SolrDocument();
+        volumeDoc.setField(SolrConstants.IDDOC, "volume-iddoc");
+        volumeDoc.setField(SolrConstants.ISWORK, true);
+        StructElement se = new StructElement("volume-iddoc", volumeDoc);
+
+        Metadata metadata = new Metadata("MD_ANCHORTITLE", "",
+                Collections.singletonList(new MetadataParameter().setType(MetadataParameterType.ANCHORFIELD).setKey("MD_TITLE")));
+        Assertions.assertTrue(metadata.populate(se, anchorSe, "volume-iddoc", null, null, 0, Locale.ENGLISH));
+        assertEquals("Anchor title", metadata.getValues().get(0).getComboValueShort(0));
+    }
+
+    /**
+     * @see Metadata#populate(StructElement, StructElement, String, List, Map, int, Locale)
+     * @verifies not fail if anchor struct element has no topstruct
+     */
+    @Test
+    void populate_shouldNotFailIfAnchorStructElementHasNoTopstruct() throws Exception {
+        // Neither anchor nor work and without IDDOC_TOPSTRUCT, like an element whose Solr doc could not be loaded
+        SolrDocument anchorDoc = new SolrDocument();
+        anchorDoc.setField(SolrConstants.IDDOC, "anchor-iddoc");
+        anchorDoc.setField("MD_TITLE", "Anchor title");
+        StructElement anchorSe = new StructElement("anchor-iddoc", anchorDoc);
+        Assertions.assertNull(anchorSe.getTopStruct());
+
+        SolrDocument volumeDoc = new SolrDocument();
+        volumeDoc.setField(SolrConstants.IDDOC, "volume-iddoc");
+        volumeDoc.setField(SolrConstants.ISWORK, true);
+        StructElement se = new StructElement("volume-iddoc", volumeDoc);
+
+        Metadata metadata = new Metadata("MD_ANCHORTITLE", "",
+                Collections.singletonList(new MetadataParameter().setType(MetadataParameterType.ANCHORFIELD).setKey("MD_TITLE")));
+        Assertions.assertTrue(metadata.populate(se, anchorSe, "volume-iddoc", null, null, 0, Locale.ENGLISH));
+        assertEquals("Anchor title", metadata.getValues().get(0).getComboValueShort(0));
+    }
+
+    /**
      * @verifies resolve numvolumes param to the live member count for a group
      * @see Metadata#populate(StructElement, String, java.util.List, Locale)
      */
