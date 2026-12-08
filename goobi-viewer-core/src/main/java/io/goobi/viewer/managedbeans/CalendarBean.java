@@ -1277,6 +1277,18 @@ public class CalendarBean implements Serializable {
         return "pretty:newSearch5";
     }
 
+    /**
+     * Returns the century as an ordinal number in the given language, e.g. "18th" or "18.".
+     *
+     * @param century century number; negative for centuries before the common era
+     * @param locale language of the label
+     * @return ordinal number as string
+     * @should format English ordinals
+     * @should format French ordinals
+     * @should format ordinals for other viewer languages
+     * @should format negative centuries with minus sign
+     * @should append period for languages without own rule
+     */
     public String getCenturyLabel(Integer century, Locale locale) {
         RuleBasedNumberFormat format = new RuleBasedNumberFormat(locale, RuleBasedNumberFormat.ORDINAL);
         return format.format(century);

@@ -175,6 +175,11 @@ public final class FileTools {
      * @throws java.io.IOException if any.
      * @should detect charset correctly
      * @should not close stream
+     * @should detect UTF-8 with byte order mark
+     * @should detect UTF-16 by byte order mark
+     * @should detect UTF-16LE without byte order mark
+     * @should detect ISO-8859-1 for Latin-1 text
+     * @should detect windows-1252 if C1 range bytes present
      */
     static String getCharset(InputStream input) throws IOException {
         CharsetDetector cd = new CharsetDetector();
