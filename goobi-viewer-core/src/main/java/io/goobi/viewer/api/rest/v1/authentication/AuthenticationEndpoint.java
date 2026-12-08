@@ -591,6 +591,19 @@ public class AuthenticationEndpoint {
      * @param clientId expected audience claim value (this relying party's client ID); must be pinned inside the verifier per RFC 7519 §4.1.3 so
      *            cross-RP token replay is blocked and array-valued aud claims are handled correctly
      * @return {@link DecodedJWT}
+     * @should return decoded token if signature and claims valid
+     * @should select key by kid from several keys
+     * @should accept token without kid if key set has exactly one key
+     * @should return null for token without kid if key set has several keys
+     * @should return null if kid not in key set
+     * @should return null if signed with different key
+     * @should return null if issuer does not match
+     * @should return null if audience does not match
+     * @should return null if token expired
+     * @should return null if iat claim missing
+     * @should return null if algorithm not RS256
+     * @should return null if jwks uri null
+     * @should return null if key set cannot be loaded
      */
     static DecodedJWT verifyOpenIdToken(String token, String jwksUri, String issuer, String clientId) {
         // logger.trace(token);
