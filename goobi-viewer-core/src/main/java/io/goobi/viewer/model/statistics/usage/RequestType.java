@@ -23,8 +23,6 @@ package io.goobi.viewer.model.statistics.usage;
 
 import java.util.Arrays;
 
-import com.ibm.icu.impl.UResource.Array;
-
 /**
  * @author Florian Alpers
  *
