@@ -36,8 +36,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.goobi.viewer.TestUtils;
 import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.context.SessionScoped;
@@ -156,7 +156,7 @@ class BeanUtilsTest {
      */
     @Test
     void wouldCreateSession_shouldReturnTrueForSessionScopedBeanOutsideJsfIfRequestHasNoSession() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         assertTrue(BeanUtils.wouldCreateSession(beanWithScope(SessionScoped.class), beanManagerWithRequest(request)));
         assertNull(request.getSession(false), "the check itself must not create a session");
     }
@@ -167,7 +167,7 @@ class BeanUtilsTest {
      */
     @Test
     void wouldCreateSession_shouldReturnFalseIfRequestHasSession() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         request.getSession(true);
         assertFalse(BeanUtils.wouldCreateSession(beanWithScope(SessionScoped.class), beanManagerWithRequest(request)));
     }
@@ -178,7 +178,7 @@ class BeanUtilsTest {
      */
     @Test
     void wouldCreateSession_shouldReturnFalseForBeanThatIsNotSessionScoped() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         assertFalse(BeanUtils.wouldCreateSession(beanWithScope(RequestScoped.class), beanManagerWithRequest(request)));
     }
 
@@ -188,7 +188,7 @@ class BeanUtilsTest {
      */
     @Test
     void wouldCreateSession_shouldReturnFalseInJsfContext() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         try (MockedStatic<FacesContext> fc = Mockito.mockStatic(FacesContext.class)) {
             fc.when(FacesContext::getCurrentInstance).thenReturn(Mockito.mock(FacesContext.class));
             assertFalse(BeanUtils.wouldCreateSession(beanWithScope(SessionScoped.class), beanManagerWithRequest(request)));
@@ -212,7 +212,7 @@ class BeanUtilsTest {
      */
     @Test
     void getRequestFromCdi_shouldReturnCurrentRequestFromCdi() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         assertSame(request, BeanUtils.getRequestFromCdi(beanManagerWithRequest(request)));
         assertNull(request.getSession(false));
     }

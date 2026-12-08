@@ -26,14 +26,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
@@ -46,13 +44,12 @@ class PpnResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void doGet_shouldReturn400IfRecordIdentifierMissing() throws Exception {
 
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         PpnResolver resolver = new PpnResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
-        Assertions.assertEquals(PpnResolver.ERRTXT_NO_ARGUMENT + PpnResolver.REQUEST_PARAM_NAME, response.getErrorMessage());
+        Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, PpnResolver.ERRTXT_NO_ARGUMENT + PpnResolver.REQUEST_PARAM_NAME);
     }
 
     /**
@@ -60,14 +57,13 @@ class PpnResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn404IfRecordNotFound() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", "NOTFOUND");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn("NOTFOUND");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         PpnResolver resolver = new PpnResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
-        Assertions.assertEquals(PpnResolver.ERRTXT_DOC_NOT_FOUND, response.getErrorMessage());
+        Mockito.verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, PpnResolver.ERRTXT_DOC_NOT_FOUND);
     }
 
     /**
@@ -75,14 +71,13 @@ class PpnResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn400IfRecordIdentifierBad() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", "a:b");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn("a:b");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         PpnResolver resolver = new PpnResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
-        Assertions.assertEquals(PpnResolver.ERRTXT_ILLEGAL_IDENTIFIER + ": a:b", response.getErrorMessage());
+        Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, PpnResolver.ERRTXT_ILLEGAL_IDENTIFIER + ": a:b");
 
     }
 
@@ -106,14 +101,14 @@ class PpnResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.doReturn(hits).when(indexSpy).search(ArgumentMatchers.startsWith("+" + SolrConstants.PI + ":\"TRACE_PI\""));
         DataManager.getInstance().injectSearchIndex(indexSpy);
         try {
-            MockHttpServletRequest request = new MockHttpServletRequest();
-            request.setParameter("id", "TRACE_PI");
-            MockHttpServletResponse response = new MockHttpServletResponse();
+            HttpServletRequest request = TestUtils.mockHttpServletRequest();
+            Mockito.when(request.getParameter("id")).thenReturn("TRACE_PI");
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
             PpnResolver resolver = new PpnResolver();
             resolver.doGet(request, response);
-            Assertions.assertEquals(HttpServletResponse.SC_GONE, response.getStatus());
-            Assertions.assertEquals("/error/", response.getForwardedUrl());
+            Mockito.verify(response).setStatus(HttpServletResponse.SC_GONE);
+            Mockito.verify(request.getRequestDispatcher("/error/")).forward(request, response);
         } finally {
             DataManager.getInstance().injectSearchIndex(originalIndex);
         }

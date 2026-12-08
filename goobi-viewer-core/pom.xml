@@ -145,7 +145,6 @@
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
 		<rome.version>2.1.0</rome.version>
-		<spring.version>7.1.0</spring.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<swagger.version>2.2.56</swagger.version>
 		<tomcat.version>10.1.31</tomcat.version>
@@ -710,18 +709,6 @@
 			</exclusions>
 		</dependency>
 		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-test</artifactId>
-			<version>${spring.version}</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-web</artifactId>
-			<version>${spring.version}</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
 			<groupId>org.jboss.weld.servlet</groupId>
 			<artifactId>weld-servlet-shaded</artifactId>
 			<version>${weld-servlet-shaded.version}</version>
@@ -970,8 +957,6 @@
 								<!-- angus-mail is the implementation of the jakarta.mail specification and used for sending emails -->
 								<ignoredUnusedDeclaredDependency>org.eclipse.angus:jakarta.mail</ignoredUnusedDeclaredDependency>
 
-								<!-- spring-web: MediaType class needed for some unit test -->
-								<ignoredUnusedDeclaredDependency>org.springframework:spring-web</ignoredUnusedDeclaredDependency>
 
 								<!-- junit-jupiter is used to run the tests, otherwise it will fail in maven -->
 								<ignoredUnusedDeclaredDependency>org.junit.jupiter:junit-jupiter</ignoredUnusedDeclaredDependency>

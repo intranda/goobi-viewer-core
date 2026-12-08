@@ -40,13 +40,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import de.unigoettingen.sub.commons.util.PublicHostPolicy;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.media.MediaFileName;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.imaging.MediaDeliveryHandlers.ExternalImageSource;
+import jakarta.servlet.http.HttpServletRequest;
 
 class MediaDeliveryHandlersTest extends AbstractTest {
 
@@ -75,12 +76,12 @@ class MediaDeliveryHandlersTest extends AbstractTest {
         assertFalse(MediaDeliveryHandlers.isPublicUrl("x:U005Cseite 01.jpg", config));
     }
 
-    private static MockHttpServletRequest request() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setScheme("https");
-        request.setServerName("viewer.example.org");
-        request.setServerPort(443);
-        request.setContextPath("/viewer");
+    private static HttpServletRequest request() {
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getScheme()).thenReturn("https");
+        Mockito.when(request.getServerName()).thenReturn("viewer.example.org");
+        Mockito.when(request.getServerPort()).thenReturn(443);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
         return request;
     }
 
@@ -90,7 +91,7 @@ class MediaDeliveryHandlersTest extends AbstractTest {
      */
     @Test
     void forRequest_shouldNotCreateSession() {
-        MockHttpServletRequest request = request();
+        HttpServletRequest request = request();
         MediaDeliveryHandlers handlers = MediaDeliveryHandlers.forRequest(request);
         assertNotNull(handlers.getThumbs());
         assertNotNull(handlers.getMedia());
@@ -104,7 +105,7 @@ class MediaDeliveryHandlersTest extends AbstractTest {
      */
     @Test
     void forRequest_shouldCacheInstanceInRequest() {
-        MockHttpServletRequest request = request();
+        HttpServletRequest request = request();
         assertSame(MediaDeliveryHandlers.forRequest(request), MediaDeliveryHandlers.forRequest(request));
     }
 

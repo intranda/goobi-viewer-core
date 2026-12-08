@@ -21,17 +21,31 @@
  */
 package io.goobi.viewer;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LoggerContext;
@@ -40,6 +54,7 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.mockito.Mockito;
+import org.mockito.stubbing.Answer;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -53,6 +68,112 @@ public class TestUtils {
     
     public static final String APPLICATION_ROOT_URL = "https://viewer.goobi.io/";
     public static final int NUM_ALL_SEARCH_SORTING_OPTIONS = 12;
+
+    /**
+     * Creates a session mock with a random id that stores its attributes like a servlet container session.
+     *
+     * @return Mock HttpSession
+     */
+    public static HttpSession mockHttpSession() {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        HttpSession session = Mockito.mock(HttpSession.class);
+        String id = UUID.randomUUID().toString();
+        Mockito.when(session.getId()).thenReturn(id);
+        Mockito.when(session.getAttribute(Mockito.any())).thenAnswer(i -> attributes.get(i.getArgument(0, String.class)));
+        Mockito.when(session.getAttributeNames()).thenAnswer(i -> Collections.enumeration(new ArrayList<>(attributes.keySet())));
+        Mockito.doAnswer(storeAttribute(attributes)).when(session).setAttribute(Mockito.any(), Mockito.any());
+        Mockito.doAnswer(i -> attributes.remove(i.getArgument(0, String.class))).when(session).removeAttribute(Mockito.any());
+        return session;
+    }
+
+    /**
+     * Creates a request mock for a local request to http://localhost:80 with an empty context path and English locale.
+     *
+     * <p>Like a servlet container for a plain request dispatch, the mock stores its attributes, creates a session from
+     * {@link #mockHttpSession()} on {@code getSession()} or {@code getSession(true)}, returns null from {@code getSession(false)} until then,
+     * and returns one {@link RequestDispatcher} mock per path. Parameters and further values are stubbed by the test.
+     *
+     * @return Mock HttpServletRequest
+     */
+    public static HttpServletRequest mockHttpServletRequest() {
+        return mockHttpServletRequest(null);
+    }
+
+    /**
+     * Creates a request mock like {@link #mockHttpServletRequest()} that belongs to the given existing session.
+     *
+     * @param existingSession Session of the request, or null for a request without session
+     * @return Mock HttpServletRequest
+     */
+    public static HttpServletRequest mockHttpServletRequest(HttpSession existingSession) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        AtomicReference<HttpSession> session = new AtomicReference<>(existingSession);
+        Map<String, RequestDispatcher> dispatchers = new HashMap<>();
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        Mockito.when(request.getScheme()).thenReturn("http");
+        Mockito.when(request.getServerName()).thenReturn("localhost");
+        Mockito.when(request.getServerPort()).thenReturn(80);
+        Mockito.when(request.getContextPath()).thenReturn("");
+        Mockito.when(request.getRequestURI()).thenReturn("");
+        Mockito.when(request.getRequestURL()).thenAnswer(i -> new StringBuffer("http://localhost"));
+        Mockito.when(request.getLocale()).thenReturn(Locale.ENGLISH);
+        Mockito.when(request.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+        Mockito.when(request.getRequestDispatcher(Mockito.anyString()))
+                .thenAnswer(i -> dispatchers.computeIfAbsent(i.getArgument(0), path -> Mockito.mock(RequestDispatcher.class)));
+        Mockito.when(request.getAttribute(Mockito.any())).thenAnswer(i -> attributes.get(i.getArgument(0, String.class)));
+        Mockito.when(request.getAttributeNames()).thenAnswer(i -> Collections.enumeration(new ArrayList<>(attributes.keySet())));
+        Mockito.doAnswer(storeAttribute(attributes)).when(request).setAttribute(Mockito.any(), Mockito.any());
+        Mockito.doAnswer(i -> attributes.remove(i.getArgument(0, String.class))).when(request).removeAttribute(Mockito.any());
+        Mockito.when(request.getSession()).thenAnswer(i -> session.updateAndGet(s -> s != null ? s : mockHttpSession()));
+        Mockito.when(request.getSession(Mockito.anyBoolean()))
+                .thenAnswer(i -> Boolean.TRUE.equals(i.getArgument(0)) ? request.getSession() : session.get());
+        return request;
+    }
+
+    /**
+     * Returns an answer for {@code setAttribute(name, value)} that stores the value in the given map and, as the servlet API specifies, removes the
+     * attribute for a null value.
+     */
+    private static Answer<Void> storeAttribute(Map<String, Object> attributes) {
+        return i -> {
+            if (i.getArgument(1) == null) {
+                attributes.remove(i.getArgument(0, String.class));
+            } else {
+                attributes.put(i.getArgument(0), i.getArgument(1));
+            }
+            return null;
+        };
+    }
+
+    /**
+     * Stubs {@code getOutputStream()} of the given response mock so that everything written to it is collected.
+     *
+     * @param response Mock HttpServletResponse
+     * @return Buffer holding the bytes written to the response
+     * @throws IOException never; declared by the stubbed method
+     */
+    public static ByteArrayOutputStream captureOutputStream(HttpServletResponse response) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        Mockito.when(response.getOutputStream()).thenReturn(new ServletOutputStream() {
+
+            @Override
+            public void write(int b) {
+                body.write(b);
+            }
+
+            @Override
+            public boolean isReady() {
+                return true;
+            }
+
+            @Override
+            public void setWriteListener(WriteListener writeListener) {
+                // Writes are synchronous
+            }
+        });
+        return body;
+    }
 
     /**
      * Creates a Mockito-created FacesContext with an ExternalContext, ServletContext and session map. It can then be extended by tests to return

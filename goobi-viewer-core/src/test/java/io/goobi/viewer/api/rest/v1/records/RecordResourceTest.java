@@ -56,7 +56,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
@@ -305,7 +304,8 @@ class RecordResourceTest extends AbstractRestApiTest {
     }
 
     private static RecordResource createRecordResource(String pi) throws IllegalAccessException {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("127.0.0.1");
         RecordResource resource = new RecordResource(request, pi);
         FieldUtils.writeField(resource, "servletRequest", request, true);
         return resource;

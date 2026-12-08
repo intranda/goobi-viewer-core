@@ -58,9 +58,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpSession;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.v1.records.media.RecordsFilesImageResource;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -71,6 +71,7 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import jakarta.servlet.http.HttpSession;
 
 class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -514,7 +515,7 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void resolve_shouldNotReuseCachedMediaTypeForOtherFormat() throws Exception {
-        AccessContext access = new AccessContext(new MockHttpSession(), null, IP_ADDRESS, Optional.empty());
+        AccessContext access = new AccessContext(TestUtils.mockHttpSession(), null, IP_ADDRESS, Optional.empty());
         MediaRequest ogg = mediaRequest(MediaTestRecords.AV_PI, MediaFileKind.AUDIO, MediaTestRecords.NAME_AUDIO_OGG, "ogg", access);
         assertEquals("audio/ogg", resolver.resolve(ogg).mediaType());
         // the second resolution of the same request comes from the session cache and keeps the media type
@@ -635,7 +636,7 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         Path taskFolder = Files.createDirectories(recordFolder.resolve(TASK_ID));
         Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
         MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/" + RESOURCE_NAME, Map.of(),
-                null, new AccessContext(new MockHttpSession(), null, IP_ADDRESS, Optional.empty()));
+                null, new AccessContext(TestUtils.mockHttpSession(), null, IP_ADDRESS, Optional.empty()));
         assertTrue(resolver.resolve(req).granted());
 
         // A task folder replaced by a symbolic link still contains the file, but must not be used any more
@@ -1071,7 +1072,7 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
         Path taskFolder = Files.createDirectories(downloadFolder.resolve(MediaTestRecords.OPEN_PI).resolve(TASK_ID));
         Path file = Files.writeString(taskFolder.resolve(RESOURCE_NAME), "content");
         MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.EXTERNAL_RESOURCE, TASK_ID + "/" + RESOURCE_NAME, Map.of(),
-                null, new AccessContext(new MockHttpSession(), null, IP_ADDRESS, Optional.empty()));
+                null, new AccessContext(TestUtils.mockHttpSession(), null, IP_ADDRESS, Optional.empty()));
         assertEquals(file, resolver.resolve(req).path());
 
         Files.delete(file);
@@ -1099,7 +1100,7 @@ class MediaFileResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void resolve_shouldReuseCachedResolutionForSameRequest() throws Exception {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         MediaRequest req = new MediaRequest(MediaTestRecords.OPEN_PI, MediaFileKind.PAGE_IMAGE, encode(MediaTestRecords.NAME_SPACE), Map.of(),
                 infoMethod(), new AccessContext(session, null, IP_ADDRESS, Optional.empty()));
 
