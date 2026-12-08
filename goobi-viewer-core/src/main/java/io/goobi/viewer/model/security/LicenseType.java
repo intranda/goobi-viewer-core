@@ -307,9 +307,9 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
     }
 
     /**
-     * Checks whether only Solr documents of the UGC type have the access condition upon which this license type is based.
+     * Checks whether only Solr documents of the ANNOTATION type have the access condition upon which this license type is based.
      *
-     * @return true if only UGC documents carry this license type's access condition, false otherwise
+     * @return true if only annotation documents carry this license type's access condition, false otherwise
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @should count annotation documents as ugc
@@ -334,7 +334,7 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
                                 .getHitCount(
                                         "+"
                                                 + SolrConstants.DOCTYPE
-                                                + ":(" + DocType.UGC + " " + DocType.ANNOTATION + ")"
+                                                + ":" + DocType.ANNOTATION
                                                 + " +"
                                                 + SolrConstants.ACCESSCONDITION
                                                 + ":\""

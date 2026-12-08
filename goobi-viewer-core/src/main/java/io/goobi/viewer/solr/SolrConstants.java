@@ -41,7 +41,6 @@ public final class SolrConstants {
         PAGE,
         METADATA, // grouped metadata
         EVENT, // LIDO event
-        UGC, // user-generated content
         ANNOTATION, // web annotation (file + Solr document)
         GROUP, // convolute/series
         DOWNLOAD_RESOURCE;
@@ -278,12 +277,8 @@ public final class SolrConstants {
     public static final String THUMBPAGENO = "THUMBPAGENO";
     /** Constant <code>THUMBPAGENOLABEL="THUMBPAGENOLABEL"</code>. */
     public static final String THUMBPAGENOLABEL = "THUMBPAGENOLABEL";
-    /** Constant <code>UGCCOORDS="UGCCOORDS"</code>. */
-    public static final String UGCCOORDS = "UGCCOORDS";
     /** Constant <code>UGCTERMS="UGCTERMS"</code>. */
     public static final String UGCTERMS = "UGCTERMS";
-    /** Constant <code>UGCTYPE="UGCTYPE"</code>. */
-    public static final String UGCTYPE = "UGCTYPE";
     /** Constant <code>URN="URN"</code>. */
     public static final String URN = "URN";
     /** Constant <code>WIDTH="WIDTH"</code>. */
@@ -367,9 +362,7 @@ public final class SolrConstants {
     /** Multi-valued field holding the ALTO layout-tag LABELs occurring on a page. */
     public static final String MD_LAYOUTTAG = "MD_LAYOUTTAG";
     /** Constant <code>MD_TEXT="MD_TEXT"</code>. */
-    public static final String MD_TEXT = "MD_TEXT"; //content of UGC docs
-    /** Constant <code>MD_BODY="MD_BODY"</code>. */
-    public static final String MD_BODY = "MD_BODY"; //body of UGC docs from json annotations
+    public static final String MD_TEXT = "MD_TEXT";
     /** Field containing true if a page contains a double image. */
     public static final String BOOL_DOUBLE_IMAGE = "BOOL_DOUBLE_IMAGE";
     /** Field containing true if a record has a right-to-left reading direction. */
@@ -384,8 +377,6 @@ public final class SolrConstants {
     public static final String WKT_COORDS = "WKT_COORDS";
     /** Constant <code>BOOL_WKT_COORDS="BOOL_WKT_COORDS"</code>. */
     public static final String BOOL_WKT_COORDS = "BOOL_WKT_COORDS";
-    /** Constant <code>MD_ANNOTATION_ID="MD_ANNOTATION_ID"</code>. */
-    public static final String MD_ANNOTATION_ID = "MD_ANNOTATION_ID";
     /** Constant <code>MD_WEBARCHIVE_IDENTIFIER="MD_WEBARCHIVE_IDENTIFIER"</code>. */
     public static final String MD_WEBARCHIVE_IDENTIFIER = "MD_WEBARCHIVE_IDENTIFIER";
 

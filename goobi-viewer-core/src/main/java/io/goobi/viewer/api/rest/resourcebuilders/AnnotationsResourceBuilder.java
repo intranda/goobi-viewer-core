@@ -24,21 +24,14 @@ package io.goobi.viewer.api.rest.resourcebuilders;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS;
 
 import java.net.URI;
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-import org.apache.solr.client.solrj.util.ClientUtils;
 
 import de.intranda.api.annotation.IAnnotation;
 import de.intranda.api.annotation.IAnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationCollectionBuilder;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
-import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import de.intranda.api.iiif.presentation.v2.AnnotationList;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
@@ -46,14 +39,12 @@ import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.model.annotation.AnnotationAccess;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.iiif.presentation.v3.builder.InternalAnnotationPage;
-import io.goobi.viewer.model.security.AccessConditionUtils;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
-import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -66,12 +57,10 @@ public class AnnotationsResourceBuilder {
     private final HttpServletRequest request;
     private final AnnotationConverter converter;
 
-    /** Lister for campaign annotations; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
-    private SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister = SolrAnnotationLister.campaignAnnotations().publishedOnly();
+    /** Lister for displayed (non-comment) annotations; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister = SolrAnnotationLister.displayAnnotations().publishedOnly();
     /** Lister for comments; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
     private SolrAnnotationLister<Comment> commentLister = SolrAnnotationLister.comments().publishedOnly();
-
-    private static final Logger logger = LogManager.getLogger(AnnotationsResourceBuilder.class);
 
     private static final int MAX_ANNOTATIONS_PER_PAGE = 100;
 
@@ -128,25 +117,25 @@ public class AnnotationsResourceBuilder {
         return builder.setItemsPerPage(MAX_ANNOTATIONS_PER_PAGE).buildPage(annotations, page);
     }
 
-    /**
-     * @param anno the annotation to check access for
-     * @param request the current HTTP request carrying session/user context
-     * @return true if session has access permission to given annotation; false otherwise
-     */
-    private boolean isAccessible(CrowdsourcingAnnotation anno, HttpServletRequest request) {
+    private static boolean isAccessible(CrowdsourcingAnnotation anno, HttpServletRequest request) {
+        return AnnotationAccess.isAccessible(anno, request);
+    }
 
-        if (StringUtils.isBlank(anno.getAccessCondition()) || anno.getAccessCondition().equals(SolrConstants.OPEN_ACCESS_VALUE)) {
-            return true;
-        }
-        String query = "+" + AnnotationIndexFields.IDDOC + ":"
-                + ClientUtils.escapeQueryChars(AnnotationIndexFields.iddoc(anno.getTargetPI(), anno.getAnnotationId()));
-        try {
-            return AccessConditionUtils.checkAccessPermission(Collections.singleton(anno.getAccessCondition()),
-                    IPrivilegeHolder.PRIV_VIEW_UGC, query, request).isGranted();
-        } catch (IndexUnreachableException | PresentationException | DAOException e) {
-            logger.error("Error ckecking access conditions for annotation {}: {}", anno.getAnnotationId(), e.toString());
-            return false;
-        }
+    /**
+     * @param pi persistent identifier of the record
+     * @return the published annotations of the record the request may view
+     */
+    private List<CrowdsourcingAnnotation> getAccessibleAnnotationsForWork(String pi) {
+        return AnnotationAccess.filterAccessible(annotations().getAnnotationsForWork(pi), request);
+    }
+
+    /**
+     * @param pi persistent identifier of the record
+     * @param pageNo physical page number within the record
+     * @return the published annotations of the page the request may view
+     */
+    private List<CrowdsourcingAnnotation> getAccessibleAnnotationsForTarget(String pi, Integer pageNo) {
+        return AnnotationAccess.filterAccessible(annotations().getAnnotationsForTarget(pi, pageNo), request);
     }
 
     /**
@@ -154,9 +143,11 @@ public class AnnotationsResourceBuilder {
      * @param uri base URI for the annotation collection
      * @return {@link AnnotationCollection}
      * @throws DAOException
+     * @should omit annotations the request may not view
+     * @should include restricted annotations the request may view
      */
     public AnnotationCollection getWebAnnotationCollectionForRecord(String pi, URI uri) throws DAOException {
-        long count = annotations().getAnnotationCountForWork(pi);
+        long count = getAccessibleAnnotationsForWork(pi).size();
         AnnotationCollectionBuilder builder = new AnnotationCollectionBuilder(uri, count);
         AnnotationCollection collection = builder.setItemsPerPage((int) count).buildCollection();
         if (count > 0) {
@@ -170,7 +161,7 @@ public class AnnotationsResourceBuilder {
     }
 
     public long countWebAnnotationsForRecord(String pi) throws DAOException {
-        return annotations().getAnnotationCountForWork(pi);
+        return getAccessibleAnnotationsForWork(pi).size();
     }
 
     /**
@@ -180,9 +171,11 @@ public class AnnotationsResourceBuilder {
      * @param uri base URI for the annotation collection
      * @return {@link AnnotationCollection}
      * @throws DAOException
+     * @should omit annotations the request may not view
+     * @should include restricted annotations the request may view
      */
     public AnnotationCollection getWebAnnotationCollectionForPage(String pi, Integer pageNo, URI uri) throws DAOException {
-        long count = annotations().getAnnotationCountForTarget(pi, pageNo);
+        long count = getAccessibleAnnotationsForTarget(pi, pageNo).size();
         AnnotationCollectionBuilder builder = new AnnotationCollectionBuilder(uri, count);
         AnnotationCollection collection = builder.setItemsPerPage((int) count).buildCollection();
         if (count > 0) {
@@ -196,7 +189,7 @@ public class AnnotationsResourceBuilder {
     }
 
     public long countWebAnnotationsForPage(String pi, Integer pageNo) throws DAOException {
-        return annotations().getAnnotationCountForTarget(pi, pageNo);
+        return getAccessibleAnnotationsForTarget(pi, pageNo).size();
     }
 
     /**
@@ -206,7 +199,7 @@ public class AnnotationsResourceBuilder {
      * @throws DAOException
      */
     public AnnotationList getOAnnotationListForRecord(String pi, URI uri) throws DAOException {
-        List<CrowdsourcingAnnotation> data = annotations().getAnnotationsForWork(pi);
+        List<CrowdsourcingAnnotation> data = getAccessibleAnnotationsForWork(pi);
         AnnotationList list = new AnnotationList(uri);
         data.stream().map(converter::getAsOpenAnnotation).forEach(list::addResource);
         return list;
@@ -220,7 +213,7 @@ public class AnnotationsResourceBuilder {
      * @throws DAOException
      */
     public IAnnotationCollection getOAnnotationListForPage(String pi, Integer pageNo, URI uri) throws DAOException {
-        List<CrowdsourcingAnnotation> data = annotations().getAnnotationsForTarget(pi, pageNo);
+        List<CrowdsourcingAnnotation> data = getAccessibleAnnotationsForTarget(pi, pageNo);
         AnnotationList list = new AnnotationList(uri);
         data.stream().map(converter::getAsOpenAnnotation).forEach(list::addResource);
         return list;
@@ -238,7 +231,7 @@ public class AnnotationsResourceBuilder {
         if (page == null || page < 1) {
             throw new IllegalRequestException("Page number must be at least 1");
         }
-        List<CrowdsourcingAnnotation> data = annotations().getAnnotationsForWork(pi);
+        List<CrowdsourcingAnnotation> data = getAccessibleAnnotationsForWork(pi);
         if (data.isEmpty()) {
             throw new IllegalRequestException("Page number is out of bounds");
         }
@@ -261,7 +254,7 @@ public class AnnotationsResourceBuilder {
         if (page == null || page < 1) {
             throw new IllegalRequestException("Page number must be at least 1");
         }
-        List<CrowdsourcingAnnotation> data = annotations().getAnnotationsForTarget(pi, pageNo);
+        List<CrowdsourcingAnnotation> data = getAccessibleAnnotationsForTarget(pi, pageNo);
         if (data.isEmpty()) {
             throw new IllegalRequestException("Page number is out of bounds");
         }
@@ -414,7 +407,7 @@ public class AnnotationsResourceBuilder {
         return page;
     }
 
-    private SolrAnnotationLister<CrowdsourcingAnnotation> annotations() {
+    SolrAnnotationLister<CrowdsourcingAnnotation> annotations() {
         return campaignAnnotationLister.publishedOnly();
     }
 

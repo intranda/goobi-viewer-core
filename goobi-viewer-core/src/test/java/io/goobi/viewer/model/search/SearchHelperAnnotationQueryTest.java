@@ -157,7 +157,7 @@ class SearchHelperAnnotationQueryTest extends AbstractTest {
      */
     @Test
     void getQueryForAccessCondition_shouldIncludeAnnotationDoctype() {
-        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC ANNOTATION METADATA ARCHIVE)) +ACCESSCONDITION:\"foo\"",
+        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(ANNOTATION METADATA ARCHIVE)) +ACCESSCONDITION:\"foo\"",
                 SearchHelper.getQueryForAccessCondition("foo", false));
     }
 

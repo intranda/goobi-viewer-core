@@ -69,7 +69,6 @@ import io.goobi.viewer.model.security.PagePermissions;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
-import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -587,12 +586,7 @@ public class IIIFSearchBuilder {
             if (firstHitIndex < docList.size()) {
                 List<SolrDocument> filteredDocList = docList.subList(firstHitIndex, Math.min(firstHitIndex + hitsPerPage, docList.size()));
                 for (SolrDocument doc : filteredDocList) {
-                    SearchHit hit;
-                    if (isAnnotationDocument(doc)) {
-                        hit = converter.convertAnnotationToHit(searchTerms, doc);
-                    } else {
-                        hit = converter.convertUGCToHit(AbstractSearchParser.getQueryRegex(query), doc);
-                    }
+                    SearchHit hit = converter.convertAnnotationToHit(searchTerms, doc);
                     if (StringUtils.isNotBlank(hit.getMatch())) {
                         results.add(hit);
                     }
@@ -633,16 +627,7 @@ public class IIIFSearchBuilder {
     }
 
     /**
-     * 
-     * @param doc Solr document
-     * @return true if doc is of type ANNOTATION; false otherwise (UGC)
-     */
-    private static boolean isAnnotationDocument(SolrDocument doc) {
-        return AnnotationIndexFields.DOCTYPE_ANNOTATION.equals(SolrTools.getSingleFieldStringValue(doc, SolrConstants.DOCTYPE));
-    }
-
-    /**
-     * Query for the UGC documents (until phase 4) and the published ANNOTATION documents of a record containing the given (already escaped) terms.
+     * Query for the published, non-comment ANNOTATION documents of a record containing the given (already escaped) terms.
      *
      * @param pi Record identifier
      * @param escapedTerms search terms, escaped for use inside a Solr query
@@ -650,11 +635,10 @@ public class IIIFSearchBuilder {
      */
     static String getAnnotationSearchQuery(String pi, String escapedTerms) {
         return "+" + SolrConstants.PI_TOPSTRUCT + ":\"" + pi.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-                + " +((+" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name() + " +" + SolrConstants.UGCTERMS + ":(" + escapedTerms + "))"
-                // only campaign annotations; comments are found by searchComments
-                + " (" + SolrAnnotationLister.campaignAnnotationsQuery()
+                // all annotations except comments; comments are found by searchComments
+                + " " + SolrAnnotationLister.displayAnnotationsQuery()
                 + " +" + SolrConstants.ANNOTATION_STATUS + ":" + AnnotationIndexFields.STATUS_PUBLISHED
-                + " +" + SolrConstants.ANNOTATION_TEXT + ":(" + escapedTerms + ")))";
+                + " +" + SolrConstants.ANNOTATION_TEXT + ":(" + escapedTerms + ")";
     }
 
     /**

@@ -787,7 +787,7 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
                     }
                     ret = ViewerResourceBundle.getTranslation(ret, locale);
                     break;
-                case UGC, ANNOTATION:
+                case ANNOTATION:
                     // User-generated content
                     ret = DisplayUserGeneratedContent.generateUgcLabel(se);
                     ret = ViewerResourceBundle.getTranslation(ret, locale);

@@ -39,10 +39,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.solr.client.solrj.util.ClientUtils;
 
 import de.intranda.api.annotation.ITypedResource;
-import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.HtmlSanitizer;
 import io.goobi.viewer.controller.StringTools;
@@ -50,15 +48,12 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.annotation.AnnotationAccess;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent.ContentType;
-import io.goobi.viewer.model.security.AccessConditionUtils;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.PhysicalElement;
-import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrConstants.DocType;
 
 /**
  * Supplies additional content for records (such contents produced by the crowdsourcing module).
@@ -83,7 +78,7 @@ public class ContentBean implements Serializable {
      */
     private final AtomicReference<List<DisplayUserGeneratedContent>> userGeneratedContentsForDisplay = new AtomicReference<>();
 
-    /** Lister for campaign annotations; null to use {@link SolrAnnotationLister#campaignAnnotations()}. Only published annotations are read. */
+    /** Lister for displayed annotations; null to use {@link SolrAnnotationLister#displayAnnotations()}. Only published annotations are read. */
     private transient SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister;
 
     /**
@@ -170,22 +165,15 @@ public class ContentBean implements Serializable {
             logger.trace("pi is empty, cannot load");
             return;
         }
-        // Published campaign annotations plus the UGC documents of the crowdsourcing module (DOCTYPE:UGC, no duplicates)
+        // All published non-comment annotations: campaign, crowdsourcing module and external ones
         List<CrowdsourcingAnnotation> allAnnotationsForRecord = getPublishedAnnotationLister().getAnnotationsForWork(pi);
 
+        List<DisplayUserGeneratedContent> result = new ArrayList<>();
         List<DisplayUserGeneratedContent> allContent = allAnnotationsForRecord.stream()
                 .filter(a -> StringUtils.isNotBlank(a.getBody()))
                 .map(DisplayUserGeneratedContent::new)
                 .collect(Collectors.toList());
 
-        List<DisplayUserGeneratedContent> moduleContent = DataManager.getInstance()
-                .getSearchIndex()
-                .getDisplayUserGeneratedContentsForRecord(pi)
-                .stream()
-                .filter(ugc -> ugc.isCrowdsourcingModuleContent()).toList();
-        allContent.addAll(moduleContent);
-
-        List<DisplayUserGeneratedContent> result = new ArrayList<>();
         for (DisplayUserGeneratedContent ugcContent : allContent) {
             // Do not add empty comments
             if (ugcContent.isEmpty()) {
@@ -204,43 +192,26 @@ public class ContentBean implements Serializable {
     }
 
     /**
-     * Builds the query selecting the index document that carries the access condition of the given content: the annotation document (by IDDOC)
-     * for annotations, all UGC documents of the record otherwise.
+     * Builds the query selecting the annotation document (by IDDOC) that carries the access condition of the given content.
      *
      * @param content the content item to build the query for
-     * @return Solr query
+     * @return Solr query; null if the content has no pi or no id
      * @should query by iddoc for annotations
-     * @should query by topstruct and doctype ugc for ugc documents
+     * @should return null if id or pi missing
      */
     static String getAccessQuery(DisplayUserGeneratedContent content) {
-        if (content.getId() != null) {
-            return "+" + SolrConstants.IDDOC + ":" + ClientUtils.escapeQueryChars(AnnotationIndexFields.iddoc(content.getPi(), content.getId()));
-        }
-        return "+" + SolrConstants.PI_TOPSTRUCT + ":" + content.getPi() + " +" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name();
+        return AnnotationAccess.getAccessQuery(content.getPi(), content.getId());
     }
 
     /**
-     * 
+     * Checks the privilege VIEW_UGC for the access condition of the given content, see {@link AnnotationAccess}.
+     *
      * @param content the user-generated content item to check access for
      * @param request HTTP servlet request for access condition checks
      * @return true if request has access rights to content; false otherwise
      */
     public static boolean isAccessible(DisplayUserGeneratedContent content, HttpServletRequest request) {
-        if (content.getAccessCondition() != null) {
-            logger.trace("UGC access condition: {}", content.getAccessCondition());
-            String query = getAccessQuery(content);
-            try {
-                if (!AccessConditionUtils.checkAccessPermission(Collections.singleton(content.getAccessCondition()),
-                        IPrivilegeHolder.PRIV_VIEW_UGC, query, request).isGranted()) {
-                    logger.trace("User may not view UGC {}", content.getId());
-                    return false;
-                }
-            } catch (IndexUnreachableException | PresentationException | DAOException e) {
-                logger.error("Error checking permissins for {}. Deny permission. Reason: {}", content, e.toString());
-                return false;
-            }
-        }
-        return true;
+        return AnnotationAccess.isAccessible(content.getAccessCondition(), content.getPi(), content.getId(), request);
     }
 
     /**
@@ -316,16 +287,16 @@ public class ContentBean implements Serializable {
     }
 
     /**
-     * @return lister for the published campaign annotations
+     * @return lister for the published, displayable annotations
      */
     private SolrAnnotationLister<CrowdsourcingAnnotation> getPublishedAnnotationLister() {
         SolrAnnotationLister<CrowdsourcingAnnotation> lister =
-                campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.campaignAnnotations();
+                campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.displayAnnotations();
         return lister.publishedOnly();
     }
 
     /**
-     * Use the given lister for campaign annotations (for tests). Only published annotations are read from it.
+     * Use the given lister for displayed annotations (for tests). Only published annotations are read from it.
      *
      * @param campaignAnnotationLister the lister to use; null for the default
      */

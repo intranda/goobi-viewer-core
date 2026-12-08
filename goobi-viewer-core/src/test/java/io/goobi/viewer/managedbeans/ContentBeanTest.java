@@ -28,11 +28,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import de.intranda.api.annotation.wa.Dataset;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.AbstractSolrEnabledTest;
@@ -43,6 +48,8 @@ import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
+import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent.ContentType;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * @author florian
@@ -103,6 +110,50 @@ class ContentBeanTest extends AbstractDatabaseEnabledTest {
         bean.setCampaignAnnotationLister(lister);
         List<DisplayUserGeneratedContent> ugcList = bean.getUserGeneratedContentsForDisplay(PI);
         assertEquals(2, ugcList.size());
+    }
+
+    /**
+     * @verifies include module and external annotations
+     * @see ContentBean#loadUserGeneratedContentsForDisplay(String, HttpServletRequest)
+     */
+    @Test
+    void getUserGeneratedContentsForDisplay_shouldIncludeModuleAndExternalAnnotations() throws Exception {
+        Dataset dataset = new Dataset(URI.create("https://example.org/body/1"));
+        dataset.setContentType("PERSON");
+        dataset.setData("MD_LASTNAME", "Doe");
+        dataset.setData("MD_FIRSTNAME", "John");
+        CrowdsourcingAnnotation module = annotation(PI_WITHOUT_UGC, "m1", PublicationStatus.PUBLISHED);
+        module.setBody(new ObjectMapper().valueToTree(dataset).toString());
+        // external annotation: text body, no generator
+        CrowdsourcingAnnotation external = annotation(PI_WITHOUT_UGC, "e1", PublicationStatus.PUBLISHED);
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        when(published.getAnnotationsForWork(PI_WITHOUT_UGC)).thenReturn(List.of(module, external));
+        ContentBean bean = new ContentBean();
+        bean.setCampaignAnnotationLister(lister);
+
+        bean.loadUserGeneratedContentsForDisplay(PI_WITHOUT_UGC, null);
+
+        List<DisplayUserGeneratedContent> ugcList = bean.getUserGeneratedContentsForDisplay(PI_WITHOUT_UGC);
+        assertEquals(List.of("m1", "e1"), ugcList.stream().map(DisplayUserGeneratedContent::getId).toList());
+        assertEquals(List.of(ContentType.PERSON, ContentType.COMMENT), ugcList.stream().map(DisplayUserGeneratedContent::getType).toList());
+    }
+
+    /**
+     * @verifies deny module annotation with restricted index access condition
+     * @see ContentBean#isAccessible(DisplayUserGeneratedContent, HttpServletRequest)
+     */
+    @Test
+    void isAccessible_shouldDenyModuleAnnotationWithRestrictedIndexAccessCondition() {
+        DisplayUserGeneratedContent content = new DisplayUserGeneratedContent();
+        content.setPi(PI_WITHOUT_UGC);
+        content.setId("m1");
+        // access condition taken over from the index document of the page
+        content.setAccessCondition("restricted_by_page");
+        HttpServletRequest request = mock(HttpServletRequest.class);
+
+        assertFalse(ContentBean.isAccessible(content, request));
     }
 
     /**

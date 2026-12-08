@@ -392,6 +392,9 @@ public class AnnotationConverter {
                 }
                 logger.error("Error getting generator of web annotation for {}: {}", anno, e.getMessage());
             }
+        } else if (anno.getRetainedGenerator() != null) {
+            // e.g. annotations of a deleted campaign question: keep their generator
+            annotation.setGenerator(anno.getRetainedGenerator());
         }
         try {
             annotation.setBody(getBodyAsResource(anno));
@@ -472,6 +475,7 @@ public class AnnotationConverter {
      * @param pi persistent identifier of the target record
      * @param pageOrder order of the target page; null for record level annotations
      * @return {@link PersistentAnnotation}
+     * @should keep deleted campaign question generator
      */
     public PersistentAnnotation getAsPersistentAnnotation(WebAnnotation anno, String pi, Integer pageOrder) {
         URI generator = anno.getGenerator() != null ? anno.getGenerator().getId() : null;
@@ -488,7 +492,10 @@ public class AnnotationConverter {
                 logger.warn("Cannot read creator id of annotation {}: {}", anno.getId(), anno.getCreator().getId());
             }
         }
-        if (!comment && generator != null) {
+        if (AnnotationGenerators.DELETED_CAMPAIGN_QUESTION.equals(generator)) {
+            // no campaign question to refer to; the generator must survive saving (e.g. anonymization)
+            ret.setRetainedGenerator(anno.getGenerator());
+        } else if (!comment && generator != null) {
             try {
                 ret.setGeneratorId(Question.getQuestionId(generator));
             } catch (NumberFormatException e) {

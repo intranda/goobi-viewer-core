@@ -83,10 +83,10 @@ class IIIFSearchBuilderAnnotationTest {
 
         String q = query.getValue();
         Assertions.assertTrue(q.contains("+ANNOTATION_STATUS:PUBLISHED +ANNOTATION_TEXT:(hello)"), q);
-        Assertions.assertTrue(q.contains("+DOCTYPE:ANNOTATION +ANNOTATION_CAMPAIGN_ID:[* TO *]"), q);
-        Assertions.assertFalse(q.contains("ANNOTATION_GENERATOR"), q);
+        Assertions.assertTrue(q.contains("+DOCTYPE:ANNOTATION -ANNOTATION_GENERATOR:\"https://goobi.io/ns/annotation/generator/comments\""), q);
+        Assertions.assertFalse(q.contains("ANNOTATION_CAMPAIGN_ID"), q);
         Assertions.assertTrue(q.contains("+PI_TOPSTRUCT:\"PPN1\""), q);
-        Assertions.assertTrue(q.contains("+DOCTYPE:UGC +UGCTERMS:(hello)"), q);
+        Assertions.assertFalse(q.contains("UGC"), q);
     }
 
     /**
@@ -120,15 +120,25 @@ class IIIFSearchBuilderAnnotationTest {
 
     /**
      * @see IIIFSearchBuilder#searchAnnotations(String, String, int, int, jakarta.servlet.http.HttpServletRequest)
-     * @verifies restrict annotation docs to campaign generator
+     * @verifies restrict annotation docs to non-comment annotations
      */
     @Test
-    void searchAnnotations_shouldRestrictAnnotationDocsToCampaignGenerator() throws Exception {
+    void searchAnnotations_shouldRestrictAnnotationDocsToNonCommentAnnotations() throws Exception {
         ArgumentCaptor<String> query = stubSearch(new SolrDocumentList());
 
         new IIIFSearchBuilder(urls, "hello", "PPN1", null).searchAnnotations("hello", "PPN1", 0, 20, null);
 
-        Assertions.assertTrue(query.getValue().contains(SolrAnnotationLister.campaignAnnotationsQuery()), query.getValue());
+        Assertions.assertTrue(query.getValue().contains(SolrAnnotationLister.displayAnnotationsQuery()), query.getValue());
+    }
+
+    /**
+     * @see IIIFSearchBuilder#getAnnotationSearchQuery(String, String)
+     * @verifies use display query without ugc
+     */
+    @Test
+    void getAnnotationSearchQuery_shouldUseDisplayQueryWithoutUgc() {
+        Assertions.assertEquals("+PI_TOPSTRUCT:\"PPN1\" +DOCTYPE:ANNOTATION -ANNOTATION_GENERATOR:\"https://goobi.io/ns/annotation/generator/comments\""
+                + " +ANNOTATION_STATUS:PUBLISHED +ANNOTATION_TEXT:(hello)", IIIFSearchBuilder.getAnnotationSearchQuery("PPN1", "hello"));
     }
 
     /**
@@ -140,13 +150,14 @@ class IIIFSearchBuilderAnnotationTest {
         String[] inputs = { "{a}(", "{ }\"", "A{ }\" B{ }) { }) { }( { }(the", "{!join from=PI to=PI}x", "}(", "{", "a WLP0\0b", "a WLP1\0b", "a\u3000NOT\u3000b",
                 "a\u3000OR\u3000b" };
         String reference = IIIFSearchBuilder.getAnnotationSearchQuery("PPN1", "hello");
-        String prefix = reference.substring(0, reference.indexOf("UGCTERMS:(") + "UGCTERMS:(".length());
+        String prefix = reference.substring(0, reference.indexOf("ANNOTATION_TEXT:(") + "ANNOTATION_TEXT:(".length());
         for (String input : inputs) {
             String raw = IIIFSearchBuilder.getAnnotationSearchQuery("PPN1",
                     IIIFSearchBuilder.escapeSearchTerms(IIIFSearchBuilder.splitSearchTerms(input), false));
             String q = SolrTools.cleanUpQuery(raw);
             Assertions.assertTrue(q.startsWith(prefix), input + " -> " + q);
             Assertions.assertTrue(q.contains("+ANNOTATION_STATUS:PUBLISHED +ANNOTATION_TEXT:("), input + " -> " + q);
+            Assertions.assertFalse(q.contains("UGC"), input + " -> " + q);
             Assertions.assertTrue(q.contains("+PI_TOPSTRUCT:\"PPN1\""), input + " -> " + q);
             Assertions.assertEquals(0, balance(q), input + " -> " + q);
             Assertions.assertFalse(q.contains("{!"), input + " -> " + q);

@@ -678,8 +678,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document. In case the document is of
-     * type 'UGC', return the type matching {@link io.goobi.viewer.solr.SolrConstants#UGCTYPE} instead
+     * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document.
+     * Documents of type 'ANNOTATION' always yield {@link HitType#UGC}.
      *
      * @param doc Solr document to determine the hit type for
      * @return {@link HitType} for doc
@@ -689,17 +689,8 @@ public final class SearchHelper {
         String docType = (String) doc.getFieldValue(SolrConstants.DOCTYPE);
         HitType hitType = HitType.getByName(docType);
         if (DocType.ANNOTATION.name().equals(docType)) {
-            // Annotations count as user-generated content, regardless of motivation (like UGC documents)
+            // Annotations count as user-generated content, regardless of motivation
             return HitType.UGC;
-        }
-        if (DocType.UGC.name().equals(docType)) {
-            // For user-generated content hits use the metadata type for the hit type
-            String ugcType = (String) doc.getFieldValue(SolrConstants.UGCTYPE);
-            // logger.trace("ugcType: {}", ugcType); //NOSONAR Debug
-            if (StringUtils.isNotEmpty(ugcType)) {
-                // hitType = HitType.getByName(ugcType); //NOSONAR Debug
-                logger.trace("hit type found: {}", hitType);
-            }
         }
         return hitType;
     }
@@ -3448,7 +3439,7 @@ public final class SearchHelper {
         }
         StringBuilder sbGroup = new StringBuilder();
 
-        // Identify any fields that only exist in page or UGC docs and enable the page search mode
+        // Identify any fields that only exist in page or annotation docs and enable the page search mode
         boolean orMode = false;
         for (SearchQueryItem item : group.getQueryItems()) {
             if (item.getField() == null) {
@@ -4203,7 +4194,7 @@ public final class SearchHelper {
     public static String getQueryForAccessCondition(final String accessCondition, boolean escapeAccessCondition) {
         String ac = escapeAccessCondition ? BeanUtils.escapeCriticalUrlChracters(accessCondition) : accessCondition;
         return "+(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true " + SolrConstants.DOCTYPE
-                + ":(" + DocType.UGC.name() + " " + DocType.ANNOTATION.name() + " " + DocType.METADATA.name() + " " + DocType.ARCHIVE.name() + ")) +"
+                + ":(" + DocType.ANNOTATION.name() + " " + DocType.METADATA.name() + " " + DocType.ARCHIVE.name() + ")) +"
                 + SolrConstants.ACCESSCONDITION + ":\"" + ac + "\"";
     }
 

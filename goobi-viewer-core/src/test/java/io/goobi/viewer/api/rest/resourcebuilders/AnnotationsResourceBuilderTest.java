@@ -39,15 +39,20 @@ import de.intranda.api.annotation.IAnnotation;
 import de.intranda.api.annotation.wa.Motivation;
 import de.intranda.api.annotation.wa.collection.AnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
+import de.intranda.api.iiif.presentation.v2.AnnotationList;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
+import io.goobi.viewer.model.security.user.User;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * Tests for {@link AnnotationsResourceBuilder}. The listers are mocked: the base lister answers with unpublished annotations, only the lister
@@ -160,5 +165,137 @@ class AnnotationsResourceBuilderTest extends AbstractTest {
         assertEquals(List.of(urls.path(ApiUrls.ANNOTATIONS, ApiUrls.ANNOTATIONS_ANNOTATION).params("a1").build()),
                 ids(builder.getWebAnnotationPage(1).getItems()));
         assertEquals(1L, builder.getWebAnnotationCollection().getTotalItems());
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationCollectionForRecord(String, URI)
+     * @verifies list campaign module and external annotations but no comments
+     */
+    @Test
+    void getWebAnnotationCollectionForRecord_shouldListCampaignModuleAndExternalAnnotationsButNoComments() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        CrowdsourcingAnnotation campaign = init(new CrowdsourcingAnnotation(), "campaign", PublicationStatus.PUBLISHED);
+        CrowdsourcingAnnotation module = init(new CrowdsourcingAnnotation(), "module", PublicationStatus.PUBLISHED);
+        CrowdsourcingAnnotation external = init(new CrowdsourcingAnnotation(), "external", PublicationStatus.PUBLISHED);
+        when(published.getAnnotationsForWork(PI)).thenReturn(List.of(campaign, module, external));
+        when(published.getAnnotationCountForWork(PI)).thenReturn(3L);
+
+        AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, null);
+        builder.setCampaignAnnotationLister(lister);
+        AnnotationCollection collection = builder.getWebAnnotationCollectionForRecord(PI, COLLECTION_URI);
+
+        assertEquals(3L, collection.getTotalItems());
+        assertEquals(3, collection.getFirst().getItems().size());
+        // the default lister selects every annotation except comments
+        assertEquals(SolrAnnotationLister.displayAnnotationsQuery(),
+                new AnnotationsResourceBuilder(urls, null).annotations().getBaseQuery());
+    }
+
+    /** Access condition without a license type in the test database: only superusers may view annotations carrying it. */
+    private static final String RESTRICTED = "restricted_by_page";
+
+    private static HttpServletRequest anonymousRequest() {
+        // no session: anonymous user
+        return mock(HttpServletRequest.class);
+    }
+
+    private static HttpServletRequest superuserRequest() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+        User user = new User();
+        user.setId(1L);
+        user.setSuperuser(true);
+        UserBean userBean = new UserBean();
+        userBean.setUser(user);
+        when(session.getAttribute("userBean")).thenReturn(userBean);
+        return request;
+    }
+
+    /**
+     * Prepares a builder whose published lister returns an open and a restricted annotation for the record and for page 1.
+     */
+    private AnnotationsResourceBuilder builderWithOpenAndRestricted(HttpServletRequest request) {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        CrowdsourcingAnnotation open = init(new CrowdsourcingAnnotation(), "open", PublicationStatus.PUBLISHED);
+        open.setAccessCondition("OPENACCESS");
+        CrowdsourcingAnnotation restricted = init(new CrowdsourcingAnnotation(), "restricted", PublicationStatus.PUBLISHED);
+        restricted.setAccessCondition(RESTRICTED);
+        when(published.getAnnotationsForWork(PI)).thenReturn(List.of(open, restricted));
+        when(published.getAnnotationCountForWork(PI)).thenReturn(2L);
+        when(published.getAnnotationsForTarget(PI, 1)).thenReturn(List.of(open, restricted));
+        when(published.getAnnotationCountForTarget(PI, 1)).thenReturn(2L);
+        AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, request);
+        builder.setCampaignAnnotationLister(lister);
+        return builder;
+    }
+
+    private String annotationUrl(String id) {
+        return urls.path(ApiUrls.ANNOTATIONS, ApiUrls.ANNOTATIONS_ANNOTATION).params(id).build();
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationCollectionForRecord(String, URI)
+     * @verifies omit annotations the request may not view
+     */
+    @Test
+    void getWebAnnotationCollectionForRecord_shouldOmitAnnotationsTheRequestMayNotView() throws Exception {
+        AnnotationsResourceBuilder builder = builderWithOpenAndRestricted(anonymousRequest());
+
+        AnnotationCollection collection = builder.getWebAnnotationCollectionForRecord(PI, COLLECTION_URI);
+        assertEquals(1L, collection.getTotalItems());
+        assertEquals(List.of(annotationUrl("open")), ids(collection.getFirst().getItems()));
+        assertEquals(List.of(annotationUrl("open")), ids(builder.getWebAnnotationPageForRecord(PI, COLLECTION_URI, 1).getItems()));
+        assertEquals(1L, builder.countWebAnnotationsForRecord(PI));
+        assertEquals(1, builder.getOAnnotationListForRecord(PI, COLLECTION_URI).getResources().size());
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationCollectionForRecord(String, URI)
+     * @verifies include restricted annotations the request may view
+     */
+    @Test
+    void getWebAnnotationCollectionForRecord_shouldIncludeRestrictedAnnotationsTheRequestMayView() throws Exception {
+        AnnotationsResourceBuilder builder = builderWithOpenAndRestricted(superuserRequest());
+
+        AnnotationCollection collection = builder.getWebAnnotationCollectionForRecord(PI, COLLECTION_URI);
+        assertEquals(2L, collection.getTotalItems());
+        assertEquals(List.of(annotationUrl("open"), annotationUrl("restricted")), ids(collection.getFirst().getItems()));
+        assertEquals(2L, builder.countWebAnnotationsForRecord(PI));
+        assertEquals(2, builder.getOAnnotationListForRecord(PI, COLLECTION_URI).getResources().size());
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationCollectionForPage(String, Integer, URI)
+     * @verifies omit annotations the request may not view
+     */
+    @Test
+    void getWebAnnotationCollectionForPage_shouldOmitAnnotationsTheRequestMayNotView() throws Exception {
+        AnnotationsResourceBuilder builder = builderWithOpenAndRestricted(anonymousRequest());
+
+        AnnotationCollection collection = builder.getWebAnnotationCollectionForPage(PI, 1, COLLECTION_URI);
+        assertEquals(1L, collection.getTotalItems());
+        assertEquals(List.of(annotationUrl("open")), ids(collection.getFirst().getItems()));
+        assertEquals(List.of(annotationUrl("open")), ids(builder.getWebAnnotationPageForPage(PI, 1, COLLECTION_URI, 1).getItems()));
+        assertEquals(1L, builder.countWebAnnotationsForPage(PI, 1));
+        assertEquals(1, ((AnnotationList) builder.getOAnnotationListForPage(PI, 1, COLLECTION_URI)).getResources().size());
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationCollectionForPage(String, Integer, URI)
+     * @verifies include restricted annotations the request may view
+     */
+    @Test
+    void getWebAnnotationCollectionForPage_shouldIncludeRestrictedAnnotationsTheRequestMayView() throws Exception {
+        AnnotationsResourceBuilder builder = builderWithOpenAndRestricted(superuserRequest());
+
+        AnnotationCollection collection = builder.getWebAnnotationCollectionForPage(PI, 1, COLLECTION_URI);
+        assertEquals(2L, collection.getTotalItems());
+        assertEquals(List.of(annotationUrl("open"), annotationUrl("restricted")), ids(collection.getFirst().getItems()));
+        assertEquals(2, ((AnnotationList) builder.getOAnnotationListForPage(PI, 1, COLLECTION_URI)).getResources().size());
     }
 }

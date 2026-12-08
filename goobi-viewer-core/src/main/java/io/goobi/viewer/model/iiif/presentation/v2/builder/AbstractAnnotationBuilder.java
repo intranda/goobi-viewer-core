@@ -24,7 +24,6 @@ package io.goobi.viewer.model.iiif.presentation.v2.builder;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,7 +45,6 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
 
@@ -57,42 +55,19 @@ public class AbstractAnnotationBuilder {
 
     private static final Logger logger = LogManager.getLogger(AbstractAnnotationBuilder.class);
 
-    protected static final String[] UGC_SOLR_FIELDS = { SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.UGCTYPE,
-            SolrConstants.MD_TEXT, SolrConstants.UGCCOORDS, SolrConstants.MD_BODY, SolrConstants.UGCTERMS, SolrConstants.ACCESSCONDITION,
-            SolrConstants.MD_ANNOTATION_ID, SolrConstants.DOCTYPE, SolrConstants.ANNOTATION_TEXT, SolrConstants.ANNOTATION_JSON };
+    protected static final String[] UGC_SOLR_FIELDS = { SolrConstants.IDDOC, SolrConstants.PI_TOPSTRUCT, SolrConstants.ORDER,
+            SolrConstants.UGCTERMS, SolrConstants.ACCESSCONDITION, SolrConstants.DOCTYPE, SolrConstants.ANNOTATION_ID,
+            SolrConstants.ANNOTATION_TEXT, SolrConstants.ANNOTATION_JSON };
 
     private final AbstractBuilder restBuilder;
 
-    /** Lister for campaign annotations; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
-    private SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister = SolrAnnotationLister.campaignAnnotations().publishedOnly();
+    /** Lister for displayed (non-comment) annotations; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister = SolrAnnotationLister.displayAnnotations().publishedOnly();
 
     public AbstractAnnotationBuilder(AbstractApiUrlManager urls) {
         this.restBuilder = new AbstractBuilder(urls) {
             //
         };
-    }
-
-    public String getAnnotationQuery() {
-        return "+" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name();
-    }
-
-    public String getAnnotationQuery(String pi) {
-        return "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " " + getAnnotationQuery();
-    }
-
-    public String getAnnotationQuery(String pi, int pageNo) {
-        return "+" + SolrConstants.ORDER + ":" + pageNo + " " + getAnnotationQuery(pi);
-    }
-
-    /**
-     * Searches for both UGC docs with given IDDOC and with MD_ANNOTATION_ID = "annotation_<id>". Searching for IDDOC is only included for backwards
-     * compatibility purposes. The correct identifier is MD_ANNOTATION_ID since it reflects the original sql identifier
-     *
-     * @param id numeric database identifier of the annotation to query for
-     * @return Generated query
-     */
-    public String getAnnotationQuery(long id) {
-        return "+(" + SolrConstants.MD_ANNOTATION_ID + ":annotation_" + id + " " + SolrConstants.IDDOC + ":" + id + ")";
     }
 
     /**
@@ -161,19 +136,6 @@ public class AbstractAnnotationBuilder {
 
     /**
      *
-     * @param id numeric database identifier of the annotation to retrieve
-     * @param request current HTTP servlet request (unused but reserved for access checks)
-     * @return Optional<SolrDocument>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     */
-    public Optional<SolrDocument> getAnnotationDocument(long id, HttpServletRequest request) throws PresentationException, IndexUnreachableException {
-        SolrDocument hit = DataManager.getInstance().getSearchIndex().getFirstDoc(getAnnotationQuery(id), Arrays.asList(UGC_SOLR_FIELDS));
-        return Optional.ofNullable(hit);
-    }
-
-    /**
-     *
      * @param doc Solr document containing the access condition field
      * @param query original Solr query used for access condition evaluation
      * @param request current HTTP servlet request carrying the user session
@@ -194,23 +156,6 @@ public class AbstractAnnotationBuilder {
         } else {
             return false;
         }
-    }
-
-    /**
-     *
-     * @param request current HTTP servlet request for access filtering
-     * @return Annotation count
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     */
-    public long getAnnotationCount(HttpServletRequest request) throws PresentationException, IndexUnreachableException {
-        SolrDocumentList hits = DataManager.getInstance()
-                .getSearchIndex()
-                .search(getAnnotationQuery(), SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.ACCESSCONDITION));
-        if (hits.isEmpty()) {
-            return 0;
-        }
-        return hits.stream().filter(hit -> isAccessGranted(hit, getAnnotationQuery(), request)).count();
     }
 
     protected AbstractBuilder getRestBuilder() {

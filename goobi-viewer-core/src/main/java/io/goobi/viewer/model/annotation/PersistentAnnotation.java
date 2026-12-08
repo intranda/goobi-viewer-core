@@ -35,6 +35,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.intranda.api.annotation.AbstractAnnotation;
 import de.intranda.api.annotation.ITypedResource;
 import de.intranda.api.annotation.oa.TextualResource;
+import de.intranda.api.annotation.wa.Agent;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.exceptions.DAOException;
@@ -64,6 +65,12 @@ public abstract class PersistentAnnotation {
      * framework
      */
     private Long generatorId;
+
+    /**
+     * Generator of an annotation that has no campaign question but must keep its generator when it is saved again: currently only
+     * {@link AnnotationGenerators#DELETED_CAMPAIGN_QUESTION}. Null otherwise.
+     */
+    private Agent retainedGenerator;
 
     /**
      * JSON representation of the annotation body as String.
@@ -114,6 +121,7 @@ public abstract class PersistentAnnotation {
         this.dateCreated = source.dateCreated;
         this.dateModified = source.dateModified;
         this.generatorId = source.getGeneratorId();
+        this.retainedGenerator = source.retainedGenerator;
         this.motivation = source.motivation;
         this.target = source.target;
         this.targetPI = source.targetPI;
@@ -326,6 +334,20 @@ public abstract class PersistentAnnotation {
      */
     public void setGeneratorId(Long generatorId) {
         this.generatorId = generatorId;
+    }
+
+    /**
+     * @return the generator to keep when saving an annotation without campaign question (e.g. of a deleted campaign question); null if none
+     */
+    public Agent getRetainedGenerator() {
+        return retainedGenerator;
+    }
+
+    /**
+     * @param retainedGenerator the generator to keep when saving an annotation without campaign question; null for none
+     */
+    public void setRetainedGenerator(Agent retainedGenerator) {
+        this.retainedGenerator = retainedGenerator;
     }
 
     /**

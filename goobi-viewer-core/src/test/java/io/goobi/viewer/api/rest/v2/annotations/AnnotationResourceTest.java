@@ -127,7 +127,7 @@ class AnnotationResourceTest extends AbstractRestApiTest {
         when(lister.getAnnotation("a1")).thenReturn(Optional.of(review));
         when(published.getAnnotation("a1")).thenReturn(Optional.empty());
         AnnotationResource resource = newResource(requestWithUser(null));
-        resource.setAnnotationLister(lister);
+        resource.setDisplayAnnotationLister(lister);
 
         assertThrows(ContentNotFoundException.class, () -> resource.getAnnotation("a1"));
     }
@@ -143,7 +143,7 @@ class AnnotationResourceTest extends AbstractRestApiTest {
         when(lister.publishedOnly()).thenReturn(published);
         when(published.getAnnotation("a1")).thenReturn(Optional.of(annotation("a1", null)));
         AnnotationResource resource = newResource(requestWithUser(null));
-        resource.setAnnotationLister(lister);
+        resource.setDisplayAnnotationLister(lister);
 
         assertNotNull(resource.getAnnotation("a1"));
     }
@@ -219,5 +219,90 @@ class AnnotationResourceTest extends AbstractRestApiTest {
 
         assertNotNull(resource.deleteAnnotation("a1"));
         verify(deleter).delete(anno);
+    }
+
+    /**
+     * @see AnnotationResource#getAnnotation(String)
+     * @verifies return module and external annotation
+     */
+    @Test
+    void getAnnotation_shouldReturnModuleAndExternalAnnotation() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        when(published.getAnnotation("module-uuid")).thenReturn(Optional.of(annotation("module-uuid", null)));
+        when(published.getAnnotation("external-1")).thenReturn(Optional.of(annotation("external-1", null)));
+        AnnotationResource resource = newResource(requestWithUser(null));
+        resource.setDisplayAnnotationLister(lister);
+
+        assertNotNull(resource.getAnnotation("module-uuid"));
+        assertNotNull(resource.getAnnotation("external-1"));
+    }
+
+    /**
+     * @see AnnotationResource#deleteAnnotation(String)
+     * @verifies not delete module or external annotation
+     */
+    @Test
+    void deleteAnnotation_shouldNotDeleteModuleOrExternalAnnotation() throws Exception {
+        // the campaign lister used for deleting does not know module or external annotations
+        SolrAnnotationLister<CrowdsourcingAnnotation> campaignLister = listerMock();
+        when(campaignLister.getAnnotation("module-uuid")).thenReturn(Optional.empty());
+        when(campaignLister.getAnnotation("external-1")).thenReturn(Optional.empty());
+        // the display lister does
+        SolrAnnotationLister<CrowdsourcingAnnotation> displayLister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(displayLister.publishedOnly()).thenReturn(published);
+        when(displayLister.getAnnotation("module-uuid")).thenReturn(Optional.of(annotation("module-uuid", null)));
+        when(displayLister.getAnnotation("external-1")).thenReturn(Optional.of(annotation("external-1", null)));
+        AnnotationDeleter deleter = mock(AnnotationDeleter.class);
+        AnnotationResource resource = newResource(requestWithUser(null));
+        resource.setAnnotationLister(campaignLister);
+        resource.setDisplayAnnotationLister(displayLister);
+        resource.setDeleter(deleter);
+
+        assertThrows(ContentNotFoundException.class, () -> resource.deleteAnnotation("module-uuid"));
+        assertThrows(ContentNotFoundException.class, () -> resource.deleteAnnotation("external-1"));
+        verifyNoInteractions(deleter);
+    }
+
+    /**
+     * @see AnnotationResource#getAnnotation(String)
+     * @verifies return 404 if the request may not view the annotation
+     */
+    @Test
+    void getAnnotation_shouldReturn404IfTheRequestMayNotViewTheAnnotation() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        CrowdsourcingAnnotation restricted = annotation("m1", null);
+        // access condition inherited from a restricted page; no license type grants VIEW_UGC for it to anonymous users
+        restricted.setAccessCondition("restricted_by_page");
+        when(published.getAnnotation("m1")).thenReturn(Optional.of(restricted));
+        AnnotationResource resource = newResource(requestWithUser(null));
+        resource.setDisplayAnnotationLister(lister);
+
+        assertThrows(ContentNotFoundException.class, () -> resource.getAnnotation("m1"));
+    }
+
+    /**
+     * @see AnnotationResource#getAnnotation(String)
+     * @verifies return restricted annotation if the request may view it
+     */
+    @Test
+    void getAnnotation_shouldReturnRestrictedAnnotationIfTheRequestMayViewIt() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        CrowdsourcingAnnotation restricted = annotation("m1", null);
+        restricted.setAccessCondition("restricted_by_page");
+        when(published.getAnnotation("m1")).thenReturn(Optional.of(restricted));
+        User admin = new User();
+        admin.setId(99L);
+        admin.setSuperuser(true);
+        AnnotationResource resource = newResource(requestWithUser(admin));
+        resource.setDisplayAnnotationLister(lister);
+
+        assertNotNull(resource.getAnnotation("m1"));
     }
 }

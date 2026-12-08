@@ -39,4 +39,13 @@ class AnnotationGeneratorsTest {
         Assertions.assertFalse(AnnotationGenerators.isCrowdsourcingModule(AnnotationGenerators.COMMENTS));
         Assertions.assertFalse(AnnotationGenerators.isCrowdsourcingModule(null));
     }
+
+    /**
+     * @verifies expose deleted campaign question generator
+     */
+    @Test
+    void deletedCampaignQuestion_shouldHaveFixedUri() {
+        Assertions.assertEquals(URI.create("https://goobi.io/ns/annotation/generator/deleted-campaign-question"),
+                AnnotationGenerators.DELETED_CAMPAIGN_QUESTION);
+    }
 }

@@ -26,7 +26,6 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_ALTO;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_COMMENT;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_METADATA;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_PLAINTEXT;
-import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_UGC;
 
 import java.awt.Dimension;
 import java.awt.Rectangle;
@@ -225,43 +224,6 @@ public class SearchResultConverter {
             hit.addAnnotation(anno);
         }
 
-        return hit;
-    }
-
-    /**
-     * Creates a IIIF Search hit from a UGC solr document (usually a crowdsourcing created comment/metadata).
-     *
-     * @param queryRegex regex pattern matching the search terms
-     * @param ugc Solr document of type UGC to search within
-     * @return A search hit matching the queryRegex within the given UGC SolrDocument
-     * @should return non null result
-     */
-    public SearchHit convertUGCToHit(String queryRegex, SolrDocument ugc) {
-        if (ugc == null) {
-            throw new IllegalArgumentException("ugc may not be null");
-        }
-
-        SearchHit hit = new SearchHit();
-        String mdText = SolrTools.getMetadataValues(ugc, SolrConstants.UGCTERMS).stream().collect(Collectors.joining("; "));
-        String type = SolrTools.getSingleFieldStringValue(ugc, SolrConstants.UGCTYPE);
-        Matcher m = Pattern.compile(AbstractSearchParser.getSingleWordRegex(queryRegex)).matcher(mdText);
-        while (m.find()) {
-            String match = m.group(1);
-            int indexStart = m.start(1);
-            int indexEnd = m.end(1);
-            if (!match.equals(type)) {
-                String before = AbstractSearchParser.getPrecedingText(mdText, indexStart, Integer.MAX_VALUE);
-                before = before.replace(type, "");
-                String after = AbstractSearchParser.getSucceedingText(mdText, indexEnd, Integer.MAX_VALUE);
-                after = after.replace(type, "");
-                if (!StringUtils.isAllBlank(before, after)) {
-                    addTextQuoteSelector(hit, match, before, after);
-                }
-            }
-            hit.setMatch(match);
-            OpenAnnotation anno = new OpenAnnotationBuilder(urls).createUGCOpenAnnotation(ugc, true);
-            hit.addAnnotation(anno);
-        }
         return hit;
     }
 
@@ -719,10 +681,6 @@ public class SearchResultConverter {
 
     private URI getAltoAnnotationURI(String pi, Integer pageNo, String elementId) {
         return URI.create(urls.path(ANNOTATIONS, ANNOTATIONS_ALTO).params(pi, pageNo, elementId).query("format", "oa").build());
-    }
-
-    private URI getUGCAnnotationURI(String id) {
-        return URI.create(urls.path(ANNOTATIONS, ANNOTATIONS_UGC).params(id).query("format", "oa").build());
     }
 
     /**

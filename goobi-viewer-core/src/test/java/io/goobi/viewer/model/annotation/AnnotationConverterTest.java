@@ -335,4 +335,21 @@ class AnnotationConverterTest extends AbstractDatabaseEnabledTest {
                 + "}";
     }
 
+
+    /**
+     * @verifies keep deleted campaign question generator
+     */
+    @Test
+    void getAsPersistentAnnotation_shouldKeepDeletedCampaignQuestionGenerator() throws Exception {
+        WebAnnotation wa = converter.getMapper().readValue(campaignAnnotation, WebAnnotation.class);
+        wa.setGenerator(new de.intranda.api.annotation.wa.Agent(AnnotationGenerators.DELETED_CAMPAIGN_QUESTION,
+                de.intranda.api.annotation.AgentType.SOFTWARE, "Deleted campaign question 7"));
+        PersistentAnnotation anno = converter.getAsPersistentAnnotation(wa, "mnha16210", 1);
+        assertInstanceOf(CrowdsourcingAnnotation.class, anno);
+        assertNull(anno.getGeneratorId());
+
+        WebAnnotation written = converter.getAsWebAnnotationStrict(anno);
+        assertEquals(AnnotationGenerators.DELETED_CAMPAIGN_QUESTION, written.getGenerator().getId());
+        assertEquals("Deleted campaign question 7", written.getGenerator().getName());
+    }
 }

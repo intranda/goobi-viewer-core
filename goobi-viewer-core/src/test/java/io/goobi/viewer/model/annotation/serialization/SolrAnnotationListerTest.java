@@ -23,6 +23,7 @@ package io.goobi.viewer.model.annotation.serialization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,6 +65,7 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
+import io.goobi.viewer.model.annotation.AnnotationGenerators;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
@@ -529,5 +531,122 @@ class SolrAnnotationListerTest extends AbstractTest {
         verify(index).search(anyString(), eq(0), eq(5), sort.capture(), any(), anyList(), any(), any());
         assertEquals(AnnotationIndexFields.ANNOTATION_ID, sort.getValue().get(0).getOne());
         assertEquals("asc", sort.getValue().get(0).getTwo());
+    }
+
+    private SolrDocument docWithGenerator(String id, URI generator, String rights, String accessCondition) throws Exception {
+        Comment source = new Comment();
+        source.setAnnotationId(id);
+        source.setText("text " + id);
+        source.setTarget(DataManager.getInstance().getConfiguration().getRestApiUrl() + "records/PPN1/");
+        source.setTargetPI("PPN1");
+        WebAnnotation wa = converter.getAsWebAnnotation(source);
+        wa.setGenerator(generator != null ? new Agent(generator, AgentType.SOFTWARE, null) : null);
+        wa.setRights(rights);
+        SolrDocument doc = new SolrDocument();
+        doc.setField(AnnotationIndexFields.ANNOTATION_JSON, converter.getMapper().writeValueAsString(wa));
+        doc.setField(AnnotationIndexFields.PI_TOPSTRUCT, "PPN1");
+        if (accessCondition != null) {
+            doc.setField(AnnotationIndexFields.ACCESSCONDITION, List.of(accessCondition));
+        }
+        return doc;
+    }
+
+    /**
+     * @verifies select all annotations except comments
+     */
+    @Test
+    void displayAnnotationsQuery_shouldSelectAllAnnotationsExceptComments() {
+        assertEquals("+DOCTYPE:ANNOTATION -ANNOTATION_GENERATOR:\"https://goobi.io/ns/annotation/generator/comments\"",
+                SolrAnnotationLister.displayAnnotationsQuery());
+    }
+
+    /**
+     * @verifies list all non-comment annotations
+     */
+    @Test
+    void getAnnotationsForWork_shouldReturnAllNonCommentAnnotationsForDisplayLister() throws Exception {
+        results.add(docWithGenerator("campaign", question(5, 12).getIdAsURI(), null, null));
+        results.add(docWithGenerator("module", AnnotationGenerators.CROWDSOURCING_MODULE, null, null));
+        results.add(docWithGenerator("foreign", null, null, null));
+        results.add(docWithGenerator("unknown", URI.create("https://example.org/some/generator"), null, null));
+        SolrAnnotationLister<CrowdsourcingAnnotation> display = displayLister();
+
+        List<CrowdsourcingAnnotation> list = display.getAnnotationsForWork("PPN1");
+
+        assertEquals(4, list.size());
+        assertTrue(capturedQuery().startsWith(SolrAnnotationLister.displayAnnotationsQuery()), capturedQuery());
+    }
+
+    private SolrAnnotationLister<CrowdsourcingAnnotation> displayLister() {
+        return new SolrAnnotationLister<>(index, converter, CrowdsourcingAnnotation.class, SolrAnnotationLister.displayAnnotationsQuery(), false,
+                true);
+    }
+
+    /**
+     * @verifies take access condition from index if rights missing
+     */
+    @Test
+    void toAnnotation_shouldTakeAccessConditionFromIndexIfRightsMissing() throws Exception {
+        results.add(docWithGenerator("a", null, null, "restricted"));
+        results.add(docWithGenerator("b", null, "open", "restricted"));
+        results.add(docWithGenerator("c", null, "", "restricted"));
+        results.add(docWithGenerator("d", null, null, null));
+        SolrDocument multi = docWithGenerator("e", null, null, "first");
+        multi.setField(AnnotationIndexFields.ACCESSCONDITION, List.of("first", "second"));
+        results.add(multi);
+
+        List<CrowdsourcingAnnotation> list = displayLister().getAnnotationsForWork("PPN1");
+
+        assertEquals("restricted", list.get(0).getAccessCondition());
+        assertEquals("open", list.get(1).getAccessCondition());
+        assertEquals("restricted", list.get(2).getAccessCondition());
+        assertNull(list.get(3).getAccessCondition());
+        assertEquals("first", list.get(4).getAccessCondition());
+    }
+
+    /**
+     * @verifies not inherit access condition for campaign and comment listers
+     */
+    @Test
+    void toAnnotation_shouldNotInheritAccessConditionForCampaignAndCommentListers() throws Exception {
+        results.add(docWithGenerator("a", question(5, 12).getIdAsURI(), null, "restricted"));
+        assertNull(campaignAnnotations.getAnnotationsForWork("PPN1").get(0).getAccessCondition());
+        results.clear();
+        results.add(docWithGenerator("b", AnnotationGenerators.COMMENTS, null, "restricted"));
+        assertNull(comments.getAnnotationsForWork("PPN1").get(0).getAccessCondition());
+        assertFalse(campaignAnnotations.isInheritAccessCondition());
+        assertFalse(comments.isInheritAccessCondition());
+    }
+
+    /**
+     * @verifies keep inherit access condition flag
+     */
+    @Test
+    void publishedOnly_shouldKeepInheritAccessCondition() {
+        assertTrue(displayLister().publishedOnly().isInheritAccessCondition());
+        assertFalse(campaignAnnotations.publishedOnly().isInheritAccessCondition());
+    }
+
+    /**
+     * @verifies create display lister for non-comment annotations
+     */
+    @Test
+    void displayAnnotations_shouldCreateListerForNonCommentAnnotations() {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = SolrAnnotationLister.displayAnnotations();
+        assertEquals(CrowdsourcingAnnotation.class, lister.getAnnotationType());
+        assertEquals(SolrAnnotationLister.displayAnnotationsQuery(), lister.getBaseQuery());
+        assertTrue(lister.isInheritAccessCondition());
+    }
+
+    /**
+     * @see SolrAnnotationLister#userContributionsQuery()
+     * @verifies select campaign annotations and annotations of deleted campaign questions
+     */
+    @Test
+    void userContributionsQuery_shouldSelectCampaignAnnotationsAndAnnotationsOfDeletedCampaignQuestions() {
+        assertEquals("+DOCTYPE:ANNOTATION +(ANNOTATION_CAMPAIGN_ID:[* TO *]"
+                + " ANNOTATION_GENERATOR:\"https://goobi.io/ns/annotation/generator/deleted-campaign-question\")",
+                SolrAnnotationLister.userContributionsQuery());
+        assertEquals(SolrAnnotationLister.userContributionsQuery(), SolrAnnotationLister.userContributions().getBaseQuery());
     }
 }

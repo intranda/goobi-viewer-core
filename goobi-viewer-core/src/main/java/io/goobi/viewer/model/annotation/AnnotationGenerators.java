@@ -37,6 +37,9 @@ public final class AnnotationGenerators {
     /** Generator of annotations created by the crowdsourcing module from user generated content. */
     public static final URI CROWDSOURCING_MODULE = URI.create("https://goobi.io/ns/annotation/generator/crowdsourcing-module");
 
+    /** Generator of annotations exported from crowdsourcing annotations whose campaign question no longer exists. */
+    public static final URI DELETED_CAMPAIGN_QUESTION = URI.create("https://goobi.io/ns/annotation/generator/deleted-campaign-question");
+
     private AnnotationGenerators() {
     }
 

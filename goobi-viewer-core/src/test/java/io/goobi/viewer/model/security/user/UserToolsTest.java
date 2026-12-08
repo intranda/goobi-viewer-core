@@ -29,23 +29,42 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
+import de.intranda.api.annotation.AgentType;
+import de.intranda.api.annotation.wa.Agent;
+import de.intranda.api.annotation.wa.FragmentSelector;
+import de.intranda.api.annotation.wa.SpecificResource;
+import de.intranda.api.annotation.wa.TextualResource;
+import de.intranda.api.annotation.wa.WebAnnotation;
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.model.annotation.AnnotationConverter;
+import io.goobi.viewer.model.annotation.AnnotationGenerators;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.AnnotationFileStore;
+import io.goobi.viewer.model.annotation.serialization.AnnotationIndexWriter;
 import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.ReindexTrigger;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.campaigns.CampaignRecordStatistic;
 
@@ -330,5 +349,74 @@ class UserToolsTest extends AbstractDatabaseEnabledTest {
         Assertions.assertEquals(1, statistics.size());
         Assertions.assertEquals(1, statistics.get(0).getReviewers().size());
         Assertions.assertFalse(statistics.get(0).getReviewers().contains(user));
+    }
+
+    /**
+     * Writes an annotation file as the legacy export does for a row whose campaign question no longer exists and returns the annotation as the
+     * lister reads it.
+     */
+    private static CrowdsourcingAnnotation writeDeletedQuestionAnnotation(AnnotationFileStore store, AnnotationConverter converter, User owner,
+            String annotationId) throws IOException {
+        String api = DataManager.getInstance().getConfiguration().getRestApiUrl();
+        WebAnnotation wa = new WebAnnotation(URI.create(api + "annotations/annotation/" + annotationId + "/"));
+        wa.setMotivation("describing");
+        wa.setStatus("PUBLISHED");
+        wa.setBody(new TextualResource("Leipzig"));
+        wa.setTarget(new SpecificResource(URI.create(api + "records/PPN1/pages/1/canvas/"), new FragmentSelector("xywh=1,2,3,4")));
+        wa.setCreator(new Agent(User.getIdAsURI(owner.getId()), AgentType.PERSON, null));
+        wa.setGenerator(new Agent(AnnotationGenerators.DELETED_CAMPAIGN_QUESTION, AgentType.SOFTWARE, "Deleted campaign question 7"));
+        wa.setCreated(LocalDateTime.of(2024, 1, 2, 3, 4, 5));
+        wa.setLegacyId("12");
+        store.write("PPN1", annotationId, converter.getMapper().writeValueAsString(wa));
+        return (CrowdsourcingAnnotation) converter.getAsPersistentAnnotation(
+                converter.getMapper().readValue(store.read("PPN1", annotationId).orElseThrow(), WebAnnotation.class), "PPN1", 1);
+    }
+
+    /**
+     * @verifies list campaign annotations and annotations of deleted campaign questions
+     */
+    @Test
+    void deleteUserPublicContributions_shouldListCampaignAnnotationsAndAnnotationsOfDeletedCampaignQuestions() {
+        UserTools.setCampaignAnnotationLister(null);
+        Assertions.assertEquals(SolrAnnotationLister.userContributionsQuery(), UserTools.getCampaignAnnotationLister().getBaseQuery());
+    }
+
+    /**
+     * @verifies delete files of annotations of deleted campaign questions
+     */
+    @Test
+    void deleteUserPublicContributions_shouldDeleteFilesOfAnnotationsOfDeletedCampaignQuestions(@TempDir Path tmp) throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        AnnotationFileStore store = new AnnotationFileStore(pi -> tmp.resolve(pi));
+        AnnotationConverter converter = new AnnotationConverter(new ApiUrls(DataManager.getInstance().getConfiguration().getRestApiUrl()));
+        CrowdsourcingAnnotation anno = writeDeletedQuestionAnnotation(store, converter, user, "d1");
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(anno));
+        UserTools.setCampaignAnnotationDeleter(
+                new FileAndSolrAnnotationDeleter(store, mock(AnnotationIndexWriter.class), mock(ReindexTrigger.class)));
+
+        Assertions.assertTrue(UserTools.deleteUserPublicContributions(user));
+        Assertions.assertFalse(Files.exists(store.getFile("PPN1", "d1")));
+    }
+
+    /**
+     * @verifies rewrite creator and keep deleted campaign question generator
+     */
+    @Test
+    void anonymizeUserPublicContributions_shouldRewriteCreatorAndKeepDeletedCampaignQuestionGenerator(@TempDir Path tmp) throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        AnnotationFileStore store = new AnnotationFileStore(pi -> tmp.resolve(pi));
+        AnnotationConverter converter = new AnnotationConverter(new ApiUrls(DataManager.getInstance().getConfiguration().getRestApiUrl()));
+        CrowdsourcingAnnotation anno = writeDeletedQuestionAnnotation(store, converter, user, "d1");
+        when(campaignLister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(anno));
+        UserTools.setCampaignAnnotationSaver(
+                new FileAndSolrAnnotationSaver(store, mock(AnnotationIndexWriter.class), converter, mock(ReindexTrigger.class)));
+
+        Assertions.assertTrue(UserTools.anonymizeUserPublicContributions(user));
+
+        WebAnnotation saved = converter.getMapper().readValue(store.read("PPN1", "d1").orElseThrow(), WebAnnotation.class);
+        Long anonId = UserTools.checkAndCreateAnonymousUser().getId();
+        Assertions.assertEquals(User.getIdAsURI(anonId), saved.getCreator().getId());
+        Assertions.assertEquals(AnnotationGenerators.DELETED_CAMPAIGN_QUESTION, saved.getGenerator().getId());
+        Assertions.assertEquals("Deleted campaign question 7", saved.getGenerator().getName());
     }
 }

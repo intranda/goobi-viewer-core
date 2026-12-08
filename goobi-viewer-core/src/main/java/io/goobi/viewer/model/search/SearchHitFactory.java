@@ -274,14 +274,6 @@ public class SearchHitFactory {
                         hitType = HitType.METADATA;
                     }
                 }
-            } else if (DocType.UGC.name().equals(docType)) {
-                // For user-generated content hits use the metadata type for the hit type
-                String ugcType = se.getMetadataValue(SolrConstants.UGCTYPE);
-                logger.trace("ugcType: {}", ugcType);
-                if (StringUtils.isNotEmpty(ugcType)) {
-                    hitType = HitType.getByName(ugcType);
-                    logger.trace("hit type found: {}", hitType);
-                }
             } else if (DocType.ANNOTATION.name().equals(docType)) {
                 // Comments are shown as comment hits, all other annotations as generic user-generated content
                 hitType = se.getMetadataValues(SolrConstants.ANNOTATION_MOTIVATION).contains(Motivation.COMMENTING) ? HitType.COMMENT : HitType.UGC;

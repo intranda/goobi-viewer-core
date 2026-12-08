@@ -45,13 +45,18 @@ class ContentBeanAccessQueryTest extends AbstractTest {
     }
 
     /**
-     * @verifies query by topstruct and doctype ugc for ugc documents
+     * @verifies return null if id or pi missing
      * @see ContentBean#getAccessQuery(DisplayUserGeneratedContent)
      */
     @Test
-    void getAccessQuery_shouldQueryByTopstructAndDoctypeUgcForUgcDocuments() {
+    void getAccessQuery_shouldReturnNullIfIdOrPiMissing() {
         DisplayUserGeneratedContent content = new DisplayUserGeneratedContent();
-        content.setPi("PI1");
-        Assertions.assertEquals("+PI_TOPSTRUCT:PI1 +DOCTYPE:UGC", ContentBean.getAccessQuery(content));
+        content.setPi("PI 1");
+        Assertions.assertNull(ContentBean.getAccessQuery(content));
+        content.setPi(null);
+        content.setId("a-1");
+        Assertions.assertNull(ContentBean.getAccessQuery(content));
+        content.setPi(" ");
+        Assertions.assertNull(ContentBean.getAccessQuery(content));
     }
 }

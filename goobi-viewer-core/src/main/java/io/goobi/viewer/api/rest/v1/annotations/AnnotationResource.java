@@ -74,6 +74,7 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.annotation.AltoAnnotationBuilder;
+import io.goobi.viewer.model.annotation.AnnotationAccess;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
@@ -136,6 +137,8 @@ public class AnnotationResource {
     private SolrAnnotationLister<CrowdsourcingAnnotation> annotationLister;
     /** Lister for comments; null to use {@link SolrAnnotationLister#comments()}. */
     private SolrAnnotationLister<Comment> commentLister;
+    /** Lister for reading single annotations; null to use {@link SolrAnnotationLister#displayAnnotations()}. */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> displayAnnotationLister;
     /** Saver for annotations; null to use {@link FileAndSolrAnnotationSaver}. */
     private AnnotationSaver saver;
     /** Deleter for annotations; null to use {@link FileAndSolrAnnotationDeleter}. */
@@ -311,13 +314,15 @@ public class AnnotationResource {
      * @should return published annotation
      * @should return 404 for unpublished
      * @should return 400 for invalid id
+     * @should return 404 if the request may not view the annotation
+     * @should return restricted annotation if the request may view it
      */
     @GET
     @jakarta.ws.rs.Path(ANNOTATIONS_ANNOTATION)
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(tags = { "annotations" }, summary = "Get an annotation by its identifier",
             description = "The identifier addresses crowdsourcing annotations specifically and is not interchangeable with a comment id."
-                    + " Only published annotations are returned.")
+                    + " Only published annotations the caller may view are returned.")
     @ApiResponse(responseCode = "200", description = "Return the annotation with the given id",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = WebAnnotation.class)))
     @ApiResponse(responseCode = "400", description = "Invalid annotation ID")
@@ -326,8 +331,10 @@ public class AnnotationResource {
             schema = @Schema(pattern = ANNOTATION_ID_PATTERN)) @PathParam("id") String id)
             throws ContentLibException {
         checkId(id);
-        CrowdsourcingAnnotation anno = getAnnotationLister().publishedOnly()
+        // An annotation the request may not view is reported as not found, so its existence is not revealed
+        CrowdsourcingAnnotation anno = getDisplayAnnotationLister().publishedOnly()
                 .getAnnotation(id)
+                .filter(a -> AnnotationAccess.isAccessible(a, servletRequest))
                 .orElseThrow(() -> new ContentNotFoundException("No annotation with id = " + id + " found"));
         return new AnnotationConverter(urls).getAsWebAnnotation(anno);
     }
@@ -608,6 +615,10 @@ public class AnnotationResource {
         return annotationLister != null ? annotationLister : SolrAnnotationLister.campaignAnnotations();
     }
 
+    private SolrAnnotationLister<CrowdsourcingAnnotation> getDisplayAnnotationLister() {
+        return displayAnnotationLister != null ? displayAnnotationLister : SolrAnnotationLister.displayAnnotations();
+    }
+
     private SolrAnnotationLister<Comment> getCommentLister() {
         return commentLister != null ? commentLister : SolrAnnotationLister.comments();
     }
@@ -622,6 +633,10 @@ public class AnnotationResource {
 
     void setAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> annotationLister) {
         this.annotationLister = annotationLister;
+    }
+
+    void setDisplayAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> displayAnnotationLister) {
+        this.displayAnnotationLister = displayAnnotationLister;
     }
 
     void setCommentLister(SolrAnnotationLister<Comment> commentLister) {

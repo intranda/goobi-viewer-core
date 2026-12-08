@@ -124,7 +124,7 @@ class LicenseTypeTest extends AbstractTest {
         try {
             SolrSearchIndex mockIndex = index.getMock();
             Mockito.when(mockIndex.getHitCount(ArgumentMatchers.anyString())).thenReturn(0L);
-            Mockito.when(mockIndex.getHitCount("+DOCTYPE:(UGC ANNOTATION) +ACCESSCONDITION:\"foo\"")).thenReturn(1L);
+            Mockito.when(mockIndex.getHitCount("+DOCTYPE:ANNOTATION +ACCESSCONDITION:\"foo\"")).thenReturn(1L);
             LicenseType type = new LicenseType();
             type.setName("foo");
             Assertions.assertTrue(type.isUgcType());

@@ -1807,7 +1807,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getQueryForAccessCondition_shouldBuildQueryWithSlashEscapedAccessConditionValueWhenEscapingIsEnabled() {
         Assertions.assertEquals(
-                "+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo"
+                "+(ISWORK:true ISANCHOR:true DOCTYPE:(ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo"
                         + StringTools.SLASH_REPLACEMENT + "bar\"",
                 SearchHelper.getQueryForAccessCondition("foo/bar", true));
     }
@@ -1818,7 +1818,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getQueryForAccessCondition_shouldBuildQueryWithUnescapedSlashesInAccessConditionValueWhenEscapingIsDisabled() {
-        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo/bar\"",
+        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo/bar\"",
                 SearchHelper.getQueryForAccessCondition("foo/bar", false));
     }
 

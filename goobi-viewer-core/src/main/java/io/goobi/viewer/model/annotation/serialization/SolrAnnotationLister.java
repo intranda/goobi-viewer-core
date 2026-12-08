@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.model.annotation.serialization;
 
+import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ACCESSCONDITION;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_CAMPAIGN_ID;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_CREATOR_ID;
 import static de.intranda.api.annotation.wa.index.AnnotationIndexFields.ANNOTATION_GENERATOR;
@@ -83,7 +84,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
 
     private static final Logger logger = LogManager.getLogger(SolrAnnotationLister.class);
 
-    private static final List<String> FIELDS = List.of(ANNOTATION_JSON, PI_TOPSTRUCT, ORDER);
+    private static final List<String> FIELDS = List.of(ANNOTATION_JSON, PI_TOPSTRUCT, ORDER, ACCESSCONDITION);
     private static final String NULL_VALUE = "NULL";
     private static final String ASC = "asc";
     private static final String DESC = "desc";
@@ -93,6 +94,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     private final Class<T> type;
     private final String baseQuery;
     private final boolean publishedOnly;
+    private final boolean inheritAccessCondition;
     private IDAO dao;
 
     /**
@@ -103,11 +105,26 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
      * @param publishedOnly if true, only annotations with status PUBLISHED are listed
      */
     SolrAnnotationLister(SolrSearchIndex index, AnnotationConverter converter, Class<T> type, String baseQuery, boolean publishedOnly) {
+        this(index, converter, type, baseQuery, publishedOnly, false);
+    }
+
+    /**
+     * @param index search index; null to use the index of the {@link DataManager}
+     * @param converter converter used to read the stored annotations
+     * @param type type of the listed annotations; annotations of other types are skipped
+     * @param baseQuery query selecting the annotation documents to list
+     * @param publishedOnly if true, only annotations with status PUBLISHED are listed
+     * @param inheritAccessCondition if true, annotations without rights take the access condition of their index document (for display only,
+     *            so that inherited conditions are not written back when annotations are edited)
+     */
+    SolrAnnotationLister(SolrSearchIndex index, AnnotationConverter converter, Class<T> type, String baseQuery, boolean publishedOnly,
+            boolean inheritAccessCondition) {
         this.index = index;
         this.converter = converter;
         this.type = type;
         this.baseQuery = baseQuery;
         this.publishedOnly = publishedOnly;
+        this.inheritAccessCondition = inheritAccessCondition;
     }
 
     /**
@@ -125,10 +142,56 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     }
 
     /**
+     * @return a lister for the annotations the viewer manages per user: campaign annotations and annotations of deleted campaign questions
+     */
+    public static SolrAnnotationLister<CrowdsourcingAnnotation> userContributions() {
+        return new SolrAnnotationLister<>(null, new AnnotationConverter(), CrowdsourcingAnnotation.class, userContributionsQuery(), false);
+    }
+
+    /**
+     * Annotations exported for a deleted campaign question have no campaign id; they are recognized by their generator.
+     *
+     * @return query selecting campaign annotations and annotations of deleted campaign questions
+     * @should select campaign annotations and annotations of deleted campaign questions
+     */
+    public static String userContributionsQuery() {
+        return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " +(" + ANNOTATION_CAMPAIGN_ID + ":[* TO *] " + ANNOTATION_GENERATOR + ":"
+                + quote(AnnotationGenerators.DELETED_CAMPAIGN_QUESTION.toString()) + ")";
+    }
+
+    /**
+     * @return a lister for all annotations that are not comments, for display
+     * @should list all non-comment annotations
+     */
+    public static SolrAnnotationLister<CrowdsourcingAnnotation> displayAnnotations() {
+        return new SolrAnnotationLister<>(null, new AnnotationConverter(), CrowdsourcingAnnotation.class, displayAnnotationsQuery(), false, true);
+    }
+
+    /**
+     * @return query selecting all annotation documents except comments
+     * @should select all annotations except comments
+     */
+    public static String displayAnnotationsQuery() {
+        return "+" + DOCTYPE + ":" + DOCTYPE_ANNOTATION + " -" + ANNOTATION_GENERATOR + ":" + quote(AnnotationGenerators.COMMENTS.toString());
+    }
+
+    /**
      * @return a copy of this lister which only lists published annotations
      */
     public SolrAnnotationLister<T> publishedOnly() {
-        return new SolrAnnotationLister<>(index, converter, type, baseQuery, true).withDao(dao);
+        return new SolrAnnotationLister<>(index, converter, type, baseQuery, true, inheritAccessCondition).withDao(dao);
+    }
+
+    public String getBaseQuery() {
+        return baseQuery;
+    }
+
+    Class<T> getAnnotationType() {
+        return type;
+    }
+
+    boolean isInheritAccessCondition() {
+        return inheritAccessCondition;
     }
 
     static String commentsQuery() {
@@ -629,6 +692,13 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
             WebAnnotation wa = converter.getMapper().readValue(String.valueOf(json), WebAnnotation.class);
             Integer page = order instanceof Number n ? Integer.valueOf(n.intValue()) : null;
             PersistentAnnotation annotation = converter.getAsPersistentAnnotation(wa, pi, page);
+            if (inheritAccessCondition && StringUtils.isBlank(annotation.getAccessCondition())) {
+                // rights are not stored with annotations of the crowdsourcing module; the indexer sets the access condition from page or work
+                Object accessCondition = doc.getFirstValue(ACCESSCONDITION);
+                if (accessCondition != null) {
+                    annotation.setAccessCondition(String.valueOf(accessCondition));
+                }
+            }
             if (type.isInstance(annotation)) {
                 return Optional.of(type.cast(annotation));
             }

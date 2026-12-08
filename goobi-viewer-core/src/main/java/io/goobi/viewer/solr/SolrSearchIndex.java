@@ -72,7 +72,6 @@ import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
@@ -1245,52 +1244,6 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
 
         return list;
-    }
-
-    /**
-     * getDisplayUserGeneratedContentsForPage.
-     *
-     * @param pi persistent identifier of the record to load UGC for
-     * @return contents for the given page
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     */
-    public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi)
-            throws PresentationException, IndexUnreachableException {
-        if (StringUtils.isEmpty(pi)) {
-            // Include a caller stacktrace so unexpected callers (plugins/reflection/new usages)
-            // can be located; the only in-tree caller now pre-checks for empty PI
-            logger.warn("Cannot fetch user generated content, no PI value given.", new Throwable("caller stack"));
-            return Collections.emptyList();
-        }
-
-        String query = new StringBuilder().append(SolrConstants.PI_TOPSTRUCT)
-                .append(":")
-                .append(pi)
-                .append(SolrConstants.SOLR_QUERY_AND)
-                .append(SolrConstants.DOCTYPE)
-                .append(":")
-                .append(DocType.UGC.name())
-                .toString();
-
-        SolrDocumentList hits = search(query);
-        if (hits.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        List<DisplayUserGeneratedContent> ret = new ArrayList<>(hits.size());
-        for (SolrDocument doc : hits) {
-            DisplayUserGeneratedContent ugc = DisplayUserGeneratedContent.buildFromSolrDoc(doc);
-            if (ugc != null) {
-                ret.add(ugc);
-                logger.trace("Loaded UGC: {}", ugc.getLabel());
-            }
-        }
-        Collections.sort(ret, (c1, c2) -> Integer.compare(
-                c1.getPage() == null ? 0 : c1.getPage(),
-                c2.getPage() == null ? 0 : c2.getPage()));
-
-        return ret;
     }
 
     /**

@@ -176,7 +176,7 @@ public class DefaultURLBuilder implements IURLBuilder {
     protected PageType getPageType(BrowseElement ele) {
         PageType pageType = ele.determinePageType();
         // Hack for linking TEI full-text hits to the full-text page
-        if (DocType.UGC.equals(ele.getDocType()) || DocType.ANNOTATION.equals(ele.getDocType())) {
+        if (DocType.ANNOTATION.equals(ele.getDocType())) {
             pageType = PageType.viewObject;
         } else if ("TEI".equals(ele.getLabel())) {
             pageType = PageType.viewFulltext;

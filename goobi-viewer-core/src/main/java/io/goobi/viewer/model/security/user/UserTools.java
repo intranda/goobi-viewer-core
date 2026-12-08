@@ -91,8 +91,11 @@ public final class UserTools {
         campaignAnnotationDeleter = deleter;
     }
 
-    private static SolrAnnotationLister<CrowdsourcingAnnotation> getCampaignAnnotationLister() {
-        return campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.campaignAnnotations();
+    /**
+     * @return lister for the campaign annotations of users, including annotations of deleted campaign questions
+     */
+    static SolrAnnotationLister<CrowdsourcingAnnotation> getCampaignAnnotationLister() {
+        return campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.userContributions();
     }
 
     private static AnnotationSaver getCampaignAnnotationSaver() {
@@ -263,6 +266,8 @@ public final class UserTools {
      * @should return false if comments cannot be listed
      * @should delete campaign annotations of user
      * @should return false if campaign annotations cannot be listed
+     * @should list campaign annotations and annotations of deleted campaign questions
+     * @should delete files of annotations of deleted campaign questions
      */
     public static boolean deleteUserPublicContributions(User user) throws DAOException {
         if (user == null) {
@@ -327,6 +332,7 @@ public final class UserTools {
      * @should rewrite campaign annotation creator
      * @should continue if one campaign annotation cannot be saved
      * @should return false if campaign annotations cannot be listed
+     * @should rewrite creator and keep deleted campaign question generator
      */
     public static boolean anonymizeUserPublicContributions(User user) throws DAOException {
         User anon = UserTools.checkAndCreateAnonymousUser();
