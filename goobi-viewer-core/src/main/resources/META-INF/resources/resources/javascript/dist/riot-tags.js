@@ -834,20 +834,48 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 			this.refs.draw.style.height = height + "px";
 			this.refs.draw.style.position = "absolute";
 			this.refs.draw.style.top = 0;
+
+			this.refs.draw.style.touchAction = "pan-y";
 			this.refs.container.style.position = "relative";
 
 			let startPoint = undefined;
  			let initialYear = undefined;
 			let drawing = false;
+			let pointerId = undefined;
+			let rangeBefore = undefined;
 
-			this.refs.draw.addEventListener("mousedown", e => {
+			this.refs.draw.addEventListener("pointerdown", e => {
+				if(!e.isPrimary || e.button !== 0 || drawing) {
+					return;
+				}
 				if(!this.refs["button_search"].disabled) {
+
+					e.preventDefault();
+					try {
+						this.refs.draw.setPointerCapture(e.pointerId);
+					} catch(error) {
+
+					}
+					pointerId = e.pointerId;
+					rangeBefore = [this.startYear, this.endYear];
 					initialYear = this.calculateYearFromEvent(e);
 					this.startYear = initialYear;
 					this.endYear = initialYear;
 					startPoint = this.getPointFromEvent(e, this.refs.draw);
 					drawing = true;
 					this.refs.draw.getContext("2d").clearRect(0, 0, this.refs.draw.width, this.refs.draw.height);
+					this.update();
+				}
+			})
+
+			this.refs.draw.addEventListener("pointercancel", e => {
+				if(drawing && e.pointerId === pointerId) {
+					drawing = false;
+					[this.startYear, this.endYear] = rangeBefore;
+					this.refs.draw.getContext("2d").clearRect(0, 0, this.refs.draw.width, this.refs.draw.height);
+					if(this.startYear > this.yearList[0] || this.endYear < this.yearList[this.yearList.length-1]) {
+						this.drawInitialRange();
+					}
 					this.update();
 				}
 			})
@@ -864,8 +892,11 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 				});
 				this.refs.chart.dispatchEvent(event);
 			});
-			this.refs.draw.addEventListener("mousemove", e => {
+			this.refs.draw.addEventListener("pointermove", e => {
 				if(drawing) {
+					if(e.pointerId !== pointerId) {
+						return;
+					}
 					let year = this.calculateYearFromEvent(e);
 					if(!isNaN(year)) {
 						if(year < initialYear) {
@@ -891,8 +922,8 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 					this.refs.chart.dispatchEvent(event);
 				}
 			})
-			this.refs.draw.addEventListener("mouseup", e => {
-				if(drawing) {
+			this.refs.draw.addEventListener("pointerup", e => {
+				if(drawing && e.pointerId === pointerId) {
 					drawing = false;
 					if(this.startYear && this.endYear) {
 						this.setRange();
@@ -1022,6 +1053,9 @@ this.initSlider = function() {
 			min: 0,
 			max: this.yearList.length - 1,
 			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
+
+			handleLabels: [ this.msg.enterYearStart, this.msg.enterYearEnd ],
+			ariaValue: ( value ) => this.yearList[ this.rtl ? this.yearList.length - 1 - value : value ],
 			slide: ( event, ui ) => {
 				let range = this.convertRange( ui.values );
 				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );
@@ -3525,13 +3559,15 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	            min: minYear,
 	            max: maxYear,
 	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
+
+	            handleLabels: [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ],
+	            ariaValue: ( value ) => rtl ? minYear + maxYear - value : value,
 	            slide: function( event, ui ) {
 	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
 	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
 	                this.startYear = parseInt( range[ 0 ] );
 	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
 	                this.endYear = parseInt( range[ 1 ] );
-	                this.setHandleValues( $slider, range, rtl );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();
@@ -3539,30 +3575,10 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	            }
 	        } );
 
-	        const handleLabels = this.toHandleOrder( [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ], rtl );
-	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'role', 'slider' );
-	            handle.setAttribute( 'aria-label', handleLabels[ index ] );
-	            handle.setAttribute( 'aria-valuemin', minYear );
-	            handle.setAttribute( 'aria-valuemax', maxYear );
-	        } );
-	        this.setHandleValues( $slider, [ startYear, endYear ], rtl );
-
 	        $slider.find( ".ui-slider-handle" ).on( 'mousedown', function() {
 	            $( '.ui-slider-handle' ).removeClass( 'top' );
 	            $( this ).addClass( 'top' );
 	        } );
-	    }.bind(this)
-
-	    this.setHandleValues = function( $slider, values, rtl ) {
-	        const handleValues = this.toHandleOrder( values, rtl );
-	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'aria-valuenow', handleValues[ index ] );
-	        } );
-	    }.bind(this)
-
-	    this.toHandleOrder = function( pair, rtl ) {
-	        return rtl ? [ pair[ 1 ], pair[ 0 ] ] : pair.slice();
 	    }.bind(this)
 
 	    this.translate = function(key) {

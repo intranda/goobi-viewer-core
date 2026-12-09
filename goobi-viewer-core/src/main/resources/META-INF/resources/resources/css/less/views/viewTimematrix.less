@@ -60,6 +60,11 @@
                 &:focus {
                     outline: none;
                 }
+                &:focus-visible {
+                    .mx-focus-visible();
+                }
+                /* ::BEFORE HOLDS THE CHEVRON */
+                .mx-touch-target(after);
             }
             .ui-slider-handle {
                 margin-left: -0.1rem;
