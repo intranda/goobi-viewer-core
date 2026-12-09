@@ -16,8 +16,8 @@
                then also carries until="YYYY-MM-DDZ" with the same date, so the finding returns
                automatically once the date has passed.
 
-         The line is checked by goobi-viewer-core/gulp/__tests__/dependencySuppressions.test.js,
-         which runs in the CI build. The comment above each entry keeps the full reasoning. -->
+         The line is checked by the check-suppressions goal of intranda-sbom-maven-plugin,
+         which runs in every Maven build. The comment above each entry keeps the full reasoning. -->
 
     <!-- CVE-2006-0197 is an X.Org vulnerability from 2006, incorrectly matched against jbibtex (a Java BibTeX parser) -->
     <suppress>
