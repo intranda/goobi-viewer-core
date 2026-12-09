@@ -142,18 +142,6 @@ public class CampaignItemResource {
     }
 
     /**
-     *
-     * @param servletRequest incoming HTTP servlet request
-     * @param urls API URL manager for building and parsing resource URLs
-     * @param campaignId campaign database ID used to look up the campaign
-     */
-    public CampaignItemResource(@Context HttpServletRequest servletRequest, AbstractApiUrlManager urls, @PathParam("campaignId") Long campaignId) {
-        this.urls = urls;
-        this.campaignId = campaignId;
-        servletRequest.setAttribute(CrowdsourcingCampaignFilter.CAMPAIGN_ID_REQUEST_ATTRIBUTE, campaignId);
-    }
-
-    /**
      * Gets the {@link io.goobi.viewer.model.crowdsourcing.campaigns.CampaignItem} for a campaign and work, containing the URL of the targeted
      * resource (IIIF manifest) and all information to create a GUI for the campaign's questions.
      *
