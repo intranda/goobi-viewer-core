@@ -307,6 +307,10 @@
 				<artifactId>cyclonedx-maven-plugin</artifactId>
 			</plugin>
 			<plugin>
+				<groupId>io.goobi.build</groupId>
+				<artifactId>intranda-sbom-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
 				<groupId>org.owasp</groupId>
 				<artifactId>dependency-check-maven</artifactId>
 				<configuration>

@@ -45,7 +45,7 @@
 			 of 10, so a plain build never fails on findings; Jenkins overrides it via -DfailBuildOnCVSS
 			 depending on the cvssGate stage in the Jenkinsfile. -->
 		<failBuildOnCVSS>11</failBuildOnCVSS>
-		<!-- Set to true to skip writing target/bom.json (CycloneDX SBOM) in core and connector -->
+		<!-- Set to true to skip the CycloneDX SBOM and the release SBOM and VEX in core and connector -->
 		<skipSbom>false</skipSbom>
 		<checkstyle.skip>true</checkstyle.skip>
 		<checkstyle.max.violations>0</checkstyle.max.violations>
@@ -92,6 +92,7 @@
 		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
 		<versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
 		<cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
+		<intranda-sbom-maven-plugin.version>1.0.0-SNAPSHOT</intranda-sbom-maven-plugin.version>
 		<dependency-check-maven.version>12.2.2</dependency-check-maven.version>
 		<flatten-maven-plugin.version>1.8.0</flatten-maven-plugin.version>
 
@@ -366,6 +367,37 @@
 						<includeSystemScope>false</includeSystemScope>
 						<includeTestScope>false</includeTestScope>
 						<skipAttach>true</skipAttach>
+						<skip>${skipSbom}</skip>
+					</configuration>
+				</plugin>
+				<!-- Declare after cyclonedx-maven-plugin in each module: release-bom and vex run in the package phase
+					 in declaration order and read target/bom.json. Attaches the release SBOM and the VEX as
+					 json artifacts with the classifiers cyclonedx and vex. -->
+				<plugin>
+					<groupId>io.goobi.build</groupId>
+					<artifactId>intranda-sbom-maven-plugin</artifactId>
+					<version>${intranda-sbom-maven-plugin.version}</version>
+					<executions>
+						<execution>
+							<id>check-suppressions</id>
+							<goals>
+								<goal>check-suppressions</goal>
+							</goals>
+						</execution>
+						<execution>
+							<id>release-bom</id>
+							<goals>
+								<goal>release-bom</goal>
+							</goals>
+						</execution>
+						<execution>
+							<id>vex</id>
+							<goals>
+								<goal>vex</goal>
+							</goals>
+						</execution>
+					</executions>
+					<configuration>
 						<skip>${skipSbom}</skip>
 					</configuration>
 				</plugin>
