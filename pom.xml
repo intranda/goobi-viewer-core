@@ -100,7 +100,7 @@
 		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
 		<versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
 		<cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
-		<intranda-sbom-maven-plugin.version>1.0.0-SNAPSHOT</intranda-sbom-maven-plugin.version>
+		<intranda-sbom-maven-plugin.version>1.0.0</intranda-sbom-maven-plugin.version>
 		<dependency-check-maven.version>12.2.2</dependency-check-maven.version>
 		<flatten-maven-plugin.version>1.8.0</flatten-maven-plugin.version>
 
