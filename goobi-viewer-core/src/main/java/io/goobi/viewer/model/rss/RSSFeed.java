@@ -431,10 +431,6 @@ public final class RSSFeed {
     }
 
     /**
-     * @param doc Solr document to extract the representative page number from
-     * @return Representative page number, if found in doc; otherwise 1
-     */
-    /**
      * Loads the structure element document that owns the given page document.
      *
      * @param pageDoc page document
@@ -468,6 +464,10 @@ public final class RSSFeed {
         return SolrConstants.IDDOC + ":\"" + ownerIddoc + '"';
     }
 
+    /**
+     * @param doc Solr document to extract the representative page number from
+     * @return Representative page number, if found in doc; otherwise 1
+     */
     private static int getRepresentativePageNumber(SolrDocument doc) {
         if (doc.containsKey(SolrConstants.THUMBPAGENO)) {
             Integer pageNo = SolrTools.getSingleFieldIntegerValue(doc, SolrConstants.THUMBPAGENO);
