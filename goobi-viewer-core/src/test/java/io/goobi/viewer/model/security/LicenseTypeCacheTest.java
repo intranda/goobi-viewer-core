@@ -41,7 +41,7 @@ import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
 
 /**
- * Integration tests for {@link LicenseTypeCache} against the H2 test fixture.
+ * Integration tests for {@link LicenseTypeCache} against the test database fixture.
  */
 class LicenseTypeCacheTest extends AbstractDatabaseEnabledTest {
 

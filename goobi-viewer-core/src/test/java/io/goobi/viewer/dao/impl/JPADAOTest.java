@@ -112,7 +112,7 @@ import io.goobi.viewer.model.security.user.UserRole;
 import io.goobi.viewer.model.security.user.icon.UserAvatarOption;
 
 /**
- * JPADAO test suite using H2 DB.
+ * JPADAO test suite using the test database.
  */
 class JPADAOTest extends AbstractDatabaseEnabledTest {
 
@@ -1745,7 +1745,8 @@ class JPADAOTest extends AbstractDatabaseEnabledTest {
     @Test
     void getSearchCount_shouldFilterResultsCorrectly() throws Exception {
         Map<String, String> filterMap = new HashMap<>();
-        filterMap.put("newHitsNotification", "true");
+        // Boolean columns are TINYINT on MariaDB; SearchHitsNotifier filters with "1" as well
+        filterMap.put("newHitsNotification", "1");
         assertEquals(2, DataManager.getInstance().getDao().getSearchCount(null, filterMap));
     }
 
