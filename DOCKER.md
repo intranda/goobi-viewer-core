@@ -164,6 +164,22 @@ persistent customizations, place a `config_viewer.xml` (and any other config fil
 `/opt/digiverso/viewer/config` directory or bind-mount an entire config directory directly to it. <br>
 However, it is recommended to use the environment variables as much as possible, as any changes to the config_viewer.xml might have to be manually migrated during updates.
 
+## Running the test suite (developers)
+
+The database tests run against a MariaDB sidecar container defined as the `test` profile in `docker-compose.yml`. It is not
+part of the viewer stack and only starts when requested explicitly:
+
+```bash
+# start the test database (listens on localhost:13306)
+docker compose --profile test up -d --wait test-mariadb
+
+# run the tests
+mvn verify -DskipTests=false
+
+# stop it again; its data lives in memory only
+docker compose --profile test rm -sf test-mariadb
+```
+
 ## Information and Feedback
 
 - Goobi Website: <https://goobi.io>

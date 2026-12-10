@@ -113,3 +113,22 @@ services:
       - type: bind
         source: ./zookeeper/logs
         target: /logs
+
+  # Sidecar database for the test suite only; not part of the viewer stack.
+  # Started explicitly with: docker compose --profile test up -d --wait test-mariadb
+  test-mariadb:
+    image: mariadb:10.11
+    profiles: ["test"]
+    ports:
+      # Loopback only; TEST_DB_PORT=0 picks a free port (CI reaches the service through the compose network instead)
+      - "127.0.0.1:${TEST_DB_PORT:-13306}:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: test
+    command: ["--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=0", "--skip-log-bin", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

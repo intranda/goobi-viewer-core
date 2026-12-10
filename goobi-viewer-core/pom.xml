@@ -46,8 +46,8 @@
 		<!-- Gates offline OpenAPI generation + Spectral validation. Defaults to the JS-test
 		     gate so it runs in CI (-DskipTests=false) and is skipped in default local builds. -->
 		<skipOpenApiValidation>${skipJsTests}</skipOpenApiValidation>
-		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and in-memory H2
-		     database, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
+		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and its own
+		     database on the test-mariadb sidecar, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
 		<test.forkCount>2</test.forkCount>
 		<frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
 		<frontend.node.version>v22.13.1</frontend.node.version>
@@ -112,7 +112,6 @@
 		<cron-expression-descriptor.version>1.2.10</cron-expression-descriptor.version>
 		<dbunit.version>3.5.3</dbunit.version>
 		<eclipselink.version>4.0.10</eclipselink.version>
-		<h2.version>2.4.240</h2.version>
 		<httpmime.version>4.5.14</httpmime.version>
 		<icu.version>79.1</icu.version>
 		<jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
@@ -383,12 +382,6 @@
 					<artifactId>slf4j-api</artifactId>
 				</exclusion>
 			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>com.h2database</groupId>
-			<artifactId>h2</artifactId>
-			<version>${h2.version}</version>
-			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.httpcomponents</groupId>
@@ -1030,9 +1023,6 @@
 								<ignoredUnusedDeclaredDependency>org.ocpsoft.rewrite:rewrite-integration-faces</ignoredUnusedDeclaredDependency>
 								<ignoredUnusedDeclaredDependency>org.ocpsoft.rewrite:rewrite-servlet</ignoredUnusedDeclaredDependency>
 
-								<!-- H2 is used as database for unit tests -->
-								<ignoredUnusedDeclaredDependency>com.h2database:h2</ignoredUnusedDeclaredDependency>
-
 								<!-- SLF4J nop is needed to get rid of logging spam like this
 									SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
 									SLF4J: Defaulting to no-operation (NOP) logger implementation
@@ -1101,6 +1091,8 @@
 						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
 						<!-- Random free port for the Jersey/Grizzly test containers, so REST tests in parallel forks don't collide on 9998 -->
 						<jersey.config.test.container.port>0</jersey.config.test.container.port>
+						<!-- Each fork gets its own database on the test-mariadb sidecar -->
+						<test.db.name>viewer_test_${surefire.forkNumber}</test.db.name>
 					</systemPropertyVariables>
 					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
 				</configuration>

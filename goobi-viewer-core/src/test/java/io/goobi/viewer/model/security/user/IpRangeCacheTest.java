@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 
 /**
- * Integration tests for {@link IpRangeCache} against the H2 test fixture.
+ * Integration tests for {@link IpRangeCache} against the test database fixture.
  */
 class IpRangeCacheTest extends AbstractDatabaseEnabledTest {
 

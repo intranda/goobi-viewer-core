@@ -153,28 +153,29 @@ pipeline {
       parallel {
 
         stage('test') {
-          agent {
-            docker {
-              image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
-              args mavenDockerArgs
-              reuseNode true
-            }
-          }
+          // No stage agent: the MariaDB sidecar has to be running on the node before the Maven container starts, so the
+          // stage starts both itself. The Maven container joins the sidecar's network and gets no Docker access.
           steps {
-            prepareSharedWorkspace()
-            restoreM2()
-            unstash 'build-output'
-            sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
-            step([
-                    $class           : 'JacocoPublisher',
-                    execPattern      : '**/target/jacoco.exec',
-                    classPattern     : '**/target/classes/',
-                    sourcePattern    : '**/src/main/java',
-                    exclusionPattern : '**/*Test.class'
-            ])
-            sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
+            script {
+              env.TEST_DB_PROJECT = "viewer-test-${env.BUILD_TAG}".toLowerCase().replaceAll(/[^a-z0-9_-]/, '-')
+              sh "TEST_DB_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb"
+              docker.withRegistry(mavenImageRegistryUrl, mavenImageRegistryCredId) {
+                docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
+                  prepareSharedWorkspace()
+                  restoreM2()
+                  unstash 'build-output'
+                  sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 --no-transfer-progress"
+                  step([
+                          $class           : 'JacocoPublisher',
+                          execPattern      : '**/target/jacoco.exec',
+                          classPattern     : '**/target/classes/',
+                          sourcePattern    : '**/src/main/java',
+                          exclusionPattern : '**/*Test.class'
+                  ])
+                  sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
+                }
+              }
+            }
           }
           post {
             // Publish JUnit results even when the stage fails (e.g. the OpenAPI Spectral gate
@@ -182,6 +183,7 @@ pipeline {
             // The Spectral JUnit report is written to target/spectral-openapi-junit.xml.
             always {
               junit testResults: '**/target/surefire-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+              sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
             }
             // Test and coverage reports for the sonar stage, so it can be restarted on its own.
             success {

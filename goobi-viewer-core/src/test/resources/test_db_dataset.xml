@@ -305,5 +305,8 @@
     <maintenance_mode_translations translation_id="2" language="de" tag="text" translation_value="Maintenance mode DE" owner_id="1" />
 
 
+
+    <!-- Empty on purpose: DBUnit then clears themes that tests add, before every test -->
+    <theme_configuration />
 </dataset>
 

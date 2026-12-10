@@ -23,6 +23,7 @@ package io.goobi.viewer.model.cms.widgets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.dao.impl.JPADAO;
+import io.goobi.viewer.dao.impl.TestDatabase;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
 
@@ -49,9 +51,11 @@ class TranslatedTextPersistenceTest extends AbstractDatabaseEnabledTest {
 
     @BeforeAll
     static void setUpCachedFactory() throws Exception {
-        emf = Persistence.createEntityManagerFactory("intranda_viewer_test",
-                Map.of("eclipselink.cache.shared.default", "true",
-                        "jakarta.persistence.jdbc.url", "jdbc:h2:mem:sharedcache;MODE=LEGACY;NON_KEYWORDS=VALUE;DB_CLOSE_DELAY=-1"));
+        String databaseName = TestDatabase.databaseName() + "_sharedcache";
+        TestDatabase.recreateDatabase(databaseName);
+        Map<String, String> properties = new HashMap<>(TestDatabase.persistenceProperties(databaseName));
+        properties.put("eclipselink.cache.shared.default", "true");
+        emf = Persistence.createEntityManagerFactory("intranda_viewer_test", properties);
         cachedDao = new JPADAO(emf);
     }
 
