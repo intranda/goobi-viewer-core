@@ -100,9 +100,17 @@ public class DatabaseUpdater {
         }
     }
 
-    private static List<IModelUpdate> instantiateUpdater() {
+    /**
+     * Creates one instance of every {@link IModelUpdate} implementation in this package.
+     *
+     * @return list of model updates
+     * @should return every model update of the package
+     * @should run every model update without exception on fresh schema
+     * @should run every model update twice without error
+     */
+    static List<IModelUpdate> instantiateUpdater() {
         List<IModelUpdate> updaterList = new ArrayList<>();
-        Set<Class<? extends IModelUpdate>> classList = new Reflections("io.goobi.viewer.dao.update.*").getSubTypesOf(IModelUpdate.class);
+        Set<Class<? extends IModelUpdate>> classList = new Reflections("io.goobi.viewer.dao.update").getSubTypesOf(IModelUpdate.class);
         for (Class<? extends IModelUpdate> clazz : classList) {
             try {
                 IModelUpdate updater = clazz.getDeclaredConstructor().newInstance();
