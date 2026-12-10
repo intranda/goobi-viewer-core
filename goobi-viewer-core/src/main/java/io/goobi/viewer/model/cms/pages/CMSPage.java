@@ -49,6 +49,7 @@ import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.persistence.annotations.CascadeOnDelete;
+import org.eclipse.persistence.annotations.Mutable;
 import org.eclipse.persistence.annotations.PrivateOwned;
 import org.jdom2.Document;
 import org.jdom2.Element;
@@ -176,10 +177,12 @@ public class CMSPage implements Comparable<CMSPage>, Harvestable, IPolyglott, Se
 
     @Column(name = "title", nullable = false, columnDefinition = "TEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText title = new TranslatedText();
 
     @Column(name = "menu_title", nullable = true, columnDefinition = "TEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText menuTitle = new TranslatedText();
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, mappedBy = "owningPage")

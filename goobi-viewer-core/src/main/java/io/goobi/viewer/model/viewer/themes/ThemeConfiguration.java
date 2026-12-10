@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.eclipse.persistence.annotations.Mutable;
+
 import io.goobi.viewer.dao.converter.SimpleMediaHolderConverter;
 import io.goobi.viewer.dao.converter.ThemeLinkConverter;
 import io.goobi.viewer.model.cms.SimpleMediaHolder;
@@ -70,9 +72,11 @@ public class ThemeConfiguration {
     private String javascript;
     @Column(name = "social_media_link", nullable = true, columnDefinition = "TEXT")
     @Convert(converter = ThemeLinkConverter.class)
+    @Mutable
     private List<ThemeLink> socialMediaUrls = new ArrayList<>();
     @Column(name = "footer_link", nullable = true, columnDefinition = "TEXT")
     @Convert(converter = ThemeLinkConverter.class)
+    @Mutable
     private List<ThemeLink> footerLinks = new ArrayList<>();
 
     /**

@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.eclipse.persistence.annotations.Mutable;
 
 import io.goobi.viewer.dao.converter.StringListConverter;
 import jakarta.persistence.Column;
@@ -71,9 +72,11 @@ public class CMSSlider implements Serializable {
     private int maxEntries = MAX_ENTRIES_DEFAULT;
     @Column(name = "categories", columnDefinition = "LONGTEXT")
     @Convert(converter = StringListConverter.class)
+    @Mutable
     private List<String> categories = new ArrayList<>();
     @Column(name = "collections", columnDefinition = "LONGTEXT")
     @Convert(converter = StringListConverter.class)
+    @Mutable
     private List<String> collections = new ArrayList<>();
     @Column(name = "style")
     private String style = "base";
