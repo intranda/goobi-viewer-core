@@ -35,6 +35,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.persistence.annotations.CascadeOnDelete;
+import org.eclipse.persistence.annotations.Mutable;
 import org.eclipse.persistence.annotations.PrivateOwned;
 
 import de.intranda.metadata.multilanguage.IMetadataValue;
@@ -132,10 +133,12 @@ public class CMSPageTemplate implements Comparable<CMSPageTemplate>, IPolyglott,
 
     @Column(name = "title", nullable = false, columnDefinition = "TEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText title = new TranslatedText();
 
     @Column(name = "description", nullable = false, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText description = new TranslatedText();
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, mappedBy = "owningTemplate")

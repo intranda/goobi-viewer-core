@@ -24,8 +24,6 @@ package io.goobi.viewer.dao.converter;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringEscapeUtils;
@@ -34,15 +32,17 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.intranda.metadata.multilanguage.IMetadataValue;
-import de.intranda.metadata.multilanguage.MultiLanguageMetadataValue;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.translations.TranslatedText;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
 /**
- * Objects using this converter should be cloned after reading from the database, otherwise changes to the text values may not be updated correctly.
- * 
+ * Every field using this converter must also be annotated with {@link org.eclipse.persistence.annotations.Mutable}. EclipseLink treats values of JPA
+ * converters as immutable and shares the same {@link TranslatedText} instance between the shared cache, the persistence context and the detached
+ * entity. Without {@code @Mutable}, in-place changes to an instance that has already been persisted or merged are not detected and never written to
+ * the database. The same applies to every other converter whose entity attribute type is mutable.
+ *
  * @author Florian Alpers
  */
 @Converter
@@ -65,11 +65,6 @@ public class TranslatedTextConverter implements AttributeConverter<TranslatedTex
         if (attribute != null) {
             if (attribute.hasTranslations()) {
                 try {
-                    Map<String, String> map = attribute.toMap()
-                            .entrySet()
-                            .stream()
-                            .collect(Collectors.toMap(e -> e.getKey().getLanguage(), e -> StringEscapeUtils.escapeHtml4(e.getValue())));
-                    new MultiLanguageMetadataValue(map);
                     return mapper.writeValueAsString(attribute);
                 } catch (JsonProcessingException e1) {
                     throw new IllegalArgumentException("Cannot convert " + attribute + " to String");

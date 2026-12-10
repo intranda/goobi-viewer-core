@@ -24,6 +24,7 @@ package io.goobi.viewer.model.cms.recordnotes;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.eclipse.persistence.annotations.Mutable;
 
 import de.intranda.metadata.multilanguage.MultiLanguageMetadataValue.ValuePair;
 import io.goobi.viewer.dao.converter.TranslatedTextConverter;
@@ -57,6 +58,7 @@ public class CMSSingleRecordNote extends CMSRecordNote {
      */
     @Column(name = "record_title", columnDefinition = "varchar(4096)", nullable = true)
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText recordTitle = new TranslatedText();
 
     public CMSSingleRecordNote() {
