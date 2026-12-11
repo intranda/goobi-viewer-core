@@ -53,8 +53,7 @@ import io.goobi.viewer.model.security.user.User;
  */
 class AnnotationResourceIT extends AbstractRestApiTest {
 
-    // PPN648829383 has ALTO data in the testing Solr (viewer-testing-index.goobi.io)
-    // and in the data folders of the test index (1/alto/PPN648829383/)
+    // PPN648829383 has ALTO data in the test index and in its data folders (1/alto/PPN648829383/)
     private static final String PI_WITH_ALTO = "PPN648829383";
     // TextLine_214 exists in PPN648829383/00000001.xml
     private static final String ALTO_ELEMENT_ID = "TextLine_214";
