@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import jakarta.ws.rs.BadRequestException;
 
-class RecordsFilesImageResourceTest {
+class RecordsFilesImageResourceIT {
 
     /**
      * @verifies reject illegal chars

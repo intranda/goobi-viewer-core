@@ -37,7 +37,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.goobi.viewer.controller.Configuration;
 
 /**
- * Shared loading and execution logic for the ranking test set, used by {@link RankingRegressionTest} (assertions) and
+ * Shared loading and execution logic for the ranking test set, used by {@link RankingRegressionIT} (assertions) and
  * {@code RankingComparisonReport} (A/B measurement).
  */
 final class RankingTestSet {

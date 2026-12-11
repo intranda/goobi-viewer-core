@@ -46,7 +46,7 @@ import jakarta.websocket.CloseReason;
 import jakarta.websocket.EndpointConfig;
 import jakarta.websocket.Session;
 
-class UserEndpointTest extends AbstractTest {
+class UserEndpointIT extends AbstractTest {
 
     private static final String SESSION_ID = "test-session-lock-release";
     private static final Path CONFIG_FILE = Paths.get("/tmp/viewer-test-config.xml");
