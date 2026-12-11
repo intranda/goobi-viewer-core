@@ -233,6 +233,7 @@ public final class SearchHelper {
      * @param locale language locale for translation
      * @param proximitySearchDistance word distance for proximity search
      * @return List of <code>StructElement</code>s containing the search hits.
+     * @should return pages of accessible works only
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -393,6 +394,7 @@ public final class SearchHelper {
      * @param proximitySearchDistance word distance for proximity search
      * @return List of <code>StructElement</code>s containing the search hits.
      * @should return all hits
+     * @should return only accessible works
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.

@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.solr.characterization;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -93,6 +94,7 @@ public final class AccessScenarios {
         }
         HttpSession session = Mockito.mock(HttpSession.class);
         Mockito.when(session.getAttribute(Mockito.anyString())).thenAnswer(inv -> attributes.get(inv.<String> getArgument(0)));
+        Mockito.when(session.getAttributeNames()).thenAnswer(inv -> Collections.enumeration(attributes.keySet()));
         Mockito.doAnswer(inv -> attributes.put(inv.getArgument(0), inv.getArgument(1)))
                 .when(session)
                 .setAttribute(Mockito.anyString(), Mockito.any());

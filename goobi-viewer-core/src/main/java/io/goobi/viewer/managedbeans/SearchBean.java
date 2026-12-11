@@ -514,7 +514,11 @@ public class SearchBean implements SearchInterface, Serializable {
         return searchSimple(true, false);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should list only accessible works in advanced search
+     */
     @Override
     public String searchAdvanced() {
         return searchAdvanced(true);
@@ -3482,6 +3486,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return Number of hits for the given query
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException
      * @throws io.goobi.viewer.exceptions.PresentationException
+     * @should not count work matched only in inaccessible section
      */
     public long getQueryResultCount(String query) throws IndexUnreachableException, PresentationException {
         String finalQuery = SearchHelper.buildFinalQuery(query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
