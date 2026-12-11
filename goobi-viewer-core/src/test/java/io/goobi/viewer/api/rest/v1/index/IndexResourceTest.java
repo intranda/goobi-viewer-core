@@ -120,6 +120,9 @@ class IndexResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getRecordsForQuery_shouldQuery() {
+        // The four TEI records are open access, so none of them is dropped from the listing
+        params.setQuery("+DC:dctei +" + SolrConstants.ISWORK + ":true");
+        params.setOffset(0);
         params.setCount(4);
         params.setJsonFormat("recordcentric");
         Entity<RecordsRequestParameters> entity = Entity.entity(params, MediaType.APPLICATION_JSON);

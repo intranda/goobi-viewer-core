@@ -796,9 +796,9 @@ class SearchFacetsTest extends AbstractDatabaseAndSolrEnabledTest {
             throws UnsupportedEncodingException, PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         TestUtils.mockFacesContext();
 
-        //original geojson string received from geomap
+        // geoJSON string as received from the geomap: a rectangle around Holzminden, where the monument 37889120 is located
         String geoJson =
-                "{\"type\":\"rectangle\",\"vertices\":[[52.27468490157105,12.831527289994273],[52.78227376368535,12.831527289994273],[52.78227376368535,13.864873763618117],[52.27468490157105,13.864873763618117],[52.27468490157105,12.831527289994273]]}";
+                "{\"type\":\"rectangle\",\"vertices\":[[51.6,9.6],[52.0,9.6],[52.0,10.1],[51.6,10.1],[51.6,9.6]]}";
 
         // setGeoFacetFeature adds the GeoFacetItem to activeFacets internally
         SearchFacets facets = new SearchFacets();
@@ -813,7 +813,8 @@ class SearchFacetsTest extends AbstractDatabaseAndSolrEnabledTest {
         String filterQueryString = facets.generateFacetFilterQueries(true).get(0);
         List<SearchHit> hits = SearchHelper.searchWithAggregation("BOOL_WKT_COORDS:*", 0, 100, null, null,
                 Collections.singletonList(filterQueryString), null, null, null, null, Locale.GERMANY, false, 0);
-        assertEquals(2, hits.size());
+        assertEquals(1, hits.size());
+        assertEquals("37889120", hits.get(0).getBrowseElement().getPi());
 
     }
 

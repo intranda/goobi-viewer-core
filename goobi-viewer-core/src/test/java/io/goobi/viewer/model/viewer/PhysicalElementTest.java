@@ -234,7 +234,8 @@ class PhysicalElementTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void isAccessPermissionFulltext_shouldReturnFalseIfAccessDeniedForThisPage() throws Exception {
-        PhysicalElement pe = new PhysicalElementBuilder().setPi("1164781693_1792000902").setFilePath("EPN_77071899X_0002.tif").build();
+        // Every page of 34115495_1940 carries the access condition "fulltext_locked"
+        PhysicalElement pe = new PhysicalElementBuilder().setPi("34115495_1940").setFilePath("00000002.png").build();
         Assertions.assertFalse(pe.isAccessPermissionFulltext());
     }
 

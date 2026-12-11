@@ -122,7 +122,7 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
      */
     @Test
     void search_shouldReturnCorrectNumberOfRows() throws Exception {
-        QueryResponse response = DataManager.getInstance().getSearchIndex().search(SolrConstants.PI + ":*", 100, 10, null, null, null);
+        QueryResponse response = DataManager.getInstance().getSearchIndex().search(SolrConstants.PI + ":*", 10, 10, null, null, null);
         Assertions.assertEquals(10, response.getResults().size());
     }
 
@@ -303,13 +303,13 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
      */
     @Test
     void getLabelValuesForFacetField_shouldReturnCorrectValues() throws Exception {
-        String[] values = new String[] { "Groos, Karl", "Schubert, Otto", "Heinse, Gottlob Heinrich" };
+        String[] values = new String[] { "Klein, Felix", "Murawski, Friedrich", "Heinse, Gottlob Heinrich" };
         Map<String, String> result = DataManager.getInstance()
                 .getSearchIndex()
                 .getLabelValuesForFacetField("MD_AUTHOR", "MD_FIRSTNAME", new HashSet<>(Arrays.asList(values)));
         Assertions.assertEquals(3, result.size());
-        Assertions.assertEquals("Karl", result.get("MD_AUTHOR:Groos, Karl"));
-        Assertions.assertEquals("Otto", result.get("MD_AUTHOR:Schubert, Otto"));
+        Assertions.assertEquals("Felix", result.get("MD_AUTHOR:Klein, Felix"));
+        Assertions.assertEquals("Friedrich", result.get("MD_AUTHOR:Murawski, Friedrich"));
         Assertions.assertEquals("Gottlob Heinrich", result.get("MD_AUTHOR:Heinse, Gottlob Heinrich"));
     }
 
@@ -342,7 +342,7 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
      * @see SolrSearchIndex#getHeatMap(String, String, String, String, Integer)
      */
     @Test
-    void getHeatMap_shouldReturnNonNullResult() throws IndexUnreachableException {
+    void getHeatMap_shouldReturnNonNullResult() throws IndexUnreachableException, PresentationException {
 
         String world = "[\"-180 -90\" TO \"180 90\"]";
         String query = "*:*";
@@ -365,7 +365,12 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
         assertEquals(4, rows.length());
         assertEquals(8, rows.getJSONArray(0).length());
         assertEquals(0, rows.getJSONArray(0).getInt(0));
-        assertEquals(209, rows.getJSONArray(0).getInt(4));
+        // Cell (0, 4) covers longitude 0..45 and latitude 45..90
+        long expectedInCell = DataManager.getInstance()
+                .getSearchIndex()
+                .getHitCount("WKT_COORDS:\"Intersects(ENVELOPE(0, 45, 90, 45))\"");
+        assertTrue(expectedInCell > 0, "test index must contain coordinates in central Europe");
+        assertEquals(expectedInCell, rows.getJSONArray(0).getInt(4));
         assertEquals(JSONObject.NULL, rows.get(2));
         assertEquals(JSONObject.NULL, rows.get(3));
     }

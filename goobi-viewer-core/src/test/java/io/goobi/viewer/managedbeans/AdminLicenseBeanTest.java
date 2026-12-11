@@ -59,12 +59,12 @@ class AdminLicenseBeanTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getNumRecordsWithAccessCondition_shouldCountAggregatedRecordsRatherThanRawDocuments() throws Exception {
         AdminLicenseBean bean = new AdminLicenseBean();
-        // Access condition "1907" is carried by several Solr documents that belong to fewer top-level records.
+        // Access condition "fulltext_locked" is carried by several Solr documents that belong to fewer top-level records.
         // The count must reflect records (as the search link does), not the raw number of matching documents.
-        long recordCount = bean.getNumRecordsWithAccessCondition("1907");
+        long recordCount = bean.getNumRecordsWithAccessCondition("fulltext_locked");
         long rawDocumentCount = DataManager.getInstance()
                 .getSearchIndex()
-                .getHitCount(SearchHelper.getQueryForAccessCondition("1907", false));
+                .getHitCount(SearchHelper.getQueryForAccessCondition("fulltext_locked", false));
         Assertions.assertTrue(recordCount >= 1, "Expected at least one record, but was " + recordCount);
         Assertions.assertTrue(recordCount < rawDocumentCount,
                 "Expected aggregated record count (" + recordCount + ") to be smaller than raw document count (" + rawDocumentCount + ")");

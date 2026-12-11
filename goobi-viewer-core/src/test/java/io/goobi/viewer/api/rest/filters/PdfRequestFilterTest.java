@@ -105,7 +105,7 @@ class PdfRequestFilterTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void filter_shouldGrantAccess() throws IOException, PresentationException, IndexUnreachableException {
-        String pi = "15929110";
+        String pi = "3550404786";
 
         HttpSession session = Mockito.mock(HttpSession.class);
         Mockito.when(session.getAttributeNames()).thenReturn(Collections.enumeration(List.of("pi")));

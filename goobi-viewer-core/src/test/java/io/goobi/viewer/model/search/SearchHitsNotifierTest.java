@@ -79,11 +79,12 @@ class SearchHitsNotifierTest extends AbstractDatabaseAndSolrEnabledTest {
         SearchHitsNotifier resource = new SearchHitsNotifier();
         Search search = new Search();
         search.setQuery("ISWORK:*");
-        search.setLastHitsCount(200);
+        int lastHitsCount = 10;
+        search.setLastHitsCount(lastHitsCount);
         search.setPage(1);
         List<SearchHit> newHits = resource.getNewHits(search);
         assertFalse(newHits.isEmpty());
-        assertEquals(newHits.size(), Math.min(search.getLastHitsCount() - 200, 100));
+        assertEquals(Math.min(search.getLastHitsCount() - lastHitsCount, 100), newHits.size());
     }
 
 }

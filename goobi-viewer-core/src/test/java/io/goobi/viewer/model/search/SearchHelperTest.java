@@ -40,6 +40,7 @@ import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.client.solrj.util.ClientUtils;
+import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -140,7 +141,7 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(collections.get("dcauthoritydata.provenance").getFacetValues().containsAll(Arrays.asList("monograph")));
         assertTrue(collections.get("dcauthoritydata")
                 .getFacetValues()
-                .containsAll(Arrays.asList("item", "musical_notation", "monograph", "letter", "3dobject", "video")));
+                .containsAll(Arrays.asList("monograph", "map", "video")));
         assertTrue(collections.get("dcimage.many").getFacetValues().containsAll(Arrays.asList("volume")));
 
     }
@@ -1400,34 +1401,42 @@ class SearchHelperTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void exportSearchAsExcel_shouldCreateWorkbookWithQueryHeaderRowAndPILabelColumnsForMatchingRecords() throws Exception {
-        // TODO makes this more robust against changes to the index
         TestUtils.mockFacesContext();
 
         String query = "DOCSTRCT:monograph AND MD_YEARPUBLISH:18*";
-        try (SXSSFWorkbook wb = new SXSSFWorkbook(25)) {
+        Map<String, String> expectedLabels = new HashMap<>();
+        for (SolrDocument doc : DataManager.getInstance()
+                .getSearchIndex()
+                .search(query, Arrays.asList(SolrConstants.PI, SolrConstants.LABEL))) {
+            expectedLabels.put((String) doc.getFieldValue(SolrConstants.PI), (String) doc.getFieldValue(SolrConstants.LABEL));
+        }
+        Assertions.assertFalse(expectedLabels.isEmpty(), "test index must contain monographs published in the 19th century");
+
+        try (SXSSFWorkbook wb = new SXSSFWorkbook(expectedLabels.size() + 10)) {
             SearchHelper.exportSearchAsExcel(wb, query, query, Collections.singletonList(new StringPair("SORT_YEARPUBLISH", "asc")), null,
                     null, new HashMap<String, Set<String>>(), Locale.ENGLISH, 0);
-            String[] cellValues0 =
-                    new String[] { "Persistent identifier", "3550404786", "AC08311001", "AC03343066", "PPN193910888" };
-            String[] cellValues1 =
-                    new String[] { "Label", "Gedichte",
-                            "Linz und seine Umgebungen", "Das Bücherwesen im Mittelalter",
-                            "Das Stilisieren der Thier- und Menschen-Formen" };
             Assertions.assertEquals(1, wb.getNumberOfSheets());
             SXSSFSheet sheet = wb.getSheetAt(0);
-            Assertions.assertEquals(6, sheet.getPhysicalNumberOfRows());
+            // Query row, column header row and one row per record
+            Assertions.assertEquals(expectedLabels.size() + 2, sheet.getPhysicalNumberOfRows());
             {
                 SXSSFRow row = sheet.getRow(0);
                 Assertions.assertEquals(2, row.getPhysicalNumberOfCells());
                 Assertions.assertEquals("Query:", row.getCell(0).getRichStringCellValue().toString());
                 Assertions.assertEquals(query, row.getCell(1).getRichStringCellValue().toString());
             }
-            for (int i = 1; i < 4; ++i) {
+            {
+                SXSSFRow row = sheet.getRow(1);
+                Assertions.assertEquals("Persistent identifier", row.getCell(0).getRichStringCellValue().toString());
+                Assertions.assertEquals("Label", row.getCell(1).getRichStringCellValue().toString());
+            }
+            Map<String, String> actualLabels = new HashMap<>();
+            for (int i = 2; i < sheet.getPhysicalNumberOfRows(); ++i) {
                 SXSSFRow row = sheet.getRow(i);
                 Assertions.assertEquals(2, row.getPhysicalNumberOfCells());
-                Assertions.assertEquals(cellValues0[i - 1], row.getCell(0).getRichStringCellValue().toString());
-                Assertions.assertEquals(cellValues1[i - 1], row.getCell(1).getRichStringCellValue().toString());
+                actualLabels.put(row.getCell(0).getRichStringCellValue().toString(), row.getCell(1).getRichStringCellValue().toString());
             }
+            Assertions.assertEquals(expectedLabels, actualLabels);
         }
     }
 

@@ -1097,10 +1097,11 @@ class SearchBeanTest extends AbstractDatabaseAndSolrEnabledTest {
         DataManager.getInstance().getConfiguration().overrideValue("search.resultGroups[@enabled]", false);
         searchBean.setCurrentSearch(new Search());
         searchBean.getCurrentSearch().setPage(1);
-        searchBean.getCurrentSearch().setQuery("+DC:dcimage* +ISWORK:true -IDDOC_PARENT:*");
+        String query = "+DC:dcimage* +ISWORK:true -IDDOC_PARENT:*";
+        searchBean.getCurrentSearch().setQuery(query);
         searchBean.getCurrentSearch().setSortString("SORT_TITLE");
         searchBean.getCurrentSearch().execute(new SearchFacets(), null, 10, null, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        assertEquals(19, searchBean.getCurrentSearch().getHitsCount());
+        assertEquals(DataManager.getInstance().getSearchIndex().getHitCount(query), searchBean.getCurrentSearch().getHitsCount());
 
         searchBean.findCurrentHitIndex("AC03456323", 1, true);
         assertEquals(0, searchBean.getCurrentHitIndex());

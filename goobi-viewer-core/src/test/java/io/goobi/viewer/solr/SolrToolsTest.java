@@ -309,7 +309,7 @@ class SolrToolsTest extends AbstractSolrEnabledTest {
     void getAvailableValuesForField_shouldReturnAllEntireValues() throws Exception {
         List<String> values = SolrTools.getAvailableValuesForField("MD_PLACEPUBLISH", SolrConstants.ISWORK + ":true");
         Assertions.assertFalse(values.isEmpty());
-        Assertions.assertTrue(values.contains("Ateliersituation vor neutralem Hintergrund"));
+        Assertions.assertTrue(values.contains("Innenaufnahme im Atelier"));
     }
 
     /**

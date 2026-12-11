@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.managedbeans.NavigationHelper;
 import io.goobi.viewer.model.metadata.MetadataParameter.MetadataParameterType;
 import io.goobi.viewer.model.metadata.MetadataReplaceRule.MetadataReplaceRuleType;
@@ -343,7 +344,7 @@ class MetadataTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies populate group correctly
      */
     @Test
-    void populateGroup_shouldPopulateGroupCorrectly() throws IndexUnreachableException {
+    void populateGroup_shouldPopulateGroupCorrectly() throws IndexUnreachableException, PresentationException {
         Metadata metadata = new Metadata("", "MD_CREATOR", "{1}{3}", "");
         metadata.getParams().add(new MetadataParameter().setType(MetadataParameterType.FIELD).setKey("MD_VALUE"));
         metadata.getParams().get(0).setReplaceRules(Collections.singletonList(new MetadataReplaceRule(",", ";", MetadataReplaceRuleType.STRING)));
@@ -351,10 +352,9 @@ class MetadataTest extends AbstractDatabaseAndSolrEnabledTest {
                 .add(new MetadataParameter().setType(MetadataParameterType.FIELD).setKey("MD_LIFEPERIOD").setPrefix(" (").setSuffix(")"));
 
         StructElement se = new StructElement();
-        // Update this IDDOC value after reindexing test data
-        Assertions.assertTrue(metadata.populateGroup(se, "64e19775-1088-4f97-9ab0-9198cfe1c83e", null, null, 0, Locale.ENGLISH));
-        assertEquals("Weheren; Bartholdt", metadata.getValues().get(0).getComboValueShort(0));
-        assertEquals(" (1569)", metadata.getValues().get(0).getComboValueShort(1));
+        Assertions.assertTrue(metadata.populateGroup(se, getTopDocstructIddoc("808996762"), null, null, 0, Locale.ENGLISH));
+        assertEquals("Gloselius; Melchior", metadata.getValues().get(0).getComboValueShort(0));
+        assertEquals(" (1552-1630)", metadata.getValues().get(0).getComboValueShort(1));
     }
 
     /**
@@ -362,7 +362,7 @@ class MetadataTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies apply default value if none found
      */
     @Test
-    void populateGroup_shouldApplyDefaultValueIfNoneFound() throws IndexUnreachableException {
+    void populateGroup_shouldApplyDefaultValueIfNoneFound() throws IndexUnreachableException, PresentationException {
         Metadata metadata = new Metadata("", "MD_PLACEPUBLISH", "{1}{3}", "");
         metadata.getParams().add(new MetadataParameter().setType(MetadataParameterType.FIELD).setKey("MD_VALUE"));
         metadata.getParams()
@@ -373,12 +373,12 @@ class MetadataTest extends AbstractDatabaseAndSolrEnabledTest {
                         .setDefaultValue("???"));
 
         StructElement se = new StructElement();
-        // Update this IDDOC value after reindexing test data
-        Assertions.assertTrue(metadata.populateGroup(se, "25754adf-b2a0-4180-b2fe-b2c9b256a521", null, null, 0, Locale.ENGLISH));
-        assertEquals("Stuttgart", metadata.getValues().get(0).getComboValueShort(0));
+        // The places of publication of 1045513032 have no NORM_LOCATION
+        Assertions.assertTrue(metadata.populateGroup(se, getTopDocstructIddoc("1045513032"), null, null, 0, Locale.ENGLISH));
+        assertEquals("Berlin", metadata.getValues().get(0).getComboValueShort(0));
         assertEquals(" (???)", metadata.getValues().get(0).getComboValueShort(1));
-        assertEquals("G&ouml;ttingen", metadata.getValues().get(1).getComboValueShort(0));
-        assertEquals(" (???)", metadata.getValues().get(1).getComboValueShort(1)); // TODO: Restore expected value ' (G&ouml;ttingen' once Viaf works again
+        assertEquals("Kiel", metadata.getValues().get(1).getComboValueShort(0));
+        assertEquals(" (???)", metadata.getValues().get(1).getComboValueShort(1));
     }
 
     /**
@@ -843,5 +843,19 @@ class MetadataTest extends AbstractDatabaseAndSolrEnabledTest {
             md.setParamValue(0, 0, Collections.singletonList(value), "MD_FOO", null, null, null, null);
         }
         return md;
+    }
+
+    /**
+     * Returns the IDDOC of the top-level docstruct of the given record; IDDOCs change with every indexing run.
+     *
+     * @param pi Record identifier
+     * @return IDDOC of the record's top-level docstruct
+     */
+    private static String getTopDocstructIddoc(String pi) throws IndexUnreachableException, PresentationException {
+        SolrDocument doc = DataManager.getInstance()
+                .getSearchIndex()
+                .getFirstDoc(SolrConstants.PI + ":" + pi, Collections.singletonList(SolrConstants.IDDOC));
+        Assertions.assertNotNull(doc, "test index must contain record " + pi);
+        return (String) doc.getFieldValue(SolrConstants.IDDOC);
     }
 }

@@ -157,7 +157,9 @@ class MetsResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      * @verifies return 404 if file not found
      */
     @Test
-    void doGet_shouldReturn404IfFileNotFound() throws Exception {
+    void doGet_shouldReturn404IfFileNotFound(@TempDir Path emptyDataRepositoriesHome) throws Exception {
+        // The record is indexed, but its METS file does not exist below this data repositories home
+        DataManager.getInstance().getConfiguration().overrideValue("dataRepositoriesHome", emptyDataRepositoriesHome.toString() + "/");
         {
             MockHttpServletRequest request = new MockHttpServletRequest();
             request.setParameter("id", "AC13451894");

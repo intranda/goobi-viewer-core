@@ -77,7 +77,7 @@ class RecordPageResourceTest extends AbstractRestApiTest {
     private static final String PAGENO_ANNOTATIONS = "1";
     private static final String PI_WITH_ALTO = "PPN648829383";
     private static final String PAGENO_WITH_ALTO = "1";
-    private static final String PI_WITHOUT_ALTO = "PPN517154005";
+    private static final String PI_WITHOUT_ALTO = "AC13451894";
 
     /**
      * @throws java.lang.Exception

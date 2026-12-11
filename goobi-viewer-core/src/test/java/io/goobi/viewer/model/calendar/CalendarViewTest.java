@@ -21,7 +21,9 @@
  */
 package io.goobi.viewer.model.calendar;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -59,7 +61,7 @@ class CalendarViewTest extends AbstractSolrEnabledTest {
     void getVolumeYears_shouldOnlyReturnVolumeYearsThatHaveYEARMONTHDAYField() throws Exception {
         CalendarView cv = new CalendarView("168714434_1805", "168714434", null, null);
         List<String> years = cv.getVolumeYears();
-        Assertions.assertEquals(9, years.size());
+        Assertions.assertEquals(Set.of("1805", "1823", "1874"), new HashSet<>(years));
     }
 
     /**

@@ -1027,9 +1027,9 @@ class AccessConditionUtilsTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void fetchAccessibleFileNames_shouldReturnEmptyListForRecordWithNoFilesIndexed() throws Exception {
-        // PPN517154005 (PI_KLEIUNIV) is indexed without FILENAME_ALTO, so result must be empty
+        // 3550404786 is open access and has pages, but none of them has an ALTO file
         List<String> result = AccessConditionUtils.fetchAccessibleFileNames(
-                PI_KLEIUNIV, SolrConstants.FILENAME_ALTO,
+                "3550404786", SolrConstants.FILENAME_ALTO,
                 IPrivilegeHolder.PRIV_VIEW_FULLTEXT, null);
         Assertions.assertTrue(result.isEmpty());
     }

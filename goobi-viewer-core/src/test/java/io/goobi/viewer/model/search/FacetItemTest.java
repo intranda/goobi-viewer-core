@@ -240,9 +240,9 @@ class FacetItemTest extends AbstractTest {
         Map<String, String> labelMap = new HashMap<>(1);
         List<IFacetItem> facetItems =
                 FacetItem.generateFilterLinkList(null, "MD_CREATOR",
-                        FacetSorting.getSortingMap(Collections.singletonMap("Groos, Karl", 1L), "alphabetical"), false, -1, labelMap);
+                        FacetSorting.getSortingMap(Collections.singletonMap("Klein, Felix", 1L), "alphabetical"), false, -1, labelMap);
         Assertions.assertEquals(1, facetItems.size());
-        Assertions.assertEquals("Karl", facetItems.get(0).getLabel());
+        Assertions.assertEquals("Felix", facetItems.get(0).getLabel());
     }
 
     /**

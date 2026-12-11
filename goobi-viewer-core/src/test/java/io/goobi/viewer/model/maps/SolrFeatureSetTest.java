@@ -19,7 +19,7 @@ class SolrFeatureSetTest extends AbstractDatabaseAndSolrEnabledTest {
     void setSolrQuery_shouldGetFeatures() throws PresentationException, IndexUnreachableException {
         SolrFeatureSet featureSet = new SolrFeatureSet();
         featureSet.setSearchScope(SolrSearchScope.RECORDS);
-        featureSet.setSolrQuery("PI_TOPSTRUCT:AC03111335");
+        featureSet.setSolrQuery("PI_TOPSTRUCT:37889120");
         featureSet.setMarkerTitleField("cms__geomaps__popup_content__option__metadata");
         Collection<GeoMapFeature> features = featureSet.createFeatures();
         Assertions.assertFalse(features.isEmpty());
