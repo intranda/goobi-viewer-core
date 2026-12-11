@@ -407,7 +407,10 @@ pipeline {
         }
         sh '''#!/bin/bash -xe
           ALT_REPO="-DaltDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-releases -DaltSnapshotDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-snapshots"
-          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress"
+          # mvn deploy runs the lifecycle again. sbom.reuse makes it publish the SBOM and VEX of the build stage
+          # (restored with build-output) instead of building new ones with new serial numbers, so Nexus holds
+          # the same documents as the archive; cyclonedx.skip only saves time.
+          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dsbom.reuse=true -Dcyclonedx.skip=true -U $ALT_REPO --no-transfer-progress"
           mvn -f pom.xml -N deploy $ARGS
           mvn -f goobi-viewer-config/pom.xml deploy $ARGS
           mvn -f goobi-viewer-core/pom.xml deploy $ARGS
