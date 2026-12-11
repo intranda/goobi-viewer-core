@@ -163,6 +163,7 @@ public class TagCloudBean implements Serializable {
      * @param query optional Solr filter query; null or empty for all records.
      * @return a list of Tag objects for the given Solr field, optionally shuffled and limited in count
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should not contain term of hidden record
      */
     public List<Tag> getTags(String luceneField, boolean shuffle, int topCount, String query) throws IndexUnreachableException {
         return this.getTagsForField(luceneField, shuffle, topCount, query);

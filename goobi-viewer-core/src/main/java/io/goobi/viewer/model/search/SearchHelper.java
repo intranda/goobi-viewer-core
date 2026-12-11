@@ -919,6 +919,8 @@ public final class SearchHelper {
      * @should group collections by DC field and aggregate their docstruct facet values
      * @should count records in multiple subcollections only once for parent
      * @should omit blacklisted collections when grouping
+     * @should count accessible works
+     * @should omit blacklisted collection
      */
     public static Map<String, CollectionResult> findAllCollectionsFromField(String luceneField, String groupingField, String filterQuery,
             boolean filterForWhitelist, boolean filterForBlacklist, String splittingChar) throws IndexUnreachableException {
@@ -2309,6 +2311,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should be thread safe when counting terms
+     * @should list terms of accessible works
      */
     public static List<BrowseTerm> getFilteredTerms(BrowsingMenuFieldConfig bmfc, String startsWith, String filterQuery, int start, final int rows,
             Comparator<BrowseTerm> comparator, String language) throws PresentationException, IndexUnreachableException {
