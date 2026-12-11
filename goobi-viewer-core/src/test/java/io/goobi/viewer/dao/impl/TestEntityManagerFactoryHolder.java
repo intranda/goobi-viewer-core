@@ -26,6 +26,8 @@ import java.sql.SQLException;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
 
+import io.goobi.viewer.exceptions.DAOException;
+
 /**
  * Holds a single EntityManagerFactory for the entire test JVM lifetime.
  * Creating an EntityManagerFactory is expensive (EclipseLink scans all entity classes and builds
@@ -40,6 +42,16 @@ public final class TestEntityManagerFactoryHolder {
     private static boolean databaseCreated = false;
 
     private TestEntityManagerFactoryHolder() {
+    }
+
+    /**
+     * Creates a DAO on the shared EntityManagerFactory.
+     *
+     * @return new DAO for the test database
+     * @throws DAOException if the DAO cannot be created
+     */
+    public static JPADAO newDao() throws DAOException {
+        return new JPADAO(get());
     }
 
     public static synchronized EntityManagerFactory get() {

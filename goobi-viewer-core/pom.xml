@@ -110,7 +110,6 @@
 		<commons-net.version>3.13.0</commons-net.version>
 		<commons-text.version>1.15.0</commons-text.version>
 		<cron-expression-descriptor.version>1.2.10</cron-expression-descriptor.version>
-		<dbunit.version>3.5.3</dbunit.version>
 		<eclipselink.version>4.0.10</eclipselink.version>
 		<httpmime.version>4.5.14</httpmime.version>
 		<icu.version>79.1</icu.version>

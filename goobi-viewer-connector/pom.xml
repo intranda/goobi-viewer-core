@@ -76,6 +76,13 @@
 		</dependency>
 
 		<dependency>
+			<groupId>org.dbunit</groupId>
+			<artifactId>dbunit</artifactId>
+			<version>${dbunit.version}</version>
+			<scope>test</scope>
+		</dependency>
+
+		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-configuration2</artifactId>
 		</dependency>
@@ -103,6 +110,21 @@
 			<groupId>jakarta.servlet</groupId>
 			<artifactId>jakarta.servlet-api</artifactId>
 			<scope>provided</scope>
+		</dependency>
+		<!-- Must follow jakarta.servlet-api: the transitive weld-servlet-shaded bundles the servlet classes and would otherwise
+			make the dependency analysis report jakarta.servlet-api as unused -->
+		<dependency>
+			<groupId>io.goobi.viewer</groupId>
+			<artifactId>viewer-core</artifactId>
+			<version>${project.version}</version>
+			<type>test-jar</type>
+			<scope>test</scope>
+			<exclusions>
+				<exclusion>
+					<groupId>xml-apis</groupId>
+					<artifactId>xml-apis</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 		<dependency>
 			<groupId>org.jdom</groupId>

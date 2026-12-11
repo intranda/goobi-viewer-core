@@ -75,7 +75,15 @@ public class OaiServlet extends HttpServlet {
     private static final Set<String> PROTOCOL_ARGUMENTS =
             Set.of("identifier", "metadataPrefix", "from", "until", "set", PARAM_RESUMPTION_TOKEN);
 
-    /** {@inheritDoc} */
+    /**
+     * Answers an OAI-PMH request with the records the client may download metadata of.
+     *
+     * @should return open record for GetRecord
+     * @should return idDoesNotExist for inaccessible record anonymously
+     * @should list accessible identifiers of set
+     * @should apply metadata download privilege for licensed user
+     * @should withhold ip only record without metadata download privilege for ip range
+     */
     @Override
     public void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.setContentType("text/xml;charset=UTF-8");

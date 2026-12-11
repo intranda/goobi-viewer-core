@@ -21,9 +21,6 @@
  */
 package io.goobi.viewer;
 
-import java.io.FileInputStream;
-
-import org.dbunit.dataset.xml.FlatXmlDataSetBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +30,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.impl.MariaDbJdbcDatabaseTester;
 import io.goobi.viewer.dao.impl.TestDatabase;
+import io.goobi.viewer.dao.impl.TestDataset;
 import io.goobi.viewer.dao.impl.JPADAO;
 import io.goobi.viewer.dao.impl.TestEntityManagerFactoryHolder;
 
@@ -56,9 +54,7 @@ public abstract class AbstractDatabaseEnabledTest extends AbstractTest {
 
         DataManager.getInstance().injectDao(new JPADAO(TestEntityManagerFactoryHolder.get()));
         databaseTester = new MariaDbJdbcDatabaseTester(TestDatabase.databaseName());
-        try (FileInputStream fis = new FileInputStream("src/test/resources/test_db_dataset.xml")) {
-            databaseTester.setDataSet(new FlatXmlDataSetBuilder().setColumnSensing(true).build(fis));
-        }
+        TestDataset.load(databaseTester);
     }
 
     @Override

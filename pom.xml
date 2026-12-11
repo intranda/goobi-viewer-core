@@ -39,6 +39,7 @@
 	</pluginRepositories>
 
 	<properties>
+		<dbunit.version>3.5.3</dbunit.version>
 		<revision>26.12.0</revision>
 		<changelist>-SNAPSHOT</changelist>
 		<!-- Version of the test data from goobi-viewer-test-data: tag of the Solr test index image goobi-viewer-test-solr and
