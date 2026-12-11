@@ -4,10 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.mockito.Mockito;
 import org.omnifaces.cdi.PushContext;
 
+// close() shuts down the scheduler shared by all instances for good, so the test that calls it runs last
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class SocketBeanTest {
 
     private static final String UPDATE = "update";
@@ -17,6 +22,7 @@ class SocketBeanTest {
      * @verifies forward update message via push context
      */
     @Test
+    @Order(1)
     void send_shouldForwardUpdateMessageViaPushContext() {
         PushContext push = Mockito.spy(PushContext.class);
         SocketBean bean = new SocketBean(0, push);
@@ -32,6 +38,7 @@ class SocketBeanTest {
      * @verifies terminate executor promptly
      */
     @Test
+    @Order(2)
     void close_shouldTerminateExecutorPromptly() {
         PushContext push = Mockito.spy(PushContext.class);
         SocketBean bean = new SocketBean(30, push); // 30-second schedule
