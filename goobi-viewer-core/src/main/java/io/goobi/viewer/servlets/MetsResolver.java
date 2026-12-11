@@ -85,6 +85,7 @@ public class MetsResolver extends HttpServlet {
      * @should return 409 if more than one record matched
      * @should return 400 if record identifier bad
      * @should return 500 if METS filter fails
+     * @should deny inaccessible mets
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
