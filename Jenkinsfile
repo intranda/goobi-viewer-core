@@ -1,13 +1,13 @@
-def mavenDockerImage    = 'nexus.intranda.com:4443/goobi-viewer-testing-index:latest'
+def mavenDockerImage    = 'maven:3-eclipse-temurin-21'
 def mavenDockerArgs     = '-v $HOME/.m2:/var/maven/.m2:z -v $HOME/.config:/var/maven/.config -v $HOME/.sonar:/var/maven/.sonar -u 1000 -e _JAVA_OPTIONS=-Duser.home=/var/maven -e MAVEN_CONFIG=/var/maven/.m2'
 def nodeLabel           = 'controller'
 // checkstyle and dependency-check don't need the controller - they run in their own
 // workspace off the stashes. Leave empty to let Jenkins pick any docker-capable agent,
 // or set a label (e.g. 'docker') to restrict them.
 def verifyNodeLabel     = ''
-// Registry login for pulling mavenDockerImage above (not for pushing the viewer image, see the docker stage).
-def mavenImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
-def mavenImageRegistryCredId = 'jenkins-docker'
+// Registry login for pulling the test index image of the test sidecars (not for pushing the viewer image, see the docker stage).
+def testImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
+def testImageRegistryCredId = 'jenkins-docker'
 // Vulnerability gate of the dependency-check stage:
 //   report - findings are only published, the build result is unaffected
 //   warn   - a finding with CVSS >= cvssThreshold makes the build UNSTABLE
@@ -26,14 +26,26 @@ def resetWorkspace() {
   '''
 }
 
+def isRestart() {
+  return currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause') as boolean
+}
+
 def prepareSharedWorkspace() {
   if (env.SHARED_WORKSPACE_READY != 'true') {
-    if (currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause')) {
+    if (isRestart()) {
       resetWorkspace()
     }
     env.SHARED_WORKSPACE_READY = 'true'
   }
   sh 'git submodule update --init --recursive'
+}
+
+// Compose project and test index version of the test sidecars. The node has no Maven, so the version the POM pins is read
+// from the POM directly.
+def setTestSidecarEnv() {
+  env.TEST_DB_PROJECT = "viewer-test-${env.BUILD_TAG}".toLowerCase().replaceAll(/[^a-z0-9_-]/, '-')
+  env.TEST_DATA_VERSION = sh(returnStdout: true,
+          script: "sed -n 's:.*<test-data.version>\\(.*\\)</test-data.version>.*:\\1:p' pom.xml").trim()
 }
 
 def restoreM2() {
@@ -102,6 +114,14 @@ pipeline {
         '''
         script {
           env.SHARED_WORKSPACE_READY = 'true'
+          // The test sidecars start up while the build runs; the test stage waits for them. Without the registry login
+          // (needed only for the test index image) the pull fails, so the login wraps the start only.
+          if (env.BRANCH_NAME != 'master') {
+            setTestSidecarEnv()
+            docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+              sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d test-mariadb test-solr"
+            }
+          }
           echo "TAG=${env.TAG_NAME ?: '-'} BUILD_VERSION=${env.BUILD_VERSION ?: '(pom)'} MVN_VERSION_ARGS=${env.MVN_VERSION_ARGS ?: '-'}"
         }
       }
@@ -115,8 +135,6 @@ pipeline {
         docker {
           image mavenDockerImage
           alwaysPull true
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -153,36 +171,42 @@ pipeline {
       parallel {
 
         stage('test') {
-          // No stage agent: the MariaDB sidecar has to be running on the node before the Maven container starts, so the
-          // stage starts both itself. The Maven container joins the sidecar's network and gets no Docker access.
+          // No stage agent: the sidecars (MariaDB and the Solr test index) have to be running on the node before the Maven
+          // container starts. The setup stage starts them, this stage waits for them (and starts them after a restart). The
+          // Maven container joins the sidecars' network and gets no Docker access.
           steps {
             script {
-              env.TEST_DB_PROJECT = "viewer-test-${env.BUILD_TAG}".toLowerCase().replaceAll(/[^a-z0-9_-]/, '-')
-              sh "TEST_DB_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb"
-              docker.withRegistry(mavenImageRegistryUrl, mavenImageRegistryCredId) {
-                docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
-                  prepareSharedWorkspace()
-                  restoreM2()
+              // Set by the setup stage, except when the build was restarted from a later stage
+              if (!env.TEST_DB_PROJECT) {
+                setTestSidecarEnv()
+              }
+              docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+                sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb test-solr"
+              }
+              docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
+                prepareSharedWorkspace()
+                restoreM2()
+                // The build stage left its output in this workspace; unstashing it again gives every file a new timestamp, and the
+                // compiler then compiles all test classes again
+                if (isRestart()) {
                   unstash 'build-output'
-                  sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 --no-transfer-progress"
-                  step([
-                          $class           : 'JacocoPublisher',
-                          execPattern      : '**/target/jacoco.exec',
-                          classPattern     : '**/target/classes/',
-                          sourcePattern    : '**/src/main/java',
-                          exclusionPattern : '**/*Test.class'
-                  ])
-                  sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
                 }
+                sh "mvn -f pom.xml test failsafe:integration-test failsafe:verify \$MVN_VERSION_ARGS -DskipTests=false -DskipJsTests=true -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 -Dtest.solr.url=http://test-solr:8983/solr/current -Dtest.forkCount=4 --no-transfer-progress"
+                step([
+                        $class           : 'JacocoPublisher',
+                        execPattern      : '**/target/jacoco.exec',
+                        classPattern     : '**/target/classes/',
+                        sourcePattern    : '**/src/main/java',
+                        exclusionPattern : '**/*Test.class'
+                ])
+                sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
               }
             }
           }
           post {
-            // Publish JUnit results even when the stage fails (e.g. the OpenAPI Spectral gate
-            // makes `mvn test` exit non-zero), so both surefire and Spectral findings stay visible.
-            // The Spectral JUnit report is written to target/spectral-openapi-junit.xml.
+            // Publish JUnit results even when the stage fails, so the findings stay visible.
             always {
-              junit testResults: '**/target/surefire-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+              junit testResults: '**/target/surefire-reports/*.xml,**/target/failsafe-reports/*.xml', allowEmptyResults: true
               sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
             }
             // Test and coverage reports for the sonar stage, so it can be restarted on its own.
@@ -191,8 +215,7 @@ pipeline {
                       '**/target/jacoco.exec',
                       '**/target/site/jacoco/**',
                       '**/target/surefire-reports/**',
-                      '**/target/jest-coverage/**',
-                      '**/target/jest-sonar/**'
+                      '**/target/failsafe-reports/**'
               ].join(',')
             }
           }
@@ -209,8 +232,6 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -230,12 +251,38 @@ pipeline {
           }
         }
 
+        // JavaScript tests and the OpenAPI lint need Node and npm, not the test sidecars, so they run beside the Java tests.
+        stage('js-test') {
+          agent {
+            docker {
+              image mavenDockerImage
+              label verifyNodeLabel
+              args mavenDockerArgs
+            }
+          }
+          steps {
+            // Own workspace, see checkstyle.
+            resetWorkspace()
+            restoreM2()
+            unstash 'build-output'
+            // The OpenAPI spec comes from a generator among the test classes; Spectral lints it after Jest
+            sh "mvn -f goobi-viewer-core/pom.xml frontend:install-node-and-npm@install-node-and-npm frontend:npm@npm-install exec:java@generate-openapi-spec frontend:npm@npm-test frontend:npm@spectral-openapi \$MVN_VERSION_ARGS -DskipJsTests=false --no-transfer-progress"
+          }
+          post {
+            // Also when the Spectral gate fails the stage, so its findings stay visible
+            always {
+              junit testResults: '**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+            }
+            success {
+              stash name: 'js-reports', allowEmpty: true, includes: '**/target/jest-coverage/**,**/target/jest-sonar/**'
+            }
+          }
+        }
+
         stage('dependency-check') {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -352,8 +399,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -363,6 +408,7 @@ pipeline {
         restoreM2()
         unstash 'build-output'
         unstash 'test-reports'
+        unstash 'js-reports'
         withCredentials([string(credentialsId: 'jenkins-sonarcloud', variable: 'TOKEN')]) {
           sh "mvn -f goobi-viewer-core/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
           sh "mvn -f goobi-viewer-connector/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
@@ -385,8 +431,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -524,7 +568,14 @@ pipeline {
 
   post {
     always {
-      sh 'rm -rf $HOME/.m2/repository/io/goobi/viewer/* || true'
+      // The test sidecars start in the setup stage, so a build that fails before the test stage still has to remove them
+      script {
+        if (env.TEST_DB_PROJECT) {
+          sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
+        }
+      }
+      // The released test data never changes, so it stays cached between builds
+      sh 'find $HOME/.m2/repository/io/goobi/viewer -mindepth 1 -maxdepth 1 ! -name viewer-test-data -exec rm -rf {} + || true'
       // Archive from the stash instead of inside the build stage: a build restarted from a later
       // stage skips the build stage and would otherwise end up without artifacts, while the build
       // discarder removes the original build (tags keep only the latest one).

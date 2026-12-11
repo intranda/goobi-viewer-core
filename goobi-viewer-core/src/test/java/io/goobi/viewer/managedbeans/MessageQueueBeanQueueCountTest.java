@@ -32,7 +32,7 @@ import io.goobi.viewer.controller.mq.MessageQueueManager;
 /**
  * Unit tests for {@link MessageQueueBean}'s cheap, cached total-message count used by the admin topbar. These use a
  * mocked {@link MessageQueueManager} and do not start an embedded broker, so they run independently of the
- * broker-backed {@link MessageQueueBeanTest}.
+ * broker-backed {@link MessageQueueBeanIT}.
  */
 class MessageQueueBeanQueueCountTest extends AbstractTest {
 

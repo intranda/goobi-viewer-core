@@ -166,18 +166,25 @@ However, it is recommended to use the environment variables as much as possible,
 
 ## Running the test suite (developers)
 
-The database tests run against a MariaDB sidecar container defined as the `test` profile in `docker-compose.yml`. It is not
-part of the viewer stack and only starts when requested explicitly:
+The database and Solr tests run against two sidecar containers defined as the `test` profile in `docker-compose.yml`: a
+MariaDB database (`test-mariadb`) and the Solr test index (`test-solr`, image `goobi-viewer-test-solr` with the records from
+the repository `goobi-viewer-test-data`). They are not part of the viewer stack and only start when requested explicitly. The
+version of the test index is the Maven property `test-data.version`; Maven unpacks the matching data folders of the records to
+`goobi-viewer-core/target/viewer-test-data`.
+
+Only the integration tests (`*IT`) need the sidecars. `mvn test -DskipTests=false` runs the unit tests (`*Test`) alone and works
+without them; a test class that uses the test index or the test database has to be named `*IT`.
 
 ```bash
-# start the test database (listens on localhost:13306)
-docker compose --profile test up -d --wait test-mariadb
+# start the sidecars (database on localhost:13306, Solr on localhost:18983)
+export TEST_DATA_VERSION=$(mvn -q help:evaluate -Dexpression=test-data.version -DforceStdout -N)
+docker compose --profile test up -d --wait test-mariadb test-solr
 
-# run the tests
+# run the tests: unit tests (*Test) with Surefire, then the tests that need the sidecars (*IT) with Failsafe
 mvn verify -DskipTests=false
 
-# stop it again; its data lives in memory only
-docker compose --profile test rm -sf test-mariadb
+# stop them again; their data lives in the containers only
+docker compose --profile test rm -sf test-mariadb test-solr
 ```
 
 ## Information and Feedback

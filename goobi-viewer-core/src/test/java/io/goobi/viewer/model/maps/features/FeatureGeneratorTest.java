@@ -9,13 +9,14 @@ import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.model.maps.GeoMapFeature;
 import io.goobi.viewer.model.maps.SolrSearchScope;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.metadata.MetadataParameter;
 import io.goobi.viewer.model.metadata.MetadataParameter.MetadataParameterType;
 
-class FeatureGeneratorTest {
+class FeatureGeneratorTest extends AbstractTest {
 
     private final String COORDINATE_FIELD = "MD_COORDINATES";
 

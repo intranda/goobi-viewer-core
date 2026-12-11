@@ -46,6 +46,7 @@ import de.intranda.digiverso.ocr.alto.model.structureclasses.lineelements.Word;
 import de.intranda.digiverso.ocr.alto.model.structureclasses.logical.Tag;
 import de.intranda.digiverso.ocr.alto.utils.AltoCoords;
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.api.rest.model.ner.ElementReference;
 import io.goobi.viewer.api.rest.model.ner.NERTag;
 import io.goobi.viewer.api.rest.model.ner.TagCount;
@@ -174,7 +175,7 @@ class ALTOToolsTest extends AbstractTest {
      */
     @Test
     void getNERTags_shouldAddIdentifierToTagCount() throws Exception {
-        File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
+        File file = TestSolr.dataDir().resolve("1/alto/PPN648829383/00000014.xml").toFile();
         Assertions.assertTrue(file.isFile());
         String text = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
         Assertions.assertNotNull(text);
@@ -258,7 +259,7 @@ class ALTOToolsTest extends AbstractTest {
      */
     @Test
     void getFulltextHtml_shouldIncludeAuthorityDataURIAttributesInOutput() throws Exception {
-        File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
+        File file = TestSolr.dataDir().resolve("1/alto/PPN648829383/00000014.xml").toFile();
         Assertions.assertTrue(file.isFile());
         // Named-entity button markup lives on the HTML display path (getFulltextHtml), not the plain-text path.
         String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
@@ -275,7 +276,7 @@ class ALTOToolsTest extends AbstractTest {
      */
     @Test
     void getFulltext_shouldReturnPlainTextWithoutMarkup() throws Exception {
-        File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
+        File file = TestSolr.dataDir().resolve("1/alto/PPN648829383/00000014.xml").toFile();
         Assertions.assertTrue(file.isFile());
         String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
         String text = ALTOTools.getFulltext(alto, StringTools.DEFAULT_ENCODING, false);
@@ -297,7 +298,7 @@ class ALTOToolsTest extends AbstractTest {
      */
     @Test
     void enrich_shouldEnrichEveryWordThatReferencesANamedEntityTag() throws Exception {
-        File file = new File("src/test/resources/data/viewer/data/1/alto/PPN648829383/00000014.xml");
+        File file = TestSolr.dataDir().resolve("1/alto/PPN648829383/00000014.xml").toFile();
         Assertions.assertTrue(file.isFile());
         String alto = FileTools.getStringFromFile(file, StringTools.DEFAULT_ENCODING);
         String text = ALTOTools.getFulltextHtml(alto, StringTools.DEFAULT_ENCODING, null);

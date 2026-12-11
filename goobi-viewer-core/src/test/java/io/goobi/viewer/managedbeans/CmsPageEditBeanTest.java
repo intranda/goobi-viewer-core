@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.cms.CMSCategory;
@@ -51,7 +52,7 @@ import io.goobi.viewer.model.security.user.User;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
 
-class CmsPageEditBeanTest {
+class CmsPageEditBeanTest extends AbstractTest {
 
     private static final String FILENAME_COMPONENT = "text";
     private static final String DESCRIPTION_COMPONENT = "description_component";
@@ -65,7 +66,9 @@ class CmsPageEditBeanTest {
     CmsPageEditBean bean;
 
     @BeforeEach
-    void setUp() throws DAOException {
+    @Override
+    public void setUp() throws Exception {
+        super.setUp();
 
         CMSSidebarWidgetsBean widgetsBean = Mockito.mock(CMSSidebarWidgetsBean.class);
         Mockito.when(widgetsBean.getAllWidgets()).thenReturn(Collections.emptyList());

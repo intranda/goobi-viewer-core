@@ -41,6 +41,9 @@
 	<properties>
 		<revision>26.12.0</revision>
 		<changelist>-SNAPSHOT</changelist>
+		<!-- Version of the test data from goobi-viewer-test-data: tag of the Solr test index image goobi-viewer-test-solr and
+		     version of the data folders io.goobi.viewer:viewer-test-data (zip) -->
+		<test-data.version>1.0.1</test-data.version>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<failOnSnapshot>false</failOnSnapshot>
 		<nexus.repository.url>https://nexus.intranda.com/repository/maven-public</nexus.repository.url>
@@ -90,6 +93,7 @@
 		<maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
 		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
 		<maven-surefire-plugin.version>3.6.0</maven-surefire-plugin.version>
+		<maven-failsafe-plugin.version>3.6.0</maven-failsafe-plugin.version>
 		<maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
 		<maven-war-plugin.version>3.5.1</maven-war-plugin.version>
 		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
@@ -247,6 +251,23 @@
 						<redirectTestOutputToFile>true</redirectTestOutputToFile>
 					</configuration>
 				</plugin>
+				<!-- Runs the *IT classes, the tests that need the test containers (see DOCKER.md); Surefire runs the *Test classes -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-failsafe-plugin</artifactId>
+					<version>${maven-failsafe-plugin.version}</version>
+					<configuration>
+						<redirectTestOutputToFile>true</redirectTestOutputToFile>
+					</configuration>
+					<executions>
+						<execution>
+							<goals>
+								<goal>integration-test</goal>
+								<goal>verify</goal>
+							</goals>
+						</execution>
+					</executions>
+				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-jar-plugin</artifactId>
@@ -326,9 +347,11 @@
 								<goal>prepare-agent</goal>
 							</goals>
 						</execution>
+						<!-- Unit and integration tests write to the same jacoco.exec (Failsafe gets the agent through @{argLine} as well),
+						     so the report covers both once the integration tests have run -->
 						<execution>
 							<id>report</id>
-							<phase>test</phase>
+							<phase>verify</phase>
 							<goals>
 								<goal>report</goal>
 							</goals>

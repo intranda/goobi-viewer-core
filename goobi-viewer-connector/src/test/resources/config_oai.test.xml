@@ -20,7 +20,7 @@
 
 	<solr>
 		<hitsPerToken>23</hitsPerToken>
-		<solrUrl>https://viewer-testing-index.goobi.io/solr/collection1</solrUrl>
+		<solrUrl>http://localhost:18983/solr/current</solrUrl>
 	</solr>
 	<oaiFolder>src/test/resources/oai/</oaiFolder>
 	<resumptionTokenFolder>target/oai-token/</resumptionTokenFolder>
