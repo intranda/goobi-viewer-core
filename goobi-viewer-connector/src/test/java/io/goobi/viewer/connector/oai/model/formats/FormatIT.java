@@ -86,7 +86,7 @@ class FormatIT extends AbstractSolrEnabledTest {
         Assertions.assertEquals("ListSets", eleListSets.getName());
         List<Element> eleListSet = eleListSets.getChildren("set", null);
         Assertions.assertNotNull(eleListSet);
-        Assertions.assertEquals(43, eleListSet.size());
+        Assertions.assertEquals(47, eleListSet.size());
     }
 
     /**
