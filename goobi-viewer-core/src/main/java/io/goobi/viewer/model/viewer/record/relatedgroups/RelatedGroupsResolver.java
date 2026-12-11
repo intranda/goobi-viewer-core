@@ -79,6 +79,8 @@ public class RelatedGroupsResolver {
      * @return list of cards (possibly empty), sorted and capped according to configuration
      * @throws PresentationException if the underlying Solr query fails irrecoverably
      * @throws IndexUnreachableException if the Solr index is not reachable
+     * @should not query the anchor as a group if a group id equals the anchor pi
+     * @should query groups other than the anchor
      */
     public List<GroupMemberDetail> resolve(ViewManager vm) throws PresentationException, IndexUnreachableException {
         if (vm == null) {
@@ -145,10 +147,13 @@ public class RelatedGroupsResolver {
                 SolrConstants.ISANCHOR, SolrConstants.ISWORK, SolrConstants.FILENAME));
     }
 
-    /** De-duplicated GROUPID_* PIs from the given struct, defensively handling null maps. */
+    /**
+     * De-duplicated GROUPID_* PIs from the given struct, defensively handling null maps. A group ID that equals the anchor PI is left out, since
+     * the anchor branch already covers that relationship and the anchor itself must not become a card.
+     */
     private static List<String> collectGroupMembershipPis(StructElement topStruct) {
         List<String> groupPis = new ArrayList<>();
-        Map<String, String> memberships = topStruct.getGroupMemberships();
+        Map<String, String> memberships = topStruct.getGroupMembershipsExcludingAnchor();
         if (memberships == null || memberships.isEmpty()) {
             return groupPis;
         }
