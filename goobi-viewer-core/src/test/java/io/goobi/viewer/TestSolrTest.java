@@ -22,6 +22,7 @@
 package io.goobi.viewer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,7 +32,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
 
-import org.apache.commons.configuration2.builder.fluent.Configurations;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -193,16 +193,13 @@ class TestSolrTest {
 
     /**
      * @see TestSolr#testConfigPath(String)
-     * @verifies name the copy so that only an empty local configuration applies to it
+     * @verifies name the copy so that no local configuration overrides it
      */
     @ParameterizedTest
     @ValueSource(strings = { "config_viewer.test.xml", "config_viewer_no_local_access.test.xml" })
-    void testConfigPath_shouldNameTheCopySoThatOnlyAnEmptyLocalConfigurationAppliesToIt(String name) throws Exception {
+    void testConfigPath_shouldNameTheCopySoThatNoLocalConfigurationOverridesIt(String name) {
         Path copy = Paths.get(TestSolr.testConfigPath(name));
         assertTrue(Files.isRegularFile(copy));
-        // The viewer looks for a local configuration under the copy's name in the config folder and logs an error for every instance without
-        Path local = Paths.get("src/test/resources").resolve(copy.getFileName());
-        assertTrue(Files.isRegularFile(local), local.toString());
-        assertTrue(new Configurations().xml(local.toFile()).isEmpty(), local.toString());
+        assertFalse(Files.exists(Paths.get("src/test/resources").resolve(copy.getFileName())), copy.getFileName().toString());
     }
 }

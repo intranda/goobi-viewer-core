@@ -57,7 +57,7 @@ public final class TestSolr {
     private static final String SOLR_ELEMENT = "<solr>[^<]*</solr>";
     private static final String DATA_REPOSITORIES_HOME_ELEMENT = "<dataRepositoriesHome>[^<]*</dataRepositoriesHome>";
     // The viewer loads <configFolder>/<file name> as local configuration on top of the given file, so a copy under the original name
-    // would be overridden by the unchanged file in src/test/resources; the prefixed names have empty local configurations there
+    // would be overridden by the unchanged file in src/test/resources
     private static final String COPY_PREFIX = "sidecar-";
 
     private TestSolr() {
@@ -114,7 +114,7 @@ public final class TestSolr {
      *
      * @param name file name in {@code src/test/resources}
      * @return absolute path of the written copy
-     * @should name the copy so that only an empty local configuration applies to it
+     * @should name the copy so that no local configuration overrides it
      */
     public static String testConfigPath(String name) {
         try {
