@@ -341,6 +341,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * Action method for search buttons (simple search).
      * 
      * @should not reset facets
+     * @should find expected works for query syntax
      */
     @Override
     public String searchSimple() {
@@ -518,6 +519,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * {@inheritDoc}
      *
      * @should list only accessible works in advanced search
+     * @should find expected works for query syntax
      */
     @Override
     public String searchAdvanced() {

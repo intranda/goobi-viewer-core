@@ -363,6 +363,7 @@ public class Search implements Serializable {
      * @should exclude hidden record for every scenario
      * @should return open sections and pages as child hits
      * @should return open pages of work with inaccessible section as child hits
+     * @should find expected works for configured queries
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale, boolean keepSolrDoc,
             SearchAggregationType aggregationType)

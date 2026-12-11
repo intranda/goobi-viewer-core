@@ -249,6 +249,7 @@ public class IndexResource {
      * @should not return children without include child hits
      * @should list only accessible works per scenario
      * @should return open children with include child hits
+     * @should find expected works for query syntax
      */
     @POST
     @CORSBinding
