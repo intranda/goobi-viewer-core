@@ -739,6 +739,15 @@ public class CalendarBean implements Serializable {
         return countMap;
     }
 
+    /**
+     * Returns the facet counts of the given fields for all records with a day value within the configured year range.
+     *
+     * @param fields facet fields to count
+     * @return Solr response holding the facet counts
+     * @throws PresentationException if the query fails
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should count accessible issues per month
+     */
     public QueryResponse getFacetCounts(String... fields) throws PresentationException, IndexUnreachableException {
         StringBuilder sbSearchString = new StringBuilder();
         sbSearchString.append(
@@ -814,6 +823,7 @@ public class CalendarBean implements Serializable {
      * @return a list of CalendarItemMonth objects with day-level hit data populated for the given year
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should mark days with issues accessible to the request
      */
     @SuppressWarnings("fallthrough")
     public static List<CalendarItemMonth> populateMonthsWithDays(String selectYear, String collection, String filterQuery)
@@ -1219,6 +1229,7 @@ public class CalendarBean implements Serializable {
      * @return a int.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should count accessible records without day
      */
     public int getCountOfIncompleteData() throws PresentationException, IndexUnreachableException {
         String year = getActualYear();
