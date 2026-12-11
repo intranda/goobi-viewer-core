@@ -145,6 +145,7 @@ public class CollectionsResource {
      * @param ignoreString comma separated list of subcollections to ignore in response
      * @return the IIIF Presentation 2.1.1 collection for the given collection name
      * @throws ContentNotFoundException if the requested collection has no members
+     * @should count accessible members
      */
     @GET
     @jakarta.ws.rs.Path(COLLECTIONS_COLLECTION)
