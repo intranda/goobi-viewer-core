@@ -38,6 +38,8 @@ public abstract class AbstractSolrEnabledTest extends AbstractTest {
 
     @BeforeEach
     public void setUp() {
+        // The index detects a changed Solr URL by comparing its client against the configuration, so both point at the test index
+        DataManager.getInstance().getConfiguration().overrideValue("solr.solrUrl", SOLR_TEST_URL);
         SolrClient client = SolrSearchIndex.getNewSolrClient(SOLR_TEST_URL);
         DataManager.getInstance().injectSearchIndex(new SolrSearchIndex(client, true));
     }
