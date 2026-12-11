@@ -62,6 +62,7 @@ import io.goobi.viewer.model.search.SearchFacets;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.search.SearchQueryItem;
 import io.goobi.viewer.model.search.SearchQueryItem.SearchItemOperator;
+import io.goobi.viewer.model.search.SearchResultGroup;
 import io.goobi.viewer.model.search.SearchSortingOption;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.ViewManager;
@@ -76,6 +77,34 @@ class SearchBeanIT extends AbstractDatabaseAndSolrEnabledTest {
     public void setUp() throws Exception {
         super.setUp();
         searchBean = new SearchBean();
+    }
+
+    /**
+     * @see SearchBean#hasGeoLocationHits()
+     * @verifies return true if current search has geo location hits
+     */
+    @Test
+    void hasGeoLocationHits_shouldReturnTrueIfCurrentSearchHasGeoLocationHits() {
+        searchBean.setCurrentSearch(createSearchWithGeoLocationHits(true));
+        Assertions.assertTrue(searchBean.hasGeoLocationHits());
+    }
+
+    /**
+     * @see SearchBean#hasGeoLocationHits()
+     * @verifies return false if current search has no geo location hits
+     */
+    @Test
+    void hasGeoLocationHits_shouldReturnFalseIfCurrentSearchHasNoGeoLocationHits() {
+        searchBean.setCurrentSearch(createSearchWithGeoLocationHits(false));
+        Assertions.assertFalse(searchBean.hasGeoLocationHits());
+    }
+
+    private static Search createSearchWithGeoLocationHits(boolean hasGeoLocationHits) {
+        SearchResultGroup group = new SearchResultGroup("_DEFAULT", "", 0);
+        group.setHasGeoLocationHits(hasGeoLocationHits);
+        Search search = new Search();
+        search.setResultGroups(new ArrayList<>(List.of(group)));
+        return search;
     }
 
     /**

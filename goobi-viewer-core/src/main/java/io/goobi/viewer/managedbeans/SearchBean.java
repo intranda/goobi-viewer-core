@@ -3332,9 +3332,11 @@ public class SearchBean implements SearchInterface, Serializable {
      * hasGeoLocationHits.
      *
      * @return true if the current search results contain records with geo-location data, false otherwise
+     * @should return true if current search has geo location hits
+     * @should return false if current search has no geo location hits
      */
     public boolean hasGeoLocationHits() {
-        return this.currentSearch != null && !this.currentSearch.isHasGeoLocationHits();
+        return this.currentSearch != null && this.currentSearch.isHasGeoLocationHits();
     }
 
     /**
