@@ -102,6 +102,7 @@ public final class BeanUtils {
      * Gets the current Request from the faces context.
      *
      * @return the current HTTP servlet request, or null if unavailable
+     * @should return request bound to current rest call
      */
     public static HttpServletRequest getRequest() {
         // Check FacesContext first — it is a cheap thread-local lookup with no CDI overhead.

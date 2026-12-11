@@ -714,6 +714,9 @@ public final class SearchHelper {
      * @param addStaticQuerySuffix if true, append the configured static query suffix
      * @param addCollectionBlacklistSuffix if true, append collection blacklist filter
      * @return Generated Solr query suffix
+     * @should return non-empty suffix for anonymous external request
+     * @should return different suffixes for anonymous external, ip range and licensed user requests
+     * @should return empty suffix for localhost with full access and for superuser
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addStaticQuerySuffix, boolean addCollectionBlacklistSuffix) {
         return getAllSuffixes(request, false, addStaticQuerySuffix, addCollectionBlacklistSuffix, IPrivilegeHolder.PRIV_LIST);
@@ -1429,6 +1432,7 @@ public final class SearchHelper {
      * @throws IndexUnreachableException if the Solr index is unreachable
      * @throws PresentationException if the access condition query cannot be built
      * @throws DAOException if license types cannot be loaded
+     * @should include license type access condition for licensed user
      */
     public static String getPersonalFilterQuerySuffixForPrivilege(HttpServletRequest request, String privilege)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -3769,6 +3773,7 @@ public final class SearchHelper {
      * @should add join statement if aggregateHits true
      * @should not add join statement if aggregateHits false
      * @should remove existing join statement
+     * @should list ip restricted record for ip range request only
      */
     public static String buildFinalQuery(final String rawQuery, boolean boostTopLevelDocstructs, HttpServletRequest request,
             SearchAggregationType aggregationType) {

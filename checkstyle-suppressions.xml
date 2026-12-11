@@ -24,5 +24,5 @@
 	     with various runtime exceptions (ContextNotActiveException, IllegalStateException, ClassCastException, ...). -->
 	<suppress checks="IllegalCatch"
 		  files="BeanUtils.java"
-		  lines="140"/>
+		  lines="141"/>
 </suppressions>

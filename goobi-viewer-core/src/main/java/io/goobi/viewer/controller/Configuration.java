@@ -4633,6 +4633,7 @@ public class Configuration extends AbstractConfiguration {
      * isFullAccessForLocalhost.
      *
      * @should return correct value
+     * @should return configured value after temporary override
      * @return true if full access is granted to requests from localhost, false otherwise
      */
     public boolean isFullAccessForLocalhost() {
