@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -60,6 +61,15 @@ public abstract class AbstractTest {
         ApiUrls dataUrls = new ApiUrls(DataManager.getInstance().getConfiguration().getRestApiUrl());
         ApiUrls contentUrls = new ApiUrls(DataManager.getInstance().getConfiguration().getIIIFApiUrl());
         DataManager.getInstance().setRestApiManager(new RestApiManager());
+    }
+
+    /**
+     * Injects a fresh test configuration after the class, so that mocks and overridden values do not leak into the next test class of this
+     * JVM.
+     */
+    @AfterAll
+    public static void restoreTestConfiguration() {
+        DataManager.getInstance().injectConfiguration(new Configuration(TEST_CONFIG_PATH));
     }
 
     /**
