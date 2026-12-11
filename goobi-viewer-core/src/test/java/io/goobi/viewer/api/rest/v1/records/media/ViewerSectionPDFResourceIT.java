@@ -36,9 +36,12 @@ import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.BadRequestException;
@@ -51,7 +54,7 @@ import jakarta.ws.rs.core.Response;
  */
 class ViewerSectionPDFResourceIT extends AbstractRestApiTest {
     // private static final String PI_ACCESS_PAST_MOVING_WALL = "13473260X";
-    private static final String PI_ACCESS_RESTRICTED = "557335825";
+    private static final String PI_ACCESS_RESTRICTED = MediaTestRecords.RESTRICTED_PI;
     private static final String PI = "02008031921530";
     private static final String LOGID = "LOG_0000";
 
@@ -158,13 +161,28 @@ class ViewerSectionPDFResourceIT extends AbstractRestApiTest {
      */
     @Test
     void getPdf_shouldRefuseAccess() {
-        String url = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_PDF).params(PI_ACCESS_RESTRICTED, LOGID).build();
-        try (Response response = target(url)
-                .request()
-                .header("x-forwarded-for", "1.2.3.4")
-                .accept("application/pdf")
-                .get()) {
-            assertEquals(403, response.getStatus(), "Should return status 403");
+        AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+        try {
+            String url = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_PDF).params(PI_ACCESS_RESTRICTED, LOGID).build();
+            try (Response response = target(url)
+                    .request()
+                    .header("x-forwarded-for", AccessScenario.ANONYMOUS_EXTERNAL.remoteAddress())
+                    .accept("application/pdf")
+                    .get()) {
+                assertEquals(403, response.getStatus(), "Should return status 403");
+            }
+
+            // Positive control: an open record is delivered under the same scenario
+            String openUrl = urls.path(RECORDS_SECTIONS, RECORDS_SECTIONS_PDF).params(PI, LOGID).build();
+            try (Response response = target(openUrl)
+                    .request()
+                    .header("x-forwarded-for", AccessScenario.ANONYMOUS_EXTERNAL.remoteAddress())
+                    .accept("application/pdf")
+                    .get()) {
+                assertEquals(200, response.getStatus(), "Open record must be delivered");
+            }
+        } finally {
+            AccessScenarios.reset();
         }
     }
 

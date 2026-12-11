@@ -107,6 +107,8 @@ import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.LeanPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -1175,20 +1177,16 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getImageInfos_shouldPreserveDeniedDecisionForRestrictedRecordInSequenceMode() throws Exception {
-        // PI_ACCESS_RESTRICTED = "557335825" has a moving wall — released in 2041.
-        // See ActiveDocumentBeanIT.update_shouldThrowRecordNotFoundExceptionIfListingNotAllowedByDefault
-        // for the same fixture used to assert restricted access.
-        String restrictedIddoc = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier("557335825");
-        org.junit.jupiter.api.Assumptions.assumeTrue(restrictedIddoc != null,
-                "Skipping: 557335825 not present in test Solr index");
+        String restrictedIddoc = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(MediaTestRecords.GROUP_VOLUME_RESTRICTED_PI);
+        assertNotNull(restrictedIddoc, "restricted fixture must exist in the test index");
 
-        // Disable the localhost full-access shortcut; otherwise the fallback would grant access
-        // from the loopback IP regardless of any license rule. Reset via try/finally to avoid
-        // polluting subsequent tests that rely on the default configuration.
-        boolean previous = DataManager.getInstance().getConfiguration().isFullAccessForLocalhost();
-        DataManager.getInstance().getConfiguration().overrideValue("accessConditions.fullAccessForLocalhost", false);
-        Assertions.assertFalse(DataManager.getInstance().getConfiguration().isFullAccessForLocalhost());
         try {
+            AccessScenarios.bindFacesContext(AccessScenario.ANONYMOUS_EXTERNAL);
+            // Disable the localhost full-access shortcut; otherwise the fallback would grant access
+            // from the loopback IP regardless of any license rule.
+            AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+            Assertions.assertFalse(DataManager.getInstance().getConfiguration().isFullAccessForLocalhost());
+
             StructElement se = new StructElement(restrictedIddoc);
             Assertions.assertNotNull(se);
             ViewManager viewManager =
@@ -1198,16 +1196,30 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
             viewManager.getImageInfos(PageType.viewObject);
 
             List<PhysicalElement> pages = viewManager.getAllPages();
-            org.junit.jupiter.api.Assumptions.assumeTrue(!pages.isEmpty(),
-                    "Skipping: restricted fixture 557335825 has no pages in test Solr");
+            assertFalse(pages.isEmpty(), "restricted fixture must have pages in the test index");
             for (PhysicalElement page : pages) {
                 AccessPermission imagePerm = page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_IMAGES);
                 assertNotNull(imagePerm, "prefetch must seed every page, even restricted ones");
                 assertFalse(imagePerm.isGranted(),
                         "restricted fixture must stay denied for page " + page.getOrder());
             }
+
+            // Positive control: pages of an open record are granted under the same scenario
+            String openIddoc = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(MediaTestRecords.GROUP_VOLUME_OPEN_PI);
+            assertNotNull(openIddoc);
+            StructElement openElement = new StructElement(openIddoc);
+            ViewManager openManager =
+                    new ViewManager(openElement, AbstractPageLoader.create(openElement), openElement.getLuceneId(), null, null,
+                            new ImageDeliveryBean());
+            openManager.setPageNavigation(PageNavigation.SEQUENCE);
+            openManager.getImageInfos(PageType.viewObject);
+            assertFalse(openManager.getAllPages().isEmpty());
+            for (PhysicalElement page : openManager.getAllPages()) {
+                assertTrue(page.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_IMAGES).isGranted(),
+                        "open record must be granted for page " + page.getOrder());
+            }
         } finally {
-            DataManager.getInstance().getConfiguration().overrideValue("accessConditions.fullAccessForLocalhost", previous);
+            AccessScenarios.reset();
         }
     }
 
