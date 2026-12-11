@@ -59,9 +59,9 @@ class DisplayUserGeneratedContentTest extends AbstractSolrEnabledTest {
         Assertions.assertEquals("Fallback Label", DisplayUserGeneratedContent.generateUgcLabel(new StructElement("204", doc)));
     }
 
-    private static DisplayUserGeneratedContent fromDataset(String contentType) {
+    private static DisplayUserGeneratedContent fromDataset(String ugcType) {
         Dataset dataset = new Dataset(URI.create("https://example.org/body/1"));
-        dataset.setContentType(contentType);
+        dataset.setUgcType(ugcType);
         dataset.setData("MD_LASTNAME", "Doe");
         dataset.setData("MD_FIRSTNAME", "John");
         CrowdsourcingAnnotation a = new CrowdsourcingAnnotation();
@@ -70,10 +70,10 @@ class DisplayUserGeneratedContentTest extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @verifies map dataset content type to content type
+     * @verifies map dataset ugcType to content type
      */
     @Test
-    void constructor_shouldMapDatasetContentTypeToContentType() {
+    void constructor_shouldMapDatasetUgcTypeToContentType() {
         Assertions.assertEquals(ContentType.PERSON, fromDataset("PERSON").getType());
         Assertions.assertEquals(ContentType.CORPORATION, fromDataset("CORPORATION").getType());
         Assertions.assertEquals(ContentType.ADDRESS, fromDataset("ADDRESS").getType());
@@ -84,6 +84,7 @@ class DisplayUserGeneratedContentTest extends AbstractSolrEnabledTest {
         Assertions.assertEquals("photo", fromDataset("PICTURE").getIconName());
         Assertions.assertEquals(ContentType.DATASET, fromDataset(null).getType());
         Assertions.assertEquals(ContentType.DATASET, fromDataset("UNKNOWN").getType());
+        Assertions.assertEquals(ContentType.PERSON, fromDataset(" person ").getType());
     }
 
     /**

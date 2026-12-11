@@ -61,7 +61,26 @@ class DisplayUserGeneratedContentAnnotationTest extends AbstractTest {
         doc.setField(SolrConstants.ANNOTATION_TEXT, "A <b>comment</b>");
         doc.setField("MD_TEXT", "wrong");
         doc.setField(SolrConstants.LABEL, "wrong label");
-        Assertions.assertEquals("A &lt;b&gt;comment&lt;/b&gt;", DisplayUserGeneratedContent.generateUgcLabel(new StructElement("1", doc)));
+        Assertions.assertEquals("A comment", DisplayUserGeneratedContent.generateUgcLabel(new StructElement("1", doc)));
+    }
+
+    /**
+     * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
+     * @verifies use plain text of html annotation text
+     */
+    @Test
+    void generateUgcLabel_shouldUsePlainTextOfHtmlAnnotationText() throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC, "205");
+        doc.setField(SolrConstants.DOCTYPE, SolrConstants.DocType.ANNOTATION.name());
+        doc.setField(SolrConstants.ANNOTATION_TEXT,
+                "<p>Hallo <b>Welt</b><script>alert(1)</script><img src=x onerror=alert(2)> &amp; mehr</p>");
+        doc.setField(SolrConstants.LABEL, "Fallback Label");
+
+        Assertions.assertEquals("Hallo Welt & mehr", DisplayUserGeneratedContent.generateUgcLabel(new StructElement("205", doc)));
+
+        doc.setField(SolrConstants.ANNOTATION_TEXT, "<p> </p>");
+        Assertions.assertEquals("Fallback Label", DisplayUserGeneratedContent.generateUgcLabel(new StructElement("205", doc)));
     }
 
     /**

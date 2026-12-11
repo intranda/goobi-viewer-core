@@ -28,6 +28,8 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -108,5 +110,30 @@ class FileAndSolrAnnotationDeleterTest {
 
         assertFalse(Files.exists(fileStore.getFile("PPN1", "a1")));
         verify(trigger).reindex("PPN1", 3);
+    }
+
+    /**
+     * @verifies reindex record if published annotation deleted
+     */
+    @Test
+    void delete_shouldReindexRecordIfPublishedAnnotationDeleted() throws Exception {
+        fileStore.write("PPN1", "a1", "{\"status\":\"PUBLISHED\"}");
+        fileStore.write("PPN1", "a2", "{}");
+
+        assertTrue(deleter.delete(comment("a1", 3), comment("a2", 4)));
+
+        verify(trigger, times(1)).reindex("PPN1", null);
+    }
+
+    /**
+     * @verifies not reindex record if no published annotation deleted
+     */
+    @Test
+    void delete_shouldNotReindexRecordIfNoPublishedAnnotationDeleted() throws Exception {
+        fileStore.write("PPN1", "a1", "{\"status\":\"REVIEW\"}");
+
+        assertTrue(deleter.delete(comment("a1", 3), comment("missing", 4)));
+
+        verifyNoInteractions(trigger);
     }
 }

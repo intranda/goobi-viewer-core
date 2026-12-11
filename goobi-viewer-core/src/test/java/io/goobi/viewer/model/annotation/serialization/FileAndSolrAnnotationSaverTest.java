@@ -268,4 +268,35 @@ class FileAndSolrAnnotationSaverTest extends AbstractTest {
         verifyNoInteractions(writer);
         verifyNoInteractions(trigger);
     }
+
+    /**
+     * @verifies reindex record if published annotation is unpublished
+     */
+    @Test
+    void save_shouldReindexRecordIfPublishedAnnotationIsUnpublished() throws Exception {
+        String id = writeExistingFile("2026-01-01T00:00:00Z");
+        Comment comment = comment("geändert");
+        comment.setAnnotationId(id);
+        comment.setPublicationStatus(PublicationStatus.REVIEW);
+
+        assertTrue(saver.save(comment));
+
+        verify(trigger).reindex("PPN1", null);
+    }
+
+    /**
+     * @verifies not reindex record if status stays published or annotation is new
+     */
+    @Test
+    void save_shouldNotReindexRecordIfStatusStaysPublishedOrAnnotationIsNew() throws Exception {
+        String id = writeExistingFile("2026-01-01T00:00:00Z");
+        Comment comment = comment("geändert");
+        comment.setAnnotationId(id);
+        Comment fresh = comment("neu");
+        fresh.setPublicationStatus(PublicationStatus.REVIEW);
+
+        assertTrue(saver.save(comment, fresh));
+
+        verifyNoInteractions(trigger);
+    }
 }

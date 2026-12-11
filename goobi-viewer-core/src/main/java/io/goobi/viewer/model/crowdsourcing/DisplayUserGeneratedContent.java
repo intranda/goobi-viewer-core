@@ -46,7 +46,6 @@ import de.intranda.api.annotation.wa.TypedResource;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.controller.HtmlParser;
 import io.goobi.viewer.controller.StringConstants;
-import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.managedbeans.NavigationHelper;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
@@ -592,11 +591,11 @@ public class DisplayUserGeneratedContent {
 
     /**
      * If the annotation body has a type property of one of "Feature", "AuthorityResource" or "TextualBody" then the {@link #type} is set accordingly.
-     * A "Dataset" body yields the {@link ContentType} named by its content type, or {@link ContentType#DATASET} if it has none or an unknown one.
+     * A "Dataset" body yields the {@link ContentType} named by its ugcType, or {@link ContentType#DATASET} if it has none or an unknown one.
      *
      * @param body annotation body resource whose type property is inspected
      * @return {@link ContentType}
-     * @should map dataset content type to content type
+     * @should map dataset ugcType to content type
      */
     private static ContentType getTypeFromBody(ITypedResource body) {
         if (body != null && StringUtils.isNotBlank(body.getType())) {
@@ -609,7 +608,7 @@ public class DisplayUserGeneratedContent {
                     return ContentType.COMMENT;
                 case "Dataset":
                     if (body instanceof Dataset dataset) {
-                        ContentType datasetType = ContentType.getByName(dataset.getContentType());
+                        ContentType datasetType = ContentType.getByName(dataset.getUgcType());
                         if (datasetType != null) {
                             return datasetType;
                         }
@@ -623,11 +622,13 @@ public class DisplayUserGeneratedContent {
     }
 
     /**
-     * Builds label out of the metadata of a user-generated content (annotation) document.
+     * Builds label out of the metadata of a user-generated content (annotation) document. The annotation text may contain HTML (comments); the
+     * label is its plain text without tags, scripts and entities. Like all labels, it is HTML-escaped when rendered (see SearchHit).
      *
      * @param se struct element containing the annotation fields
-     * @return the generated label
+     * @return the generated label (plain text, not escaped)
      * @should use annotation text
+     * @should use plain text of html annotation text
      * @should fall back to label if annotation has no text
      * @should return label field value if document is not an annotation
      */
@@ -637,7 +638,8 @@ public class DisplayUserGeneratedContent {
         }
 
         if (DocType.ANNOTATION.name().equals(se.getMetadataValue(SolrConstants.DOCTYPE))) {
-            String annotationText = StringTools.escapeHtmlChars(se.getMetadataValue(SolrConstants.ANNOTATION_TEXT));
+            String rawText = se.getMetadataValue(SolrConstants.ANNOTATION_TEXT);
+            String annotationText = StringUtils.isNotBlank(rawText) ? HtmlParser.getPlaintext(rawText).trim() : null;
             if (StringUtils.isNotEmpty(annotationText)) {
                 return annotationText;
             }

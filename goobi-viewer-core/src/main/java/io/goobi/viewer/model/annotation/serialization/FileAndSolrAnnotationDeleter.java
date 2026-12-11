@@ -23,9 +23,11 @@ package io.goobi.viewer.model.annotation.serialization;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -38,6 +40,12 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
  * Deletes annotation files from the data repository ({@link AnnotationFileStore}) and the corresponding documents from the search index
  * ({@link AnnotationIndexWriter}). If the index cannot be updated, a reindexing of the affected pages is requested and
  * {@link #delete(PersistentAnnotation...)} returns false.
+ * <p>
+ * If a published annotation is deleted, the whole record is reindexed afterwards.
+ * Why: when indexing a whole record, the indexer copies the text of all published annotations into SUPERUGCTERMS of the record doc. The
+ * search needs that field to combine conditions across several docs of a record (e.g. title AND annotation text), so it cannot simply be
+ * dropped. Writing annotation docs directly does not touch the record doc, so the text of an annotation that is no longer published would
+ * still make the record findable. Newly published text needs no reindexing: the search also queries the annotation docs themselves.
  */
 public class FileAndSolrAnnotationDeleter implements AnnotationDeleter {
 
@@ -60,10 +68,16 @@ public class FileAndSolrAnnotationDeleter implements AnnotationDeleter {
     @Override
     public boolean delete(PersistentAnnotation... annotations) throws IOException {
         Map<String, List<PersistentAnnotation>> byPi = new LinkedHashMap<>();
+        Set<String> pisWithPublishedDeletions = new HashSet<>();
         for (PersistentAnnotation annotation : annotations) {
             if (StringUtils.isBlank(annotation.getAnnotationId())) {
                 logger.warn("Cannot delete annotation without annotationId: {}", annotation);
                 continue;
+            }
+            if (fileStore.read(annotation.getTargetPI(), annotation.getAnnotationId())
+                    .filter(StoredAnnotationStatus::isPublishedJson)
+                    .isPresent()) {
+                pisWithPublishedDeletions.add(annotation.getTargetPI());
             }
             fileStore.delete(annotation.getTargetPI(), annotation.getAnnotationId());
             byPi.computeIfAbsent(annotation.getTargetPI(), k -> new ArrayList<>()).add(annotation);
@@ -78,6 +92,11 @@ public class FileAndSolrAnnotationDeleter implements AnnotationDeleter {
                 logger.error("Annotations of {} deleted, but could not be removed from the index. Requesting reindexing: {}", pi, e.toString());
                 entry.getValue().stream().map(PersistentAnnotation::getTargetPageOrder).distinct().forEach(page -> reindexTrigger.reindex(pi, page));
                 indexUpToDate = false;
+            }
+            // remove the text of deleted published annotations from SUPERUGCTERMS of the record doc (see class Javadoc)
+            if (pisWithPublishedDeletions.contains(pi)) {
+                logger.debug("Published annotation of {} was deleted, reindexing record to update SUPERUGCTERMS", pi);
+                reindexTrigger.reindex(pi, null);
             }
         }
         return indexUpToDate;

@@ -119,7 +119,7 @@ class ContentBeanTest extends AbstractDatabaseEnabledTest {
     @Test
     void getUserGeneratedContentsForDisplay_shouldIncludeModuleAndExternalAnnotations() throws Exception {
         Dataset dataset = new Dataset(URI.create("https://example.org/body/1"));
-        dataset.setContentType("PERSON");
+        dataset.setUgcType("PERSON");
         dataset.setData("MD_LASTNAME", "Doe");
         dataset.setData("MD_FIRSTNAME", "John");
         CrowdsourcingAnnotation module = annotation(PI_WITHOUT_UGC, "m1", PublicationStatus.PUBLISHED);

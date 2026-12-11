@@ -51,7 +51,8 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
 /**
  * Saves annotations as WebAnnotation JSON files in the data repository ({@link AnnotationFileStore}) and writes them to the search index
  * ({@link AnnotationIndexWriter}). The file is the primary storage: if the index cannot be updated, a reindexing of the affected pages is
- * requested and {@link #save(PersistentAnnotation...)} returns false.
+ * requested and {@link #save(PersistentAnnotation...)} returns false. If a published annotation is saved with another status, the whole record is
+ * reindexed (see {@link #save(PersistentAnnotation...)}).
  */
 public class FileAndSolrAnnotationSaver implements AnnotationSaver {
 
@@ -77,6 +78,13 @@ public class FileAndSolrAnnotationSaver implements AnnotationSaver {
     /**
      * {@inheritDoc}
      *
+     * <p>
+     * If a stored annotation was published and is saved with another status, the whole record is reindexed afterwards.
+     * Why: when indexing a whole record, the indexer copies the text of all published annotations into SUPERUGCTERMS of the record doc. The
+     * search needs that field to combine conditions across several docs of a record (e.g. title AND annotation text), so it cannot simply be
+     * dropped. Writing annotation docs directly does not touch the record doc, so the text of an annotation that is no longer published would
+     * still make the record findable. Newly published text needs no reindexing: the search also queries the annotation docs themselves.
+     *
      * @throws AnnotationConflictException if any of the annotations was changed in the file store since it was loaded; nothing is saved then
      */
     @Override
@@ -96,11 +104,15 @@ public class FileAndSolrAnnotationSaver implements AnnotationSaver {
         // 2. check all annotations for conflicts before writing anything
         // identity based: equals() of PersistentAnnotation compares content
         Set<PersistentAnnotation> existing = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<PersistentAnnotation> storedAsPublished = Collections.newSetFromMap(new IdentityHashMap<>());
         List<String> conflicts = new ArrayList<>();
         for (PersistentAnnotation annotation : annotations) {
             Optional<String> file = fileStore.read(annotation.getTargetPI(), annotation.getAnnotationId());
             if (file.isPresent()) {
                 existing.add(annotation);
+                if (StoredAnnotationStatus.isPublishedJson(file.get())) {
+                    storedAsPublished.add(annotation);
+                }
                 if (annotation.getLoadedVersion() != null
                         && !Objects.equals(readVersion(file.get(), annotation), truncate(annotation.getLoadedVersion()))) {
                     conflicts.add(annotation.getAnnotationId());
@@ -151,6 +163,13 @@ public class FileAndSolrAnnotationSaver implements AnnotationSaver {
                 logger.error("Annotations of {} saved, but could not be written to the index. Requesting reindexing: {}", pi, e.toString());
                 entry.getValue().stream().map(PersistentAnnotation::getTargetPageOrder).distinct().forEach(page -> reindexTrigger.reindex(pi, page));
                 indexUpToDate = false;
+            }
+            // 6. remove the text of annotations that are no longer published from SUPERUGCTERMS of the record doc (see method Javadoc)
+            if (entry.getValue()
+                    .stream()
+                    .anyMatch(a -> storedAsPublished.contains(a) && !StoredAnnotationStatus.isPublished(webAnnotations.get(a).getStatus()))) {
+                logger.debug("Published annotation of {} was unpublished, reindexing record to update SUPERUGCTERMS", pi);
+                reindexTrigger.reindex(pi, null);
             }
         }
         return indexUpToDate;

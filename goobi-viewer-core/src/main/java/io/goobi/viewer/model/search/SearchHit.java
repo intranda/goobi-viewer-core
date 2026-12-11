@@ -972,11 +972,13 @@ public class SearchHit implements Comparable<SearchHit> {
      * @param count sequential position of this hit in the notification list
      * @return the HTML table row fragment for this search hit in a notification email
      * @should generate HTML table row fragment with count, thumbnail image, and title
+     * @should escape html in label
      */
     public String generateNotificationFragment(int count) {
-        return "<tr><td>" + count + ".</td><td><img src=\"" + browseElement.getThumbnailUrl() + "\" alt=\"" + browseElement.getLabel()
-                + "\" /></td><td>" + browseElement.getLabel()
-                + "</td></tr>";
+        // Labels are plain text (e.g. the text of a user comment) and must be escaped before being embedded in HTML
+        String label = StringEscapeUtils.escapeHtml4(browseElement.getLabel());
+        return "<tr><td>" + count + ".</td><td><img src=\"" + StringEscapeUtils.escapeHtml4(browseElement.getThumbnailUrl()) + "\" alt=\""
+                + label + "\" /></td><td>" + label + "</td></tr>";
     }
 
     /**
