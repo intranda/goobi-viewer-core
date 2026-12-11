@@ -181,7 +181,7 @@ public class MetsResolver extends HttpServlet {
 
         response.setContentType(StringConstants.MIMETYPE_TEXT_XML);
         File file = new File(filePath);
-        response.setHeader("Content-Disposition", "filename=\"" + file.getName() + "\"");
+        response.setHeader("Content-Disposition", "inline; filename=\"" + file.getName() + "\"");
 
         try (FileInputStream fis = new FileInputStream(file); ServletOutputStream out = response.getOutputStream()) {
             if (MetsFilter.isFilterRequired(format, request)) {
