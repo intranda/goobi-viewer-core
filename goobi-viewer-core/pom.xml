@@ -949,6 +949,8 @@
 						</goals>
 						<configuration>
 							<skip>${skipTests}</skip>
+							<!-- Marker inside the unpacked folder, so that deleting the folder unpacks it again -->
+							<markersDirectory>${project.build.directory}/viewer-test-data/.markers</markersDirectory>
 							<artifactItems>
 								<artifactItem>
 									<groupId>io.goobi.viewer</groupId>
@@ -1121,7 +1123,7 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
 				<configuration>
-					<skipTests>${skipTests}</skipTests>
+					<skipITs>${skipTests}</skipITs>
 					<forkCount>${test.forkCount}</forkCount>
 					<reuseForks>true</reuseForks>
 					<excludes>

@@ -180,10 +180,10 @@ pipeline {
           }
           post {
             // Publish JUnit results even when the stage fails (e.g. the OpenAPI Spectral gate
-            // makes `mvn test` exit non-zero), so both surefire and Spectral findings stay visible.
+            // makes `mvn test` exit non-zero), so test and Spectral findings stay visible.
             // The Spectral JUnit report is written to target/spectral-openapi-junit.xml.
             always {
-              junit testResults: '**/target/surefire-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+              junit testResults: '**/target/surefire-reports/*.xml,**/target/failsafe-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
               sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
             }
             // Test and coverage reports for the sonar stage, so it can be restarted on its own.
@@ -192,6 +192,7 @@ pipeline {
                       '**/target/jacoco.exec',
                       '**/target/site/jacoco/**',
                       '**/target/surefire-reports/**',
+                      '**/target/failsafe-reports/**',
                       '**/target/jest-coverage/**',
                       '**/target/jest-sonar/**'
               ].join(',')
@@ -514,7 +515,8 @@ pipeline {
 
   post {
     always {
-      sh 'rm -rf $HOME/.m2/repository/io/goobi/viewer/* || true'
+      // The released test data never changes, so it stays cached between builds
+      sh 'find $HOME/.m2/repository/io/goobi/viewer -mindepth 1 -maxdepth 1 ! -name viewer-test-data -exec rm -rf {} + || true'
       // Archive from the stash instead of inside the build stage: a build restarted from a later
       // stage skips the build stage and would otherwise end up without artifacts, while the build
       // discarder removes the original build (tags keep only the latest one).
