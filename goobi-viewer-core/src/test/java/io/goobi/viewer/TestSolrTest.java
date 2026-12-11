@@ -22,7 +22,6 @@
 package io.goobi.viewer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,13 +29,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
 
+import org.apache.commons.configuration2.builder.fluent.Configurations;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
 class TestSolrTest {
@@ -104,6 +107,18 @@ class TestSolrTest {
         System.setProperty(TestSolr.DATA_PROPERTY, dir.resolve("missing").toString());
         IllegalStateException e = assertThrows(IllegalStateException.class, TestSolr::assertDataDir);
         assertTrue(e.getMessage().contains("mvn generate-test-resources"), e.getMessage());
+        // The unpack step is skipped together with the tests, which are skipped by default
+        assertTrue(e.getMessage().contains("-DskipTests=false"), e.getMessage());
+    }
+
+    /**
+     * @see TestSolr#START_COMMAND
+     * @verifies start the test data version pinned in the pom
+     */
+    @Test
+    void startCommand_shouldStartTheTestDataVersionPinnedInThePom() {
+        assertTrue(TestSolr.START_COMMAND.contains("TEST_DATA_VERSION=$(mvn -q help:evaluate -Dexpression=test-data.version -DforceStdout -N)"),
+                TestSolr.START_COMMAND);
     }
 
     /**
@@ -140,13 +155,54 @@ class TestSolrTest {
     }
 
     /**
-     * @see TestSolr#testConfigPath(String)
-     * @verifies name the copy so that no local configuration overrides it
+     * @see TestSolr#writeConfig(Path,Path)
+     * @verifies replace the target instead of rewriting it in place
      */
     @Test
-    void testConfigPath_shouldNameTheCopySoThatNoLocalConfigurationOverridesIt() {
-        Path copy = Paths.get(TestSolr.testConfigPath("config_viewer.test.xml"));
+    void writeConfig_shouldReplaceTheTargetInsteadOfRewritingItInPlace(@TempDir Path dir) throws Exception {
+        Path source = dir.resolve("source.xml");
+        Files.writeString(source, "<config><urls><solr>http://localhost:18983/solr/current</solr></urls></config>", StandardCharsets.UTF_8);
+        Path target = dir.resolve("config.xml");
+        Files.writeString(target, "old", StandardCharsets.UTF_8);
+        // A second name for the old file: a reader that opened the old file keeps reading complete old content
+        Path reader = Files.createLink(dir.resolve("reader.xml"), target);
+
+        TestSolr.writeConfig(source, target);
+
+        assertEquals("old", Files.readString(reader, StandardCharsets.UTF_8));
+        assertTrue(Files.readString(target, StandardCharsets.UTF_8).contains("<solr>"));
+    }
+
+    /**
+     * @see TestSolr#writeConfig(Path,Path)
+     * @verifies leave an unchanged target untouched
+     */
+    @Test
+    void writeConfig_shouldLeaveAnUnchangedTargetUntouched(@TempDir Path dir) throws Exception {
+        Path source = dir.resolve("source.xml");
+        Files.writeString(source, "<config><urls><solr>http://localhost:18983/solr/current</solr></urls></config>", StandardCharsets.UTF_8);
+        Path target = TestSolr.writeConfig(source, dir.resolve("config.xml"));
+        FileTime old = FileTime.fromMillis(0);
+        Files.setLastModifiedTime(target, old);
+
+        TestSolr.writeConfig(source, target);
+
+        // A new modification time makes running test forks reload the configuration and lose their overridden values
+        assertEquals(old, Files.getLastModifiedTime(target));
+    }
+
+    /**
+     * @see TestSolr#testConfigPath(String)
+     * @verifies name the copy so that only an empty local configuration applies to it
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "config_viewer.test.xml", "config_viewer_no_local_access.test.xml" })
+    void testConfigPath_shouldNameTheCopySoThatOnlyAnEmptyLocalConfigurationAppliesToIt(String name) throws Exception {
+        Path copy = Paths.get(TestSolr.testConfigPath(name));
         assertTrue(Files.isRegularFile(copy));
-        assertFalse(Files.exists(Paths.get("src/test/resources").resolve(copy.getFileName())), copy.getFileName().toString());
+        // The viewer looks for a local configuration under the copy's name in the config folder and logs an error for every instance without
+        Path local = Paths.get("src/test/resources").resolve(copy.getFileName());
+        assertTrue(Files.isRegularFile(local), local.toString());
+        assertTrue(new Configurations().xml(local.toFile()).isEmpty(), local.toString());
     }
 }

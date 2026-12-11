@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.regex.Matcher;
 
 /**
@@ -42,15 +43,21 @@ public final class TestSolr {
     public static final String URL_PROPERTY = "test.solr.url";
     /** System property that holds the folder with the unpacked data repositories. */
     public static final String DATA_PROPERTY = "test.data.dir";
-    /** Command that starts the sidecar locally. */
-    public static final String START_COMMAND = "docker compose --profile test up -d --wait test-solr";
+    /**
+     * Command that starts the sidecar locally, run from the repository root.
+     *
+     * @should start the test data version pinned in the pom
+     */
+    public static final String START_COMMAND =
+            "TEST_DATA_VERSION=$(mvn -q help:evaluate -Dexpression=test-data.version -DforceStdout -N)"
+                    + " docker compose --profile test up -d --wait test-solr";
 
     private static final String DEFAULT_URL = "http://localhost:18983/solr/current";
     private static final String DEFAULT_DATA_DIR = "target/viewer-test-data";
     private static final String SOLR_ELEMENT = "<solr>[^<]*</solr>";
     private static final String DATA_REPOSITORIES_HOME_ELEMENT = "<dataRepositoriesHome>[^<]*</dataRepositoriesHome>";
     // The viewer loads <configFolder>/<file name> as local configuration on top of the given file, so a copy under the original name
-    // would be overridden by the unchanged file in src/test/resources
+    // would be overridden by the unchanged file in src/test/resources; the prefixed names have empty local configurations there
     private static final String COPY_PREFIX = "sidecar-";
 
     private TestSolr() {
@@ -85,7 +92,8 @@ public final class TestSolr {
      */
     public static void assertDataDir() {
         if (!Files.isDirectory(dataDir())) {
-            throw new IllegalStateException("Test data not found at " + dataDir() + ". Run: mvn generate-test-resources -pl goobi-viewer-core");
+            throw new IllegalStateException(
+                    "Test data not found at " + dataDir() + ". Run: mvn generate-test-resources -pl goobi-viewer-core -DskipTests=false");
         }
     }
 
@@ -106,7 +114,7 @@ public final class TestSolr {
      *
      * @param name file name in {@code src/test/resources}
      * @return absolute path of the written copy
-     * @should name the copy so that no local configuration overrides it
+     * @should name the copy so that only an empty local configuration applies to it
      */
     public static String testConfigPath(String name) {
         try {
@@ -126,13 +134,22 @@ public final class TestSolr {
      * @return target
      * @throws IOException if reading or writing fails
      * @should replace solr url and data repositories home
+     * @should replace the target instead of rewriting it in place
+     * @should leave an unchanged target untouched
      */
     static Path writeConfig(Path source, Path target) throws IOException {
         String content = Files.readString(source, StandardCharsets.UTF_8)
                 .replaceAll(SOLR_ELEMENT, Matcher.quoteReplacement("<solr>" + url() + "</solr>"))
                 .replaceAll(DATA_REPOSITORIES_HOME_ELEMENT,
                         Matcher.quoteReplacement("<dataRepositoriesHome>" + dataDir().toString() + "/</dataRepositoriesHome>"));
-        Files.createDirectories(target.toAbsolutePath().getParent());
-        return Files.writeString(target, content, StandardCharsets.UTF_8);
+        // A new modification time makes the configuration of running test forks reload and drop their overridden values
+        if (Files.isRegularFile(target) && content.equals(Files.readString(target, StandardCharsets.UTF_8))) {
+            return target;
+        }
+        Path dir = Files.createDirectories(target.toAbsolutePath().getParent());
+        // Every test fork writes the same copy while others may be reading it; a rename never exposes a half-written file
+        Path temp = Files.createTempFile(dir, target.getFileName().toString(), ".tmp");
+        Files.writeString(temp, content, StandardCharsets.UTF_8);
+        return Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 }
