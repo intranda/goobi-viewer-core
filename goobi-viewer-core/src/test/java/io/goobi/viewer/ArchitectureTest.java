@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,8 +34,11 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+
 /**
- * Guards the production sources against dependencies on the content server REST layer.
+ * Guards the production sources against dependencies on the content server REST layer and keeps the split between unit and
+ * integration tests.
  */
 class ArchitectureTest {
 
@@ -50,6 +54,38 @@ class ArchitectureTest {
                     })
                     .toList();
             assertEquals(List.of(), offenders);
+        }
+    }
+
+    /**
+     * Requires every test class that depends on the Solr test index or the test database to be named {@code *IT}, so that Failsafe runs it
+     * and Surefire, which runs the {@code *Test} classes, does not.
+     */
+    @Test
+    void testClasses_shouldBeNamedITIfTheyUseTheTestContainers() throws IOException {
+        List<Class<?>> containerBases = List.of(AbstractSolrEnabledTest.class, AbstractDatabaseEnabledTest.class,
+                AbstractRestApiTest.class, io.goobi.viewer.api.rest.v2.AbstractRestApiTest.class);
+        Path testClasses = Path.of("target/test-classes");
+        try (Stream<Path> files = Files.walk(testClasses)) {
+            List<String> offenders = files.map(p -> testClasses.relativize(p).toString())
+                    .filter(name -> name.endsWith(".class") && !name.contains("$"))
+                    .map(name -> name.substring(0, name.length() - ".class".length()).replace('/', '.'))
+                    .filter(name -> name.endsWith("Test"))
+                    .filter(name -> {
+                        Class<?> clazz = loadClass(name);
+                        return !Modifier.isAbstract(clazz.getModifiers()) && containerBases.stream().anyMatch(b -> b.isAssignableFrom(clazz));
+                    })
+                    .sorted()
+                    .toList();
+            assertEquals(List.of(), offenders);
+        }
+    }
+
+    private static Class<?> loadClass(String name) {
+        try {
+            return Class.forName(name, false, ArchitectureTest.class.getClassLoader());
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
         }
     }
 

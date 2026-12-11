@@ -24,9 +24,10 @@ package io.goobi.viewer.managedbeans;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.model.security.SecurityQuestion;
 
-class CaptchaBeanTest {
+class CaptchaBeanTest extends AbstractTest {
     
     /**
      * @see CaptchaBean#resetSecurityQuestion()

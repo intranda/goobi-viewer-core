@@ -1117,6 +1117,24 @@
 					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
 				</configuration>
 			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<skipTests>${skipTests}</skipTests>
+					<forkCount>${test.forkCount}</forkCount>
+					<reuseForks>true</reuseForks>
+					<excludes>
+						<exclude>**/Abstract*.java</exclude>
+					</excludes>
+					<systemPropertyVariables>
+						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
+						<jersey.config.test.container.port>0</jersey.config.test.container.port>
+						<test.db.name>viewer_test_${surefire.forkNumber}</test.db.name>
+					</systemPropertyVariables>
+					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
+				</configuration>
+			</plugin>
 
 			<!--
 			    Runs the JavaScript Jest test suite as part of `mvn verify`.
