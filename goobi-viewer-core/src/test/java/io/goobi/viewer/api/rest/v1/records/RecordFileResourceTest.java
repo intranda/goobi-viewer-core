@@ -32,11 +32,14 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_FILES_TRANSCRIPT_VTT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataManager;
 import jakarta.ws.rs.core.MediaType;
@@ -129,17 +132,17 @@ class RecordFileResourceTest extends AbstractRestApiTest {
      */
     @Test
     void getSourceFile_shouldReturnExpectedValue() {
-        DataManager.getInstance().getConfiguration().overrideValue("viewerHome", "/opt/digiverso/viewer/");
-        
-        String url = urls.path(RECORDS_FILES, RECORDS_FILES_SOURCE).params(PI, "text.txt").build();
+        // Source files are delivered only from below the viewer home, where the data repositories of an installation live
+        DataManager.getInstance().getConfiguration().overrideValue("viewerHome", TestSolr.dataDir().toString() + "/");
+        String url = urls.path(RECORDS_FILES, RECORDS_FILES_SOURCE).params("mediatest_open", "original.pdf").build();
         try (Response response = target(url)
                 .request()
                 .get()) {
             assertEquals(200, response.getStatus(), response.getStatusInfo().getReasonPhrase());
             String contentType = response.getHeaderString("Content-Type");
-            String entity = response.readEntity(String.class);
-            assertEquals("text/plain", contentType);
-            assertEquals("apples", entity.trim());
+            byte[] entity = response.readEntity(byte[].class);
+            assertEquals("application/pdf", contentType);
+            assertEquals("%PDF", new String(entity, 0, 4, StandardCharsets.US_ASCII));
         }
     }
 

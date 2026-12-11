@@ -212,25 +212,19 @@ class RecordResourceTest extends AbstractRestApiTest {
     }
 
     /**
-     * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getSource(java.lang.String)}.
-     */
-    //TODO: read some actual mets file from test index
-    /**
      * @verifies return non null result
      * @see RecordResource#getSource
      */
     @Test
     void getSource_shouldReturnNonNullResult() {
+        DataManager.getInstance().getConfiguration().overrideValue("configFolder", "src/test/resources/xsl/");
         try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_METADATA_SOURCE).params(PI).build())
                 .request()
                 .accept(MediaType.TEXT_XML)
                 .get()) {
-            assertEquals(404, response.getStatus(), "Should return status 404");
-            assertNotNull(response.getEntity(), "Should return user object as JSON");
+            assertEquals(200, response.getStatus(), "Should return status 200");
             String entity = response.readEntity(String.class);
-            assertNotNull(entity);
-            JSONObject error = new JSONObject(entity);
-            assertEquals("No source file found for 74241", error.getString("message"));
+            assertTrue(entity.contains("mets:mets"), "Should return the METS file");
         }
     }
 
