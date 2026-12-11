@@ -1449,7 +1449,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
 
         String rawQuery = SolrConstants.IDDOC + ":*";
         List<SearchHit> hits =
-                SearchHelper.searchWithAggregation(SearchHelper.buildFinalQuery(rawQuery, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT),
+                SearchHelper.searchWithAggregation(SearchHelper.buildFinalQuery(rawQuery, true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT),
                         0, 10, null, null, null, null, null, null, null, Locale.ENGLISH, false, 0);
         Assertions.assertNotNull(hits);
         Assertions.assertEquals(10, hits.size());
