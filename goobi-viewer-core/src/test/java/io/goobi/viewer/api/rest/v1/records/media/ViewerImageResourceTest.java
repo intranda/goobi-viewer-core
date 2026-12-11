@@ -31,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +47,7 @@ import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.api.rest.media.MediaFileKind;
 import io.goobi.viewer.api.rest.media.MediaFiles;
 import io.goobi.viewer.api.rest.media.ResolvedMediaFile;
@@ -92,7 +92,7 @@ class ViewerImageResourceTest extends AbstractRestApiTest {
     public void setUp() throws Exception {
         super.setUp();
         DataManager.getInstance()
-                .injectConfiguration(new Configuration(new File("src/test/resources/config_viewer_no_local_access.test.xml").getAbsolutePath()));
+                .injectConfiguration(new Configuration(TestSolr.testConfigPath("config_viewer_no_local_access.test.xml")));
     }
 
     /**

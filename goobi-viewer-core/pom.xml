@@ -940,6 +940,26 @@
 							<outputFile>${project.build.directory}/runtime-classpath.txt</outputFile>
 						</configuration>
 					</execution>
+					<!-- data folders of the records in the Solr test index; the tests set dataRepositoriesHome to this folder -->
+					<execution>
+						<id>unpack-test-data</id>
+						<phase>generate-test-resources</phase>
+						<goals>
+							<goal>unpack</goal>
+						</goals>
+						<configuration>
+							<skip>${skipTests}</skip>
+							<artifactItems>
+								<artifactItem>
+									<groupId>io.goobi.viewer</groupId>
+									<artifactId>viewer-test-data</artifactId>
+									<version>${test-data.version}</version>
+									<type>zip</type>
+									<outputDirectory>${project.build.directory}/viewer-test-data</outputDirectory>
+								</artifactItem>
+							</artifactItems>
+						</configuration>
+					</execution>
 					<execution>
 						<id>analyze</id>
 						<goals>

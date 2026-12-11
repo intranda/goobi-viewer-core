@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Dimension;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import de.intranda.api.annotation.AbstractAnnotation;
 import de.intranda.api.iiif.presentation.v2.Canvas2;
 import de.intranda.digiverso.ocr.alto.model.structureclasses.logical.AltoDocument;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 
 /**
@@ -47,7 +47,7 @@ class AltoAnnotationBuilderTest {
 
     // Path relative to the maven project root (src/test/…)
     private static final Path ALTO_FIXTURE =
-            Paths.get("src/test/resources/data/viewer/data/1/alto/PPN517154005/00000001.xml");
+            TestSolr.dataDir().resolve("1/alto/PPN517154005/00000001.xml");
 
     // Known word count and line count in that fixture (verified by inspection):
     //   grep -oP 'CONTENT="[^"]*"' 00000001.xml | wc -l  → 67 words

@@ -23,7 +23,6 @@ package io.goobi.viewer.servlets;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +39,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.XmlTools;
@@ -236,7 +236,7 @@ class MetsResolverTest extends AbstractDatabaseAndSolrEnabledTest {
      * Static mocks only apply to the current thread.
      */
     private static MockedStatic<DataFileTools> mockSourceFilePath() {
-        String metsFixture = Paths.get("src/test/resources/data/viewer/data/1/indexed_mets/" + PI_KLEIUNIV + ".xml").toAbsolutePath().toString();
+        String metsFixture = TestSolr.dataDir().resolve("1/indexed_mets/" + PI_KLEIUNIV + ".xml").toAbsolutePath().toString();
         MockedStatic<DataFileTools> dataFileTools = Mockito.mockStatic(DataFileTools.class, Mockito.CALLS_REAL_METHODS);
         dataFileTools.when(() -> DataFileTools.getSourceFilePath(Mockito.eq(PI_KLEIUNIV + ".xml"), Mockito.any(), Mockito.anyString()))
                 .thenReturn(metsFixture);

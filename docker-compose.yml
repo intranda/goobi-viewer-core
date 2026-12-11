@@ -132,3 +132,21 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  # Solr test index for the test suite only (records from goobi-viewer-test-data); not part of the viewer stack.
+  # TEST_DATA_VERSION should be the Maven property test-data.version, so that the index matches the data folders Maven unpacks:
+  #   TEST_DATA_VERSION=$(mvn -q help:evaluate -Dexpression=test-data.version -DforceStdout -N) docker compose --profile test up -d --wait
+  # Without it the latest release is used; a required variable would break every compose call on this file.
+  test-solr:
+    image: nexus.intranda.com:4443/goobi-viewer-test-solr:${TEST_DATA_VERSION:-latest}
+    profiles: ["test"]
+    ports:
+      # Loopback only; TEST_SOLR_PORT=0 picks a free port (CI reaches the service through the compose network instead)
+      - "127.0.0.1:${TEST_SOLR_PORT:-18983}:8983"
+    environment:
+      SOLR_HEAP: 1g
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 2s
+      timeout: 5s
+      retries: 60

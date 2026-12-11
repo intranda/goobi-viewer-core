@@ -41,6 +41,9 @@
 	<properties>
 		<revision>26.12.0</revision>
 		<changelist>-SNAPSHOT</changelist>
+		<!-- Version of the test data from goobi-viewer-test-data: tag of the Solr test index image goobi-viewer-test-solr and
+		     version of the data folders io.goobi.viewer:viewer-test-data (zip) -->
+		<test-data.version>develop-SNAPSHOT</test-data.version>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<failOnSnapshot>false</failOnSnapshot>
 		<nexus.repository.url>https://nexus.intranda.com/repository/maven-public</nexus.repository.url>

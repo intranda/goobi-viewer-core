@@ -21,7 +21,10 @@
  */
 package io.goobi.viewer;
 
+import java.io.IOException;
+
 import org.apache.solr.client.solrj.SolrClient;
+import org.apache.solr.client.solrj.SolrServerException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,7 +47,13 @@ public abstract class AbstractSolrEnabledTest extends AbstractTest {
     @BeforeAll
     public static void setUpClass() throws Exception {
         AbstractTest.setUpClass();
+        TestSolr.assertDataDir();
         client = SolrSearchIndex.getNewSolrClient();
+        try {
+            client.ping();
+        } catch (SolrServerException | IOException e) {
+            Assertions.fail("Test Solr not reachable at " + TestSolr.url() + ". Start it with: " + TestSolr.START_COMMAND, e);
+        }
     }
 
     @BeforeEach

@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.solr.SolrConstants;
 
 /**
@@ -41,7 +42,7 @@ class ProcessDataResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getSourceFilePath_shouldConstructMetsFilePathCorrectly() {
         ProcessDataResolver resolver = new ProcessDataResolver();
-        Assertions.assertEquals("src/test/resources/data/viewer/data/1/indexed_mets/PPN123.xml",
+        Assertions.assertEquals(TestSolr.dataDir() + "/1/indexed_mets/PPN123.xml",
                 resolver.getSourceFilePath("PPN123.xml", "1", SolrConstants.SOURCEDOCFORMAT_METS));
         Assertions.assertEquals("src/test/resources/data/viewer/indexed_mets/PPN123.xml",
                 resolver.getSourceFilePath("PPN123.xml", null, SolrConstants.SOURCEDOCFORMAT_METS));
@@ -54,7 +55,7 @@ class ProcessDataResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getSourceFilePath_shouldConstructLidoFilePathCorrectly() {
         ProcessDataResolver resolver = new ProcessDataResolver();
-        Assertions.assertEquals("src/test/resources/data/viewer/data/1/indexed_lido/PPN123.xml",
+        Assertions.assertEquals(TestSolr.dataDir() + "/1/indexed_lido/PPN123.xml",
                 resolver.getSourceFilePath("PPN123.xml", "1", SolrConstants.SOURCEDOCFORMAT_LIDO));
         Assertions.assertEquals("src/test/resources/data/viewer/indexed_lido/PPN123.xml",
                 resolver.getSourceFilePath("PPN123.xml", null, SolrConstants.SOURCEDOCFORMAT_LIDO));
@@ -68,7 +69,7 @@ class ProcessDataResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     void getSourceFilePath_shouldConstructEadFilePathCorrectly() {
         // Regression test: EAD format must not throw IllegalArgumentException and must resolve to indexed_ead.
         ProcessDataResolver resolver = new ProcessDataResolver();
-        Assertions.assertEquals("src/test/resources/data/viewer/data/1/indexed_ead/PPN101.xml",
+        Assertions.assertEquals(TestSolr.dataDir() + "/1/indexed_ead/PPN101.xml",
                 resolver.getSourceFilePath("PPN101.xml", "1", SolrConstants.SOURCEDOCFORMAT_EAD));
         Assertions.assertEquals("src/test/resources/data/viewer/indexed_ead/PPN101.xml",
                 resolver.getSourceFilePath("PPN101.xml", null, SolrConstants.SOURCEDOCFORMAT_EAD));
@@ -81,7 +82,7 @@ class ProcessDataResolverTest extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getSourceFilePath_shouldConstructDenkXwebFilePathCorrectly() {
         ProcessDataResolver resolver = new ProcessDataResolver();
-        Assertions.assertEquals("src/test/resources/data/viewer/data/1/indexed_denkxweb/PPN123.xml",
+        Assertions.assertEquals(TestSolr.dataDir() + "/1/indexed_denkxweb/PPN123.xml",
                 resolver.getSourceFilePath("PPN123.xml", "1", SolrConstants.SOURCEDOCFORMAT_DENKXWEB));
         Assertions.assertEquals("src/test/resources/data/viewer/indexed_denkxweb/PPN123.xml",
                 resolver.getSourceFilePath("PPN123.xml", null, SolrConstants.SOURCEDOCFORMAT_DENKXWEB));

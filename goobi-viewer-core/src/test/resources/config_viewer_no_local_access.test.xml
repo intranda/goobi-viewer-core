@@ -77,7 +77,7 @@
 		</metadata>
 
 		<!-- solr: URL to the Solr index core -->
-		<solr>https://viewer-testing-index.goobi.io/solr/current</solr>
+		<solr>http://localhost:18983/solr/current</solr>
 
 		<!-- contentServer: relative path to contentServer from the Goobi viewer 
 			context -->

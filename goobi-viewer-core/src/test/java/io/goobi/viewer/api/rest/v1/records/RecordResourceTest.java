@@ -46,7 +46,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -64,6 +63,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import de.intranda.api.annotation.wa.collection.AnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
 import de.intranda.api.iiif.presentation.v2.Layer;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
@@ -84,9 +84,9 @@ class RecordResourceTest extends AbstractRestApiTest {
     private static final String PI_NER = "PPN743674162";
     /** Access condition pdf_locked, for which the test database grants anonymous users no license. */
     private static final String PI_ACCESS_RESTRICTED = "PPNsas1_2_194";
-    /** Open access record; its METS file is in src/test/resources/data/viewer/data/1/indexed_mets/ and has a PRESENTATION file group. */
+    /** Open access record; its METS file is in the data folders of the test index (1/indexed_mets/) and has a PRESENTATION file group. */
     private static final String PI_WITH_METS_FILE = "PPN517154005";
-    private static final Path METS_FIXTURE = Paths.get("src/test/resources/data/viewer/data/1/indexed_mets/PPN517154005.xml");
+    private static final Path METS_FIXTURE = TestSolr.dataDir().resolve("1/indexed_mets/PPN517154005.xml");
 
     /**
      * @throws java.lang.Exception

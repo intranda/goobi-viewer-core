@@ -22,7 +22,6 @@
 package io.goobi.viewer.api.rest.resourcebuilders;
 
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 
@@ -35,6 +34,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataFileTools;
@@ -85,7 +85,7 @@ class TextResourceBuilderTest extends AbstractDatabaseAndSolrEnabledTest {
         // must reject. Direct helper test bypasses the Solr fixture (the embedded test index does
         // not carry FILENAME_ALTO entries for KLEIUNIV, so going through getAltoDocument() would
         // resolve to an empty file list and the guard would never fire).
-        Path altoFile = Paths.get("src/test/resources/data/viewer/data/1/alto/PPN517154005/00000001.xml");
+        Path altoFile = TestSolr.dataDir().resolve("1/alto/PPN517154005/00000001.xml");
         Assertions.assertTrue(altoFile.toFile().exists(), "test ALTO fixture missing");
 
         Assertions.assertThrows(IllegalRequestException.class,
@@ -98,7 +98,7 @@ class TextResourceBuilderTest extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void sumFileSizesOrThrow_shouldReturnTotalWhenSumStaysWithinLimit() throws Exception {
-        Path altoFile = Paths.get("src/test/resources/data/viewer/data/1/alto/PPN517154005/00000001.xml");
+        Path altoFile = TestSolr.dataDir().resolve("1/alto/PPN517154005/00000001.xml");
         long total = TextResourceBuilder.sumFileSizesOrThrow(PI_KLEIUNIV, List.of(altoFile), 1_000_000L, "alto.zip");
         Assertions.assertEquals(altoFile.toFile().length(), total);
     }
