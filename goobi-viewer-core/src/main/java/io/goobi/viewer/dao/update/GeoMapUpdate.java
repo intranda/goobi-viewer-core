@@ -46,6 +46,11 @@ import io.goobi.viewer.model.maps.SolrSearchScope;
  */
 public class GeoMapUpdate implements IModelUpdate {
 
+    /**
+     * {@inheritDoc}
+     *
+     * @should set search scope only for the respective feature set
+     */
     @Override
     public boolean update(IDAO dao, CMSTemplateManager templateManager) throws DAOException, SQLException {
         return convertToFeatureSets(dao) || createSearchScope(dao);
@@ -73,7 +78,7 @@ public class GeoMapUpdate implements IModelUpdate {
     }
 
     private static void setSearchScopeForFeatureSet(Long featureSetId, SolrSearchScope scope, IDAO dao) throws DAOException {
-        dao.executeUpdate("UPDATE cms_geomap_featureset SET search_scope = \"%s\";".formatted(scope.name()));
+        dao.executeUpdate("UPDATE cms_geomap_featureset SET search_scope = \"%s\" WHERE featureset_id = %d;".formatted(scope.name(), featureSetId));
     }
 
     @SuppressWarnings("unchecked")
