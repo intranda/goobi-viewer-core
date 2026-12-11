@@ -1279,6 +1279,7 @@ public final class SearchHelper {
      * @should return non-empty suggestion list for a matching search prefix
      * @should return empty list when filtered by a non-matching collection facet
      * @should return empty list when filtered by a non-matching title facet
+     * @should suggest term of open work
      */
     public static List<String> searchAutosuggestion(final String suggest, List<IFacetItem> currentFacets) throws IndexUnreachableException {
         if (suggest.contains(" ")) {

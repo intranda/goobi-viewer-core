@@ -67,6 +67,7 @@ public class MovingWallAnnualStatistics {
      * @return CSV {@link String}
      * @throws PresentationException
      * @throws IndexUnreachableException
+     * @should count expired moving wall record
      */
     public String exportAsCSV(String separator) throws PresentationException, IndexUnreachableException {
         SolrDocumentList docs = DataManager.getInstance()

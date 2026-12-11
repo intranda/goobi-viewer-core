@@ -918,6 +918,7 @@ public class CrowdsourcingBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should activate campaign for open work
      */
     public void updateActiveCampaigns() throws DAOException, PresentationException, IndexUnreachableException {
         logger.trace("updateActiveCampaigns");
