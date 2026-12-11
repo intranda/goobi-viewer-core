@@ -24,6 +24,8 @@ package io.goobi.viewer.solr.characterization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -83,7 +85,39 @@ public final class IndexTestRecords {
     public static final String TOKEN_ALL_ISSUES = "Hafenbericht";
     public static final String TOKEN_BLACKLISTED = "Sperrgut";
 
+    /** Works of the collection that every request may list, regardless of the access scenario. */
+    public static final Set<String> ANONYMOUS_WORKS =
+            Set.of(OPEN, ISSUE_1901_03_01, ISSUE_1901_03_04, ISSUE_1901_04_01, RANK_TITLE, RANK_FULLTEXT);
+
     private IndexTestRecords() {
+    }
+
+    /**
+     * Returns the works of the collection that the given scenario may list.
+     *
+     * @param scenario access scenario
+     * @return set of record identifiers
+     */
+    public static Set<String> expectedWorks(AccessScenario scenario) {
+        Set<String> expected = new HashSet<>(ANONYMOUS_WORKS);
+        switch (scenario) {
+            case IP_RANGE:
+                expected.add(IP_ONLY);
+                break;
+            case USER_LICENSED:
+                expected.add(ISSUE_1901_03_02);
+                expected.add(ISSUE_1902_01_02);
+                break;
+            case SUPERUSER:
+            case LOCALHOST:
+                expected.add(IP_ONLY);
+                expected.add(ISSUE_1901_03_02);
+                expected.add(ISSUE_1902_01_02);
+                break;
+            default:
+                break;
+        }
+        return expected;
     }
 
     /**

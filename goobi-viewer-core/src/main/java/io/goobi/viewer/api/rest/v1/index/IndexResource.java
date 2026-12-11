@@ -175,6 +175,7 @@ public class IndexResource {
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @throws IllegalRequestException if the query contains non-ASCII characters or has invalid Solr syntax
+     * @should count accessible works of collection
      */
     @GET
     @Path(INDEX_STATISTICS)
@@ -243,6 +244,10 @@ public class IndexResource {
      * @throws IllegalRequestException if the query is invalid, or facetFields/resultFields is an explicit null or contains an
      *             invalid field name
      * @should limit count to configured maximum
+     * @should sort by year ascending and descending
+     * @should page without overlap
+     * @should not return children without include child hits
+     * @should list only accessible works per scenario
      */
     @POST
     @CORSBinding

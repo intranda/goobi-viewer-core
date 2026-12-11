@@ -134,7 +134,7 @@ class AccessScenarioFixtureIT extends AbstractCharacterizationRestTest {
      * @verifies include license type access condition for licensed user
      */
     @RepeatedTest(2)
-    void request_shouldSeeLicenceTypesOfReloadedDatabase() throws Exception {
+    void request_shouldSeeLicenceTypesInConsecutiveTests() throws Exception {
         as(AccessScenario.USER_LICENSED);
         String suffix = SearchHelper.getPersonalFilterQuerySuffixForPrivilege(AccessScenarios.request(AccessScenario.USER_LICENSED),
                 IPrivilegeHolder.PRIV_LIST);

@@ -81,7 +81,7 @@ class SearchCharacterizationIT extends AbstractDatabaseAndSolrEnabledTest {
     private static final String COLLECTION_NEWSPAPER = IndexTestRecords.COLLECTION + ".zeitung";
     private static final int HITS_PER_PAGE = 50;
 
-    private static final Set<String> ANONYMOUS_WORKS = Set.of(OPEN, ISSUE_1901_03_01, ISSUE_1901_03_04, ISSUE_1901_04_01, RANK_TITLE, RANK_FULLTEXT);
+    private static final Set<String> ANONYMOUS_WORKS = IndexTestRecords.ANONYMOUS_WORKS;
     private static final Set<String> FREE_ISSUES = Set.of(ISSUE_1901_03_01, ISSUE_1901_03_04, ISSUE_1901_04_01);
 
     @BeforeAll
@@ -108,28 +108,6 @@ class SearchCharacterizationIT extends AbstractDatabaseAndSolrEnabledTest {
         AccessScenarios.clearCaches();
         AccessScenarios.applyConfiguration(scenario);
         AccessScenarios.bindFacesContext(scenario);
-    }
-
-    private static Set<String> expectedWorks(AccessScenario scenario) {
-        Set<String> expected = new HashSet<>(ANONYMOUS_WORKS);
-        switch (scenario) {
-            case IP_RANGE:
-                expected.add(IP_ONLY);
-                break;
-            case USER_LICENSED:
-                expected.add(ISSUE_1901_03_02);
-                expected.add(ISSUE_1902_01_02);
-                break;
-            case SUPERUSER:
-            case LOCALHOST:
-                expected.add(IP_ONLY);
-                expected.add(ISSUE_1901_03_02);
-                expected.add(ISSUE_1902_01_02);
-                break;
-            default:
-                break;
-        }
-        return expected;
     }
 
     private static Search newSearch(List<String> facetFields) {
@@ -161,7 +139,7 @@ class SearchCharacterizationIT extends AbstractDatabaseAndSolrEnabledTest {
     void execute_shouldListOnlyAccessibleWorksOfCollectionPerScenario(AccessScenario scenario) throws Exception {
         use(scenario);
         Search search = execute(COLLECTION_QUERY, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT, HITS_PER_PAGE);
-        assertEquals(expectedWorks(scenario), pis(search.getHits()), scenario.name());
+        assertEquals(IndexTestRecords.expectedWorks(scenario), pis(search.getHits()), scenario.name());
     }
 
     /**
@@ -174,7 +152,7 @@ class SearchCharacterizationIT extends AbstractDatabaseAndSolrEnabledTest {
         use(scenario);
         Search search = execute(COLLECTION_QUERY, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT, HITS_PER_PAGE);
         assertEquals(search.getHits().size(), search.getHitsCount(), scenario.name());
-        assertEquals(expectedWorks(scenario).size(), search.getHitsCount(), scenario.name());
+        assertEquals(IndexTestRecords.expectedWorks(scenario).size(), search.getHitsCount(), scenario.name());
     }
 
     /**
@@ -303,7 +281,7 @@ class SearchCharacterizationIT extends AbstractDatabaseAndSolrEnabledTest {
         use(scenario);
         Search search = execute(COLLECTION_QUERY, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT, HITS_PER_PAGE);
         Set<String> listed = pis(search.getHits());
-        assertTrue(listed.containsAll(expectedWorks(scenario)), scenario.name() + ": " + listed);
+        assertTrue(listed.containsAll(IndexTestRecords.expectedWorks(scenario)), scenario.name() + ": " + listed);
         assertFalse(listed.contains(HIDDEN), scenario.name());
     }
 

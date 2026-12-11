@@ -25,8 +25,12 @@ import org.glassfish.jersey.internal.inject.AbstractBinder;
 import org.glassfish.jersey.servlet.ServletContainer;
 import org.glassfish.jersey.test.DeploymentContext;
 import org.glassfish.jersey.test.ServletDeploymentContext;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
@@ -34,13 +38,44 @@ import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
 import io.goobi.viewer.api.rest.v1.Application;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.impl.JPADAO;
+import io.goobi.viewer.exceptions.DAOException;
 
 /**
  * Base class of REST characterization tests. Every request runs as the scenario chosen with {@link #as(AccessScenario)}.
+ *
+ * <p>The REST container and the test database fixture are set up once per test class, so tests of a subclass must not write to the database.
  */
+@TestInstance(Lifecycle.PER_CLASS)
 @ResourceLock("DataManager")
 @ResourceLock("TestDB")
 public abstract class AbstractCharacterizationRestTest extends AbstractRestApiTest {
+
+    @BeforeAll
+    void startContainer() throws Exception {
+        super.setUp();
+    }
+
+    @AfterAll
+    void stopContainer() throws Exception {
+        super.tearDown();
+    }
+
+    /**
+     * Does nothing; the container is started once per class by {@link #startContainer()}.
+     */
+    @Override
+    public void setUp() {
+        // intentionally empty
+    }
+
+    /**
+     * Does nothing; the container is stopped once per class by {@link #stopContainer()}.
+     */
+    @Override
+    public void tearDown() {
+        // intentionally empty
+    }
 
     @Override
     protected DeploymentContext configureDeployment() {
@@ -87,8 +122,9 @@ public abstract class AbstractCharacterizationRestTest extends AbstractRestApiTe
     }
 
     @AfterEach
-    void resetScenario() {
+    void resetScenario() throws DAOException {
         AccessScenarioFilter.setCurrent(AccessScenario.ANONYMOUS_EXTERNAL);
         AccessScenarios.reset();
+        ((JPADAO) DataManager.getInstance().getDao()).clear();
     }
 }
