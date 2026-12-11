@@ -47,7 +47,8 @@ class FormatTest extends AbstractSolrEnabledTest {
         Assertions.assertEquals("http://localhost:8080/viewer/oai", eleIdentify.getChildText("baseURL", null));
         Assertions.assertEquals("2.0", eleIdentify.getChildText("protocolVersion", null));
         Assertions.assertEquals("admin@example.com", eleIdentify.getChildText("adminEmail", null));
-        Assertions.assertEquals("2012-10-10T12:07:32Z", eleIdentify.getChildText("earliestDatestamp", null));
+        // CREATEDATE of 02008070428708 has no time zone; the test index is built in UTC
+        Assertions.assertEquals("2012-10-10T14:07:32Z", eleIdentify.getChildText("earliestDatestamp", null));
         Assertions.assertEquals("transient", eleIdentify.getChildText("deletedRecord", null));
         Assertions.assertEquals("YYYY-MM-DDThh:mm:ssZ", eleIdentify.getChildText("granularity", null));
         Element eleDescription = eleIdentify.getChild("description", null);
@@ -85,7 +86,7 @@ class FormatTest extends AbstractSolrEnabledTest {
         Assertions.assertEquals("ListSets", eleListSets.getName());
         List<Element> eleListSet = eleListSets.getChildren("set", null);
         Assertions.assertNotNull(eleListSet);
-        Assertions.assertEquals(56, eleListSet.size());
+        Assertions.assertEquals(43, eleListSet.size());
     }
 
     /**

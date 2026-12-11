@@ -28,7 +28,8 @@ import io.goobi.viewer.connector.utils.SolrSearchIndex;
  */
 public abstract class AbstractSolrEnabledTest extends AbstractTest {
 
-    public static final String SOLR_TEST_URL = "https://viewer-testing-index.goobi.io/solr/collection1";
+    /** Local test index (see DOCKER.md); the system property test.solr.url points the tests at another one, e.g. in CI. */
+    public static final String SOLR_TEST_URL = System.getProperty("test.solr.url", "http://localhost:18983/solr/current");
 
     @BeforeAll
     public static void setUpClass() throws IOException {

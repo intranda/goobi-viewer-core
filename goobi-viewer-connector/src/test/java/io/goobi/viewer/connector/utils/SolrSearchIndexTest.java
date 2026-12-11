@@ -67,7 +67,7 @@ class SolrSearchIndexTest extends AbstractSolrEnabledTest {
     @Test
     void getSets_shouldReturnAllValues() throws Exception {
         // Update expected result if test index changes
-        Assertions.assertEquals(55, DataManager.getInstance()
+        Assertions.assertEquals(42, DataManager.getInstance()
                 .getSearchIndex()
                 .getSets(SolrConstants.DC)
                 .size());
