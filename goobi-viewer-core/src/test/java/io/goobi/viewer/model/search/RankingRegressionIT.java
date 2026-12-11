@@ -21,20 +21,29 @@
  */
 package io.goobi.viewer.model.search;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 /**
  * Data-driven ranking regression suite. Runs the reference cases in {@code ranking_testset.json} through the real
@@ -52,9 +61,30 @@ import io.goobi.viewer.controller.DataManager;
  * </p>
  */
 @Tag("ranking")
+@Tag("characterization")
+@ResourceLock("DataManager")
 class RankingRegressionIT extends AbstractDatabaseAndSolrEnabledTest {
 
     private static final int HITS_PER_PAGE = 50;
+    private static final String CONFIG_RESULT_GROUPS_ENABLED = "search.resultGroups[@enabled]";
+
+    private boolean originalResultGroupsEnabled;
+
+    @BeforeAll
+    static void assertRecordsPresent() throws Exception {
+        IndexTestRecords.assertAllPresent(List.of(IndexTestRecords.OPEN, IndexTestRecords.RANK_TITLE, IndexTestRecords.RANK_FULLTEXT));
+    }
+
+    @BeforeEach
+    void rememberConfiguration() {
+        originalResultGroupsEnabled = DataManager.getInstance().getConfiguration().isSearchResultGroupsEnabled();
+    }
+
+    @AfterEach
+    void resetConfiguration() {
+        DataManager.getInstance().getConfiguration().overrideValue(CONFIG_RESULT_GROUPS_ENABLED, originalResultGroupsEnabled);
+        AccessScenarios.reset();
+    }
 
     @TestFactory
     Collection<DynamicTest> rankingCases() throws Exception {
@@ -73,16 +103,17 @@ class RankingRegressionIT extends AbstractDatabaseAndSolrEnabledTest {
 
     private void runCase(RankingTestCase testCase) throws Exception {
         Configuration config = DataManager.getInstance().getConfiguration();
+        AccessScenarios.clearCaches();
+        AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+        AccessScenarios.bindFacesContext(AccessScenario.ANONYMOUS_EXTERNAL);
         // Flatten results (no result groups) so getHits() gives one ordered list
-        config.overrideValue("search.resultGroups[@enabled]", false);
+        config.overrideValue(CONFIG_RESULT_GROUPS_ENABLED, false);
         RankingTestSet.applyBoosting(config, testCase.boosting);
 
         List<String> actualPis = RankingTestSet.runSearch(testCase, HITS_PER_PAGE);
 
-        // Corpus drift: if a referenced PI is not in the result set at all, skip rather than fail
         for (String pi : referencedPis(testCase)) {
-            Assumptions.assumeTrue(actualPis.contains(pi),
-                    () -> "expected PI not in result set (corpus drift?): " + pi + " | actual: " + actualPis);
+            assertTrue(actualPis.contains(pi), () -> "expected PI not in result set: " + pi + " | actual: " + actualPis);
         }
 
         // Relative-order assertions: each expected PI must rank above the next
@@ -91,7 +122,7 @@ class RankingRegressionIT extends AbstractDatabaseAndSolrEnabledTest {
             String lower = testCase.expectedOrder.get(i + 1);
             int posHigher = actualPis.indexOf(higher);
             int posLower = actualPis.indexOf(lower);
-            org.junit.jupiter.api.Assertions.assertTrue(posHigher < posLower,
+            assertTrue(posHigher < posLower,
                     () -> "expected " + higher + " to rank above " + lower + " but got positions " + posHigher + " vs "
                             + posLower + " | actual order: " + actualPis);
         }
@@ -101,7 +132,7 @@ class RankingRegressionIT extends AbstractDatabaseAndSolrEnabledTest {
             int k = testCase.mustContainTopK.k;
             List<String> topK = actualPis.subList(0, Math.min(k, actualPis.size()));
             for (String pi : testCase.mustContainTopK.pis) {
-                org.junit.jupiter.api.Assertions.assertTrue(topK.contains(pi),
+                assertTrue(topK.contains(pi),
                         () -> "expected " + pi + " within top " + k + " | top: " + topK);
             }
         }

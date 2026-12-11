@@ -364,6 +364,8 @@ public class Search implements Serializable {
      * @should return open sections and pages as child hits
      * @should return open pages of work with inaccessible section as child hits
      * @should find expected works for configured queries
+     * @should sort works by sort title ascending and descending
+     * @should sort works by year ascending and descending
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale, boolean keepSolrDoc,
             SearchAggregationType aggregationType)
