@@ -1,13 +1,13 @@
-def mavenDockerImage    = 'nexus.intranda.com:4443/goobi-viewer-testing-index:latest'
+def mavenDockerImage    = 'maven:3-eclipse-temurin-21'
 def mavenDockerArgs     = '-v $HOME/.m2:/var/maven/.m2:z -v $HOME/.config:/var/maven/.config -v $HOME/.sonar:/var/maven/.sonar -u 1000 -e _JAVA_OPTIONS=-Duser.home=/var/maven -e MAVEN_CONFIG=/var/maven/.m2'
 def nodeLabel           = 'controller'
 // checkstyle and dependency-check don't need the controller - they run in their own
 // workspace off the stashes. Leave empty to let Jenkins pick any docker-capable agent,
 // or set a label (e.g. 'docker') to restrict them.
 def verifyNodeLabel     = ''
-// Registry login for pulling mavenDockerImage above (not for pushing the viewer image, see the docker stage).
-def mavenImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
-def mavenImageRegistryCredId = 'jenkins-docker'
+// Registry login for pulling the test index image of the test sidecars (not for pushing the viewer image, see the docker stage).
+def testImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
+def testImageRegistryCredId = 'jenkins-docker'
 // Vulnerability gate of the dependency-check stage:
 //   report - findings are only published, the build result is unaffected
 //   warn   - a finding with CVSS >= cvssThreshold makes the build UNSTABLE
@@ -115,8 +115,6 @@ pipeline {
         docker {
           image mavenDockerImage
           alwaysPull true
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -153,27 +151,30 @@ pipeline {
       parallel {
 
         stage('test') {
-          // No stage agent: the MariaDB sidecar has to be running on the node before the Maven container starts, so the
-          // stage starts both itself. The Maven container joins the sidecar's network and gets no Docker access.
+          // No stage agent: the sidecars (MariaDB and the Solr test index) have to be running on the node before the Maven
+          // container starts, so the stage starts both itself. The Maven container joins the sidecars' network and gets no Docker
+          // access. The test index version is the one the POM pins; the node has no Maven, so it is read from the POM directly.
           steps {
             script {
               env.TEST_DB_PROJECT = "viewer-test-${env.BUILD_TAG}".toLowerCase().replaceAll(/[^a-z0-9_-]/, '-')
-              sh "TEST_DB_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb"
-              docker.withRegistry(mavenImageRegistryUrl, mavenImageRegistryCredId) {
-                docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
-                  prepareSharedWorkspace()
-                  restoreM2()
-                  unstash 'build-output'
-                  sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 --no-transfer-progress"
-                  step([
-                          $class           : 'JacocoPublisher',
-                          execPattern      : '**/target/jacoco.exec',
-                          classPattern     : '**/target/classes/',
-                          sourcePattern    : '**/src/main/java',
-                          exclusionPattern : '**/*Test.class'
-                  ])
-                  sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
-                }
+              env.TEST_DATA_VERSION = sh(returnStdout: true,
+                      script: "sed -n 's:.*<test-data.version>\\(.*\\)</test-data.version>.*:\\1:p' pom.xml").trim()
+              docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+                sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb test-solr"
+              }
+              docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
+                prepareSharedWorkspace()
+                restoreM2()
+                unstash 'build-output'
+                sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 -Dtest.solr.url=http://test-solr:8983/solr/current --no-transfer-progress"
+                step([
+                        $class           : 'JacocoPublisher',
+                        execPattern      : '**/target/jacoco.exec',
+                        classPattern     : '**/target/classes/',
+                        sourcePattern    : '**/src/main/java',
+                        exclusionPattern : '**/*Test.class'
+                ])
+                sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
               }
             }
           }
@@ -209,8 +210,6 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -234,8 +233,6 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -352,8 +349,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -385,8 +380,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
