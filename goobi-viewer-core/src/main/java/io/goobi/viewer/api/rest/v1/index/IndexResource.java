@@ -248,6 +248,7 @@ public class IndexResource {
      * @should page without overlap
      * @should not return children without include child hits
      * @should list only accessible works per scenario
+     * @should return open children with include child hits
      */
     @POST
     @CORSBinding

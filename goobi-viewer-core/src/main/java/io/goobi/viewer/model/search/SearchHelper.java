@@ -428,6 +428,7 @@ public final class SearchHelper {
      *            exists
      * @return List of <code>StructElement</code>s containing the search hits.
      * @should return all hits
+     * @should attach child hits of owner only
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.

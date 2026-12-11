@@ -30,8 +30,10 @@ import static io.goobi.viewer.solr.characterization.IndexTestRecords.ISSUE_1902_
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.NEWSPAPER_GROUP;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN_WORK_RESTRICTED_CHAPTER;
+import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN_PAGE_3_ORDER;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.RANK_FULLTEXT;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.RANK_TITLE;
+import static io.goobi.viewer.solr.characterization.IndexTestRecords.TOKEN_COINED_WORD;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.TOKEN_OPEN_CHAPTER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -204,5 +206,26 @@ class IndexResourceCharacterizationIT extends AbstractCharacterizationRestTest {
         as(scenario);
         RecordsRequestParameters params = params(COLLECTION_QUERY);
         assertEquals(IndexTestRecords.expectedWorks(scenario), new HashSet<>(pis(query(params))), scenario.name());
+    }
+
+    /**
+     * @see IndexResource#getRecordsForQuery(RecordsRequestParameters)
+     * @verifies return open children with include child hits
+     */
+    @Test
+    void getRecordsForQuery_shouldReturnOpenChildrenWithIncludeChildHits() {
+        RecordsRequestParameters params = params("FULLTEXT:" + TOKEN_COINED_WORD);
+        params.setIncludeChildHits(true);
+        params.setResultFields(List.of(SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.DOCTYPE, SolrConstants.ORDER));
+        JSONArray docs = query(params).getJSONArray("docs");
+        assertEquals(1, docs.length(), docs.toString());
+        JSONObject work = docs.getJSONObject(0);
+        assertEquals(OPEN, work.getString(SolrConstants.PI));
+        JSONArray children = work.getJSONArray("children");
+        assertEquals(1, children.length(), children.toString());
+        JSONObject page = children.getJSONObject(0);
+        assertEquals("PAGE", page.getString(SolrConstants.DOCTYPE));
+        assertEquals(OPEN_PAGE_3_ORDER, page.getInt(SolrConstants.ORDER));
+        assertEquals(OPEN, page.getString(SolrConstants.PI_TOPSTRUCT));
     }
 }

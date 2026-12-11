@@ -54,6 +54,8 @@ public final class IndexTestRecords {
     public static final String RANK_FULLTEXT = "idxtest_rang_volltext";
 
     public static final String OPEN_CHAPTER_LOGID = "LOG_0001";
+    public static final String OPEN_PAGE_3_CHAPTER_LOGID = "LOG_0002";
+    public static final int OPEN_PAGE_3_ORDER = 3;
 
     public static final String COLLECTION = "idxtest";
     public static final String COLLECTION_MIXED = "idxmisch";
