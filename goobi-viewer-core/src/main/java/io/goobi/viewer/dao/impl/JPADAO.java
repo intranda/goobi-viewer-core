@@ -201,16 +201,33 @@ public class JPADAO implements IDAO {
         // Create EntityManagerFactory in a custom class loader
         final Thread currentThread = Thread.currentThread();
         final ClassLoader saveClassLoader = currentThread.getContextClassLoader();
-        currentThread.setContextClassLoader(new JPAClassLoader(saveClassLoader));
+        JPAClassLoader jpaClassLoader = new JPAClassLoader(saveClassLoader);
+        currentThread.setContextClassLoader(jpaClassLoader);
         // Allow overriding the persistence.xml DDL generation mode via system property (e.g. -Declipselink.ddl-generation=none
         // in a dev environment to skip the CREATE/ALTER TABLE attempts against an existing schema). Empty map = unchanged behavior.
         Map<String, Object> overrides = new HashMap<>();
         String ddlGeneration = System.getProperty(PersistenceUnitProperties.DDL_GENERATION);
+        String schemaFingerprint = null;
         if (StringUtils.isNotEmpty(ddlGeneration)) {
             overrides.put(PersistenceUnitProperties.DDL_GENERATION, ddlGeneration);
             logger.info("Overriding eclipselink.ddl-generation with '{}' from system property", ddlGeneration);
+        } else {
+            schemaFingerprint = SchemaFingerprint.compute(jpaClassLoader, persistenceUnitName);
         }
-        factory = Persistence.createEntityManagerFactory(persistenceUnitName, overrides);
+        EntityManagerFactory emf = null;
+        if (schemaFingerprint != null) {
+            emf = Persistence.createEntityManagerFactory(persistenceUnitName,
+                    Map.of(PersistenceUnitProperties.DDL_GENERATION, PersistenceUnitProperties.NONE));
+            if (schemaFingerprint.equals(SchemaFingerprint.read(emf))) {
+                logger.info("Database schema is up to date with the entity classes, skipping the schema extension.");
+                schemaFingerprint = null;
+            } else {
+                logger.info("Entity classes have changed or the database is new, extending the database schema.");
+                emf.close();
+                emf = null;
+            }
+        }
+        factory = emf != null ? emf : Persistence.createEntityManagerFactory(persistenceUnitName, overrides);
         currentThread.setContextClassLoader(saveClassLoader);
 
         int attempts = DataManager.getInstance().getConfiguration().getDatabaseConnectionAttempts() - 1;
@@ -229,6 +246,9 @@ public class JPADAO implements IDAO {
             } else {
                 throw new DAOException("DB connection failed.");
             }
+        }
+        if (schemaFingerprint != null) {
+            SchemaFingerprint.store(factory, schemaFingerprint);
         }
     }
 

@@ -4,7 +4,6 @@
     xmlns:h="http://xmlns.jcp.org/jsf/html"
     xmlns:f="http://xmlns.jcp.org/jsf/core"
     xmlns:pt="http://xmlns.jcp.org/jsf/passthrough"
-    xmlns:viewerComponent="http://xmlns.jcp.org/jsf/composite/components"
     xmlns:composite="http://xmlns.jcp.org/jsf/composite">
     <composite:interface>
         <composite:attribute
@@ -303,7 +302,16 @@
                                                 id="loginTypeCreateAccount"
                                                 class="user-login-modal__body-login-type create">
                                                 <p class="user-login-modal__create-account-info">#{msg.login__create_new_account__info}:</p>
-                                                <h:form id="loginTypeCreateAccountForm">
+                                                <h:form
+                                                    id="loginTypeCreateAccountForm"
+                                                    pt:data-reopen-on-error="true"
+                                                    pt:data-error-reveal="[data-open='create-account']">
+                                                    <!-- CREATE ACCOUNT ERROR -->
+                                                    <div
+                                                        id="#{cc.attrs.id}:createAccountError"
+                                                        class="alert alert-danger user-login-modal__error"
+                                                        data-form-errors="true"
+                                                        hidden="hidden" />
                                                     <div class="form-group form-row no-gutters lastname">
                                                         <label
                                                             for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountLastName"
@@ -318,15 +326,21 @@
                                                     <div class="form-group form-row no-gutters">
                                                         <label
                                                             for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountEMail"
-                                                            class="col-12 col-lg-3 control-label">
-                                                            #{msg.email}:
+                                                            class="col-12 col-lg-auto control-label user-login-modal__create-account-label">
+                                                            <span class="user-login-modal__label-span">#{msg.email}:</span><span
+                                                                class="user-login-modal__label-required-field"
+                                                                aria-hidden="true">&#8288;(#{msg.form__required_field})</span>
                                                         </label>
                                                         <h:inputText
                                                             id="userCreateAccountEMail"
-                                                            styleClass="col-12 col-lg-9 form-control user-login-modal__create-account-email-input"
+                                                            styleClass="col-12 col-lg form-control user-login-modal__create-account-email-input"
                                                             value="#{userBean.email}"
                                                             required="true"
-                                                            requiredMessage="#{msg.loginEnterEmail}">
+                                                            requiredMessage="#{msg.loginEnterEmail}"
+                                                            pt:type="email"
+                                                            pt:aria-required="true"
+                                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
+                                                            pt:data-require-input-text="createAccountInput">
                                                             <f:validator validatorId="emailValidator" />
                                                             <f:validator validatorId="emailAvailableValidator" />
                                                             <f:passThroughAttribute
@@ -337,16 +351,21 @@
                                                     <div class="form-group form-row no-gutters">
                                                         <label
                                                             for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountPW1"
-                                                            class="col-12 col-lg-3 control-label">
-                                                            #{msg.newUserPasswordOne}:
+                                                            class="col-12 col-lg-auto control-label user-login-modal__create-account-label">
+                                                            <span class="user-login-modal__label-span">#{msg.newUserPasswordOne}:</span><span
+                                                                class="user-login-modal__label-required-field"
+                                                                aria-hidden="true">&#8288;(#{msg.form__required_field})</span>
                                                         </label>
                                                         <h:inputSecret
                                                             id="userCreateAccountPW1"
-                                                            styleClass="col-12 col-lg-9 form-control"
+                                                            styleClass="col-12 col-lg form-control"
                                                             type="password"
                                                             value="#{userBean.passwordOne}"
                                                             required="true"
-                                                            requiredMessage="#{msg.newUserPasswordOneRequired}">
+                                                            requiredMessage="#{msg.newUserPasswordOneRequired}"
+                                                            pt:aria-required="true"
+                                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
+                                                            pt:data-require-input-text="createAccountInput">
                                                             <f:validator validatorId="passwordValidator" />
                                                             <f:passThroughAttribute
                                                                 name="autocomplete"
@@ -356,16 +375,21 @@
                                                     <div class="form-group form-row no-gutters">
                                                         <label
                                                             for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountPW2"
-                                                            class="control-label col-12 col-lg-3">
-                                                            #{msg.newUserPasswordTwo}:
+                                                            class="col-12 col-lg-auto control-label user-login-modal__create-account-label">
+                                                            <span class="user-login-modal__label-span">#{msg.newUserPasswordTwo}:</span><span
+                                                                class="user-login-modal__label-required-field"
+                                                                aria-hidden="true">&#8288;(#{msg.form__required_field})</span>
                                                         </label>
                                                         <h:inputSecret
                                                             id="userCreateAccountPW2"
-                                                            styleClass="col-12 col-lg-9 form-control"
+                                                            styleClass="col-12 col-lg form-control"
                                                             type="password"
                                                             value="#{userBean.passwordTwo}"
                                                             required="true"
-                                                            requiredMessage="#{msg.newUserPasswordTwoRequired}">
+                                                            requiredMessage="#{msg.newUserPasswordTwoRequired}"
+                                                            pt:aria-required="true"
+                                                            pt:aria-invalid="#{component.valid ? null : 'true'}"
+                                                            pt:data-require-input-text="createAccountInput">
                                                             <f:passThroughAttribute
                                                                 name="autocomplete"
                                                                 value="new-password" />
@@ -376,8 +400,10 @@
                                                             <label
                                                                 for="#{cc.attrs.id}:loginTypeCreateAccountForm:userCreateAccountConfirm"
                                                                 class="control-label col-12 col-lg-12">
-                                                                #{msg.user__security_question}:
-                                                                #{msg[captchaBean.securityQuestion.questionKey]}
+                                                                <span
+                                                                    class="user-login-modal__label-span">#{msg.user__security_question}: #{msg[captchaBean.securityQuestion.questionKey]}</span><span
+                                                                    class="user-login-modal__label-required-field"
+                                                                    aria-hidden="true">&#8288;(#{msg.form__required_field})</span>
                                                             </label>
                                                             <div class="col-12 col-lg-12">
                                                                 <span />
@@ -387,7 +413,10 @@
                                                                     autocomplete="off"
                                                                     value="#{captchaBean.securityAnswer}"
                                                                     required="true"
-                                                                    requiredMessage="#{msg.user__security_question_required_msg}">
+                                                                    requiredMessage="#{msg.user__security_question_required_msg}"
+                                                                    pt:aria-required="true"
+                                                                    pt:aria-invalid="#{component.valid ? null : 'true'}"
+                                                                    pt:data-require-input-text="createAccountInput">
                                                                     <f:passThroughAttribute
                                                                         name="autocomplete"
                                                                         value="new-password" />
@@ -419,12 +448,33 @@
                                                                     #{msg.admin__terms_of_use__accept}:
                                                                 </label>
                                                                 <div>
-                                                                    <viewerComponent:toggleSwitch
-                                                                        labelledBy="#{cc.attrs.id}__createAccountAcceptTermsLabel"
-                                                                        describedBy="#{cc.attrs.id}__createAccountTermsText"
-                                                                        name="activateUserTerms"
-                                                                        value="false"
-                                                                        id="user-login-modal__terms-toggle" />
+                                                                    <div
+                                                                        id="user-login-modal__terms-toggle"
+                                                                        class="admin__radio-switch"
+                                                                        role="radiogroup"
+                                                                        aria-required="true"
+                                                                        aria-labelledby="#{cc.attrs.id}__createAccountAcceptTermsLabel"
+                                                                        aria-describedby="#{cc.attrs.id}__createAccountTermsText">
+                                                                        <h:selectOneRadio
+                                                                            group="activateUserTerms"
+                                                                            value="false"
+                                                                            pt:data-require-input-checkbox="uncheckedChecker">
+                                                                            <f:selectItem
+                                                                                itemValue="#{false}"
+                                                                                itemLabel="#{msg.no}" />
+                                                                        </h:selectOneRadio>
+                                                                        <h:selectOneRadio
+                                                                            group="activateUserTerms"
+                                                                            value="false"
+                                                                            pt:data-require-input-checkbox="createAccountInput">
+                                                                            <f:selectItem
+                                                                                itemValue="#{true}"
+                                                                                itemLabel="#{msg.yes}" />
+                                                                        </h:selectOneRadio>
+                                                                        <span class="toggle-outside">
+                                                                            <span class="toggle-inside" />
+                                                                        </span>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -432,9 +482,17 @@
 
                                                     <!-- USER LOGIN BODY ACTION -->
                                                     <div class="user-login-modal__body-action">
+                                                        <!-- EXPLAINS WHY THE SUBMIT BUTTON IS DISABLED, FOR SCREEN READERS ONLY (see viewerJS.initRequiredInputs) -->
+                                                        <p
+                                                            id="#{cc.attrs.id}__createAccountSubmitHint"
+                                                            class="sr-only">
+                                                            #{termsOfUseBean.isTermsOfUseActive() ? msg.login__create_new_account__submit_hint_terms : msg.form__submit_hint}
+                                                        </p>
                                                         <h:commandButton
                                                             styleClass="btn btn--full user-login-modal__create-account-submit"
                                                             value="#{msg.submit}"
+                                                            pt:data-require-input="createAccountInput"
+                                                            pt:aria-describedby="#{cc.attrs.id}__createAccountSubmitHint"
                                                             action="#{userBean.createNewUserAccount}" />
                                                         <br />
                                                         <button

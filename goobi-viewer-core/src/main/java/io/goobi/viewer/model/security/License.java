@@ -33,6 +33,7 @@ import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.eclipse.persistence.annotations.Mutable;
 import org.eclipse.persistence.annotations.PrivateOwned;
 
 import io.goobi.viewer.controller.DataManager;
@@ -218,6 +219,7 @@ public class License extends AbstractPrivilegeHolder implements Serializable {
 
     @Column(name = "legal_disclaimer_scope", nullable = true)
     @Convert(converter = ConsentScopeConverter.class)
+    @Mutable
     private ConsentScope disclaimerScope = new ConsentScope();
 
     @Transient

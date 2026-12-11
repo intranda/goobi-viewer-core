@@ -132,7 +132,7 @@ class ConfigurationTest extends AbstractTest {
      */
     @Test
     void getIndexUrl_shouldReturnCorrectValue() {
-        Assertions.assertEquals(AbstractSolrEnabledTest.SOLR_TEST_URL, DataManager.getInstance().getConfiguration().getIndexUrl());
+        Assertions.assertEquals("http://localhost:18983/solr/current", DataManager.getInstance().getConfiguration().getIndexUrl());
     }
 
     /**

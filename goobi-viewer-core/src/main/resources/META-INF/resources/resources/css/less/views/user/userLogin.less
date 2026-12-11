@@ -142,6 +142,13 @@
             }
         }
     }
+    &__label-span {
+        padding-right: 0.5rem;
+    }
+    &__label-required-field {
+        font-size: var(--font-size-caption);
+        white-space: nowrap;
+    }
     &__terms-text {
         border: 1px solid var(--color-login-box-line);
         padding: 0.5rem 1rem;
@@ -417,6 +424,10 @@
     .user-login-modal {
         display: block;
     }
+
+    .modal.user-login-modal {
+        background-color: var(--bg-page);
+    }
 }
 
 @{RTL} {
@@ -426,6 +437,22 @@
                 margin-right: unset !important;
                 margin-left: 1.6rem !important;
             }
+        }
+    }
+}
+
+/* DESKTOP: CREATE ACCOUNT LABELS BESIDE THE INPUTS */
+@media screen and (min-width: @mediumBreakpoint) {
+    .user-login-modal {
+        // fixed label column so all inputs line up; long labels wrap, the required marker sticks to the last word
+        // .no-gutters > &: beats bootstrap's .no-gutters padding reset (root font-size is 10px)
+        .no-gutters > &__create-account-label {
+            width: 17rem;
+            padding-right: 1.5rem;
+        }
+        // keep inputs at their natural height when the label wraps
+        &__body-login-type.create .form-row > .form-control {
+            align-self: flex-start;
         }
     }
 }

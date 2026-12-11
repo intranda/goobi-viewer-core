@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -153,6 +154,10 @@ public class IndexResource {
      * {@code R}, {@code A}, {@code D} are not in the allow-list), wildcard ({@code *}) or field-name injection ({@code :}).
      */
     private static final Pattern WKT_REGION_PATTERN = Pattern.compile("^[\\s\\[\\]\",.\\-+0-9()PONLYGITMU]*$");
+
+    /** Matches a WKT range literal such as {@code ["-180 -90" TO "180 90"]}; groups are minX, minY, maxX, maxY. */
+    private static final Pattern WKT_RANGE_PATTERN = Pattern.compile(
+            "^\\s*\\[\\s*\"\\s*([-+]?[0-9.]+)\\s+([-+]?[0-9.]+)\\s*\"\\s+TO\\s+\"\\s*([-+]?[0-9.]+)\\s+([-+]?[0-9.]+)\\s*\"\\s*\\]\\s*$");
 
     @Context
     private HttpServletRequest servletRequest;
@@ -447,6 +452,9 @@ public class IndexResource {
         if (wktRegion != null && !WKT_REGION_PATTERN.matcher(wktRegion).matches()) {
             throw new IllegalRequestException("region parameter contains characters not allowed in WKT syntax");
         }
+        if (isEmptyWktRange(wktRegion)) {
+            throw new IllegalRequestException("region parameter must span an area with positive width and height");
+        }
         servletResponse.setHeader("Cache-Control", "private, max-age=300");
         servletResponse.setHeader("Vary", "Cookie");
 
@@ -492,6 +500,36 @@ public class IndexResource {
             throw e;
         }
 
+    }
+
+    /**
+     * Checks whether the given region is a WKT range literal whose box has no width or no height.
+     *
+     * <p>A lower-left x greater than the upper-right x is a valid box crossing the antimeridian, so only equality counts as empty for x.
+     *
+     * @param wktRegion region parameter
+     * @return true if wktRegion is a range literal with zero width or zero (or negative) height; false otherwise
+     * @should return true for range with zero area
+     * @should return false for range with positive area
+     * @should return false for non-range region
+     */
+    static boolean isEmptyWktRange(String wktRegion) {
+        if (wktRegion == null) {
+            return false;
+        }
+        Matcher m = WKT_RANGE_PATTERN.matcher(wktRegion);
+        if (!m.matches()) {
+            return false;
+        }
+        try {
+            double minX = Double.parseDouble(m.group(1));
+            double minY = Double.parseDouble(m.group(2));
+            double maxX = Double.parseDouble(m.group(3));
+            double maxY = Double.parseDouble(m.group(4));
+            return maxX == minX || maxY <= minY;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /**

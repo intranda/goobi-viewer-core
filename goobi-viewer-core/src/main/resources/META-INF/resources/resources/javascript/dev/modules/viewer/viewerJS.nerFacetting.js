@@ -69,6 +69,8 @@ var viewerJS = (function (viewer) {
             noJSON: 'Es konnten keine Daten abgerufen werden.',
             emptyTag: 'Keine Tags vorhanden',
             page: 'Seite',
+            pages: 'Seiten',
+            setSection: 'Bereich festlegen',
             tags: 'Tags',
         },
     };
@@ -607,6 +609,16 @@ var viewerJS = (function (viewer) {
                     min: 1,
                     max: _pageCount,
                     value: _pageCount,
+                    // page 1 sits at the top; screen readers announce the page and the section around it (viewerJS.uiSlider)
+                    handleLabels: [_defaults.msg.setSection],
+                    ariaValue: function (value) {
+                        return _pageCount + 1 - value;
+                    },
+                    ariaValueText: function (value) {
+                        var page = _pageCount + 1 - value;
+                        var range = _getSectionRange(page);
+                        return range ? _defaults.msg.pages + ' ' + range[0] + '–' + range[1] : _defaults.msg.page + ' ' + page;
+                    },
                     slide: function (event, ui) {
                         _sliderHandlePosition = $(_defaults.sliderHandle).position();
                         _scaleValue = _pageCount + 1 - ui.value;
@@ -853,71 +865,42 @@ var viewerJS = (function (viewer) {
         }
 
         var pageBubble = '';
+        var range = _getSectionRange(page);
 
-        switch (_currentNerPageRange) {
-            case '5':
-                _start = page - 2;
-                _end = page + 3;
-
-                while (_start < 1) {
-                    _start++;
-                    _end++;
-                }
-                while (_end > _pageCount) {
-                    _start--;
-                    _end--;
-                }
-
-                pageBubble += '<span class="page-bubble">' + _start + '-' + _end + '</span>';
-                break;
-            case '10':
-                _start = page - 5;
-                _end = page + 5;
-
-                while (_start < 1) {
-                    _start++;
-                    _end++;
-                }
-                while (_end > _pageCount) {
-                    _start--;
-                    _end--;
-                }
-
-                pageBubble += '<span class="page-bubble">' + _start + '-' + _end + '</span>';
-                break;
-            case '50':
-                _start = page - 25;
-                _end = page + 25;
-
-                while (_start < 1) {
-                    _start++;
-                    _end++;
-                }
-                while (_end > _pageCount) {
-                    _start--;
-                    _end--;
-                }
-
-                pageBubble += '<span class="page-bubble">' + _start + '-' + _end + '</span>';
-                break;
-            case '100':
-                _start = page - 50;
-                _end = page + 50;
-
-                while (_start < 1) {
-                    _start++;
-                    _end++;
-                }
-                while (_end > _pageCount) {
-                    _start--;
-                    _end--;
-                }
-
-                pageBubble += '<span class="page-bubble">' + _start + '-' + _end + '</span>';
-                break;
+        if (range) {
+            _start = range[0];
+            _end = range[1];
+            pageBubble += '<span class="page-bubble">' + _start + '-' + _end + '</span>';
         }
 
         $('#sliderVertical .ui-slider-handle').html(pageBubble);
+    }
+
+    /**
+     * Returns the pages of the section around a page for the selected section size
+     * (5, 10, 50 or 100 pages), shifted to stay within the work.
+     *
+     * @method _getSectionRange
+     * @param {Number} page The page in the middle of the section.
+     * @returns {Array<Number>|null} The first and last page, or null when no section size is selected.
+     */
+    function _getSectionRange(page) {
+        var pagesBefore = { 5: 2, 10: 5, 50: 25, 100: 50 }[_currentNerPageRange];
+        if (pagesBefore === undefined) {
+            return null;
+        }
+        var start = page - pagesBefore;
+        var end = page + (_currentNerPageRange === '5' ? 3 : pagesBefore);
+
+        while (start < 1) {
+            start++;
+            end++;
+        }
+        while (end > _pageCount) {
+            start--;
+            end--;
+        }
+        return [start, end];
     }
 
     /**

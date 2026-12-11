@@ -135,8 +135,13 @@ public class DatabaseUpdater {
     }
 
     /**
-     * @return instances of all {@link IModelUpdate}s in the package {@value #UPDATE_CLASSES_PACKAGE_NAME}
+     * Creates one instance of every {@link IModelUpdate} implementation in the package {@value #UPDATE_CLASSES_PACKAGE_NAME}.
+     *
+     * @return list of model updates
      * @should find core model updates
+     * @should return every model update of the package
+     * @should run every model update without exception on fresh schema
+     * @should run every model update twice without error
      */
     static List<IModelUpdate> instantiateUpdater() {
         List<IModelUpdate> updaterList = new ArrayList<>();

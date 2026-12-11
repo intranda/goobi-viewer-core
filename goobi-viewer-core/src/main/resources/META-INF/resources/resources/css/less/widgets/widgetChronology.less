@@ -99,6 +99,8 @@
         border-color: var(--border-default);
         background-image: none;
         background-color: var(--bg-subtle);
+        /* TAP AREA OF THE TRACK */
+        .mx-touch-target();
         .ui-slider-range,
         .ui-slider-handle {
             border-radius: 4px;
@@ -119,6 +121,10 @@
             border-color: var(--border-contrast);
             background-color: var(--bg-selected);
             cursor: pointer;
+            &:focus-visible {
+                .mx-focus-visible();
+            }
+            .mx-touch-target();
         }
     }
 }

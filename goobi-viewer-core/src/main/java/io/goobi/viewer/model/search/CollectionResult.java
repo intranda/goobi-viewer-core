@@ -23,8 +23,8 @@ package io.goobi.viewer.model.search;
 
 import java.io.Serializable;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Contains additional information of collections searched by {@link SearchHelper#findAllCollectionsFromField}.
@@ -36,7 +36,8 @@ public class CollectionResult implements Serializable {
     private static final long serialVersionUID = -5015011669151323658L;
 
     private final String name;
-    private Set<String> facetValues = new HashSet<>();
+    /** Filled from a parallel stream in SearchHelper#addGrouping. */
+    private Set<String> facetValues = ConcurrentHashMap.newKeySet();
     /**
      * A counter for all records within the collections or its descendants.
      */
@@ -101,7 +102,10 @@ public class CollectionResult implements Serializable {
     }
 
     /**
+     * Adds the string form of each given value to the facet values.
+     *
      * @param fieldValues collection of facet values to add to this result
+     * @should keep every value when called concurrently
      */
     public void addFacetValues(Collection<Object> fieldValues) {
         if (fieldValues != null) {

@@ -913,6 +913,7 @@ public final class SearchHelper {
      * @should find all collections
      * @should group collections by DC field and aggregate their docstruct facet values
      * @should count records in multiple subcollections only once for parent
+     * @should omit blacklisted collections when grouping
      */
     public static Map<String, CollectionResult> findAllCollectionsFromField(String luceneField, String groupingField, String filterQuery,
             boolean filterForWhitelist, boolean filterForBlacklist, String splittingChar) throws IndexUnreachableException {
@@ -942,6 +943,12 @@ public final class SearchHelper {
             applyDistinctParentCounts(ret, facetField, query, splittingChar);
 
             addGrouping(ret, luceneField, groupResults, query);
+            // The blacklist filter in the query only excludes exact values, so subcollections of a blacklisted collection
+            // would recreate it as a parent. Removal happens after addGrouping, which expects every ancestor to be present.
+            if (filterForBlacklist) {
+                List<String> blacklist = DataManager.getInstance().getConfiguration().getCollectionBlacklist(defacetifyField(luceneField));
+                removeBlacklistedCollections(ret, blacklist, splittingChar);
+            }
 
             logger.debug("{} collections found", ret.size());
             return ret;
@@ -951,6 +958,23 @@ public final class SearchHelper {
         }
 
         return Collections.emptyMap();
+    }
+
+    /**
+     * Removes every collection that is blacklisted itself or is a subcollection of a blacklisted collection.
+     *
+     * @param collections collection results keyed by collection name; modified in place
+     * @param blacklist blacklisted collection names; may be null
+     * @param splittingChar character used to separate hierarchy levels in collection names
+     * @should remove the blacklisted collection and its subcollections
+     * @should keep collections that only share a prefix
+     */
+    static void removeBlacklistedCollections(Map<String, CollectionResult> collections, List<String> blacklist, String splittingChar) {
+        if (blacklist == null || blacklist.isEmpty()) {
+            return;
+        }
+        Set<String> blacklistSet = new HashSet<>(blacklist);
+        collections.keySet().removeIf(key -> checkCollectionInBlacklist(key, blacklistSet, splittingChar));
     }
 
     /**
@@ -1137,7 +1161,9 @@ public final class SearchHelper {
     }
 
     /**
-     * Matches given collection name against the given collection blacklist. Also matches wildcards and child collections.
+     * Matches given collection name against the given collection blacklist, including child collections of blacklisted collections.
+     *
+     * <p>Wildcards are not resolved here; the Solr query suffix from {@link #generateCollectionBlacklistFilterSuffix(String)} excludes them.
      *
      * @param dc collection name to check
      * @param blacklist set of blacklisted collection name patterns

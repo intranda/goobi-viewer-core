@@ -28,6 +28,8 @@ const { depsPathsJS, depsPathsCSS, tablerIconSources } = require('./gulp/depsPat
 const replaywebpagePatch = require('./gulp/replaywebpagePatch');
 const bootstrapCss = require('./gulp/bootstrapCss');
 const voyagerRelease = require('./gulp/voyagerRelease');
+const { verovioInputOptions } = require('./gulp/verovioBundle');
+const npmSbom = require('./gulp/sbom/npmSbom');
 const tokenCheck = require('./gulp/tokenCheck');
 const tokenReport = require('./gulp/tokenCheck/report');
 const themeTokenReport = require('./gulp/tokenCheck/renames');
@@ -35,10 +37,6 @@ const themeTokenReport = require('./gulp/tokenCheck/renames');
 const isWin = process.platform === 'win32';
 const toPosix = (p) => (p ? p.replace(/\\/g, '/') : p);
 const joinPosix = (...segs) => toPosix(path.join(...segs));
-
-const cleanup = require('rollup-plugin-cleanup');
-const nodeResolve = require('@rollup/plugin-node-resolve');
-const commonjs = require('@rollup/plugin-commonjs');
 
 const paths = {
     jsDevRoot: 'src/main/resources/META-INF/resources/resources/javascript/dev/',
@@ -375,21 +373,7 @@ function taskFooter(generated, copied, errors, started) {
 }
 
 const verovio = () => {
-    return rollup({
-        input: `${paths.jsModulesRoot}verovio/verovio.js`,
-        plugins: [
-            nodeResolve({
-                browser: true,
-                preferBuiltins: false,
-                exportConditions: ['import', 'module', 'browser', 'default'],
-            }),
-            commonjs({
-                include: ['node_modules/**'],
-                ignoreDynamicRequires: true,
-            }),
-            cleanup(),
-        ],
-    }).then((bundle) => {
+    return rollup(verovioInputOptions()).then((bundle) => {
         return bundle.write({
             file: `${paths.jsDistRoot}verovio.js`,
             format: 'iife',
@@ -1083,6 +1067,12 @@ async function themeTokens() {
     logBlock('theme-tokens', themeTokenReport.formatThemeTokenReport(rows).split('\n'));
 }
 
+/** Rewrites the npm SBOM (src/main/sbom/bom-npm.cdx.json) from the shipped dependencies. */
+async function sbom() {
+    const result = await npmSbom.generate({ coreDir: __dirname });
+    log(`npm SBOM ${result.changed ? 'written' : 'unchanged'}: ${path.relative(__dirname, result.path)}`);
+}
+
 /* ╔══════════════════════════════════════════════════════════════════════╗
    ║ Task composition & exports                                           ║
    ╚══════════════════════════════════════════════════════════════════════╝ */
@@ -1097,7 +1087,8 @@ exports.dev = watchMode;
 // The order matters: patchReplayWebPage overwrites ui.js and must run AFTER
 // copyDependencies, so the patch survives even if a merge reintroduces the
 // ui.js entry in depsPaths. See gulp/replaywebpagePatch.js.
-exports['copy-deps'] = gulp.series(copyDependencies, patchReplayWebPage, generateBootstrapCss);
+exports['copy-deps'] = gulp.series(copyDependencies, patchReplayWebPage, generateBootstrapCss, sbom);
+exports.sbom = sbom;
 exports['update-voyager'] = updateVoyager;
 exports['sync-all'] = fullSync;
 exports.target = printTargets;

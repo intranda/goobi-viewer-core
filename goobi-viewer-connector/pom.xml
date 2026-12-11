@@ -196,6 +196,20 @@
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<skipITs>${skipTests}</skipITs>
+					<excludes>
+						<exclude>**/Abstract*.java</exclude>
+					</excludes>
+					<systemPropertyVariables>
+						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
+					</systemPropertyVariables>
+					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-jar-plugin</artifactId>
 				<configuration>
 					<archive>
@@ -295,7 +309,7 @@
 					</execution>
 					<execution>
 						<id>report</id>
-						<phase>test</phase>
+						<phase>verify</phase>
 						<goals>
 							<goal>report</goal>
 						</goals>
@@ -303,13 +317,24 @@
 				</executions>
 			</plugin>
 			<plugin>
+				<groupId>org.cyclonedx</groupId>
+				<artifactId>cyclonedx-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>io.goobi.build</groupId>
+				<artifactId>intranda-sbom-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
 				<groupId>org.owasp</groupId>
 				<artifactId>dependency-check-maven</artifactId>
 				<configuration>
-					<!--failBuildOnCVSS>5.0</failBuildOnCVSS-->
+					<failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
 					<skipProvidedScope>true</skipProvidedScope>
 					<assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
-					<knownExploitedEnabled>false</knownExploitedEnabled>
+					<knownExploitedEnabled>true</knownExploitedEnabled>
+					<!-- CISA's own GitHub copy of the Known Exploited Vulnerabilities catalog: the default
+						 cisa.gov feed URL answers the plugin with 403 Forbidden, which aborts the analysis. -->
+					<knownExploitedUrl>https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json</knownExploitedUrl>
 					<!-- Kept in sync with the core module's configuration. The connector has no
 						 package.json of its own, so this is a no-op here, but a divergent value
 						 would suggest the npm analysis is deliberately handled differently. -->

@@ -25,6 +25,7 @@ import java.io.Serializable;
 import java.util.Optional;
 
 import org.apache.commons.lang3.StringUtils;
+import org.eclipse.persistence.annotations.Mutable;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 
@@ -65,6 +66,7 @@ public abstract class FeatureSet implements Serializable {
 
     @Column(name = "name", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText name = new TranslatedText();
 
     @Column(name = "marker")

@@ -180,7 +180,7 @@ public class TermBrowseBean implements Serializable {
                 }
             }
             if (currentBmfc == null) {
-                logger.error("No configuration found for term field '{}'.", browsingMenuField);
+                logger.warn("No configuration found for term field '{}'.", browsingMenuField);
                 resetTerms();
                 Messages.error(ViewerResourceBundle.getTranslation(MSG_ERR_FIELDS_NOT_CONFIGURED, null).replace("{0}", browsingMenuField));
                 throw new RedirectException(MSG_ERR_FIELDS_NOT_CONFIGURED);

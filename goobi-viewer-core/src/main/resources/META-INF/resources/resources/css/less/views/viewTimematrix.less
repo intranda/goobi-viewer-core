@@ -60,6 +60,11 @@
                 &:focus {
                     outline: none;
                 }
+                &:focus-visible {
+                    .mx-focus-visible();
+                }
+                /* ::BEFORE HOLDS THE CHEVRON */
+                .mx-touch-target(after);
             }
             .ui-slider-handle {
                 margin-left: -0.1rem;
@@ -168,7 +173,7 @@
     &__img {
         height: 15rem;
         overflow: hidden;
-        background: transparent url('/viewer/resources/images/infinity_loader.svg') 50% 45% no-repeat;
+        background: transparent url('../../images/infinity_loader.svg') 50% 45% no-repeat;
         background-size: 50%;
         img {
             width: 100%;

@@ -3,6 +3,11 @@
    style declarations for widget_searchFacets.xhtml
    ==============================================================*/
 .widget-search-facets {
+    --_facet-row-size: 2.8rem;
+    --_facet-action-size: 3.2rem;
+    --_facet-action-gap: 0.4rem;
+    --_facet-meta-size: var(--_facet-row-size);
+
     /* TOPBAR */
     &__topbar {
         overflow: hidden;
@@ -20,37 +25,43 @@
         color: currentColor;
     }
     /* LIST */
-    &__list {
+    & &__list {
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 0.2rem;
+        margin: 0 -0.8rem;
+        padding: 0.4rem;
     }
-    &__list-item {
-        display: flex;
-        align-items: flex-start;
-        gap: 5px;
-        padding: 0;
-        padding-inline-end: 5px;
-        line-height: 1.5;
 
+    /* VALUE ROW */
+    & &__list-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 0;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-container-small);
+        line-height: var(--line-height-body);
+
+        &:has(> .widget-search-facets__list-item-control-link) {
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: var(--_facet-action-gap);
+        }
+
+        &:hover {
+            background-color: var(--_facet-bg-hover, var(--bg-hover));
+        }
+
+        /* A SET FILTER SHOWS THE REMOVE ICON INSTEAD OF PLUS OR MINUS */
         &:hover,
         &:focus-within {
-            .widget-search-facets__list-item-control {
-                width: 16px;
-                border-width: 1px;
-                opacity: 1;
-                transition: none;
-
-                &.-include {
-                    margin-inline-end: 8px;
-                }
-            }
-
-            /* A SET FILTER SHOWS THE REMOVE ICON INSTEAD OF PLUS OR MINUS */
             .widget-search-facets__list-item-control.-set {
                 .widget-search-facets__list-item-control-state-icon {
                     display: none;
                 }
+
                 .widget-search-facets__list-item-control-remove-icon {
                     display: inline-flex;
                 }
@@ -59,88 +70,162 @@
 
         &.-active,
         &.-excluded {
+            background-color: var(--bg-selected);
+            color: var(--fg-selected);
+
+            &:hover {
+                background-color: var(--bg-selected-hover);
+            }
+
             .widget-search-facets__list-item-label {
                 font-weight: 600;
             }
         }
+
+        &.-excluded .widget-search-facets__list-item-label {
+            text-decoration: line-through;
+        }
     }
 
-    /* NESTED UNDER THE LIST ITEM TO WIN OVER .widget__body a */
-    &__list-item &__list-item-link {
+    /* ROW LINKS */
+    & &__list-item &__list-item-link,
+    & &__list-item &__list-item-control-link {
         display: flex;
-        align-items: flex-start;
-        flex: 1 1 auto;
-        min-width: 0;
+        align-items: center;
+        gap: 0;
+        min-height: var(--_facet-row-size);
+        padding: 0.4rem;
         overflow: visible;
+        border-radius: var(--radius-container-small);
+        background: transparent;
+        color: var(--fg-default);
+        font-weight: 400;
+        line-height: var(--line-height-body);
+        text-decoration: none;
 
         &:hover,
         &:focus {
+            background: transparent;
+            color: var(--fg-default);
             text-decoration: none;
+        }
 
-            .widget-search-facets__list-item-control.-include {
-                color: var(--fg-on-brand);
-                background: var(--bg-brand);
-                border-color: var(--bg-brand);
-            }
+        &:active {
+            background-color: var(--_facet-bg-pressed, var(--bg-pressed));
         }
     }
-    &__list-item-text {
+
+    & &__list-item &__list-item-link {
+        display: grid;
         flex: 1 1 auto;
+        grid-template-columns: minmax(0, 1fr) var(--_facet-action-size);
         min-width: 0;
+        padding-inline-end: 0;
+        padding-block: 0;
     }
-    &__list-item-count {
-        white-space: nowrap;
-    }
-    &__list-item &__list-item-control-link {
-        display: inline-flex;
+
+    & &__list-item &__list-item-control-link {
         flex: 0 0 auto;
-        overflow: visible;
+        justify-content: center;
+        width: var(--_facet-row-size);
+        padding: 0;
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--_facet-bg-pressed, var(--bg-pressed));
+        }
     }
-    /* INCLUDE/EXCLUDE CONTROLS */
-    &__list-item-control {
+
+    & &__list-item:is(.-active, .-excluded) &__list-item-link {
+        grid-column: 1 / -1;
+        color: var(--fg-selected);
+
+        &:active {
+            background-color: var(--bg-selected-pressed);
+        }
+    }
+
+    /* LABEL AND COUNT */
+    & &__list-item-text {
+        display: grid;
+        flex: 1 1 auto;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: baseline;
+        gap: 0.8rem;
+        order: 1;
+        min-width: 0;
+        padding-inline-end: 0.8rem;
+        padding-block: 0.2rem;
+    }
+
+    & &__list-item-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    & &__list-item-count {
         display: inline-flex;
+        place-self: center end;
         align-items: center;
         justify-content: center;
+        min-width: 2.4rem;
+        min-height: 2.4rem;
+        padding-inline: 0.6rem;
+        border-radius: var(--radius-button);
+        background-color: var(--bg-subtle);
+        color: var(--_facet-fg-count, var(--fg-muted));
+        font-size: var(--font-size-body-small);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    /* INCLUDE/EXCLUDE CONTROLS: NEUTRAL UNTIL TOUCHED, A SET FILTER KEEPS THE ROW COLOR */
+    & &__list-item &__list-item-control {
+        display: inline-flex;
         flex: 0 0 auto;
-        width: 0;
-        height: 16px;
+        align-items: center;
+        justify-content: center;
+        justify-self: center;
+        order: 2;
+        width: var(--_facet-row-size);
+        height: var(--_facet-row-size);
+        margin-inline: 0;
         overflow: hidden;
-        color: var(--fg-muted);
-        border: 0 solid var(--border-strong);
-        border-radius: var(--radius-container-small);
-        opacity: 0;
+        border: 0;
+        border-radius: var(--radius-button);
+        background: transparent;
+        color: var(--fg-default);
         transition: none;
-
-        &.-set {
-            width: 16px;
-            border-width: 1px;
-            opacity: 1;
-            color: var(--fg-on-brand);
-            background: var(--bg-brand);
-            border-color: var(--bg-brand);
-
-            &.-include {
-                margin-inline-end: 5px;
-            }
-        }
     }
-    &__list-item-control-link {
-        &:hover,
-        &:focus {
-            .widget-search-facets__list-item-control {
-                color: var(--fg-on-brand);
-                background: var(--bg-brand);
-                border-color: var(--bg-brand);
-            }
-        }
+
+    & &__list-item:is(.-active, .-excluded) &__list-item-control {
+        color: currentColor;
     }
+
+    & &__list-item:not(.-active, .-excluded) :is(&__list-item-link, &__list-item-control-link):is(:hover, :focus) &__list-item-control {
+        color: var(--fg-brand);
+    }
+
+    & &__list-item &__list-item-link > &__list-item-control {
+        align-self: center;
+    }
+
+    & &__list-item &__list-item-link > &__list-item-control:hover,
+    & &__list-item &__list-item-link:focus-visible > &__list-item-control {
+        background-color: var(--_facet-bg-pressed, var(--bg-pressed));
+    }
+
     &__list-item-control-remove-icon {
         display: none;
     }
-    &__list-item-control-icon-svg {
-        width: 12px;
-        height: 12px;
+
+    & &__list-item &__list-item-control-icon-svg {
+        width: var(--_widget-action-icon-size, 1.6rem);
+        height: var(--_widget-action-icon-size, 1.6rem);
+        color: currentColor;
     }
+
     /* FILTER */
     &__filter {
         position: absolute;
@@ -275,6 +360,68 @@
     }
 }
 
+/* MOUSE: COUNTS AND QUICK ACTIONS SHARE THE TRAILING AREA */
+@media (min-width: (@smallBreakpoint + 1)) and (hover: hover) and (pointer: fine) and (~'not (any-pointer: coarse)') {
+    .widget-search-facets .widget-search-facets__list-item {
+        &,
+        &:has(> .widget-search-facets__list-item-control-link) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        &:has(> .widget-search-facets__list-item-control-link) {
+            --_facet-meta-size: calc(var(--_facet-row-size) * 2 + var(--_facet-action-gap));
+
+            .widget-search-facets__list-item-link > .widget-search-facets__list-item-control {
+                inset-inline-end: calc(var(--_facet-row-size) + var(--_facet-action-gap));
+            }
+        }
+
+        .widget-search-facets__list-item-link {
+            display: block;
+            padding-inline-end: 0.4rem;
+
+            > .widget-search-facets__list-item-control {
+                position: absolute;
+                inset-inline-end: 0;
+                inset-block-start: 50%;
+                transform: translateY(-50%);
+            }
+        }
+
+        .widget-search-facets__list-item-text {
+            grid-template-columns: minmax(0, 1fr) minmax(var(--_facet-meta-size), max-content);
+            padding-inline-end: 0;
+        }
+
+        .widget-search-facets__list-item-count {
+            text-align: end;
+        }
+
+        .widget-search-facets__list-item-control-link {
+            position: absolute;
+            inset-inline-end: 0;
+            inset-block-start: 50%;
+            z-index: 1;
+            transform: translateY(-50%);
+        }
+
+        &:not(:hover):not(:focus-within) {
+            .widget-search-facets__list-item-control,
+            .widget-search-facets__list-item-control-link {
+                opacity: 0;
+                pointer-events: none;
+            }
+        }
+
+        &:hover,
+        &:focus-within {
+            .widget-search-facets__list-item-count {
+                opacity: 0;
+            }
+        }
+    }
+}
+
 /* BREAKPOINT FOR LARGE DESKTOPS */
 @media screen and (max-width: @largeBreakpoint) {
 }
@@ -285,19 +432,6 @@
 
 /* BREAKPOINT FOR TABLETS */
 @media screen and (max-width: @smallBreakpoint) {
-}
-
-/* NO HOVER: INCLUDE AND EXCLUDE CONTROLS STAY VISIBLE */
-@media (hover: none) {
-    .widget-search-facets__list-item-control {
-        width: 16px;
-        border-width: 1px;
-        opacity: 1;
-
-        &.-include {
-            margin-inline-end: 5px;
-        }
-    }
 }
 
 /* BREAKPOINT FOR SMARTPHONES */

@@ -174,6 +174,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @param doc primary Solr document to initialize from
      * @param docToMerge additional Solr document whose fields are merged into doc
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should merge PI_PARENT from docToMerge
      */
     public StructElement(String luceneId, SolrDocument doc, SolrDocument docToMerge) throws IndexUnreachableException {
         this(luceneId, doc, docToMerge, null);
@@ -225,6 +226,10 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             }
             if (docToMerge.getFieldValue(SolrConstants.IDDOC_PARENT) != null) {
                 doc.addField(SolrConstants.IDDOC_PARENT, docToMerge.getFieldValue(SolrConstants.IDDOC_PARENT));
+            }
+            // getParent() resolves a volume's anchor via PI_PARENT; without it, the stale IDDOC_PARENT would be used
+            if (docToMerge.getFieldValue(SolrConstants.PI_PARENT) != null && doc.getFieldValue(SolrConstants.PI_PARENT) == null) {
+                doc.addField(SolrConstants.PI_PARENT, docToMerge.getFieldValue(SolrConstants.PI_PARENT));
             }
             if (docToMerge.getFieldValue(SolrConstants.ISWORK) != null) {
                 doc.addField(SolrConstants.ISWORK, docToMerge.getFieldValue(SolrConstants.ISWORK));
@@ -443,6 +448,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @should return parent StructElement with matching Lucene ID for child element
      * @should use preloaded anchor document without querying Solr
      * @should return null if preloaded anchor document is null
+     * @should return null if parent IDDOC does not exist
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public StructElement getParent() throws IndexUnreachableException {
@@ -467,6 +473,10 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             String parentIddoc = getMetadataValue(SolrConstants.IDDOC_PARENT);
             if (parentIddoc != null) {
                 parent = new StructElement(parentIddoc, null);
+                // A dangling IDDOC_PARENT yields an uninitialized element that must not be treated as a parent
+                if (!parent.isExists()) {
+                    parent = null;
+                }
             }
         } catch (NumberFormatException e) {
             logger.error("Malformed number with get the parent element for Lucene IDDOC: {}", luceneId);

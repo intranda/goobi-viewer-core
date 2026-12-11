@@ -648,7 +648,7 @@ p.intro {
 
 <!-- XML Pretty Maker -->
 
-<xsl:template match="node()" mode='xmlMarkup'>
+<xsl:template match="*" mode='xmlMarkup'>
   <div class="xmlBlock">
     &lt;<span class="xmlTagName"><xsl:value-of select='name(.)' /></span><xsl:apply-templates select="@*" mode='xmlMarkup' />&gt;<xsl:apply-templates
                 select="node()"

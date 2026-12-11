@@ -1,13 +1,20 @@
-def mavenDockerImage    = 'nexus.intranda.com:4443/goobi-viewer-testing-index:latest'
+def mavenDockerImage    = 'maven:3-eclipse-temurin-21'
 def mavenDockerArgs     = '-v $HOME/.m2:/var/maven/.m2:z -v $HOME/.config:/var/maven/.config -v $HOME/.sonar:/var/maven/.sonar -u 1000 -e _JAVA_OPTIONS=-Duser.home=/var/maven -e MAVEN_CONFIG=/var/maven/.m2'
 def nodeLabel           = 'controller'
 // checkstyle and dependency-check don't need the controller - they run in their own
 // workspace off the stashes. Leave empty to let Jenkins pick any docker-capable agent,
 // or set a label (e.g. 'docker') to restrict them.
 def verifyNodeLabel     = ''
-// Registry login for pulling mavenDockerImage above (not for pushing the viewer image, see the docker stage).
-def mavenImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
-def mavenImageRegistryCredId = 'jenkins-docker'
+// Registry login for pulling the test index image of the test sidecars (not for pushing the viewer image, see the docker stage).
+def testImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
+def testImageRegistryCredId = 'jenkins-docker'
+// Vulnerability gate of the dependency-check stage:
+//   report - findings are only published, the build result is unaffected
+//   warn   - a finding with CVSS >= cvssThreshold makes the build UNSTABLE
+//   fail   - a finding with CVSS >= cvssThreshold makes the build FAIL
+// Do not raise to warn/fail before the NVD data on the agents is kept up to date.
+def cvssGate      = 'report'
+def cvssThreshold = '7.0'
 
 // Hard reset of the current workspace, including the theme submodule.
 def resetWorkspace() {
@@ -19,14 +26,26 @@ def resetWorkspace() {
   '''
 }
 
+def isRestart() {
+  return currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause') as boolean
+}
+
 def prepareSharedWorkspace() {
   if (env.SHARED_WORKSPACE_READY != 'true') {
-    if (currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause')) {
+    if (isRestart()) {
       resetWorkspace()
     }
     env.SHARED_WORKSPACE_READY = 'true'
   }
   sh 'git submodule update --init --recursive'
+}
+
+// Compose project and test index version of the test sidecars. The node has no Maven, so the version the POM pins is read
+// from the POM directly.
+def setTestSidecarEnv() {
+  env.TEST_DB_PROJECT = "viewer-test-${env.BUILD_TAG}".toLowerCase().replaceAll(/[^a-z0-9_-]/, '-')
+  env.TEST_DATA_VERSION = sh(returnStdout: true,
+          script: "sed -n 's:.*<test-data.version>\\(.*\\)</test-data.version>.*:\\1:p' pom.xml").trim()
 }
 
 def restoreM2() {
@@ -95,6 +114,14 @@ pipeline {
         '''
         script {
           env.SHARED_WORKSPACE_READY = 'true'
+          // The test sidecars start up while the build runs; the test stage waits for them. Without the registry login
+          // (needed only for the test index image) the pull fails, so the login wraps the start only.
+          if (env.BRANCH_NAME != 'master') {
+            setTestSidecarEnv()
+            docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+              sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d test-mariadb test-solr"
+            }
+          }
           echo "TAG=${env.TAG_NAME ?: '-'} BUILD_VERSION=${env.BUILD_VERSION ?: '(pom)'} MVN_VERSION_ARGS=${env.MVN_VERSION_ARGS ?: '-'}"
         }
       }
@@ -108,8 +135,6 @@ pipeline {
         docker {
           image mavenDockerImage
           alwaysPull true
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -126,7 +151,10 @@ pipeline {
                 '**/target/*.war',
                 '**/target/.flattened-pom.xml',
                 '**/target/maven-archiver/**',
-                '**/target/maven-status/**'
+                '**/target/maven-status/**',
+                '**/target/bom.json',
+                '**/target/*-cyclonedx.json',
+                '**/target/*-vex.json'
         ].join(',')
         sh 'rm -rf m2-goobi-viewer && cp -r /var/maven/.m2/repository/io/goobi/viewer m2-goobi-viewer || true'
         stash name: 'm2-goobi-viewer', includes: 'm2-goobi-viewer/**', allowEmpty: true
@@ -143,35 +171,43 @@ pipeline {
       parallel {
 
         stage('test') {
-          agent {
-            docker {
-              image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
-              args mavenDockerArgs
-              reuseNode true
+          // No stage agent: the sidecars (MariaDB and the Solr test index) have to be running on the node before the Maven
+          // container starts. The setup stage starts them, this stage waits for them (and starts them after a restart). The
+          // Maven container joins the sidecars' network and gets no Docker access.
+          steps {
+            script {
+              // Set by the setup stage, except when the build was restarted from a later stage
+              if (!env.TEST_DB_PROJECT) {
+                setTestSidecarEnv()
+              }
+              docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+                sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb test-solr"
+              }
+              docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
+                prepareSharedWorkspace()
+                restoreM2()
+                // The build stage left its output in this workspace; unstashing it again gives every file a new timestamp, and the
+                // compiler then compiles all test classes again
+                if (isRestart()) {
+                  unstash 'build-output'
+                }
+                sh "mvn -f pom.xml test failsafe:integration-test failsafe:verify \$MVN_VERSION_ARGS -DskipTests=false -DskipJsTests=true -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 -Dtest.solr.url=http://test-solr:8983/solr/current -Dtest.forkCount=4 --no-transfer-progress"
+                step([
+                        $class           : 'JacocoPublisher',
+                        execPattern      : '**/target/jacoco.exec',
+                        classPattern     : '**/target/classes/',
+                        sourcePattern    : '**/src/main/java',
+                        exclusionPattern : '**/*Test.class'
+                ])
+                sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
+              }
             }
           }
-          steps {
-            prepareSharedWorkspace()
-            restoreM2()
-            unstash 'build-output'
-            sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
-            step([
-                    $class           : 'JacocoPublisher',
-                    execPattern      : '**/target/jacoco.exec',
-                    classPattern     : '**/target/classes/',
-                    sourcePattern    : '**/src/main/java',
-                    exclusionPattern : '**/*Test.class'
-            ])
-            sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
-          }
           post {
-            // Publish JUnit results even when the stage fails (e.g. the OpenAPI Spectral gate
-            // makes `mvn test` exit non-zero), so both surefire and Spectral findings stay visible.
-            // The Spectral JUnit report is written to target/spectral-openapi-junit.xml.
+            // Publish JUnit results even when the stage fails, so the findings stay visible.
             always {
-              junit testResults: '**/target/surefire-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+              junit testResults: '**/target/surefire-reports/*.xml,**/target/failsafe-reports/*.xml', allowEmptyResults: true
+              sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
             }
             // Test and coverage reports for the sonar stage, so it can be restarted on its own.
             success {
@@ -179,8 +215,7 @@ pipeline {
                       '**/target/jacoco.exec',
                       '**/target/site/jacoco/**',
                       '**/target/surefire-reports/**',
-                      '**/target/jest-coverage/**',
-                      '**/target/jest-sonar/**'
+                      '**/target/failsafe-reports/**'
               ].join(',')
             }
           }
@@ -197,8 +232,6 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -218,12 +251,11 @@ pipeline {
           }
         }
 
-        stage('dependency-check') {
+        // JavaScript tests and the OpenAPI lint need Node and npm, not the test sidecars, so they run beside the Java tests.
+        stage('js-test') {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -233,8 +265,118 @@ pipeline {
             resetWorkspace()
             restoreM2()
             unstash 'build-output'
-            sh "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false --no-transfer-progress"
-            dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
+            // The OpenAPI spec comes from a generator among the test classes; Spectral lints it after Jest
+            sh "mvn -f goobi-viewer-core/pom.xml frontend:install-node-and-npm@install-node-and-npm frontend:npm@npm-install exec:java@generate-openapi-spec frontend:npm@npm-test frontend:npm@spectral-openapi \$MVN_VERSION_ARGS -DskipJsTests=false --no-transfer-progress"
+          }
+          post {
+            // Also when the Spectral gate fails the stage, so its findings stay visible
+            always {
+              junit testResults: '**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+            }
+            success {
+              stash name: 'js-reports', allowEmpty: true, includes: '**/target/jest-coverage/**,**/target/jest-sonar/**'
+            }
+          }
+        }
+
+        stage('dependency-check') {
+          agent {
+            docker {
+              image mavenDockerImage
+              label verifyNodeLabel
+              args mavenDockerArgs
+            }
+          }
+          steps {
+            // Own workspace, see checkstyle.
+            resetWorkspace()
+            restoreM2()
+            unstash 'build-output'
+            script {
+              if (!(cvssGate in ['report', 'warn', 'fail'])) {
+                error("Unknown cvssGate '${cvssGate}' - expected report, warn or fail")
+              }
+              // The key is read from the environment, never passed as -DnvdApiKey, so it stays out of the log.
+              def depCheck = "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false -DnvdApiKeyEnvironmentVariable=NVD_API_KEY --no-transfer-progress"
+              def depCheckFailed = false
+              // OSSINDEX_USER/OSSINDEX_TOKEN activate the ossindex-credentials profile of the parent pom.
+              withCredentials([
+                      string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY'),
+                      usernamePassword(credentialsId: 'OssindexSonatypeToken', usernameVariable: 'OSSINDEX_USER', passwordVariable: 'OSSINDEX_TOKEN')
+              ]) {
+                // First run without threshold, so every module writes its report: when the core
+                // breaches the gate, Maven skips the connector, which depends on it.
+                // Its output is also kept in a file for the OSS Index check below.
+                // Without a threshold this run only fails for infrastructure reasons (typically an NVD
+                // outage while an agent without local data downloads the full database), so outside
+                // the fail gate it marks the build UNSTABLE instead of blocking deploy and release.
+                def firstRun
+                try {
+                  firstRun = sh(returnStatus: true, script: """#!/bin/bash
+                    set -o pipefail
+                    ${depCheck} 2>&1 | tee dependency-check-run.log
+                  """)
+                } finally {
+                  dependencyCheckPublisher pattern: '**/target/dependency-check-report.xml'
+                }
+                if (firstRun != 0) {
+                  depCheckFailed = true
+                  def reason = 'dependency-check could not complete (e.g. NVD unreachable) - this build has no vulnerability results'
+                  if (cvssGate == 'fail') {
+                    error(reason)
+                  }
+                  unstable(reason)
+                }
+                // Second run applies the threshold; it repeats the analysis on the cached data.
+                if (depCheckFailed) {
+                  echo 'Skipping the threshold run and the data checks: the analysis did not complete'
+                } else if (cvssGate == 'warn') {
+                  catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                    sh "${depCheck} -DfailBuildOnCVSS=${cvssThreshold}"
+                  }
+                } else if (cvssGate == 'fail') {
+                  sh "${depCheck} -DfailBuildOnCVSS=${cvssThreshold}"
+                }
+              }
+              if (depCheckFailed) {
+                return
+              }
+              // Freshness guard, independent of cvssGate: results on stale NVD data are not trustworthy.
+              // "Last Modified" is the newest NVD change in the local data; "Last Checked" only
+              // records the last update attempt. Exit 2: older than 7 days, exit 3: no readable timestamp.
+              def nvdAge = sh(returnStatus: true, script: '''#!/bin/bash
+                reports=$(find . -path '*/target/dependency-check-report.xml')
+                if [ -z "$reports" ]; then echo "No dependency-check report found"; exit 3; fi
+                now=$(date +%s)
+                rc=0
+                for report in $reports; do
+                  ts=$(grep -A1 '<name>NVD API Last Modified</name>' "$report" | sed -n 's:.*<timestamp>\\(.*\\)</timestamp>.*:\\1:p')
+                  if [ -z "$ts" ] || ! t=$(date -d "$ts" +%s 2>/dev/null); then
+                    echo "$report: no readable NVD timestamp"; exit 3
+                  fi
+                  age=$(( (now - t) / 86400 ))
+                  echo "$report: NVD data $age day(s) old ($ts)"
+                  if [ "$age" -gt 7 ]; then rc=2; fi
+                done
+                exit $rc
+              ''')
+              if (nvdAge == 2) {
+                unstable('NVD database older than 7 days - vulnerability results are not trustworthy')
+              } else if (nvdAge != 0) {
+                unstable('No readable NVD timestamp in the dependency-check reports - data age unknown')
+              }
+              // OSS Index errors only log a warning (see the ossindex-credentials profile), so a rejected or
+              // expired token would silently drop most findings. The analyzer reports being switched off as
+              // "... disabled due to missing credentials" or "... invalid credentials, disabling the analyzer".
+              def ossIndex = sh(returnStatus: true, script: '''#!/bin/bash
+                if [ ! -f dependency-check-run.log ]; then echo "No dependency-check output to check"; exit 3; fi
+                if grep -E 'OSS Index.*disabl|\\(Sonatype OSS Index Analyzer\\)' dependency-check-run.log; then exit 2; fi
+                exit 0
+              ''')
+              if (ossIndex != 0) {
+                unstable('Sonatype OSS Index analyzer was disabled or failed - its findings are missing from the report')
+              }
+            }
           }
         }
 
@@ -257,8 +399,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -268,6 +408,7 @@ pipeline {
         restoreM2()
         unstash 'build-output'
         unstash 'test-reports'
+        unstash 'js-reports'
         withCredentials([string(credentialsId: 'jenkins-sonarcloud', variable: 'TOKEN')]) {
           sh "mvn -f goobi-viewer-core/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
           sh "mvn -f goobi-viewer-connector/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
@@ -290,8 +431,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -312,7 +451,10 @@ pipeline {
         }
         sh '''#!/bin/bash -xe
           ALT_REPO="-DaltDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-releases -DaltSnapshotDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-snapshots"
-          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress"
+          # mvn deploy runs the lifecycle again. sbom.reuse makes it publish the SBOM and VEX of the build stage
+          # (restored with build-output) instead of building new ones with new serial numbers, so Nexus holds
+          # the same documents as the archive; cyclonedx.skip only saves time.
+          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dsbom.reuse=true -Dcyclonedx.skip=true -U $ALT_REPO --no-transfer-progress"
           mvn -f pom.xml -N deploy $ARGS
           mvn -f goobi-viewer-config/pom.xml deploy $ARGS
           mvn -f goobi-viewer-core/pom.xml deploy $ARGS
@@ -426,17 +568,24 @@ pipeline {
 
   post {
     always {
-      sh 'rm -rf $HOME/.m2/repository/io/goobi/viewer/* || true'
+      // The test sidecars start in the setup stage, so a build that fails before the test stage still has to remove them
+      script {
+        if (env.TEST_DB_PROJECT) {
+          sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
+        }
+      }
+      // The released test data never changes, so it stays cached between builds
+      sh 'find $HOME/.m2/repository/io/goobi/viewer -mindepth 1 -maxdepth 1 ! -name viewer-test-data -exec rm -rf {} + || true'
       // Archive from the stash instead of inside the build stage: a build restarted from a later
       // stage skips the build stage and would otherwise end up without artifacts, while the build
       // discarder removes the original build (tags keep only the latest one).
-      // Keep the main built targets (config/core/connector jars + theme-reference war); the
-      // attached test/javadoc/sources jars are still deployed to Nexus, but not archived here.
+      // Keep the main built targets (config/core/connector jars + theme-reference war) and the
+      // SBOMs; the attached test/javadoc/sources jars are still deployed to Nexus, but not archived here.
       script {
         if (currentBuild.resultIsBetterOrEqualTo('UNSTABLE')) {
           unstash 'build-output'
           archiveArtifacts(
-                  artifacts: '**/target/*.jar, **/target/*.war',
+                  artifacts: '**/target/*.jar, **/target/*.war, **/target/bom.json, **/target/*-cyclonedx.json, **/target/*-vex.json, goobi-viewer-core/src/main/sbom/bom-npm.cdx.json',
                   excludes: '**/target/*-tests.jar, **/target/*-javadoc.jar, **/target/*-sources.jar',
                   fingerprint: true,
                   allowEmptyArchive: true

@@ -158,6 +158,21 @@
                         opacity: 1;
                     }
                 }
+                &.-selectable {
+                    cursor: pointer;
+                    transition:
+                        border-color 0.15s ease,
+                        background-color 0.15s ease;
+                    &:hover {
+                        border-color: #5cb85c;
+                        background: #fff;
+                    }
+                    input,
+                    select,
+                    textarea {
+                        cursor: auto;
+                    }
+                }
                 &.-active {
                     // border-color: #222;
                     // border-width: 2px;
@@ -286,6 +301,20 @@
             }
             .fa {
                 display: none;
+            }
+            // icons rendered via <util:icon styleClass="mark-icon mark-icon--check|--exclamation">
+            .mark-icon {
+                display: none;
+                .icon-svg {
+                    width: 12px;
+                    height: 12px;
+                    stroke-width: 2.5;
+                }
+            }
+            &.success .mark-icon--check,
+            &.warning .mark-icon--check,
+            &.danger .mark-icon--exclamation {
+                display: inline-flex;
             }
         }
     }

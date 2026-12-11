@@ -111,6 +111,9 @@
                                                     value="true" />
                                             </ui:include>
                                         </h:form>
+                                        <ui:fragment rendered="#{item.order != null}">
+                                            <p class="view-bookmark__entry-page">#{msg.bookmarkList_typePage} #{item.order}</p>
+                                        </ui:fragment>
                                     </div>
                                 </ui:fragment>
                             </ui:repeat>

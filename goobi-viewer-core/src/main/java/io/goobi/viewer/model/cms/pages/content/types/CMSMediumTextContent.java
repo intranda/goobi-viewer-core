@@ -34,6 +34,7 @@ import java.util.Optional;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.eclipse.persistence.annotations.Mutable;
 
 import io.goobi.viewer.controller.IndexerTools;
 import io.goobi.viewer.controller.StringTools;
@@ -64,6 +65,7 @@ public class CMSMediumTextContent extends CMSContent implements TranslatableCMSC
 
     @Column(name = "mediumtext_text", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText text = new TranslatedText();
 
     public CMSMediumTextContent() {

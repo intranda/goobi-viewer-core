@@ -1564,7 +1564,7 @@
         display: flex;
         width: 100vw;
         z-index: 2400;
-        height: 3.5rem;
+        height: @adminTopbarFrontendHeight;
         background: @adminBackend-bg;
         color: @adminBackend-menu-text;
         position: sticky;
@@ -3556,4 +3556,8 @@ html[lang='es'] .admin__radio-switch {
 
 /* BREAKPOINT FOR SMARTPHONES */
 @media screen and (max-width: @xSmallBreakpoint) {
+    /* QUEUE STATE: ICON ONLY */
+    .admin__topbar-queue-warning-text {
+        display: none;
+    }
 }

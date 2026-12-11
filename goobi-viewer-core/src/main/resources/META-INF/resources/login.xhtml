@@ -23,7 +23,9 @@
 
     <ui:define name="content">
         <!-- LOGIN MODAL -->
-        <main id="login-body">
+        <main
+            id="login-body"
+            class="#{sessionBean.get('colorTheme')}">
             <viewerComponent:modalUserLogin
                 id="loginComponent"
                 ariaHidden="false"

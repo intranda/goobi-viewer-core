@@ -46,8 +46,8 @@
 		<!-- Gates offline OpenAPI generation + Spectral validation. Defaults to the JS-test
 		     gate so it runs in CI (-DskipTests=false) and is skipped in default local builds. -->
 		<skipOpenApiValidation>${skipJsTests}</skipOpenApiValidation>
-		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and in-memory H2
-		     database, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
+		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and its own
+		     database on the test-mariadb sidecar, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
 		<test.forkCount>2</test.forkCount>
 		<frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
 		<frontend.node.version>v22.13.1</frontend.node.version>
@@ -112,7 +112,6 @@
 		<cron-expression-descriptor.version>1.2.10</cron-expression-descriptor.version>
 		<dbunit.version>3.5.3</dbunit.version>
 		<eclipselink.version>4.0.10</eclipselink.version>
-		<h2.version>2.4.240</h2.version>
 		<httpmime.version>4.5.14</httpmime.version>
 		<icu.version>79.1</icu.version>
 		<jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
@@ -383,12 +382,6 @@
 					<artifactId>slf4j-api</artifactId>
 				</exclusion>
 			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>com.h2database</groupId>
-			<artifactId>h2</artifactId>
-			<version>${h2.version}</version>
-			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.httpcomponents</groupId>
@@ -935,6 +928,40 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-dependency-plugin</artifactId>
 				<executions>
+					<!-- runtime classpath for TomcatJarScanFilterTest, which checks the JarScanFilter in the shipped context.xml -->
+					<execution>
+						<id>runtime-classpath</id>
+						<phase>generate-test-resources</phase>
+						<goals>
+							<goal>build-classpath</goal>
+						</goals>
+						<configuration>
+							<includeScope>runtime</includeScope>
+							<outputFile>${project.build.directory}/runtime-classpath.txt</outputFile>
+						</configuration>
+					</execution>
+					<!-- data folders of the records in the Solr test index; the tests set dataRepositoriesHome to this folder -->
+					<execution>
+						<id>unpack-test-data</id>
+						<phase>generate-test-resources</phase>
+						<goals>
+							<goal>unpack</goal>
+						</goals>
+						<configuration>
+							<skip>${skipTests}</skip>
+							<!-- Marker inside the unpacked folder, so that deleting the folder unpacks it again -->
+							<markersDirectory>${project.build.directory}/viewer-test-data/.markers</markersDirectory>
+							<artifactItems>
+								<artifactItem>
+									<groupId>io.goobi.viewer</groupId>
+									<artifactId>viewer-test-data</artifactId>
+									<version>${test-data.version}</version>
+									<type>zip</type>
+									<outputDirectory>${project.build.directory}/viewer-test-data</outputDirectory>
+								</artifactItem>
+							</artifactItems>
+						</configuration>
+					</execution>
 					<execution>
 						<id>analyze</id>
 						<goals>
@@ -1018,9 +1045,6 @@
 								<ignoredUnusedDeclaredDependency>org.ocpsoft.rewrite:rewrite-integration-faces</ignoredUnusedDeclaredDependency>
 								<ignoredUnusedDeclaredDependency>org.ocpsoft.rewrite:rewrite-servlet</ignoredUnusedDeclaredDependency>
 
-								<!-- H2 is used as database for unit tests -->
-								<ignoredUnusedDeclaredDependency>com.h2database:h2</ignoredUnusedDeclaredDependency>
-
 								<!-- SLF4J nop is needed to get rid of logging spam like this
 									SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
 									SLF4J: Defaulting to no-operation (NOP) logger implementation
@@ -1089,6 +1113,26 @@
 						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
 						<!-- Random free port for the Jersey/Grizzly test containers, so REST tests in parallel forks don't collide on 9998 -->
 						<jersey.config.test.container.port>0</jersey.config.test.container.port>
+						<!-- Each fork gets its own database on the test-mariadb sidecar -->
+						<test.db.name>viewer_test_${surefire.forkNumber}</test.db.name>
+					</systemPropertyVariables>
+					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<skipITs>${skipTests}</skipITs>
+					<forkCount>${test.forkCount}</forkCount>
+					<reuseForks>true</reuseForks>
+					<excludes>
+						<exclude>**/Abstract*.java</exclude>
+					</excludes>
+					<systemPropertyVariables>
+						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
+						<jersey.config.test.container.port>0</jersey.config.test.container.port>
+						<test.db.name>viewer_test_${surefire.forkNumber}</test.db.name>
 					</systemPropertyVariables>
 					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
 				</configuration>
@@ -1353,12 +1397,31 @@
 				<artifactId>versions-maven-plugin</artifactId>
 			</plugin>
 			<plugin>
+				<groupId>org.cyclonedx</groupId>
+				<artifactId>cyclonedx-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>io.goobi.build</groupId>
+				<artifactId>intranda-sbom-maven-plugin</artifactId>
+				<configuration>
+					<additionalBoms>
+						<additionalBom>${project.basedir}/src/main/sbom/bom-npm.cdx.json</additionalBom>
+					</additionalBoms>
+					<inheritVexFrom>
+						<inheritVexFrom>de.intranda.contentserver:ics</inheritVexFrom>
+					</inheritVexFrom>
+				</configuration>
+			</plugin>
+			<plugin>
 				<groupId>org.owasp</groupId>
 				<artifactId>dependency-check-maven</artifactId>
                 <configuration>
-					<!--failBuildOnCVSS>5.0</failBuildOnCVSS-->
+					<failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
 					<assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
-					<knownExploitedEnabled>false</knownExploitedEnabled>
+					<knownExploitedEnabled>true</knownExploitedEnabled>
+					<!-- CISA's own GitHub copy of the Known Exploited Vulnerabilities catalog: the default
+						 cisa.gov feed URL answers the plugin with 403 Forbidden, which aborts the analysis. -->
+					<knownExploitedUrl>https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json</knownExploitedUrl>
 					<!-- Enabled on purpose: without the npm audit API the ~1500 packages from
 						 package-lock.json are only matched via CPE against the NVD, which almost
 						 never hits for npm. A comparison run found 1 npm issue with the analyzer

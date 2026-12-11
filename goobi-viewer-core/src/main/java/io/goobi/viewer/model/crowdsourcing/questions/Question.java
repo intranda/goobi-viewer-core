@@ -51,6 +51,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import org.eclipse.persistence.annotations.Mutable;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -99,6 +100,7 @@ public class Question implements Serializable {
 
     @Column(name = "text", nullable = true, columnDefinition = "LONGTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText text;
 
     @Enumerated(EnumType.STRING)
@@ -114,6 +116,7 @@ public class Question implements Serializable {
 
     @Column(name = "metadata_fields", nullable = true, columnDefinition = "LONGTEXT")
     @Convert(converter = StringListConverter.class)
+    @Mutable
     private List<String> metadataFields = new ArrayList<>();
 
     @Transient

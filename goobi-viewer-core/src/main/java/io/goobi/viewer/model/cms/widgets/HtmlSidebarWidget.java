@@ -23,6 +23,8 @@ package io.goobi.viewer.model.cms.widgets;
 
 import java.util.Locale;
 
+import org.eclipse.persistence.annotations.Mutable;
+
 import de.intranda.metadata.multilanguage.IMetadataValue;
 import de.intranda.metadata.multilanguage.SimpleMetadataValue;
 import io.goobi.viewer.controller.HtmlParser;
@@ -49,6 +51,7 @@ public class HtmlSidebarWidget extends CustomSidebarWidget {
 
     @Column(name = "html_text", columnDefinition = "LONGTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText htmlText = new TranslatedText(IPolyglott.getLocalesStatic());
 
     /**

@@ -328,6 +328,7 @@ describe('dialog errors after a page reload', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+        delete viewerJS.swaltoasts;
     });
 
     const showErrors = () => {
@@ -396,6 +397,83 @@ describe('dialog errors after a page reload', () => {
         expect(showErrors()).toBe(false);
         expect(document.querySelectorAll('#messages li')).toHaveLength(1);
         expect($.fn.modal).not.toHaveBeenCalled();
+    });
+
+    const collapsedFixture = (controlInDialog) => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true" data-error-reveal="#openPart"');
+        (controlInDialog ? document.getElementById('loginDialog') : document.body).insertAdjacentHTML('afterbegin', '<button id="openPart"></button>');
+        document.getElementById('loginDialog').style.display = 'none';
+        const form = document.getElementById('loginForm');
+        form.style.display = 'none';
+        return form;
+    };
+
+    test('opens the collapsed part of the dialog before showing the dialog', () => {
+        const form = collapsedFixture(true);
+        const order = [];
+        document.getElementById('openPart').addEventListener('click', () => {
+            order.push(`reveal after ${$.fn.modal.mock.calls.length} show calls`);
+            form.style.display = 'block';
+        });
+        storeSubmit();
+        expect(showErrors()).toBe(true);
+        expect(order).toEqual(['reveal after 0 show calls']);
+        expect($.fn.modal).toHaveBeenCalledWith('show');
+        expect(document.getElementById('loginError').textContent).toBe('Falsches Passwort');
+    });
+
+    test('leaves the messages alone when the opening control is not part of the dialog', () => {
+        collapsedFixture(false);
+        const clicked = jest.fn();
+        document.getElementById('openPart').addEventListener('click', clicked);
+        storeSubmit();
+        expect(showErrors()).toBe(false);
+        expect(clicked).not.toHaveBeenCalled();
+        expect(document.querySelectorAll('#messages li')).toHaveLength(1);
+        expect($.fn.modal).not.toHaveBeenCalled();
+    });
+
+    test('leaves the messages alone when the opening control cannot be looked up', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true" data-error-reveal="[["');
+        storeSubmit();
+        expect(showErrors()).toBe(false);
+        expect(document.querySelectorAll('#messages li')).toHaveLength(1);
+        expect($.fn.modal).not.toHaveBeenCalled();
+    });
+
+    test('shows the messages as escaped toasts when the form stays hidden', () => {
+        collapsedFixture(true);
+        document.querySelector('#messages li').textContent = `Name <b>x</b> & "y" 'z' vergeben`;
+        const error = jest.fn();
+        viewerJS.swaltoasts = { error };
+        storeSubmit();
+        expect(showErrors()).toBe(true);
+        expect($.fn.modal).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledWith('Name &lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot; &#39;z&#39; vergeben');
+        const box = document.getElementById('loginError');
+        expect(box.hidden).toBe(true);
+        expect(box.textContent).toBe('');
+    });
+
+    test('never focuses a field that is not displayed', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true"');
+        document.getElementById('user').parentElement.insertAdjacentHTML('afterbegin', '<div style="display: none"><input id="trap" type="text" /></div>');
+        document.querySelector('#messages li').textContent = '';
+        document.getElementById('messages').insertAdjacentHTML('beforeend', '<li class="alert alert-danger">Text im Formular</li>');
+        document.getElementById('loginForm').insertAdjacentHTML('beforeend', '<p>Text im Formular</p>');
+        storeSubmit();
+        expect(showErrors()).toBe(true);
+        expect(document.activeElement.id).toBe('user');
+    });
+
+    test('shows message text as text, never as markup', () => {
+        document.body.innerHTML = fixture('data-reopen-on-error="true"');
+        document.querySelector('#messages li').textContent = 'Name <img src=x onerror=alert(1)> vergeben';
+        storeSubmit();
+        expect(showErrors()).toBe(true);
+        const box = document.getElementById('loginError');
+        expect(box.querySelector('img')).toBeNull();
+        expect(box.textContent).toBe('Name <img src=x onerror=alert(1)> vergeben');
     });
 
     test('does nothing when the page has no error messages', () => {

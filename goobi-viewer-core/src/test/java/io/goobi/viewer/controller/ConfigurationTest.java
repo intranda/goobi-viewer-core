@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.TestSolr;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.config.filter.IFilterConfiguration;
 import io.goobi.viewer.controller.json.JsonMetadataConfiguration;
@@ -222,7 +223,7 @@ class ConfigurationTest extends AbstractTest {
      */
     @Test
     void getDataRepositoriesHome_shouldReturnCorrectValue() {
-        assertEquals("src/test/resources/data/viewer/data/", DataManager.getInstance().getConfiguration().getDataRepositoriesHome());
+        assertEquals(TestSolr.dataDir() + "/", DataManager.getInstance().getConfiguration().getDataRepositoriesHome());
     }
 
     /**
@@ -1117,7 +1118,7 @@ class ConfigurationTest extends AbstractTest {
      */
     @Test
     void getSolrUrl_shouldReturnCorrectValue() {
-        assertEquals("https://viewer-testing-index.goobi.io/solr/current", DataManager.getInstance().getConfiguration().getSolrUrl());
+        assertEquals(TestSolr.url(), DataManager.getInstance().getConfiguration().getSolrUrl());
     }
 
     /**

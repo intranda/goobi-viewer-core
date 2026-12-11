@@ -30,9 +30,20 @@
 		</repository>
 	</repositories>
 
+	<pluginRepositories>
+		<!-- intranda-sbom-maven-plugin is published only to the intranda Nexus -->
+		<pluginRepository>
+			<id>intranda-nexus</id>
+			<url>${nexus.repository.url}</url>
+		</pluginRepository>
+	</pluginRepositories>
+
 	<properties>
 		<revision>26.12.0</revision>
 		<changelist>-SNAPSHOT</changelist>
+		<!-- Version of the test data from goobi-viewer-test-data: tag of the Solr test index image goobi-viewer-test-solr and
+		     version of the data folders io.goobi.viewer:viewer-test-data (zip) -->
+		<test-data.version>1.0.1</test-data.version>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<failOnSnapshot>false</failOnSnapshot>
 		<nexus.repository.url>https://nexus.intranda.com/repository/maven-public</nexus.repository.url>
@@ -41,6 +52,12 @@
 		<maven.compiler.release>21</maven.compiler.release>
 		<skipTests>true</skipTests>
 		<skipDependencyCheck>true</skipDependencyCheck>
+		<!-- CVSS score at or above which dependency-check fails the build. 11 is above the CVSS maximum
+			 of 10, so a plain build never fails on findings; Jenkins overrides it via -DfailBuildOnCVSS
+			 depending on the cvssGate stage in the Jenkinsfile. -->
+		<failBuildOnCVSS>11</failBuildOnCVSS>
+		<!-- Set to true to skip the CycloneDX SBOM and the release SBOM and VEX in core and connector -->
+		<skipSbom>false</skipSbom>
 		<checkstyle.skip>true</checkstyle.skip>
 		<checkstyle.max.violations>0</checkstyle.max.violations>
 		<maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
@@ -76,6 +93,7 @@
 		<maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
 		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
 		<maven-surefire-plugin.version>3.6.0</maven-surefire-plugin.version>
+		<maven-failsafe-plugin.version>3.6.0</maven-failsafe-plugin.version>
 		<maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
 		<maven-war-plugin.version>3.5.1</maven-war-plugin.version>
 		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
@@ -85,6 +103,8 @@
 		<buildnumber-maven-plugin.version>3.3.1</buildnumber-maven-plugin.version>
 		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
 		<versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
+		<cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
+		<intranda-sbom-maven-plugin.version>1.1.0</intranda-sbom-maven-plugin.version>
 		<dependency-check-maven.version>12.2.2</dependency-check-maven.version>
 		<flatten-maven-plugin.version>1.8.0</flatten-maven-plugin.version>
 
@@ -231,6 +251,23 @@
 						<redirectTestOutputToFile>true</redirectTestOutputToFile>
 					</configuration>
 				</plugin>
+				<!-- Runs the *IT classes, the tests that need the test containers (see DOCKER.md); Surefire runs the *Test classes -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-failsafe-plugin</artifactId>
+					<version>${maven-failsafe-plugin.version}</version>
+					<configuration>
+						<redirectTestOutputToFile>true</redirectTestOutputToFile>
+					</configuration>
+					<executions>
+						<execution>
+							<goals>
+								<goal>integration-test</goal>
+								<goal>verify</goal>
+							</goals>
+						</execution>
+					</executions>
+				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-jar-plugin</artifactId>
@@ -310,9 +347,11 @@
 								<goal>prepare-agent</goal>
 							</goals>
 						</execution>
+						<!-- Unit and integration tests write to the same jacoco.exec (Failsafe gets the agent through @{argLine} as well),
+						     so the report covers both once the integration tests have run -->
 						<execution>
 							<id>report</id>
-							<phase>test</phase>
+							<phase>verify</phase>
 							<goals>
 								<goal>report</goal>
 							</goals>
@@ -332,6 +371,66 @@
 					<groupId>org.owasp</groupId>
 					<artifactId>dependency-check-maven</artifactId>
 					<version>${dependency-check-maven.version}</version>
+				</plugin>
+				<!-- SBOM of the shipped Java dependencies as target/bom.json. Only compile and runtime scope:
+					 test, provided (servlet container) and system dependencies are not part of the delivery.
+					 Not attached, so it is neither installed nor deployed; Jenkins archives it. -->
+				<plugin>
+					<groupId>org.cyclonedx</groupId>
+					<artifactId>cyclonedx-maven-plugin</artifactId>
+					<version>${cyclonedx-maven-plugin.version}</version>
+					<executions>
+						<execution>
+							<phase>package</phase>
+							<goals>
+								<goal>makeBom</goal>
+							</goals>
+						</execution>
+					</executions>
+					<configuration>
+						<projectType>library</projectType>
+						<schemaVersion>1.6</schemaVersion>
+						<outputFormat>json</outputFormat>
+						<outputName>bom</outputName>
+						<includeCompileScope>true</includeCompileScope>
+						<includeRuntimeScope>true</includeRuntimeScope>
+						<includeProvidedScope>false</includeProvidedScope>
+						<includeSystemScope>false</includeSystemScope>
+						<includeTestScope>false</includeTestScope>
+						<skipAttach>true</skipAttach>
+						<skip>${skipSbom}</skip>
+					</configuration>
+				</plugin>
+				<!-- Declare after cyclonedx-maven-plugin in each module: release-bom and vex run in the package phase
+					 in declaration order and read target/bom.json. Attaches the release SBOM and the VEX as
+					 json artifacts with the classifiers cyclonedx and vex. -->
+				<plugin>
+					<groupId>io.goobi.build</groupId>
+					<artifactId>intranda-sbom-maven-plugin</artifactId>
+					<version>${intranda-sbom-maven-plugin.version}</version>
+					<executions>
+						<execution>
+							<id>check-suppressions</id>
+							<goals>
+								<goal>check-suppressions</goal>
+							</goals>
+						</execution>
+						<execution>
+							<id>release-bom</id>
+							<goals>
+								<goal>release-bom</goal>
+							</goals>
+						</execution>
+						<execution>
+							<id>vex</id>
+							<goals>
+								<goal>vex</goal>
+							</goals>
+						</execution>
+					</executions>
+					<configuration>
+						<skip>${skipSbom}</skip>
+					</configuration>
 				</plugin>
 			</plugins>
 		</pluginManagement>
@@ -387,4 +486,24 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Sonatype OSS Index credentials for dependency-check, read from the environment so they
+			 never appear on the command line. Without them the OSS Index analyzer stays disabled.
+			 Errors of the OSS Index service (outage, rejected token) only log a warning and disable
+			 the analyzer; otherwise they would fail every build, whatever the CVSS gate stage. -->
+		<profile>
+			<id>ossindex-credentials</id>
+			<activation>
+				<property>
+					<name>env.OSSINDEX_TOKEN</name>
+				</property>
+			</activation>
+			<properties>
+				<ossIndexUsername>${env.OSSINDEX_USER}</ossIndexUsername>
+				<ossIndexPassword>${env.OSSINDEX_TOKEN}</ossIndexPassword>
+				<ossIndexWarnOnlyOnRemoteErrors>true</ossIndexWarnOnlyOnRemoteErrors>
+			</properties>
+		</profile>
+	</profiles>
 </project>

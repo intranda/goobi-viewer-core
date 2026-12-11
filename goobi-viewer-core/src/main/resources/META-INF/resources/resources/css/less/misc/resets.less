@@ -458,6 +458,20 @@ body.swal2-toast-shown .swal2-container.swal2-bottom {
     bottom: 90px;
 }
 
+/* TOASTS ON SMALL SCREENS */
+@media screen and (max-width: @smallBreakpoint) {
+    body.swal2-toast-shown .swal2-container.swal2-top-end {
+        right: 16px;
+        left: 16px;
+        width: auto;
+    }
+
+    .swal2-popup.swal2-toast {
+        min-width: 0;
+        max-width: 100%;
+    }
+}
+
 /* SWEET ALERT */
 .swal2-header {
     h1 {

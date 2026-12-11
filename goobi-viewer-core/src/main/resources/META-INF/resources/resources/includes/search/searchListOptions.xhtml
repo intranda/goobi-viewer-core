@@ -78,10 +78,10 @@
                             <h:outputLink
                                 value="#{request.contextPath}/api/v1/search/export/#{exportFormat.name}"
                                 styleClass="dropdown-item search-list__export-dropdown-link"
-                                title="#{msg['search_export_'.concat(exportFormat.name)]}">
+                                title="#{msg['search_export__'.concat(exportFormat.name)]}">
                                 <f:param
                                     name="query"
-                                    value="#{search.searchString}" />
+                                    value="#{search.searchStringInternal}" />
                                 <f:param
                                     name="activeFacetString"
                                     value="#{search.facets.activeFacetString}" />
@@ -90,7 +90,7 @@
                                     value="#{search.sortString}" />
                                 <f:passThroughAttribute
                                     name="aria-label"
-                                    value="#{msg['search_export_'.concat(exportFormat.name)]}" />
+                                    value="#{msg['search_export__'.concat(exportFormat.name)]}" />
                                 <span>#{msg['search_export__'.concat(exportFormat.name)]}</span>
                             </h:outputLink>
                         </ui:repeat>

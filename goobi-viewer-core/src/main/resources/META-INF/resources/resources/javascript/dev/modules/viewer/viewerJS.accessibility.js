@@ -62,6 +62,45 @@ var viewerJS = (function (viewer) {
         }
     };
 
+    /**
+     * Finds an element inside a container; a selector the browser rejects counts as no match.
+     *
+     * @param {Element} container the element to search in
+     * @param {string} selector the CSS selector
+     * @returns {Element|null} the first match
+     */
+    const _findWithin = (container, selector) => {
+        try {
+            return container.querySelector(selector);
+        } catch {
+            return null;
+        }
+    };
+
+    /**
+     * Tells whether an element or one of its ancestors below a container is not displayed.
+     *
+     * @param {Element} element the element to check
+     * @param {Element} container the ancestor at which the check ends; its own state does not count
+     * @returns {boolean} true when the element is hidden inside the container
+     */
+    const _hiddenWithin = (element, container) => {
+        for (let node = element; node && node !== container; node = node.parentElement) {
+            if (getComputedStyle(node).display === 'none') {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    /**
+     * Escapes a text for a place that renders HTML.
+     *
+     * @param {string} text the text to escape
+     * @returns {string} the HTML-safe text
+     */
+    const _escapeHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
     viewer.accessibility = {
         // Detect if a user uses the tab key to navigate
         // And add/remove a class to the body accordingly
@@ -257,6 +296,7 @@ var viewerJS = (function (viewer) {
         /**
          * Remembers which dialog form was sent, so that its error messages can be shown in the dialog after the page reload.
          * Forms opt in with data-reopen-on-error and contain an empty [data-form-errors] container.
+         * A form in a collapsed part of the dialog names the control that opens this part in data-error-reveal.
          */
         rememberDialogSubmits() {
             document.addEventListener(
@@ -274,6 +314,8 @@ var viewerJS = (function (viewer) {
         /**
          * After a page reload caused by a dialog form, moves the error messages of the page into that form, re-opens the dialog
          * and focuses the field named in data-error-focus, else the message. Fields matching data-error-fields are marked invalid.
+         * A control named in data-error-reveal is looked up inside the dialog and clicked first. Without that control the messages
+         * stay where they are, and when the form is still hidden afterwards they are shown as toasts.
          *
          * @returns {boolean} true when the messages were shown in a dialog
          */
@@ -290,12 +332,14 @@ var viewerJS = (function (viewer) {
             if (!dialog || !box || errors.length === 0) {
                 return false;
             }
+            const reveal = form.dataset.errorReveal ? _findWithin(dialog, form.dataset.errorReveal) : null;
+            if (form.dataset.errorReveal && !reveal) {
+                return false;
+            }
 
+            const texts = errors.map((item) => item.textContent.trim());
             const formText = form.textContent;
-            const boxText = errors
-                .map((item) => item.textContent.trim())
-                .filter((text) => !formText.includes(text))
-                .join(' ');
+            const boxText = texts.filter((text) => !formText.includes(text)).join(' ');
             errors.forEach((item) => item.remove());
             box.textContent = boxText;
             box.hidden = !boxText;
@@ -312,10 +356,10 @@ var viewerJS = (function (viewer) {
                 box.tabIndex = -1;
                 target = box;
             }
-            target = target || form.querySelector('input:not([type=hidden]), select, textarea');
+            target = target || [...form.querySelectorAll('input:not([type=hidden]), select, textarea')].find((field) => !_hiddenWithin(field, form));
 
             const $dialog = $(dialog);
-            $dialog.one('hidden.bs.modal', () => {
+            const resetForm = () => {
                 box.hidden = true;
                 fields.forEach((field) => {
                     field.removeAttribute('aria-invalid');
@@ -325,14 +369,29 @@ var viewerJS = (function (viewer) {
                         field.removeAttribute('aria-describedby');
                     }
                 });
+            };
+            const onHidden = () => {
+                resetForm();
                 [...document.querySelectorAll('[data-target]')].find((el) => el.getAttribute('data-target') === `#${dialog.id}` && el.getClientRects().length > 0)?.focus();
-            });
-            if ($dialog.is(':visible')) {
-                target?.focus();
-            } else {
-                setTimeout(() => {
+            };
+            $dialog.one('hidden.bs.modal', onHidden);
+            const show = () => {
+                reveal?.click();
+                if (reveal && _hiddenWithin(form, dialog)) {
+                    $dialog.off('hidden.bs.modal', onHidden);
+                    resetForm();
+                    box.textContent = '';
+                    texts.forEach((text) => viewer.swaltoasts?.error(_escapeHtml(text)));
+                } else if ($dialog.is(':visible')) {
+                    target?.focus();
+                } else {
                     $dialog.one('shown.bs.modal', () => target?.focus()).modal('show');
-                }, 0);
+                }
+            };
+            if ($dialog.is(':visible')) {
+                show();
+            } else {
+                setTimeout(show, 0);
             }
             return true;
         },
