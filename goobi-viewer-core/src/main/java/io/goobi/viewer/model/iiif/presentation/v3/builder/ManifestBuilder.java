@@ -89,6 +89,8 @@ import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.UriBuilder;
 
@@ -408,7 +410,7 @@ public class ManifestBuilder extends AbstractBuilder {
         pageNo
                 .map(no -> {
                     try {
-                        return DataManager.getInstance().getSearchIndex().getPage(ele.getPi(), no);
+                        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(ele.getPi(), no);
                     } catch (IndexUnreachableException | PresentationException | DAOException e) {
                         logger.error("Error retrieving page from solr: {}", e.toString());
                         return null;

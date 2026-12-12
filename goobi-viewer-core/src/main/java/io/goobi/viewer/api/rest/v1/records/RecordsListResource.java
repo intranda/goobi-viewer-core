@@ -250,7 +250,7 @@ public class RecordsListResource {
             // and to handle legitimate field values containing whitespace, colons, parentheses, etc.
             finalQuery += " +" + discriminatorField + ":" + ClientUtils.escapeQueryChars(subtheme);
         }
-        finalQuery += SearchHelper.getAllSuffixes(servletRequest, true, true);
+        finalQuery += SearchHelper.getScopeSuffixes(false, true, true);
 
         return finalQuery;
     }

@@ -51,7 +51,6 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.imaging.MediaHandler;
@@ -70,7 +69,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -149,7 +149,7 @@ public class PodloveEpisodeResourceBuilder {
     public JSONObject build(String pi)
             throws ContentNotFoundException, ServiceNotAllowedException, PresentationException, IndexUnreachableException, DAOException {
         String query = SearchHelper.buildFinalQuery("+" + SolrConstants.PI + ":\"" + pi + "\"", false, request, null);
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        SolrDocument doc = IndexAccess.filtered(request).getFirstDoc(query, null);
         if (doc == null) {
             throw new ContentNotFoundException("No record found for PI: " + pi);
         }
@@ -329,7 +329,7 @@ public class PodloveEpisodeResourceBuilder {
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
-    private static StructElement loadSeries(StructElement episode) throws PresentationException, IndexUnreachableException {
+    private StructElement loadSeries(StructElement episode) throws PresentationException, IndexUnreachableException {
         String seriesPi = episode.getMetadataValue(FIELD_SERIES_ID);
         if (StringUtils.isBlank(seriesPi)) {
             return null;
@@ -343,7 +343,7 @@ public class PodloveEpisodeResourceBuilder {
                 .append(':')
                 .append(DocType.GROUP)
                 .toString();
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        SolrDocument doc = IndexAccess.filtered(request).getFirstDoc(query, null);
         if (doc == null) {
             logger.warn("Series {} referenced by {} not found", seriesPi, episode.getPi());
             return null;
@@ -375,7 +375,8 @@ public class PodloveEpisodeResourceBuilder {
                 .append(':')
                 .append(order)
                 .toString();
-        return DataManager.getInstance().getSearchIndex().getFirstDoc(query, Arrays.asList(FIELD_FILENAME_VTT, SolrConstants.FILENAME_JSON));
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .getFirstDoc(query, Arrays.asList(FIELD_FILENAME_VTT, SolrConstants.FILENAME_JSON));
     }
 
     /**
@@ -448,7 +449,7 @@ public class PodloveEpisodeResourceBuilder {
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
-    private static List<SolrDocument> loadChapterDocs(String pi) throws PresentationException, IndexUnreachableException {
+    private List<SolrDocument> loadChapterDocs(String pi) throws PresentationException, IndexUnreachableException {
         String query = new StringBuilder().append('+')
                 .append(SolrConstants.PI_TOPSTRUCT)
                 .append(":\"")
@@ -461,9 +462,8 @@ public class PodloveEpisodeResourceBuilder {
                 .append(FIELD_CHAPTER_START)
                 .append(":*")
                 .toString();
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.LABEL, FIELD_TITLE, FIELD_CHAPTER_START));
+        SolrDocumentList docs = IndexAccess.filtered(request)
+                .search(query, IndexAccess.MAX_HITS, null, Arrays.asList(SolrConstants.LABEL, FIELD_TITLE, FIELD_CHAPTER_START));
         return docs != null ? docs : new ArrayList<>();
     }
 

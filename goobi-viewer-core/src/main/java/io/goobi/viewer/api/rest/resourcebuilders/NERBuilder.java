@@ -41,7 +41,6 @@ import io.goobi.viewer.api.rest.model.ner.TagCount;
 import io.goobi.viewer.api.rest.model.ner.TagGroup;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -51,6 +50,8 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -94,7 +95,8 @@ public class NERBuilder {
             throws PresentationException, IndexUnreachableException {
         final List<String> fieldList = Arrays.asList(SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.IDDOC,
                 SolrConstants.IDDOC_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.FILENAME_ALTO);
-        SolrDocumentList solrDocuments = DataManager.getInstance().getSearchIndex().search(query, fieldList);
+        // Each page is checked for fulltext access before its ALTO file is read
+        SolrDocumentList solrDocuments = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, fieldList);
         Collections.sort(solrDocuments, docOrderComparator);
 
         if (solrDocuments != null && !solrDocuments.isEmpty()) {

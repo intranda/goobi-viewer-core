@@ -66,8 +66,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.PagePermissions;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -489,9 +489,8 @@ public class IIIFSearchBuilder {
         queryBuilder.append(")");
 
         try {
-            SolrDocumentList docList = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(queryBuilder.toString(), SolrSearchIndex.MAX_HITS, getDocStructSortFields(),
+            SolrDocumentList docList = IndexAccess.filtered(request)
+                    .search(queryBuilder.toString(), IndexAccess.MAX_HITS, getDocStructSortFields(),
                             converter.getPresentationBuilder().getSolrFieldList());
             long hitIndex = 0;
             for (SolrDocument doc : docList) {
@@ -542,9 +541,8 @@ public class IIIFSearchBuilder {
         queryBuilder.append(")");
 
         try {
-            SolrDocumentList docList = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(queryBuilder.toString(), SolrSearchIndex.MAX_HITS, getDocStructSortFields(),
+            SolrDocumentList docList = IndexAccess.filtered(request)
+                    .search(queryBuilder.toString(), IndexAccess.MAX_HITS, getDocStructSortFields(),
                             converter.getPresentationBuilder().getSolrFieldList());
             String escapedQuery = Pattern.quote(query);
             for (SolrDocument doc : docList) {
@@ -677,9 +675,8 @@ public class IIIFSearchBuilder {
         queryBuilder.append(" +FULLTEXTAVAILABLE:true");
         queryBuilder.append(" +FULLTEXT:").append(query);
 
-        SolrDocumentList docList = DataManager.getInstance()
-                .getSearchIndex()
-                .search(queryBuilder.toString(), SolrSearchIndex.MAX_HITS, getPageSortFields(), FULLTEXTFIELDLIST);
+        SolrDocumentList docList = IndexAccess.filtered(request)
+                .search(queryBuilder.toString(), IndexAccess.MAX_HITS, getPageSortFields(), FULLTEXTFIELDLIST);
         if (docList.isEmpty()) {
             return results;
         }

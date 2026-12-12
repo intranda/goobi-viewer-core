@@ -72,12 +72,13 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.PagePermissions;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.UriBuilder;
 
@@ -149,8 +150,8 @@ public class CanvasBuilder extends AbstractBuilder {
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            org.apache.solr.common.SolrDocumentList docs = DataManager.getInstance().getSearchIndex()
-                    .search(query, SolrSearchIndex.MAX_HITS, null,
+            org.apache.solr.common.SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                    .search(query, IndexAccess.MAX_HITS, null,
                             List.of(SolrConstants.ORDER, SolrConstants.WIDTH, SolrConstants.HEIGHT));
             if (docs == null || docs.isEmpty()) {
                 return;

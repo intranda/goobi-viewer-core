@@ -48,8 +48,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * @author Florian Alpers
@@ -129,7 +129,7 @@ public class AbstractAnnotationBuilder {
      */
     public List<SolrDocument> getAnnotationDocuments(String query, List<StringPair> sortFields, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException {
-        return getAnnotationDocuments(query, 0, SolrSearchIndex.MAX_HITS, sortFields, request);
+        return getAnnotationDocuments(query, 0, IndexAccess.MAX_HITS, sortFields, request);
     }
 
     /**
@@ -147,8 +147,7 @@ public class AbstractAnnotationBuilder {
             throws PresentationException, IndexUnreachableException {
         // logger.trace("getAnnotationDocuments: {}", query); //NOSONAR Debug
         SolrDocumentList hits =
-                DataManager.getInstance()
-                        .getSearchIndex()
+                IndexAccess.filtered(request)
                         .search(query, first, rows, sortFields != null ? sortFields : getDefaultSortFields(), null, Arrays.asList(UGC_SOLR_FIELDS))
                         .getResults();
         if (hits.isEmpty()) {
@@ -160,13 +159,13 @@ public class AbstractAnnotationBuilder {
     /**
      *
      * @param id numeric database identifier of the annotation to retrieve
-     * @param request current HTTP servlet request (unused but reserved for access checks)
+     * @param request current HTTP servlet request whose access condition for listing applies
      * @return Optional<SolrDocument>
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
     public Optional<SolrDocument> getAnnotationDocument(long id, HttpServletRequest request) throws PresentationException, IndexUnreachableException {
-        SolrDocument hit = DataManager.getInstance().getSearchIndex().getFirstDoc(getAnnotationQuery(id), Arrays.asList(UGC_SOLR_FIELDS));
+        SolrDocument hit = IndexAccess.filtered(request).getFirstDoc(getAnnotationQuery(id), Arrays.asList(UGC_SOLR_FIELDS));
         return Optional.ofNullable(hit);
     }
 
@@ -202,9 +201,8 @@ public class AbstractAnnotationBuilder {
      * @throws IndexUnreachableException
      */
     public long getAnnotationCount(HttpServletRequest request) throws PresentationException, IndexUnreachableException {
-        SolrDocumentList hits = DataManager.getInstance()
-                .getSearchIndex()
-                .search(getAnnotationQuery(), SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.ACCESSCONDITION));
+        SolrDocumentList hits = IndexAccess.filtered(request)
+                .search(getAnnotationQuery(), IndexAccess.MAX_HITS, null, Arrays.asList(SolrConstants.ACCESSCONDITION));
         if (hits.isEmpty()) {
             return 0;
         }

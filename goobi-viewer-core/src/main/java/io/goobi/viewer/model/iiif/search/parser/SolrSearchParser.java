@@ -32,12 +32,13 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * IIIF Search API parser that queries the Solr index to find text matches within indexed records.
@@ -65,7 +66,7 @@ public class SolrSearchParser extends AbstractSearchParser {
             query += " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
             query += " +" + SolrConstants.ORDER + ":" + pageNo;
             try {
-                SolrDocument pageDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, PAGEFIELDLIST);
+                SolrDocument pageDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, PAGEFIELDLIST);
                 if (pageDoc != null) {
                     Integer width = Optional.ofNullable(SolrTools.getAsInt(pageDoc.getFieldValue(SolrConstants.WIDTH))).orElse(0);
                     Integer height = Optional.ofNullable(SolrTools.getAsInt(pageDoc.getFieldValue(SolrConstants.HEIGHT))).orElse(0);

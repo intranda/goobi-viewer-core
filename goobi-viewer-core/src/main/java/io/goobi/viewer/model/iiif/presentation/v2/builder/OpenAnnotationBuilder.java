@@ -59,6 +59,7 @@ import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 
@@ -138,7 +139,7 @@ public class OpenAnnotationBuilder extends AbstractAnnotationBuilder {
         queryBuilder.append(" +DOCTYPE:UGC");
         queryBuilder.append(" +IDDOC:").append(id);
 
-        SolrDocumentList docList = DataManager.getInstance().getSearchIndex().search(queryBuilder.toString());
+        SolrDocumentList docList = IndexAccess.filtered().search(queryBuilder.toString());
         if (docList != null && !docList.isEmpty()) {
             SolrDocument doc = docList.get(0);
             return createUGCOpenAnnotation(doc, false);

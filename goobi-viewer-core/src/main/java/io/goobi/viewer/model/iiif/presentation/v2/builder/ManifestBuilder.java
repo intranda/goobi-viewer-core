@@ -87,6 +87,8 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Builds IIIF Presentation API v2 Manifest resources from Solr index data and content files.
@@ -175,7 +177,7 @@ public class ManifestBuilder extends AbstractBuilder {
     private static PhysicalElement getPhysicalElement(Integer pageNo, StructElement struct) {
         if (pageNo != null && struct != null) {
             try {
-                return DataManager.getInstance().getSearchIndex().getPage(struct, pageNo);
+                return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(struct, pageNo);
             } catch (IndexUnreachableException | PresentationException | DAOException e) {
                 logger.error("error loading page no {} in {}: {}", pageNo, struct.getPi(), e.toString());
                 return null;

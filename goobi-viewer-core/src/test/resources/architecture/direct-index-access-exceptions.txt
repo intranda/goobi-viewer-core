@@ -1,13 +1,6 @@
 # Source files (relative to src/main/java) that still access the search index directly via getSearchIndex() or SolrSearchIndex.
 # New code uses io.goobi.viewer.solr.access.IndexAccess instead. The test must find exactly these files, so remove an entry
 # as soon as its file is migrated. This list may only shrink.
-io/goobi/viewer/api/rest/resourcebuilders/IIIFPresentation2ResourceBuilder.java
-io/goobi/viewer/api/rest/resourcebuilders/LayoutTagBuilder.java
-io/goobi/viewer/api/rest/resourcebuilders/LayoutTagIndexBuilder.java
-io/goobi/viewer/api/rest/resourcebuilders/NERBuilder.java
-io/goobi/viewer/api/rest/resourcebuilders/PodcastFeedResourceBuilder.java
-io/goobi/viewer/api/rest/resourcebuilders/PodloveEpisodeResourceBuilder.java
-io/goobi/viewer/api/rest/resourcebuilders/TextResourceBuilder.java
 io/goobi/viewer/api/rest/v1/records/ChangeDiscoveryResource.java
 io/goobi/viewer/controller/DataFileTools.java
 io/goobi/viewer/controller/GeoCoordinateConverter.java
@@ -45,19 +38,6 @@ io/goobi/viewer/model/crowdsourcing/campaigns/CampaignRecordStatistic.java
 io/goobi/viewer/model/crowdsourcing/questions/Question.java
 io/goobi/viewer/model/export/bagit/CollectionArchiveService.java
 io/goobi/viewer/model/iiif/discovery/ActivityCollectionBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/AbstractAnnotationBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/AbstractBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/CollectionBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/ManifestBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/OpenAnnotationBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/SequenceBuilder.java
-io/goobi/viewer/model/iiif/presentation/v2/builder/WebAnnotationBuilder.java
-io/goobi/viewer/model/iiif/presentation/v3/builder/AbstractBuilder.java
-io/goobi/viewer/model/iiif/presentation/v3/builder/CanvasBuilder.java
-io/goobi/viewer/model/iiif/presentation/v3/builder/DataRetriever.java
-io/goobi/viewer/model/iiif/presentation/v3/builder/ManifestBuilder.java
-io/goobi/viewer/model/iiif/search/IIIFSearchBuilder.java
-io/goobi/viewer/model/iiif/search/parser/SolrSearchParser.java
 io/goobi/viewer/model/job/mq/RefreshArchiveTreeHandler.java
 io/goobi/viewer/model/job/mq/UpdateDataRepositoryHandler.java
 io/goobi/viewer/model/job/upload/UploadJob.java

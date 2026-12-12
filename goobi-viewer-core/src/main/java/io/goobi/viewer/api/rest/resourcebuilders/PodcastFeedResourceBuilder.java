@@ -63,7 +63,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -169,7 +170,7 @@ public class PodcastFeedResourceBuilder {
                 .append(':')
                 .append(PodloveEpisodeResourceBuilder.FIELD_SERIES_ID)
                 .toString();
-        SolrDocument showDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(showQuery, null);
+        SolrDocument showDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(showQuery, null);
         if (showDoc == null) {
             throw new ContentNotFoundException("No podcast found for PI: " + showPi);
         }
@@ -197,9 +198,8 @@ public class PodcastFeedResourceBuilder {
     private List<Item> loadItems(String showPi) throws PresentationException, IndexUnreachableException, DAOException {
         String query = SearchHelper.buildFinalQuery(
                 "+" + PodloveEpisodeResourceBuilder.FIELD_SERIES_ID + ":\"" + showPi + "\" +" + SolrConstants.ISWORK + ":true", false, request, null);
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, SolrSearchIndex.MAX_HITS, List.of(new StringPair("GROUPORDER_PODCAST", "desc")), null);
+        SolrDocumentList docs =
+                IndexAccess.filtered(request).search(query, IndexAccess.MAX_HITS, List.of(new StringPair("GROUPORDER_PODCAST", "desc")), null);
         List<Item> ret = new ArrayList<>(docs.size());
         for (SolrDocument doc : docs) {
             StructElement episode = new StructElement(doc);
