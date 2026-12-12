@@ -79,6 +79,8 @@ public class RSSResource {
      * @should reject local parameters in query
      * @should ignore facet links whose field carries query syntax
      * @should accept date item form of earlier versions
+     * @should sort by date created by default
+     * @should reject function sort
      */
     @GET
     @Produces({ MediaType.TEXT_XML })
@@ -113,6 +115,7 @@ public class RSSResource {
 
         String useQuery = SearchHelper.withoutLegacyDateItemJoins(query);
         ClientQueries.requireAllowed(useQuery);
+        ClientQueries.sortField(sortField);
         return RSSFeed.createRssFeedString(language, maxHits, subtheme, useQuery, facets, servletRequest, sortField, sortDescending == null
                 || sortDescending);
     }
@@ -168,6 +171,7 @@ public class RSSResource {
 
         String useQuery = SearchHelper.withoutLegacyDateItemJoins(query);
         ClientQueries.requireAllowed(useQuery);
+        ClientQueries.sortField(sortField);
         return RSSFeed.createRssResponse(language, maxHits, subtheme, useQuery, facets, servletRequest, sortField,
                 sortDescending == null || sortDescending);
     }

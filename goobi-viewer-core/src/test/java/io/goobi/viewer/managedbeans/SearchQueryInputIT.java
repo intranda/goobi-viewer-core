@@ -46,6 +46,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IllegalUrlParameterException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -289,6 +290,55 @@ class SearchQueryInputIT extends AbstractDatabaseAndSolrEnabledTest {
         assertDoesNotThrow(() -> {
             searchBean.search();
         });
+    }
+
+    /**
+     * @see SearchBean#executeSearch()
+     * @verifies reject sort by a field the index does not know and reset the sort
+     */
+    @Test
+    void executeSearch_shouldRejectSortByAFieldTheIndexDoesNotKnowAndResetTheSort() throws Exception {
+        SearchBean searchBean = newSearchBean();
+        searchBean.setActiveSearchType(SearchHelper.SEARCH_TYPE_REGULAR);
+        searchBean.setExactSearchString(linkSegment(SolrConstants.PI + ":" + OPEN_WORK_RESTRICTED_CHAPTER));
+        searchBean.setSortString("!MD_NOT_IN_INDEX");
+        PresentationException e = assertThrows(PresentationException.class, searchBean::search);
+        assertInstanceOf(IllegalUrlParameterException.class, e.getCause());
+        // The rejected sort does not stay in the session
+        assertDoesNotThrow(() -> {
+            searchBean.search();
+        });
+        searchBean.setSortString("!SORT_TITLE_LANG_DE");
+        assertDoesNotThrow(() -> {
+            searchBean.search();
+        });
+        assertEquals(Set.of(OPEN_WORK_RESTRICTED_CHAPTER), pis(searchBean));
+    }
+
+    /**
+     * @see SearchBean#executeSearch()
+     * @verifies search with a configured default sort field that no document has
+     */
+    @Test
+    void executeSearch_shouldSearchWithAConfiguredDefaultSortFieldThatNoDocumentHas() throws Exception {
+        String unfilledField = "SORT_NOT_FILLED_YET";
+        Configuration configuration = Mockito.spy(DataManager.getInstance().getConfiguration());
+        Mockito.doReturn(List.of("RELEVANCE", "!" + unfilledField)).when(configuration).getSortFields();
+        Mockito.doReturn("!" + unfilledField).when(configuration).getDefaultSortField(Mockito.any());
+        DataManager.getInstance().injectConfiguration(configuration);
+
+        SearchBean searchBean = newSearchBean();
+        searchBean.setActiveSearchType(SearchHelper.SEARCH_TYPE_REGULAR);
+        searchBean.setExactSearchString(linkSegment(SolrConstants.PI + ":" + OPEN_WORK_RESTRICTED_CHAPTER));
+        searchBean.setSortString("-");
+        assertEquals("!" + unfilledField, searchBean.getSortString());
+        assertDoesNotThrow(() -> {
+            searchBean.search();
+        });
+        assertEquals(Set.of(OPEN_WORK_RESTRICTED_CHAPTER), pis(searchBean));
+        // A sort by an unfilled field that is not configured comes from the URL and is still checked
+        searchBean.setSortString("SORT_NOT_CONFIGURED_EITHER");
+        assertThrows(PresentationException.class, searchBean::search);
     }
 
     /**

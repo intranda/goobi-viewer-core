@@ -49,7 +49,8 @@ public final class QueryInput {
 
     private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\[uU]([0-9A-Fa-f]{4})");
 
-    private static final Pattern LANGUAGE_FIELD = Pattern.compile("^([A-Za-z0-9_]+_LANG_)[A-Za-z]{2}$");
+    /** Language variant of a field; group 1 is the field name up to and including the language midfix. */
+    static final Pattern LANGUAGE_FIELD = Pattern.compile("^([A-Za-z0-9_]+_LANG_)[A-Za-z]{2}$");
 
     private QueryInput() {
     }

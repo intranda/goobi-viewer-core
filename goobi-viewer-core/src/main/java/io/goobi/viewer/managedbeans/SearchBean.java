@@ -108,6 +108,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.ServerQuerySignature;
+import io.goobi.viewer.solr.access.SortInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
@@ -1101,6 +1102,8 @@ public class SearchBean implements SearchInterface, Serializable {
      * @should not set advancedSearchOrigin when cms page id is null
      * @should not exclude a work for a NOT item that only matches a section the agent may not list
      * @should reject only the search of the request with the rejected search string
+     * @should reject sort by a field the index does not know and reset the sort
+     * @should search with a configured default sort field that no document has
      */
     public void executeSearch() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         executeSearch("");
@@ -1120,6 +1123,11 @@ public class SearchBean implements SearchInterface, Serializable {
         logger.debug("executeSearch; searchString: {}", searchStringInternal);
         if (isSearchStringRejected()) {
             setSearchStringRejected(false);
+            throw QueryInput.rejectedQueryException();
+        }
+        if (searchSortingOption != null && !SortInput.isAllowed(searchSortingOption.getSortString(), configuredSortFields())) {
+            // The sort option lives in the session; without the reset every later search of the session would be rejected as well
+            setSortString("-");
             throw QueryInput.rejectedQueryException();
         }
         mirrorAdvancedSearchCurrentHierarchicalFacets();
@@ -1682,6 +1690,21 @@ public class SearchBean implements SearchInterface, Serializable {
     void setSearchStringInternal(String searchStringInternal) {
         this.searchStringInternal = searchStringInternal;
         setSearchStringRejected(false);
+    }
+
+    /**
+     * Returns the field names of the configured sort options, which include the default sort. The configuration is trusted, so these fields
+     * are accepted even if no document of the index has them yet.
+     */
+    private static Set<String> configuredSortFields() {
+        Set<String> ret = new HashSet<>();
+        for (String entry : DataManager.getInstance().getConfiguration().getSortFields()) {
+            for (String field : entry.split(";")) {
+                String name = field.trim();
+                ret.add(name.startsWith("!") ? name.substring(1) : name);
+            }
+        }
+        return ret;
     }
 
     /**

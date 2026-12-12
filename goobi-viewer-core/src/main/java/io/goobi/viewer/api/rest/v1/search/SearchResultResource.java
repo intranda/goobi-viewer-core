@@ -80,6 +80,7 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.SortInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -189,6 +190,7 @@ public class SearchResultResource {
      * @should export only works the user may list and download
      * @should export only header row when no listable record matches
      * @should reject local parameters in query
+     * @should reject function sort
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
@@ -231,6 +233,12 @@ public class SearchResultResource {
         if (!QueryInput.isAllowed(query)) {
             return errorResponse(Status.BAD_REQUEST, QueryInput.MESSAGE);
         }
+        List<StringPair> sortFields;
+        try {
+            sortFields = SortInput.parse(sortString);
+        } catch (IllegalArgumentException e) {
+            return errorResponse(Status.BAD_REQUEST, QueryInput.MESSAGE);
+        }
 
         try {
             // Deny (403) when the search matches records the caller may list but not download as metadata, so the export
@@ -248,7 +256,7 @@ public class SearchResultResource {
         int limitedRows = ResultRowLimits.clamp(rows, DEFAULT_EXPORT_ROWS);
         return runWithExportTimeout(() -> exportFormat.isXsltBased()
                 ? buildXsltExport(exportFormat, query, activeFacetString, limitedRows, fileNameBase)
-                : buildFieldMappedExport(exportFormat, query, sortString, activeFacetString, proximitySearchDistance, fileNameBase),
+                : buildFieldMappedExport(exportFormat, query, sortFields, activeFacetString, proximitySearchDistance, fileNameBase),
                 exportFormat.getName());
     }
 
@@ -341,13 +349,13 @@ public class SearchResultResource {
      *
      * @param exportFormat the configured field-mapped format ("excel" or "csv")
      * @param query the Solr search query string
-     * @param sortString the sort order string
+     * @param sortFields checked sort fields of the request
      * @param activeFacetString the active facet filter string
      * @param proximitySearchDistance maximum word distance for proximity search
      * @param fileNameBase base name for the download file (without extension)
      * @return a ready {@link Response} carrying the export bytes
      */
-    private Response buildFieldMappedExport(ExportFormat exportFormat, String query, String sortString, String activeFacetString,
+    private Response buildFieldMappedExport(ExportFormat exportFormat, String query, List<StringPair> sortFields, String activeFacetString,
             int proximitySearchDistance, String fileNameBase)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException, IOException {
         String currentQuery = SearchHelper.prepareQuery(query);
@@ -358,7 +366,6 @@ public class SearchResultResource {
         Locale locale = Locale.ENGLISH;
 
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        List<StringPair> sortFields = SearchHelper.parseSortString(sortString, null);
         // The export runs in a worker thread without a bound request, so the access filter is taken from the servlet request
         IndexAccess index = IndexAccess.filtered(servletRequest);
 

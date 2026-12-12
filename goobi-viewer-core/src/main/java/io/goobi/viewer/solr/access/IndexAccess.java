@@ -39,6 +39,7 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.params.CommonParams;
 import org.apache.solr.common.params.ExpandParams;
+import org.apache.solr.common.params.GroupParams;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -94,6 +95,9 @@ public final class IndexAccess {
 
     /** Parameters besides q and fq that Solr parses as queries. */
     private static final List<String> QUERY_PARAMS = List.of("bq", "bf", "boost", ExpandParams.EXPAND_Q, ExpandParams.EXPAND_FQ);
+
+    /** Parameters that carry a sort; the index access sends them only as {@code <field> <asc|desc>} lists. */
+    private static final List<String> SORT_PARAMS = List.of(CommonParams.SORT, ExpandParams.EXPAND_SORT, GroupParams.GROUP_SORT);
 
     /** Values Solr reads as true for boolean parameters. */
     private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
@@ -354,6 +358,9 @@ public final class IndexAccess {
                 QueryForms.check(value, accessFilterQuery());
             }
         }
+        for (String name : SORT_PARAMS) {
+            SortInput.checkSortParam(params.get(name));
+        }
         // Without a condition the caller's empty expand.fq stays set, since without it Solr applies the main filter queries to the children
         boolean filterChildren = !accessFilterQueries.isEmpty() && isTrue(params.get(ExpandParams.EXPAND));
         if (!filterChildren && !params.containsKey(CommonParams.FQ)) {
@@ -428,10 +435,12 @@ public final class IndexAccess {
      * @should keep caller expand filter
      * @should add access condition to expand filter for any value solr reads as true
      * @should not change expand filter for superuser
+     * @should reject sort fields that are not plain field names
+     * @should reject forwarded sort parameters other than field and direction lists
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, String facetSort,
             List<String> fieldList, List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
-        return index().search(checked(query), first, rows, sortFields, facetFields, facetSort, fieldList,
+        return index().search(checked(query), first, rows, SortInput.checkSortFields(sortFields), facetFields, facetSort, fieldList,
                 withAccess(filterQueries, params), forwardedParams(params));
     }
 
@@ -455,8 +464,8 @@ public final class IndexAccess {
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params)
             throws PresentationException, IndexUnreachableException {
-        return index().search(checked(query), first, rows, sortFields, facetFields, checked(facetQueries), facetSort, fieldList,
-                withAccess(filterQueries, params), forwardedParams(params));
+        return index().search(checked(query), first, rows, SortInput.checkSortFields(sortFields), facetFields, checked(facetQueries), facetSort,
+                fieldList, withAccess(filterQueries, params), forwardedParams(params));
     }
 
     /**
@@ -481,9 +490,8 @@ public final class IndexAccess {
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params, METHOD queryMethod)
             throws PresentationException, IndexUnreachableException {
-        return index().search(checked(query), first, rows, sortFields, facetFields, checked(facetQueries), facetSort, fieldList,
-                withAccess(filterQueries, params), forwardedParams(params),
-                queryMethod);
+        return index().search(checked(query), first, rows, SortInput.checkSortFields(sortFields), facetFields, checked(facetQueries), facetSort,
+                fieldList, withAccess(filterQueries, params), forwardedParams(params), queryMethod);
     }
 
     /**
@@ -505,7 +513,7 @@ public final class IndexAccess {
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList,
             List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
-        return index().search(checked(query), first, rows, sortFields, facetFields, fieldList,
+        return index().search(checked(query), first, rows, SortInput.checkSortFields(sortFields), facetFields, fieldList,
                 withAccess(filterQueries, params), forwardedParams(params));
     }
 
@@ -524,7 +532,7 @@ public final class IndexAccess {
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList)
             throws PresentationException, IndexUnreachableException {
-        return index().search(checked(query), first, rows, sortFields, facetFields, fieldList, accessFilterQueries, null);
+        return index().search(checked(query), first, rows, SortInput.checkSortFields(sortFields), facetFields, fieldList, accessFilterQueries, null);
     }
 
     /**
@@ -540,7 +548,7 @@ public final class IndexAccess {
      */
     public SolrDocumentList search(String query, int rows, List<StringPair> sortFields, List<String> fieldList)
             throws PresentationException, IndexUnreachableException {
-        return index().search(checked(query), rows, sortFields, fieldList, accessFilterQueries);
+        return index().search(checked(query), rows, SortInput.checkSortFields(sortFields), fieldList, accessFilterQueries);
     }
 
     /**
@@ -576,9 +584,18 @@ public final class IndexAccess {
      * @return {@link SolrDocumentList}
      * @throws PresentationException if Solr rejects the query
      * @throws IndexUnreachableException if Solr cannot be reached or returns partial results
+     * @should reject sort other than field and direction list
      */
     public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
         QueryForms.checkLocalParamsQuery(query);
+        for (String name : SORT_PARAMS) {
+            String[] values = query.getParams(name);
+            if (values != null) {
+                for (String value : values) {
+                    SortInput.checkSortParam(value);
+                }
+            }
+        }
         return index().searchWithLocalParams(query, accessFilterQueries);
     }
 
@@ -609,7 +626,7 @@ public final class IndexAccess {
      */
     public SolrDocument getFirstDoc(String query, List<String> fieldList, List<StringPair> sortFields)
             throws PresentationException, IndexUnreachableException {
-        return index().getFirstDoc(checked(query), fieldList, sortFields, accessFilterQueries);
+        return index().getFirstDoc(checked(query), fieldList, SortInput.checkSortFields(sortFields), accessFilterQueries);
     }
 
     /**
@@ -957,6 +974,31 @@ public final class IndexAccess {
      */
     public List<String> getAllBooleanFieldNames() throws IndexUnreachableException {
         return unrestrictedIndex().getAllBooleanFieldNames();
+    }
+
+    /**
+     * Returns the names of all fields in the index, whatever their type. Only on unrestricted instances.
+     *
+     * @return field names
+     * @throws IndexUnreachableException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public List<String> getAllIndexFieldNames() throws IndexUnreachableException {
+        return unrestrictedIndex().getAllIndexFieldNames();
+    }
+
+    /**
+     * Reloads the field lists of the index schema. Only on unrestricted instances.
+     *
+     * @throws IndexUnreachableException if the field lists cannot be loaded
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void reloadFieldNames() throws IndexUnreachableException {
+        try {
+            unrestrictedIndex().loadSolrFields();
+        } catch (SolrServerException | IOException e) {
+            throw new IndexUnreachableException("Failed to load SOLR field names: " + e.toString());
+        }
     }
 
     /**

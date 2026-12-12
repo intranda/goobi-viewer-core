@@ -68,7 +68,7 @@ public class IIIFPresentationResourceBuilderIT extends AbstractDatabaseAndSolrEn
     @Test
     void getManifestsForQuery_shouldReturnRequestedNumberOfResults()
             throws DAOException, PresentationException, IndexUnreachableException, URISyntaxException, ViewerConfigurationException {
-        List<IPresentationModelElement> collection = testee.getManifestsForQuery("ISWORK:*", "", 0, 2);
+        List<IPresentationModelElement> collection = testee.getManifestsForQuery("ISWORK:*", null, 0, 2);
         Assertions.assertEquals(2, collection.size());
     }
 }

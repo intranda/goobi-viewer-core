@@ -78,7 +78,6 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -394,7 +393,7 @@ public class IIIFPresentation2ResourceBuilder {
     /**
      *
      * @param query Solr query string to select matching records
-     * @param sortFields comma-separated Solr sort field expressions
+     * @param sortFields field/direction pairs to sort by; checked by the caller if they come from a request; may be null
      * @param first zero-based offset of the first result to return
      * @param rows maximum number of results to return
      * @return List<IPresentationModelElement>
@@ -404,15 +403,14 @@ public class IIIFPresentation2ResourceBuilder {
      * @throws URISyntaxException
      * @throws ViewerConfigurationException
      */
-    public List<IPresentationModelElement> getManifestsForQuery(String query, String sortFields, int first, int rows)
+    public List<IPresentationModelElement> getManifestsForQuery(String query, List<StringPair> sortFields, int first, int rows)
             throws DAOException, PresentationException, IndexUnreachableException, URISyntaxException, ViewerConfigurationException {
 
         IndexAccess index = IndexAccess.filtered(request);
         String finalQuery = SearchHelper.buildFinalQuery(index, query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
 
-        List<StringPair> sortFieldList = SolrTools.getSolrSortFieldsAsList(sortFields == null ? "" : sortFields, ",", " ");
         SolrDocumentList queryResults = index
-                .search(finalQuery, first, rows, sortFieldList, null, getContainedRecordsFieldList(),
+                .search(finalQuery, first, rows, sortFields, null, getContainedRecordsFieldList(),
                         SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT), null)
                 .getResults();
 

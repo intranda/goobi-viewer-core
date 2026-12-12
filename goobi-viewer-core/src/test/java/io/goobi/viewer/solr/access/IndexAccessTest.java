@@ -37,6 +37,7 @@ import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrRequest.METHOD;
 import org.apache.solr.common.params.CommonParams;
 import org.apache.solr.common.params.ExpandParams;
+import org.apache.solr.common.params.GroupParams;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,8 @@ import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.user.User;
+import io.goobi.viewer.model.viewer.StringPair;
+import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -235,6 +238,71 @@ class IndexAccessTest extends AbstractTest {
 
         assertEquals(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim(), captureSearchParams().get(ExpandParams.EXPAND_FQ));
         assertEquals("", params.get(ExpandParams.EXPAND_FQ));
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies reject sort fields that are not plain field names
+     */
+    @Test
+    void search_shouldRejectSortFieldsThatAreNotPlainFieldNames() throws Exception {
+        IndexAccess access = IndexAccess.filtered(null);
+        for (String field : List.of("exists(query({!join from=PI_TOPSTRUCT to=PI v='MD_TITLE:x'}))", "SORT_TITLE desc", "docfreq(FULLTEXT,'x')")) {
+            List<StringPair> sortFields = List.of(new StringPair(field, "desc"));
+            assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 0, 10, sortFields, null, null, null, null, null), field);
+            assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 10, sortFields, null), field);
+            assertThrows(RejectedQueryException.class, () -> access.getFirstDoc(QUERY, null, sortFields), field);
+        }
+        // The search index is looked up before the arguments are checked, which only checks whether it needs a reload
+        Mockito.verify(searchIndex, Mockito.atLeastOnce()).checkReloadNeeded();
+        Mockito.verifyNoMoreInteractions(searchIndex);
+
+        access.search(QUERY, 0, 10, List.of(new StringPair("SORT_TITLE_LANG_DE", "asc"), new StringPair("RANDOM", "asc")), null, null, null, null,
+                null);
+        Mockito.verify(searchIndex)
+                .search(ArgumentMatchers.anyString(), ArgumentMatchers.anyInt(), ArgumentMatchers.anyInt(), ArgumentMatchers.anyList(),
+                        ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), ArgumentMatchers.anyList(),
+                        ArgumentMatchers.isNull());
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies reject forwarded sort parameters other than field and direction lists
+     */
+    @Test
+    void search_shouldRejectForwardedSortParametersOtherThanFieldAndDirectionLists() throws Exception {
+        IndexAccess access = IndexAccess.filtered(null);
+        for (String name : List.of(CommonParams.SORT, ExpandParams.EXPAND_SORT, GroupParams.GROUP_SORT)) {
+            Map<String, String> params = new HashMap<>();
+            params.put(name, "exists(query({!join from=PI_TOPSTRUCT to=PI v='MD_TITLE:x'})) desc");
+            assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 0, 10, null, null, null, null, null, params), name);
+        }
+        // The search index is looked up before the arguments are checked, which only checks whether it needs a reload
+        Mockito.verify(searchIndex, Mockito.atLeastOnce()).checkReloadNeeded();
+        Mockito.verifyNoMoreInteractions(searchIndex);
+
+        Map<String, String> params = expandParams("");
+        params.put(ExpandParams.EXPAND_SORT, "ORDER asc");
+        access.search(QUERY, 0, 10, null, null, null, null, null, params);
+        assertEquals("ORDER asc", captureSearchParams().get(ExpandParams.EXPAND_SORT));
+    }
+
+    /**
+     * @see IndexAccess#searchWithLocalParams(SolrQuery)
+     * @verifies reject sort other than field and direction list
+     */
+    @Test
+    void searchWithLocalParams_shouldRejectSortOtherThanFieldAndDirectionList() throws Exception {
+        SolrQuery query = new SolrQuery(QUERY);
+        query.set(CommonParams.SORT, "query($q) desc");
+        assertThrows(RejectedQueryException.class, () -> IndexAccess.filtered(null).searchWithLocalParams(query));
+        Mockito.verifyNoInteractions(searchIndex);
+
+        SolrQuery sorted = new SolrQuery(QUERY);
+        sorted.addSort(SolrConstants.ORDER, SolrQuery.ORDER.asc);
+        sorted.addSort(SolrConstants.PI, SolrQuery.ORDER.desc);
+        IndexAccess.filtered(null).searchWithLocalParams(sorted);
+        Mockito.verify(searchIndex).searchWithLocalParams(ArgumentMatchers.eq(sorted), ArgumentMatchers.anyList());
     }
 
     /**

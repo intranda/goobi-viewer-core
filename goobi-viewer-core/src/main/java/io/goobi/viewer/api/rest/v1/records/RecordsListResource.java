@@ -54,6 +54,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
@@ -113,6 +114,7 @@ public class RecordsListResource {
      * @return the ordered collection page of matching record manifests
      * @throws IllegalRequestException if the query or sort field is invalid
      * @should list accessible works with first rows and sort
+     * @should reject function sort
      * @should respect start and end date
      * @should filter by subtheme
      * @should not list inaccessible work with open section
@@ -137,19 +139,21 @@ public class RecordsListResource {
             @Parameter(description = "filter for records from this date or later") @QueryParam("start") String start,
             @Parameter(description = "filter for records from this date or earlier") @QueryParam("end") String end,
             @Parameter(description = "filter for records of this subtheme") @QueryParam("subtheme") String subtheme,
-            @Parameter(description = "Solr field name to sort by",
-                    schema = @Schema(pattern = "^[A-Za-z_][A-Za-z0-9_]*$")) @QueryParam("sort") String sort)
+            @Parameter(description = "Index fields to sort by, separated by ',' or ';'; each field is either prefixed with '!' for descending"
+                    + " order or followed by ' asc' or ' desc' (e.g. 'SORT_YEARPUBLISH desc,SORT_TITLE'). RELEVANCE and RANDOM are accepted"
+                    + " as well; other values are answered with 400") @QueryParam("sort") String sort)
             throws IndexUnreachableException, DAOException, PresentationException, URISyntaxException, ViewerConfigurationException,
             IllegalRequestException {
 
         ClientQueries.requireAllowed(query);
+        List<StringPair> sortFields = ClientQueries.sort(sort);
         String finalQuery = createQuery(query, start, end, subtheme);
 
         IIIFPresentation2ResourceBuilder builder = new IIIFPresentation2ResourceBuilder(urls, servletRequest);
 
         List<IPresentationModelElement> items;
         try {
-            items = builder.getManifestsForQuery(finalQuery, sort, firstRow == null ? 0 : firstRow,
+            items = builder.getManifestsForQuery(finalQuery, sortFields, firstRow == null ? 0 : firstRow,
                     ResultRowLimits.clamp(rows, DEFAULT_MAX_ROWS));
         } catch (PresentationException e) {
             // An empty or syntactically invalid query, or an invalid sort field, can cause Solr to reject the request.

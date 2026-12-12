@@ -268,6 +268,8 @@ public class IndexResource {
      * @should not return inaccessible children
      * @should keep client text inside the embedded aggregation join
      * @should answer a query that cannot be run without the message of the index
+     * @should reject function sort
+     * @should sort by configured and language sort fields
      */
     @POST
     @CORSBinding
@@ -312,6 +314,7 @@ public class IndexResource {
                 sortFieldList.add(new StringPair(sortField, params.getSortOrder()));
             }
         }
+        ClientQueries.sortFields(sortFieldList);
         if (params.isRandomize()) {
             sortFieldList.clear();
             sortFieldList.add(new StringPair(SolrTools.generateRandomSortField(), ("desc".equals(params.getSortOrder()) ? "desc" : "asc")));

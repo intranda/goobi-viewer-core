@@ -117,6 +117,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      * Usually boolean fields should not be part of the solr field list. In case one needs them, they are listed here
      */
     private List<String> booleanSolrFields = null;
+    /** Names of all fields in the index, whatever their type; read without a lock by every sort check. */
+    private volatile List<String> allSolrFields = null; //NOSONAR S3077: the list is unmodifiable and only replaced as a whole
     /** Cached list of sort field names (SORT_* / SORTNUM_*) loaded via Luke request. */
     private List<String> sortFieldNames = null;
 
@@ -181,6 +183,7 @@ public class SolrSearchIndex implements java.io.Closeable {
             // Reset all cached Solr field lists so they are reloaded from the new client
             solrFields = null;
             booleanSolrFields = null;
+            allSolrFields = null;
             sortFieldNames = null;
         }
 
@@ -1382,6 +1385,27 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
         this.solrFields = list;
         this.booleanSolrFields = boolList;
+        this.allSolrFields = List.copyOf(fieldInfoMap.keySet());
+    }
+
+    /**
+     * Returns the names of all fields in the index, whatever their type (including numeric and sort fields).
+     *
+     * @return field names
+     * @throws IndexUnreachableException if the field list cannot be loaded
+     */
+    public List<String> getAllIndexFieldNames() throws IndexUnreachableException {
+        List<String> fields = this.allSolrFields;
+        try {
+            if (fields == null || fields.isEmpty()) {
+                loadSolrFields();
+                fields = this.allSolrFields;
+            }
+        } catch (IllegalStateException | SolrServerException | RemoteSolrException | IOException e) {
+            throw new IndexUnreachableException("Failed to load SOLR field names: " + e.toString());
+        }
+        // A concurrent client replacement may reset the list right after loading
+        return fields == null ? Collections.emptyList() : fields;
     }
 
     /**
