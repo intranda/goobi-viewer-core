@@ -122,6 +122,12 @@ public class IndexResource {
 
     private static final Logger logger = LogManager.getLogger(IndexResource.class);
 
+    /** Answer to a query Solr rejects; the Solr message is not repeated because it contains the query. */
+    private static final String INVALID_QUERY = "Invalid query";
+
+    /** Answer to a heatmap or feature query Solr rejects; the Solr message is not repeated because it contains the query. */
+    private static final String INVALID_FIELD_OR_QUERY = "Invalid Solr field or query";
+
     /**
      * Snapshot of the computed Solr field list together with its expiry timestamp. Held in a volatile static reference because the JAX-RS resource is
      * instantiated per request — the cache must live across requests.
@@ -222,7 +228,8 @@ public class IndexResource {
         } catch (PresentationException e) {
             // Invalid query syntax (e.g. bare ")" or unknown field) causes Solr to reject the request.
             if (SolrTools.isQuerySyntaxError(e)) {
-                throw new IllegalRequestException("Invalid query: " + e.getMessage());
+                logger.debug("Solr rejected the count query: {}", e.getMessage());
+                throw new IllegalRequestException(INVALID_QUERY);
             }
             throw e;
         }
@@ -361,6 +368,10 @@ public class IndexResource {
 
             return object.toString();
         } catch (PresentationException e) {
+            if (SolrTools.isQuerySyntaxError(e)) {
+                logger.debug("Solr rejected the query: {}", e.getMessage());
+                throw new IllegalRequestException(INVALID_QUERY);
+            }
             throw new IllegalRequestException(e.getMessage());
         }
     }
@@ -434,6 +445,7 @@ public class IndexResource {
      * @should accept signed server expressions
      * @should reject unsigned or altered expressions with local parameters
      * @should accept unsigned plain queries
+     * @should answer a query Solr rejects without repeating it
      */
     @GET
     @Path(INDEX_SPATIAL_HEATMAP)
@@ -522,7 +534,8 @@ public class IndexResource {
                         && (e.getMessage().contains("undefined field") || e.getMessage().contains("field can't be found"))) {
                     throw new ContentNotFoundException("Solr field not found in index: " + solrField);
                 }
-                throw new IllegalRequestException("Invalid Solr field or query: " + e.getMessage());
+                logger.debug("Solr rejected the heatmap or feature query: {}", e.getMessage());
+                throw new IllegalRequestException(INVALID_FIELD_OR_QUERY);
             }
             throw e;
         }
@@ -696,7 +709,8 @@ public class IndexResource {
                         && (e.getMessage().contains("undefined field") || e.getMessage().contains("field can't be found"))) {
                     throw new ContentNotFoundException("Solr field not found in index: " + solrField);
                 }
-                throw new IllegalRequestException("Invalid Solr field or query: " + e.getMessage());
+                logger.debug("Solr rejected the heatmap or feature query: {}", e.getMessage());
+                throw new IllegalRequestException(INVALID_FIELD_OR_QUERY);
             }
             throw e;
         } catch (IndexUnreachableException e) {
@@ -705,7 +719,8 @@ public class IndexResource {
                         && (e.getMessage().contains("undefined field") || e.getMessage().contains("field can't be found"))) {
                     throw new ContentNotFoundException("Solr field not found in index: " + solrField);
                 }
-                throw new IllegalRequestException("Invalid Solr field or query: " + e.getMessage());
+                logger.debug("Solr rejected the heatmap or feature query: {}", e.getMessage());
+                throw new IllegalRequestException(INVALID_FIELD_OR_QUERY);
             }
             throw e;
         }

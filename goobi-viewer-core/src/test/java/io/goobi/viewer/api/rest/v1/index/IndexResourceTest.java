@@ -41,6 +41,7 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestExceptio
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.access.IndexAccess;
@@ -107,6 +108,22 @@ class IndexResourceTest extends AbstractTest {
             assertEquals(1, StringUtils.countMatches(sent, IndexAccess.AGGREGATION_QUERY_PREFIX), sent);
             assertTrue(sent.contains(condition), sent);
         }
+    }
+
+    /**
+     * @see IndexResource#getHeatmap(String, String, String, String, Integer, String, String)
+     * @verifies answer a query Solr rejects without repeating it
+     */
+    @Test
+    void getHeatmap_shouldAnswerAQuerySolrRejectsWithoutRepeatingIt() throws Exception {
+        String query = "MD_TITLE:(Siegel";
+        Mockito.when(searchIndex.getHeatMap(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.<List<String>> any(), ArgumentMatchers.any()))
+                .thenThrow(new IndexUnreachableException("org.apache.solr.search.SyntaxError: Cannot parse '" + query + "'"));
+
+        IllegalRequestException e =
+                assertThrows(IllegalRequestException.class, () -> resource.getHeatmap("WKT_COORDS", REGION, query, "", 1, null, null));
+        assertEquals("Invalid Solr field or query", e.getMessage());
     }
 
     private String sentHeatmapQuery() throws Exception {
