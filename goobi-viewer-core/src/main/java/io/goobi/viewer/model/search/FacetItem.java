@@ -46,6 +46,7 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.search.FacetSorting.SortingMap;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Represents a single facet value with its display label, hit count, and selection state.
@@ -231,8 +232,7 @@ public class FacetItem implements Serializable, IFacetItem {
         String labelField = DataManager.getInstance().getConfiguration().getLabelFieldForFacetField(field);
         if (labelField != null && labelMap != null) {
             try {
-                labelMap.putAll(DataManager.getInstance()
-                        .getSearchIndex()
+                labelMap.putAll(IndexAccess.filtered()
                         .getLabelValuesForFacetField(field, labelField, values.getMap().keySet()));
             } catch (PresentationException e) {
                 logger.debug(e.getMessage());

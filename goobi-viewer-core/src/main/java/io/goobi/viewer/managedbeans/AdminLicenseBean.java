@@ -71,6 +71,8 @@ import io.goobi.viewer.model.security.Role;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.model.SelectItem;
@@ -953,7 +955,7 @@ public class AdminLicenseBean implements Serializable {
      */
     public List<String> getPossibleAccessConditions() throws DAOException, IndexUnreachableException, PresentationException {
         // From Solr
-        List<String> ret = SearchHelper.getFacetValues(
+        List<String> ret = SearchHelper.getFacetValues(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION),
                 "+" + SolrConstants.ACCESSCONDITION + ":[* TO *] -" + SolrConstants.ACCESSCONDITION + ":" + SolrConstants.OPEN_ACCESS_VALUE,
                 SolrConstants.ACCESSCONDITION, 1);
 

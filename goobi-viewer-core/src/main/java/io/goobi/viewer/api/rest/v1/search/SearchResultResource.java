@@ -348,16 +348,18 @@ public class SearchResultResource {
 
         List<String> filterQueries = exportFilterQueries(activeFacetString);
         List<StringPair> sortFields = SearchHelper.parseSortString(sortString, null);
+        // The export runs in a worker thread without a bound request, so the access filter is taken from the servlet request
+        IndexAccess index = IndexAccess.filtered(servletRequest);
 
         byte[] content;
         if ("csv".equals(exportFormat.getName())) {
             StringWriter writer = new StringWriter();
-            SearchHelper.exportSearchAsCsv(writer, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
+            SearchHelper.exportSearchAsCsv(index, writer, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
                     proximitySearchDistance);
             content = writer.toString().getBytes(StandardCharsets.UTF_8);
         } else if ("excel".equals(exportFormat.getName())) {
             try (SXSSFWorkbook wb = new SXSSFWorkbook(25); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                SearchHelper.exportSearchAsExcel(wb, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
+                SearchHelper.exportSearchAsExcel(index, wb, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
                         proximitySearchDistance);
                 wb.write(baos);
                 content = baos.toByteArray();

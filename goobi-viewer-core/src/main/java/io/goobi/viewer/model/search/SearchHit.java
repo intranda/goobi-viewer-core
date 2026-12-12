@@ -82,6 +82,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -486,8 +488,7 @@ public class SearchHit implements Comparable<SearchHit> {
                             if (StringUtils.isNotEmpty(entryId)) {
                                 childHit.url = "archives/" + pi + "/?selected=" + entryId + "#selected";
                                 SolrDocument relatedRecordDoc =
-                                        DataManager.getInstance()
-                                                .getSearchIndex()
+                                        IndexAccess.filtered()
                                                 .getFirstDoc(
                                                         '+' + SolrConstants.DOCTYPE + ':' + DocType.DOCSTRCT.name() + " +" + SolrConstants.EAD_NODE_ID
                                                                 + ":\"" + entryId + '"',
@@ -532,7 +533,8 @@ public class SearchHit implements Comparable<SearchHit> {
         String ownerIddoc = (String) childDoc.getFieldValue(SolrConstants.IDDOC_OWNER);
         SearchHit ownerHit = ownerHits.get(ownerIddoc);
         if (ownerHit == null) {
-            SolrDocument ownerDoc = DataManager.getInstance().getSearchIndex().getDocumentByIddoc(ownerIddoc);
+            // Owner section of a child hit of the expand query, which decides which child hits are listed
+            SolrDocument ownerDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByIddoc(ownerIddoc);
             if (ownerDoc != null) {
                 ownerHit = factory.createSearchHit(ownerDoc, null, fulltext, null);
                 ownerHit.containsSearchTerms = false;

@@ -21,7 +21,6 @@ io/goobi/viewer/faces/validators/RelatedPIValidator.java
 io/goobi/viewer/faces/validators/SolrQueryValidator.java
 io/goobi/viewer/managedbeans/ActiveDocumentBean.java
 io/goobi/viewer/managedbeans/AdminLicenseBean.java
-io/goobi/viewer/managedbeans/CalendarBean.java
 io/goobi/viewer/managedbeans/CmsBean.java
 io/goobi/viewer/managedbeans/CmsCollectionsBean.java
 io/goobi/viewer/managedbeans/CmsPageEditBean.java
@@ -33,10 +32,7 @@ io/goobi/viewer/managedbeans/CrowdsourcingBean.java
 io/goobi/viewer/managedbeans/DisclaimerBean.java
 io/goobi/viewer/managedbeans/DynamicCollectionsBean.java
 io/goobi/viewer/managedbeans/NavigationHelper.java
-io/goobi/viewer/managedbeans/SearchBean.java
-io/goobi/viewer/managedbeans/SitelinkBean.java
 io/goobi/viewer/managedbeans/StatisticsBean.java
-io/goobi/viewer/managedbeans/TagCloudBean.java
 io/goobi/viewer/managedbeans/TermBrowseBean.java
 io/goobi/viewer/model/administration/legal/DisplayScope.java
 io/goobi/viewer/model/annotation/comments/Comment.java
@@ -87,12 +83,6 @@ io/goobi/viewer/model/metadata/MetadataTools.java
 io/goobi/viewer/model/metadata/RelationshipMetadataContainer.java
 io/goobi/viewer/model/resources/download/ExternalResourceUrlService.java
 io/goobi/viewer/model/rss/RSSFeed.java
-io/goobi/viewer/model/search/FacetItem.java
-io/goobi/viewer/model/search/RelatedDocumentSearch.java
-io/goobi/viewer/model/search/Search.java
-io/goobi/viewer/model/search/SearchHelper.java
-io/goobi/viewer/model/search/SearchHit.java
-io/goobi/viewer/model/search/SearchHitFactory.java
 io/goobi/viewer/model/security/AccessConditionUtils.java
 io/goobi/viewer/model/security/LicenseType.java
 io/goobi/viewer/model/security/clients/ClientApplication.java

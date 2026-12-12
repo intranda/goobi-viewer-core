@@ -56,6 +56,8 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.controller.DateTools;
 
 /**
@@ -397,7 +399,9 @@ public class CommentManager implements AnnotationLister<Comment> {
         }
 
         String query = "+" + SolrConstants.ISWORK + ":true +(" + commentGroup.getSolrQuery() + ")";
-        commentGroup.getIdentifiers().addAll(SearchHelper.getFacetValues(query, SolrConstants.PI, 1));
+        // Membership of a record in a comment group decides moderation rights and notifications, independent of the current user
+        commentGroup.getIdentifiers()
+                .addAll(SearchHelper.getFacetValues(IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION), query, SolrConstants.PI, 1));
         commentGroup.setIdentifiersQueried(true);
 
         return !commentGroup.getIdentifiers().isEmpty();

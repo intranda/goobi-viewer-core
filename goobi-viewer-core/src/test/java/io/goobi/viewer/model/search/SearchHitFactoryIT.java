@@ -200,7 +200,7 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
         SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
         Mockito.doThrow(new PresentationException("too many clauses"))
                 .when(spy)
-                .search(Mockito.startsWith(SolrConstants.PI + ":("), Mockito.anyInt(), Mockito.any(), Mockito.any());
+                .search(Mockito.startsWith(SolrConstants.PI + ":("), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any());
         DataManager.getInstance().injectSearchIndex(spy);
 
         SearchHitFactory factory = new SearchHitFactory(null, null, null, 0, null, Locale.ENGLISH).preloadAnchorDocs(docs);

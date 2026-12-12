@@ -35,11 +35,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.Tag;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Bean for the tag cloud page.
@@ -175,11 +175,11 @@ public class TagCloudBean implements Serializable {
 
             // int byzero = 1/0;
 
-            String suffix = SearchHelper.getAllSuffixes();
+            String suffix = SearchHelper.getScopeSuffixes(false, true, true);
             if (StringUtils.isEmpty(query)) {
-                mytags = DataManager.getInstance().getSearchIndex().generateFilteredTagCloud(luceneField, suffix);
+                mytags = IndexAccess.filtered().generateFilteredTagCloud(luceneField, suffix);
             } else {
-                mytags = DataManager.getInstance().getSearchIndex().generateFilteredTagCloud(luceneField, query + suffix);
+                mytags = IndexAccess.filtered().generateFilteredTagCloud(luceneField, query + suffix);
             }
 
             if (topCount > 0) {

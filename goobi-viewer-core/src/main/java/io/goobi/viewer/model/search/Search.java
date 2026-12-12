@@ -68,6 +68,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -486,8 +487,7 @@ public class Search implements Serializable {
                             .append(subElementQueryFilterSuffix)
                             .toString();
             logger.trace("extra query: {}", extraQuery);
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse resp = IndexAccess.filtered()
                     .search(extraQuery, 0, 0, null, facets.getConfiguredSubelementFacetFields(),
                             Collections.singletonList(SolrConstants.IDDOC),
                             allFilterQueries, params);
@@ -532,8 +532,7 @@ public class Search implements Serializable {
         }
 
         // Search for hit count + facets
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, maxResults, null, allFacetFields, fieldList, allFilterQueries, params);
         if (resp.getResults() != null) {
             resultGroup.setHitsCount(resp.getResults().getNumFound());
@@ -680,8 +679,7 @@ public class Search implements Serializable {
         }
 
         logger.trace("final query: {}", finalQuery);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, 0, null, rangeFacetFields, Collections.singletonList(SolrConstants.IDDOC),
                         activeFilterQueries, params);
         if (resp == null || resp.getFacetFields() == null) {
@@ -722,8 +720,7 @@ public class Search implements Serializable {
         }
 
         logger.trace("final query: {}", finalQuery);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, 0, null, unfilteredFacetFields, Collections.singletonList(SolrConstants.IDDOC),
                         activeFilterQueries, params);
         if (resp == null || resp.getFacetFields() == null) {
@@ -783,8 +780,7 @@ public class Search implements Serializable {
             activeFilterQueries.add(resultGroup.getQuery());
         }
 
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, 0, null, null, facetQueries, null, Collections.singletonList(SolrConstants.IDDOC), activeFilterQueries,
                         params);
         if (resp == null || resp.getFacetQuery() == null) {

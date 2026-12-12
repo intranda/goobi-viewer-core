@@ -569,7 +569,7 @@ public class SearchQueryItem implements Serializable {
                 try {
                     // Fields containing less values than the threshold for this field should be displayed as a drop-down
                     String facetField = SearchHelper.facetifyField(field); // use FACET_ to exclude reversed values from the count
-                    String suffix = SearchHelper.getAllSuffixes();
+                    String suffix = SearchHelper.getScopeSuffixes(false, true, true);
 
                     // Via unique()
                     Map<String, String> params = Collections.singletonMap("json.facet", "{uniqueCount : \"unique(" + facetField + ")\"}");

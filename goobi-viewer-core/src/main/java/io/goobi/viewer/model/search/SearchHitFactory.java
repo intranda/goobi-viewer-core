@@ -59,8 +59,9 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Factory class that constructs {@link SearchHit} objects from Solr documents, enriching them with metadata,
@@ -228,8 +229,7 @@ public class SearchHitFactory {
         if (StringUtils.isNotEmpty(entryId) && HitType.DOCSTRCT.equals(hitType)) {
             // Related record link 
             SolrDocument relatedRecordDoc =
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.filtered()
                             .getFirstDoc(
                                     '+' + SolrConstants.DOCTYPE + ':' + DocType.ARCHIVE.name() + " +" + SolrConstants.EAD_NODE_ID
                                             + ":\"" + entryId + '"',
@@ -371,7 +371,8 @@ public class SearchHitFactory {
                             .map(pi -> '"' + pi.replace("\\", "\\\\").replace("\"", "\\\"") + '"')
                             .collect(Collectors.joining(" OR "))
                     + ')';
-            for (SolrDocument doc : DataManager.getInstance().getSearchIndex().search(query, SolrSearchIndex.MAX_HITS, null, null)) {
+            // Parent records of hits that passed the access filter, used for display only
+            for (SolrDocument doc : IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, IndexAccess.MAX_HITS, null, null)) {
                 String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
                 if (pi != null) {
                     ret.putIfAbsent(pi, doc);

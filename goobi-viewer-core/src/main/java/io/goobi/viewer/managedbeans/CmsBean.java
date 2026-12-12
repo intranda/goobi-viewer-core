@@ -94,6 +94,8 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.model.viewer.collections.Sorting;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.FacesContext;
@@ -1306,7 +1308,8 @@ public class CmsBean implements Serializable {
         String subThemeDiscriminatorField = DataManager.getInstance().getConfiguration().getSubthemeDiscriminatorField();
         if (StringUtils.isNotBlank(subThemeDiscriminatorField)) {
             try {
-                return SearchHelper.getFacetValues(subThemeDiscriminatorField + ":*", subThemeDiscriminatorField, 0);
+                return SearchHelper.getFacetValues(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION), subThemeDiscriminatorField + ":*",
+                        subThemeDiscriminatorField, 0);
             } catch (IndexUnreachableException e) {
                 logger.error(e.getMessage());
                 Messages.error("errIndexUnreachableMsg");

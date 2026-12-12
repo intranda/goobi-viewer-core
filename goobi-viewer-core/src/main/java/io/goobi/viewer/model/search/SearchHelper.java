@@ -106,9 +106,10 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.AccessFilter;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -299,8 +300,7 @@ public final class SearchHelper {
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, List<String> exportFields, Locale locale,
             boolean keepSolrDoc, int proximitySearchDistance, User user) throws PresentationException, IndexUnreachableException, DAOException {
         Map<String, SolrDocument> ownerDocs = new HashMap<>();
-        QueryResponse resp =
-                DataManager.getInstance().getSearchIndex().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
+        QueryResponse resp = IndexAccess.filtered().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
         if (resp.getResults() == null) {
             return Collections.emptyList();
         }
@@ -322,7 +322,8 @@ public final class SearchHelper {
                 String ownerIddoc = (String) doc.getFieldValue(SolrConstants.IDDOC_OWNER);
                 ownerDoc = ownerDocs.get(ownerIddoc);
                 if (ownerDoc == null) {
-                    ownerDoc = DataManager.getInstance().getSearchIndex().getDocumentByIddoc(ownerIddoc);
+                    // Supplies the display context of a hit that passed the access filter
+                    ownerDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByIddoc(ownerIddoc);
                     if (ownerDoc != null) {
                         ownerDocs.put(ownerIddoc, ownerDoc);
                     }
@@ -437,13 +438,20 @@ public final class SearchHelper {
             List<String> resultFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms,
             List<String> exportFields, String additionalMetadataListType, Locale locale, boolean keepSolrDoc, int proximitySearchDistance, User user)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        return searchWithAggregation(IndexAccess.filtered(), query, first, rows, sortFields, resultFields, filterQueries, params, searchTerms,
+                exportFields, additionalMetadataListType, locale, keepSolrDoc, proximitySearchDistance, user);
+    }
+
+    private static List<SearchHit> searchWithAggregation(IndexAccess index, String query, int first, int rows, List<StringPair> sortFields,
+            List<String> resultFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms,
+            List<String> exportFields, String additionalMetadataListType, Locale locale, boolean keepSolrDoc, int proximitySearchDistance, User user)
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         if (query != null) {
             String s = query.replaceAll("[\n\r]", "_");
             logger.trace("searchWithAggregation: {}", s);
         }
         logger.trace("hitsPerPage: {}", rows);
-        QueryResponse resp =
-                DataManager.getInstance().getSearchIndex().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
+        QueryResponse resp = index.search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
         if (resp.getResults() == null) {
             return new ArrayList<>();
         }
@@ -875,7 +883,7 @@ public final class SearchHelper {
             }
             sbQuery.append('(').append(getDocstrctWhitelistFilterQuery()).append(')');
         }
-        sbQuery.append(SearchHelper.getAllSuffixesExceptCollectionBlacklist());
+        sbQuery.append(getScopeSuffixes(false, true, false));
         sbQuery.append(" AND (")
                 .append(luceneField)
                 .append(":")
@@ -892,7 +900,7 @@ public final class SearchHelper {
                 Arrays.asList(SolrConstants.PI, SolrConstants.MIMETYPE, SolrConstants.DOCSTRCT, SolrConstants.THUMBNAIL, SolrConstants.ISANCHOR,
                         SolrConstants.ISWORK, SolrConstants.LOGID);
         logger.trace("first record query: {}", sbQuery);
-        QueryResponse resp = DataManager.getInstance().getSearchIndex().search(sbQuery.toString(), 0, 1, null, null, fields);
+        QueryResponse resp = IndexAccess.filtered().search(sbQuery.toString(), 0, 1, null, null, fields);
 
         if (resp.getResults().isEmpty()) {
             return null;
@@ -960,16 +968,16 @@ public final class SearchHelper {
             if (StringUtils.isNotBlank(groupingField)) {
                 facetFields.add(groupingField);
             }
-            QueryResponse response = DataManager.getInstance()
-                    .getSearchIndex()
-                    .searchFacetsAndStatistics(query, null, facetFields, 1, false);
+            // Created once: addGrouping queries from a parallel stream, whose worker threads have no request
+            IndexAccess index = IndexAccess.filtered();
+            QueryResponse response = index.searchFacetsAndStatistics(query, null, facetFields, 1, false);
             facetResults = response.getFacetField(facetField);
             groupResults = response.getFacetField(groupingField);
 
             Map<String, CollectionResult> ret = createCollectionResults(facetResults, splittingChar);
-            applyDistinctParentCounts(ret, facetField, query, splittingChar);
+            applyDistinctParentCounts(index, ret, facetField, query, splittingChar);
 
-            addGrouping(ret, luceneField, groupResults, query);
+            addGrouping(index, ret, luceneField, groupResults, query);
             // The blacklist filter in the query only excludes exact values, so subcollections of a blacklisted collection
             // would recreate it as a parent. Removal happens after addGrouping, which expects every ancestor to be present.
             if (filterForBlacklist) {
@@ -1024,7 +1032,7 @@ public final class SearchHelper {
             }
             sbQuery.append("+(").append(getDocstrctWhitelistFilterQuery()).append(')');
         }
-        sbQuery.append(SearchHelper.getAllSuffixesExceptCollectionBlacklist());
+        sbQuery.append(getScopeSuffixes(false, true, false));
         if (filterForBlacklist) {
             sbQuery.append(getCollectionBlacklistFilterSuffix(luceneField));
         }
@@ -1079,12 +1087,14 @@ public final class SearchHelper {
      * Summing up facet counts would count a record that belongs to several collections within the same subtree (e.g. "a.a" and "a.b") multiple
      * times for the common parent. All counts are retrieved via a single request using one facet query per parent collection.
      *
+     * @param index index access used for the query
      * @param ret map of collection results whose parent collection counts are to be corrected
      * @param facetField Solr facet field containing the collection values
      * @param query Solr query used for retrieving the collection facets
      * @param splittingChar character used to separate hierarchy levels in collection names
      */
-    private static void applyDistinctParentCounts(Map<String, CollectionResult> ret, String facetField, String query, String splittingChar) {
+    private static void applyDistinctParentCounts(IndexAccess index, Map<String, CollectionResult> ret, String facetField, String query,
+            String splittingChar) {
         Set<String> parents = new HashSet<>();
         for (String name : ret.keySet()) {
             String parent = name;
@@ -1105,10 +1115,8 @@ public final class SearchHelper {
         }
 
         try {
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, 0, 0, null, null, new ArrayList<>(collectionsByFacetQuery.keySet()), null,
-                            Collections.singletonList(SolrConstants.IDDOC), null, null);
+            QueryResponse resp = index.search(query, 0, 0, null, null, new ArrayList<>(collectionsByFacetQuery.keySet()), null,
+                    Collections.singletonList(SolrConstants.IDDOC), null, null);
             if (resp == null || resp.getFacetQuery() == null) {
                 return;
             }
@@ -1125,12 +1133,14 @@ public final class SearchHelper {
 
     /**
      *
+     * @param index index access used for the queries
      * @param ret map of collection results to update with grouping information
      * @param luceneField Solr field used for collection values
      * @param groupResults Solr facet field containing grouping value counts
      * @param filterQuery Solr filter query applied when resolving group facets
      */
-    private static void addGrouping(Map<String, CollectionResult> ret, String luceneField, FacetField groupResults, String filterQuery) {
+    private static void addGrouping(IndexAccess index, Map<String, CollectionResult> ret, String luceneField, FacetField groupResults,
+            String filterQuery) {
         if (groupResults != null) {
             String groupField = groupResults.getName();
             groupResults.getValues()
@@ -1139,9 +1149,8 @@ public final class SearchHelper {
                     .forEach(name -> {
                         try {
                             String query = filterQuery + " " + String.format("+%s:%s", groupField, name);
-                            QueryResponse response = DataManager.getInstance()
-                                    .getSearchIndex()
-                                    .searchFacetsAndStatistics(query, null, Collections.singletonList(luceneField), 1, false);
+                            QueryResponse response =
+                                    index.searchFacetsAndStatistics(query, null, Collections.singletonList(luceneField), 1, false);
                             FacetField facetField = response.getFacetField(luceneField);
                             for (Count count : facetField.getValues()) {
                                 String collectionName = count.getName();
@@ -1244,10 +1253,8 @@ public final class SearchHelper {
             throws PresentationException, IndexUnreachableException {
         logger.trace("searchCalendar: {}", query);
         StringBuilder sbQuery =
-                new StringBuilder(query).append(getAllSuffixes());
-        return DataManager.getInstance()
-                .getSearchIndex()
-                .searchFacetsAndStatistics(sbQuery.toString(), null, facetFields, facetMinCount, getFieldStatistics);
+                new StringBuilder(query).append(getScopeSuffixes(false, true, true));
+        return IndexAccess.filtered().searchFacetsAndStatistics(sbQuery.toString(), null, facetFields, facetMinCount, getFieldStatistics);
     }
 
     /**
@@ -1302,6 +1309,7 @@ public final class SearchHelper {
      * @should return empty list when filtered by a non-matching collection facet
      * @should return empty list when filtered by a non-matching title facet
      * @should suggest term of open work
+     * @should not suggest term of inaccessible work
      */
     public static List<String> searchAutosuggestion(final String suggest, List<IFacetItem> currentFacets) throws IndexUnreachableException {
         if (suggest.contains(" ")) {
@@ -1322,11 +1330,10 @@ public final class SearchHelper {
                     logger.trace("Added  facet: {}", facetItem.getQueryEscapedLink());
                 }
             }
-            sbQuery.append(getAllSuffixes());
+            sbQuery.append(getScopeSuffixes(false, true, true));
             logger.debug("Autocomplete query: {}", sbQuery);
 
-            QueryResponse response = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse response = IndexAccess.filtered()
                     .searchFacetsAndStatistics(sbQuery.toString(), null,
                             Collections.singletonList(SolrConstants.PREFIX_FACET + SolrConstants.DEFAULT), 1, null, false);
             FacetField facetField = response.getFacetFields().get(0);
@@ -2051,8 +2058,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public static long getVolumeCount(String anchorPi) throws PresentationException, IndexUnreachableException {
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.filtered()
                 .getHitCount(new StringBuilder(SolrConstants.PI_PARENT).append(":\"")
                         .append(anchorPi)
                         .append("\" AND ")
@@ -2077,8 +2083,7 @@ public final class SearchHelper {
         if (StringUtils.isBlank(groupPi) || groupIdField == null || !PATTERN_GROUPID_FIELD.matcher(groupIdField).matches()) {
             return 0;
         }
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.filtered()
                 .getHitCount(new StringBuilder("+").append(groupIdField)
                         .append(':')
                         .append(ClientUtils.escapeQueryChars(groupPi))
@@ -2101,8 +2106,24 @@ public final class SearchHelper {
      */
     public static List<String> getFacetValues(String query, String facetFieldName, int facetMinCount)
             throws PresentationException, IndexUnreachableException {
+        return getFacetValues(IndexAccess.filtered(), query, facetFieldName, facetMinCount);
+    }
+
+    /**
+     * Returns a list of values for a given facet field and the given query, queried through the given index access.
+     *
+     * @param index index access used for the query
+     * @param query Solr search query string
+     * @param facetFieldName Solr field name to collect facet values from
+     * @param facetMinCount minimum document count for a facet value to be included
+     * @return list of facet value strings
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public static List<String> getFacetValues(IndexAccess index, String query, String facetFieldName, int facetMinCount)
+            throws PresentationException, IndexUnreachableException {
         // logger.trace("getFacetValues: {} / {}", query, facetFieldName);
-        return getFacetValues(query, facetifyField(facetFieldName), null, facetMinCount, null);
+        return getFacetValues(index, query, facetifyField(facetFieldName), null, facetMinCount, null);
     }
 
     /**
@@ -2120,6 +2141,24 @@ public final class SearchHelper {
      */
     public static List<String> getFacetValues(String query, final String facetFieldName, String facetPrefix, int facetMinCount,
             Map<String, String> params) throws PresentationException, IndexUnreachableException {
+        return getFacetValues(IndexAccess.filtered(), query, facetFieldName, facetPrefix, facetMinCount, params);
+    }
+
+    /**
+     * Returns a list of values for a given facet field and the given query, queried through the given index access.
+     *
+     * @param index index access used for the query
+     * @param query Solr search query string
+     * @param facetFieldName Solr field name to collect facet values from
+     * @param facetPrefix The facet field value must start with these characters. Ignored if null or blank
+     * @param facetMinCount minimum document count for a facet value to be included
+     * @param params additional Solr query parameters
+     * @return list of facet value strings
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public static List<String> getFacetValues(IndexAccess index, String query, final String facetFieldName, String facetPrefix,
+            int facetMinCount, Map<String, String> params) throws PresentationException, IndexUnreachableException {
         // logger.trace("getFacetValues: {}", query); //NOSONAR Debug
         if (StringUtils.isEmpty(query)) {
             throw new IllegalArgumentException("query may not be null or empty");
@@ -2138,9 +2177,7 @@ public final class SearchHelper {
             facetFieldNames.add(useFacetFieldName);
         }
         try {
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
-                    .searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
+            QueryResponse resp = index.searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
             FacetField facetField = resp.getFacetField(useFacetFieldName);
             if (json && resp.getJsonFacetingResponse() != null && resp.getJsonFacetingResponse().getStatValue(useFacetFieldName) != null) {
                 return Collections.singletonList(String.valueOf(resp.getJsonFacetingResponse().getStatValue(useFacetFieldName)));
@@ -2259,9 +2296,7 @@ public final class SearchHelper {
             facetFields.add(facetSortField);
         }
 
-        QueryResponse qr = DataManager.getInstance()
-                .getSearchIndex()
-                .searchFacetsAndStatistics(query, filterQueries, facetFields, 1, null, null, false);
+        QueryResponse qr = IndexAccess.filtered().searchFacetsAndStatistics(query, filterQueries, facetFields, 1, null, null, false);
 
         String useField = null;
         if (qr.getFacetField(facetSortField) != null) {
@@ -2467,7 +2502,8 @@ public final class SearchHelper {
             facetFields.add(SearchHelper.facetifyField(bmfc.getSortField()));
         }
         Map<String, String> params = new HashMap<>();
-        long hitCount = DataManager.getInstance().getSearchIndex().getHitCount(query, filterQueries);
+        IndexAccess index = IndexAccess.filtered();
+        long hitCount = index.getHitCount(query, filterQueries);
         logger.trace("row count: {}", hitCount);
 
         // Faceting (no rows requested or expected row count too high)
@@ -2482,13 +2518,11 @@ public final class SearchHelper {
             if (StringUtils.isNotEmpty(startsWith)) {
                 params.put("facet.prefix", startsWith);
             }
-            return DataManager.getInstance()
-                    .getSearchIndex()
-                    .searchFacetsAndStatistics(query, filterQueries, facetFields, 1, startsWith, params, false);
+            return index.searchFacetsAndStatistics(query, filterQueries, facetFields, 1, startsWith, params, false);
         }
 
         // Docs (required for correct mapping of sorting vs displayed term names, but may time out if doc count is too high)
-        return DataManager.getInstance().getSearchIndex().search(query, start, rows, sortFields, facetFields, fields, filterQueries, params);
+        return index.search(query, start, rows, sortFields, facetFields, fields, filterQueries, params);
     }
 
     /**
@@ -3858,6 +3892,31 @@ public final class SearchHelper {
     public static void exportSearchAsExcel(SXSSFWorkbook wb, String finalQuery, String exportQuery, List<StringPair> sortFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale, int proximitySearchDistance)
             throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException {
+        exportSearchAsExcel(IndexAccess.filtered(), wb, finalQuery, exportQuery, sortFields, filterQueries, params, searchTerms, locale,
+                proximitySearchDistance);
+    }
+
+    /**
+     * Exports the given search results as an Excel workbook, querying the index through the given index access.
+     *
+     * @param index index access used for the queries; must carry the access filter of the requester
+     * @param wb {@link SXSSFWorkbook} to populate
+     * @param finalQuery Complete query with suffixes.
+     * @param exportQuery Query constructed from the user's input, without any secret suffixes.
+     * @param sortFields list of sort field/direction pairs
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param locale language locale for column header translation
+     * @param proximitySearchDistance word distance for proximity search
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     */
+    public static void exportSearchAsExcel(IndexAccess index, SXSSFWorkbook wb, String finalQuery, String exportQuery,
+            List<StringPair> sortFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
+            int proximitySearchDistance) throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException {
         if (wb == null) {
             throw new IllegalArgumentException("wb may not be null");
         }
@@ -3894,7 +3953,7 @@ public final class SearchHelper {
         for (ExportFieldConfiguration field : exportFields) {
             exportFieldNames.add(field.getField());
         }
-        long totalHits = DataManager.getInstance().getSearchIndex().getHitCount(finalQuery, filterQueries);
+        long totalHits = index.getHitCount(finalQuery, filterQueries);
         int batchSize = 100;
         int totalBatches = (int) Math.ceil((double) totalHits / batchSize);
         for (int i = 0; i < totalBatches; ++i) {
@@ -3906,8 +3965,8 @@ public final class SearchHelper {
             }
             logger.trace("Fetching search hits {}-{} out of {}", first, max, totalHits);
             List<SearchHit> batch =
-                    searchWithAggregation(finalQuery, first, batchSize, sortFields, null, filterQueries, params, searchTerms, exportFieldNames,
-                            Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance);
+                    searchWithAggregation(index, finalQuery, first, batchSize, sortFields, null, filterQueries, params, searchTerms, exportFieldNames,
+                            Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance, null);
 
             for (SearchHit hit : batch) {
                 // Create row
@@ -3948,6 +4007,33 @@ public final class SearchHelper {
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
             int proximitySearchDistance)
             throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException, IOException {
+        exportSearchAsCsv(IndexAccess.filtered(), writer, finalQuery, exportQuery, sortFields, filterQueries, params, searchTerms, locale,
+                proximitySearchDistance);
+    }
+
+    /**
+     * Exports the given search results as CSV, querying the index through the given index access.
+     *
+     * @param index index access used for the queries; must carry the access filter of the requester
+     * @param writer output writer to receive the CSV
+     * @param finalQuery Complete query with suffixes.
+     * @param exportQuery Query constructed from the user's input, without any secret suffixes.
+     * @param sortFields list of sort field/direction pairs
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param locale language locale for column header translation
+     * @param proximitySearchDistance word distance for proximity search
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @throws java.io.IOException if writing the CSV fails
+     */
+    public static void exportSearchAsCsv(IndexAccess index, Writer writer, String finalQuery, String exportQuery, List<StringPair> sortFields,
+            List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
+            int proximitySearchDistance)
+            throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException, IOException {
         if (writer == null) {
             throw new IllegalArgumentException("writer may not be null");
         }
@@ -3964,13 +4050,13 @@ public final class SearchHelper {
 
         CsvMapper mapper = new CsvMapper();
         try (SequenceWriter sequenceWriter = mapper.writer(schema).writeValues(writer)) {
-            long totalHits = DataManager.getInstance().getSearchIndex().getHitCount(finalQuery, filterQueries);
+            long totalHits = index.getHitCount(finalQuery, filterQueries);
             int batchSize = 100;
             for (long first = 0; first < totalHits; first += batchSize) {
                 logger.trace("Fetching search hits {}-{} out of {}", first, first + batchSize - 1, totalHits);
                 List<SearchHit> batch =
-                        searchWithAggregation(finalQuery, (int) first, batchSize, sortFields, null, filterQueries, params, searchTerms,
-                                exportFieldNames, Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance);
+                        searchWithAggregation(index, finalQuery, (int) first, batchSize, sortFields, null, filterQueries, params, searchTerms,
+                                exportFieldNames, Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance, null);
                 for (SearchHit hit : batch) {
                     List<String> csvRow = new ArrayList<>(exportFields.size());
                     for (ExportFieldConfiguration field : exportFields) {
@@ -4083,7 +4169,7 @@ public final class SearchHelper {
      * @return Map&lt;String, String&gt;
      */
     public static Map<String, String> getExpandQueryParams(String expandQuery) {
-        return getExpandQueryParams(expandQuery, SolrSearchIndex.MAX_HITS_EXPANDED);
+        return getExpandQueryParams(expandQuery, IndexAccess.MAX_HITS_EXPANDED);
     }
 
     /**

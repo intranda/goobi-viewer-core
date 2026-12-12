@@ -67,6 +67,7 @@ import io.goobi.viewer.model.calendar.CalendarRow;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.controller.DateTools;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
@@ -976,8 +977,8 @@ public class CalendarBean implements Serializable {
                         dayItem.setQuery(query);
                         if (count.getCount() == 1) {
                             try {
-                                SolrDocumentList docs = DataManager.getInstance().getSearchIndex()
-                                        .search(query + SearchHelper.getAllSuffixes(),
+                                SolrDocumentList docs = IndexAccess.filtered()
+                                        .search(query + SearchHelper.getScopeSuffixes(false, true, true),
                                                 Arrays.asList(SolrConstants.PI_TOPSTRUCT, SolrConstants.THUMBPAGENO, SolrConstants.LOGID,
                                                         SolrConstants.DOCSTRCT, SolrConstants.MIMETYPE, SolrConstants.ISWORK,
                                                         SolrConstants.ISANCHOR, SolrConstants.DOCTYPE, SolrConstants.ORDER,

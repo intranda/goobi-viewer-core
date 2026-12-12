@@ -76,6 +76,9 @@ public final class IndexAccess {
     /** Maximum number of rows for queries that return all hits; same as {@link SolrSearchIndex#MAX_HITS}. */
     public static final int MAX_HITS = SolrSearchIndex.MAX_HITS;
 
+    /** Maximum number of expanded child hits per main hit; same as {@link SolrSearchIndex#MAX_HITS_EXPANDED}. */
+    public static final int MAX_HITS_EXPANDED = SolrSearchIndex.MAX_HITS_EXPANDED;
+
     private final List<String> accessFilterQueries;
     private final UnrestrictedUse unrestrictedUse;
 

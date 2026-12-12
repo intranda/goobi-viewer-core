@@ -69,6 +69,7 @@ import io.goobi.viewer.model.termbrowsing.BrowsingMenuFieldConfig;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
 import jakarta.servlet.http.HttpServletRequest;
@@ -220,8 +221,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
             if (collections.keySet().stream().noneMatch(c -> c.startsWith(name + "."))) {
                 continue;
             }
-            long expected = DataManager.getInstance()
-                    .getSearchIndex()
+            long expected = IndexAccess.filtered()
                     .getHitCount(query + " +(" + facetField + ":\"" + name + "\" " + facetField + ":"
                             + ClientUtils.escapeQueryChars(name + ".") + "*)");
             assertEquals(expected, collections.get(name).getCount().longValue(), "Wrong count for collection " + name);
@@ -1466,9 +1466,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
 
         String query = "DOCSTRCT:monograph AND MD_YEARPUBLISH:18*";
         Map<String, String> expectedLabels = new HashMap<>();
-        for (SolrDocument doc : DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, Arrays.asList(SolrConstants.PI, SolrConstants.LABEL))) {
+        for (SolrDocument doc : IndexAccess.filtered().search(query, Arrays.asList(SolrConstants.PI, SolrConstants.LABEL))) {
             expectedLabels.put((String) doc.getFieldValue(SolrConstants.PI), (String) doc.getFieldValue(SolrConstants.LABEL));
         }
         Assertions.assertFalse(expectedLabels.isEmpty(), "test index must contain monographs published in the 19th century");
