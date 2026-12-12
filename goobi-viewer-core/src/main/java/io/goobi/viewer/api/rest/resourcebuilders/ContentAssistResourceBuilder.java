@@ -51,13 +51,14 @@ public class ContentAssistResourceBuilder {
      * @throws IllegalRequestException if the solrField doesn't exist in the index
      * @throws IndexUnreachableException If an error occurred communicating with the SOLR index
      * @should list collections matching the prefix
+     * @should not offer collection that contains only inaccessible works
      */
 
     public List<String> getCollections(String solrField, final String inputString)
             throws IllegalRequestException, IndexUnreachableException, ContentNotFoundException {
         String query = "DOCTYPE:DOCSTRCT AND (ISANCHOR:true OR ISWORK:true)";
         try {
-            List<String> facets = SearchHelper.getFacetValues(query, solrField, "-".equals(inputString) ? "" : inputString, 0, null);
+            List<String> facets = SearchHelper.getFacetValues(query, solrField, "-".equals(inputString) ? "" : inputString, 1, null);
             List<String> collections = new ArrayList<>();
             CmsCollectionsBean bean = BeanUtils.getCMSCollectionsBean();
             if (bean != null) {
