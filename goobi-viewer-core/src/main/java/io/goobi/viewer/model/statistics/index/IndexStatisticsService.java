@@ -70,8 +70,9 @@ public class IndexStatisticsService {
 
     private final Supplier<IndexAccess> indexAccess;
 
-    // Each method caches per filter (and additionally per locale or per (days, dataPoints) configuration). Separator
-    // between key components is a literal space because BCP-47 language tags never contain whitespace, so the
+    // Each method caches per access condition and filter (and additionally per locale or per (days, dataPoints) configuration).
+    // The access condition comes first with its length (see accessKey), so it cannot run into the other components. Separator
+    // between the other key components is a literal space because BCP-47 language tags never contain whitespace, so the
     // composition is unambiguous and stays human-readable in log output.
     private final Map<String, CachedSnapshot<List<PublicationTypeStatistic>>> publicationTypesCachePerLocale = new ConcurrentHashMap<>();
     private final Map<String, CachedTrend> importTrendCache = new ConcurrentHashMap<>();
@@ -107,6 +108,18 @@ public class IndexStatisticsService {
         return (filter != null && !filter.isBlank()) ? " +(" + filter + ")" : "";
     }
 
+    /**
+     * Returns the cache-key prefix for the access condition of the given index access. The length prefix keeps the composition
+     * unambiguous although the condition may contain spaces.
+     */
+    private static String accessKey(IndexAccess index) {
+        String condition = index.accessFilterQuery();
+        if (condition == null) {
+            condition = "";
+        }
+        return condition.length() + ":" + condition + " ";
+    }
+
     /** Canonical cache-key fragment for a filter. Treats null and blank as the same "no filter" slot. */
     private static String cacheKey(String filter) {
         return (filter != null && !filter.isBlank()) ? filter : "";
@@ -130,12 +143,12 @@ public class IndexStatisticsService {
     public List<PublicationTypeStatistic> getPublicationTypes(Locale locale, String filter) throws StatisticsUnavailableException {
         // Key composition: BCP-47 language tag (or "") plus a space plus the canonical filter slot. Whitespace is
         // never part of a language tag, so the two halves are always cleanly separable.
-        String key = (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
         CachedSnapshot<List<PublicationTypeStatistic>> snap = publicationTypesCachePerLocale.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
-        IndexAccess index = indexAccess.get();
         try {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
@@ -184,13 +197,14 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public List<ImportTrendBucket> getImportTrend(int days, int dataPoints, String filter) throws StatisticsUnavailableException {
-        String key = cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + cacheKey(filter);
         CachedTrend snap = importTrendCache.get(key);
         if (snap != null && snap.matches(days, dataPoints) && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
         try {
-            List<ImportTrendBucket> out = computeImportTrend(indexAccess.get(), days, dataPoints, filter);
+            List<ImportTrendBucket> out = computeImportTrend(index, days, dataPoints, filter);
             importTrendCache.put(key, new CachedTrend(days, dataPoints, out, System.currentTimeMillis()));
             return out;
         } catch (PresentationException | IndexUnreachableException e) {
@@ -259,12 +273,12 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public ImportSummary getImportSummary(String filter) throws StatisticsUnavailableException {
-        String key = cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + cacheKey(filter);
         CachedSnapshot<ImportSummary> snap = importSummaryCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
-        IndexAccess index = indexAccess.get();
         try {
             long pages = index.getHitCount(
                     "+" + SolrConstants.DOCTYPE + ":" + DocType.PAGE.name()
@@ -302,12 +316,12 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public List<PublicationCenturyStatistic> getPublicationCenturies(String filter) throws StatisticsUnavailableException {
-        String key = cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + cacheKey(filter);
         CachedSnapshot<List<PublicationCenturyStatistic>> snap = publicationCenturiesCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
-        IndexAccess index = indexAccess.get();
         try {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
@@ -365,12 +379,12 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public List<LanguageStatistic> getLanguages(Locale locale, String filter) throws StatisticsUnavailableException {
-        String key = (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
         CachedSnapshot<List<LanguageStatistic>> snap = languagesCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
-        IndexAccess index = indexAccess.get();
         try {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
@@ -420,14 +434,15 @@ public class IndexStatisticsService {
      * @should use separate cache slot per size
      * @should throw StatisticsUnavailableException on solr error if no cache
      * @should count accessible works
+     * @should not share results between access filters
      */
     public List<CollectionStatistic> getTopCollections(int size, Locale locale, String filter) throws StatisticsUnavailableException {
-        String key = size + " " + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + size + " " + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
         CachedSnapshot<List<CollectionStatistic>> snap = topCollectionsCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
-        IndexAccess index = indexAccess.get();
         try {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
