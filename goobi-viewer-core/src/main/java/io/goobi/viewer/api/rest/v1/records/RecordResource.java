@@ -61,6 +61,7 @@ import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.Document;
@@ -655,6 +656,7 @@ public class RecordResource {
      * @param language language code for the tag names; null resolves to the current locale
      * @should return index with page count
      * @should return 404 for unknown record
+     * @should return 404 if record may not be listed
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_LAYOUT_TAGS_INDEX)
@@ -671,7 +673,12 @@ public class RecordResource {
     public LayoutTagIndex getLayoutTagIndex(
             @Parameter(description = "Language of the returned tag names (optional)") @QueryParam("lang") String language)
             throws PresentationException, IndexUnreachableException, DAOException, ContentNotFoundException {
-        StructElement se = getStructElement(pi);
+        // A record the request may not list is answered like an unknown one
+        SolrDocument doc = IndexAccess.filtered(servletRequest).getFirstDoc("+" + SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(pi), null);
+        if (doc == null) {
+            throw new ContentNotFoundException("No record found for PI: " + pi);
+        }
+        StructElement se = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
         Locale locale = StringUtils.isNotBlank(language) ? Locale.forLanguageTag(language) : null;
         return new LayoutTagIndexBuilder(DataManager.getInstance().getConfiguration(), locale).getLayoutTagIndex(se, servletRequest);
     }
