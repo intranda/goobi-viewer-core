@@ -1,3 +1,0 @@
-# Source files (relative to src/main/java) that still access the search index directly via getSearchIndex() or SolrSearchIndex.
-# New code uses io.goobi.viewer.solr.access.IndexAccess instead. The test must find exactly these files, so remove an entry
-# as soon as its file is migrated. This list may only shrink.
