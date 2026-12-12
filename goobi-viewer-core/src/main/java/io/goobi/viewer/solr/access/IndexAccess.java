@@ -73,6 +73,9 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 public final class IndexAccess {
 
+    /** Maximum number of rows for queries that return all hits; same as {@link SolrSearchIndex#MAX_HITS}. */
+    public static final int MAX_HITS = SolrSearchIndex.MAX_HITS;
+
     private final List<String> accessFilterQueries;
     private final UnrestrictedUse unrestrictedUse;
 
@@ -100,6 +103,7 @@ public final class IndexAccess {
      * @should add no filter query for superuser
      * @should add no filter query for localhost with full access
      * @should reject maintenance calls
+     * @should pass access filter to every query method
      */
     public static IndexAccess filtered(HttpServletRequest request) {
         return filtered(request, IPrivilegeHolder.PRIV_LIST);

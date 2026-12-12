@@ -103,7 +103,9 @@ class PpnResolverIT extends AbstractDatabaseAndSolrEnabledTest {
 
         SolrSearchIndex originalIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex indexSpy = Mockito.spy(originalIndex);
-        Mockito.doReturn(hits).when(indexSpy).search(ArgumentMatchers.startsWith("+" + SolrConstants.PI + ":\"TRACE_PI\""));
+        Mockito.doReturn(hits)
+                .when(indexSpy)
+                .search(ArgumentMatchers.startsWith("+" + SolrConstants.PI + ":\"TRACE_PI\""), ArgumentMatchers.isNull(), ArgumentMatchers.any());
         DataManager.getInstance().injectSearchIndex(indexSpy);
         try {
             MockHttpServletRequest request = new MockHttpServletRequest();

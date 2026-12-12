@@ -59,6 +59,8 @@ import io.goobi.viewer.model.sitemap.SitemapBuilder;
 import io.goobi.viewer.model.statistics.usage.StatisticsIndexTask;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -215,7 +217,8 @@ public class TaskManager {
                             .filter(ToolsRequestParameters.class::isInstance)
                             .map(p -> (ToolsRequestParameters) p)
                             .orElse(null);
-                    DataManager.getInstance().getSearchIndex().updateDataRepositoryNames(params.getPi(), params.getDataRepositoryName());
+                    IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
+                            .updateDataRepositoryNames(params.getPi(), params.getDataRepositoryName());
                     // Reset access condition and view limit for record
                     DataManager.getInstance().getRecordLockManager().emptyCacheForRecord(params.getPi());
                 };

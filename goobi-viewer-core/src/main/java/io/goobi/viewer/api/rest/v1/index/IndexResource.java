@@ -85,8 +85,9 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -210,10 +211,10 @@ public class IndexResource {
         }
 
         String finalQuery =
-                new StringBuilder().append(useQuery).append(SearchHelper.getAllSuffixes(servletRequest, true, true)).toString();
+                new StringBuilder().append(useQuery).append(SearchHelper.getScopeSuffixes(false, true, true)).toString();
         long count;
         try {
-            count = DataManager.getInstance().getSearchIndex().search(finalQuery, 0, 0, null, null, null).getResults().getNumFound();
+            count = IndexAccess.filtered(servletRequest).search(finalQuery, 0, 0, null, null, null).getResults().getNumFound();
         } catch (PresentationException e) {
             // Invalid query syntax (e.g. bare ")" or unknown field) causes Solr to reject the request.
             if (SolrTools.isQuerySyntaxError(e)) {
@@ -340,8 +341,7 @@ public class IndexResource {
                 paramMap = SearchHelper.getExpandQueryParams(params.getQuery());
             }
             QueryResponse response =
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.filtered(servletRequest)
                             .search(query, params.getOffset(), count, sortFieldList, facetFields, fieldList, null, paramMap);
 
             JSONObject object = new JSONObject();
@@ -471,22 +471,19 @@ public class IndexResource {
                 StringTools.unescapeCriticalUrlChracters(
                         org.apache.commons.lang3.StringUtils.isBlank(filterQuery) ? "*:*" : filterQuery));
 
-        // Exclude polygon docs (otherwise the heatmap saturates) and enforce the access-condition
-        // suffix as a *filter query*. Applying these as a filter rather than concatenating them
-        // into the main query means the constraint holds even when mainQuery is a "{!join ...}".
-        // Concatenating the suffix into the main query instead would let a join query bypass it
-        // entirely and read across access conditions without authentication.
+        // Exclude polygon docs (otherwise the heatmap saturates) and apply the scope suffixes as a
+        // *filter query*. The access condition is a separate filter query added by IndexAccess, so
+        // both constraints hold even when mainQuery is a "{!join ...}".
         // Any user facetQuery is ANDed in as a further filter clause; getHeatMap() runs
         // cleanUpQuery over the whole filter string.
         StringBuilder resultFilter = new StringBuilder()
                 .append("+(*:* -MD_GEOJSON_POLYGON:* -MD_GPS_POLYGON:*)")
-                .append(SearchHelper.getAllSuffixes(servletRequest, true, true));
+                .append(SearchHelper.getScopeSuffixes(false, true, true));
         if (org.apache.commons.lang3.StringUtils.isNotBlank(facetQuery)) {
             resultFilter.append(" +(").append(facetQuery).append(')');
         }
         try {
-            return DataManager.getInstance()
-                    .getSearchIndex()
+            return IndexAccess.filtered(servletRequest)
                     .getHeatMap(solrField, wktRegion, mainQuery, resultFilter.toString(), gridLevel);
         } catch (IllegalArgumentException e) {
             // HeatmapFacetMap.setGridLevel() throws IllegalArgumentException for out-of-range values
@@ -798,7 +795,7 @@ public class IndexResource {
      * @should create list correctly
      */
     static List<SolrFieldInfo> collectFieldInfo() throws IndexUnreachableException {
-        List<String> fieldNames = DataManager.getInstance().getSearchIndex().getAllFieldNames();
+        List<String> fieldNames = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames();
         if (fieldNames == null) {
             return Collections.emptyList();
         }

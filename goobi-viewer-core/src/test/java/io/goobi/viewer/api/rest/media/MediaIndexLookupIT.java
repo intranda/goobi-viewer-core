@@ -43,10 +43,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 class MediaIndexLookupIT extends AbstractSolrEnabledTest {
 
@@ -61,7 +61,7 @@ class MediaIndexLookupIT extends AbstractSolrEnabledTest {
     @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
-        lookup = new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        lookup = new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP));
     }
 
     static Stream<String> openPageNames() {
@@ -364,7 +364,7 @@ class MediaIndexLookupIT extends AbstractSolrEnabledTest {
         SolrDocumentList hits = new SolrDocumentList();
         hits.add(doc);
         hits.setNumFound(MediaIndexLookup.MAX_HITS + 1L);
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.searchWithLocalParams(any(SolrQuery.class))).thenReturn(hits);
         MediaIndexLookup mockedLookup = new MediaIndexLookup(index);
 
@@ -486,7 +486,7 @@ class MediaIndexLookupIT extends AbstractSolrEnabledTest {
         SolrDocumentList hits = new SolrDocumentList();
         hits.add(doc);
         hits.setNumFound(MediaIndexLookup.RECORD_FILES_MAX_HITS + 1L);
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.searchWithLocalParams(any(SolrQuery.class))).thenReturn(hits);
         MediaIndexLookup mockedLookup = new MediaIndexLookup(index);
 

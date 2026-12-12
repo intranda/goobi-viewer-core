@@ -66,6 +66,8 @@ import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -85,7 +87,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
         DataManager.getInstance().injectConfiguration(config);
         decider = new MediaAccessDecider();
-        lookup = new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        lookup = new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP));
         resolver = new MediaFileResolver(lookup, decider);
     }
 

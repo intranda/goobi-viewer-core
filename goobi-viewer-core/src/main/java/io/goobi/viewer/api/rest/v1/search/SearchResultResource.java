@@ -78,6 +78,7 @@ import io.goobi.viewer.model.search.SearchFacets;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -284,10 +285,9 @@ public class SearchResultResource {
             throws PresentationException, IndexUnreachableException, DAOException {
         String currentQuery = SearchHelper.prepareQuery(query);
         String listQuery = SearchHelper.buildFinalQuery(currentQuery, true, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        String downloadQuery = addDownloadMetadataFilter(listQuery);
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        if (DataManager.getInstance().getSearchIndex().getHitCount(downloadQuery, filterQueries) == 0
-                && DataManager.getInstance().getSearchIndex().getHitCount(listQuery, filterQueries) > 0) {
+        if (downloadableIndex().getHitCount(listQuery, filterQueries) == 0
+                && IndexAccess.filtered(servletRequest).getHitCount(listQuery, filterQueries) > 0) {
             return errorResponse(Status.FORBIDDEN, "You are not permitted to download metadata for the matching record(s)");
         }
         return null;
@@ -442,10 +442,15 @@ public class SearchResultResource {
         String currentQuery = SearchHelper.prepareQuery(query);
         // Pass the servlet request so the access-condition filter suffix is resolved from the caller's session.
         String finalQuery = SearchHelper.buildFinalQuery(currentQuery, true, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        finalQuery = addDownloadMetadataFilter(finalQuery);
 
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        return DataManager.getInstance().getSearchIndex().search(finalQuery, 0, rows, null, null, null, null, filterQueries, null)
-                .getResults();
+        return downloadableIndex().search(finalQuery, 0, rows, null, null, null, null, filterQueries, null).getResults();
+    }
+
+    /**
+     * Returns the index access filtered to records the caller may both list and download as metadata, as exports are metadata downloads.
+     */
+    private IndexAccess downloadableIndex() {
+        return IndexAccess.filtered(servletRequest, IPrivilegeHolder.PRIV_LIST, IPrivilegeHolder.PRIV_DOWNLOAD_METADATA);
     }
 }

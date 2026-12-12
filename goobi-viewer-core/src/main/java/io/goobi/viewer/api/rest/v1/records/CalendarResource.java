@@ -43,12 +43,12 @@ import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.faces.validators.PIValidator;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -75,6 +75,7 @@ public class CalendarResource {
     private static final Logger logger = LogManager.getLogger(CalendarResource.class);
 
     private final String pi;
+    private final HttpServletRequest request;
 
     public CalendarResource(@Context HttpServletRequest request,
             @Parameter(description = "Persistent identifier of the record",
@@ -84,6 +85,7 @@ public class CalendarResource {
             throw new BadRequestException("Invalid record identifier: " + pi);
         }
         this.pi = pi;
+        this.request = request;
         request.setAttribute(FilterTools.ATTRIBUTE_PI, pi);
     }
 
@@ -97,6 +99,8 @@ public class CalendarResource {
      * @should return all issues for given anchor pi and year
      * @should return all issues for given group pi and year
      * @should return 404 if pi not found
+     * @should omit inaccessible issues anonymously
+     * @should return 404 if record may not be listed
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_CALENDAR_YEAR_REGEX)
@@ -116,9 +120,8 @@ public class CalendarResource {
             throws PresentationException, IndexUnreachableException {
         logger.trace("getCalendarEntries: {}/{}", pi, year);
 
-        // Look up the PI document to determine whether it is an anchor or group
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        // Look up the PI document to determine whether it is an anchor or group; a record the request may not list is answered like an unknown one
+        SolrDocument doc = IndexAccess.filtered(request)
                 .getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + "\"",
                         List.of(SolrConstants.ISANCHOR, SolrConstants.DOCTYPE, SolrConstants.GROUPTYPE));
         if (doc == null) {
@@ -147,7 +150,7 @@ public class CalendarResource {
                 SolrConstants.LOGID,
                 SolrConstants.LABEL);
 
-        SolrDocumentList results = DataManager.getInstance().getSearchIndex().search(query, fieldList);
+        SolrDocumentList results = IndexAccess.filtered(request).search(query, fieldList);
         logger.trace("Found {} issues.", results.size());
 
         JSONArray jsonArray = new JSONArray();
@@ -177,6 +180,7 @@ public class CalendarResource {
      * @throws IndexUnreachableException if any.
      * @should return sorted year-month list
      * @should return 404 if pi not found
+     * @should return 404 if record may not be listed
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_CALENDAR_MONTHS)
@@ -193,8 +197,8 @@ public class CalendarResource {
     public Response getAvailableMonths() throws PresentationException, IndexUnreachableException {
         logger.trace("getAvailableMonths: {}", pi);
 
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        // A record the request may not list is answered like an unknown one
+        SolrDocument doc = IndexAccess.filtered(request)
                 .getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + "\"",
                         List.of(SolrConstants.ISANCHOR, SolrConstants.DOCTYPE, SolrConstants.GROUPTYPE));
         if (doc == null) {
@@ -211,8 +215,7 @@ public class CalendarResource {
         }
         String query = "+" + piField + ":\"" + pi + "\" +" + SolrConstants.CALENDAR_DAY + ":*";
 
-        QueryResponse qr = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse qr = IndexAccess.filtered(request)
                 .searchFacetsAndStatistics(query, null, List.of(SolrConstants.CALENDAR_MONTH), 1, false);
 
         JSONArray months = new JSONArray();

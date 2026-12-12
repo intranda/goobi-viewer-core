@@ -77,7 +77,8 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
     void getWebarchiveJson_shouldReturnLocalReplayJsonWhenLocalArchiveDocsExist() throws Exception {
         SolrDocumentList localDocs = new SolrDocumentList();
         localDocs.add(new SolrDocument(Map.of(SolrConstants.FILENAME, "test.wacz")));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(localDocs);
 
         try (Response response = target(webarchiveJsonUrl(PI)).request().accept(MediaType.APPLICATION_JSON).get()) {
@@ -99,9 +100,11 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
         // resource is now guarded by @AccessRightsBinding(PRIV_VIEW_IMAGES), a non-existent PI would be rejected with
         // 403 by the access filter before the method runs; using an accessible PI lets the request pass the filter so
         // the method's own "no docs found" 404 branch is actually exercised.
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(new SolrDocumentList());
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(new SolrDocumentList());
 
         try (Response response = target(webarchiveJsonUrl(PI)).request().accept(MediaType.APPLICATION_JSON).get()) {
@@ -118,7 +121,8 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER,
                 List.of("https://example.org/archive/site1.wacz", "https://example.org/archive/site2.wacz"))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(fallbackDocs);
 
         try (Response response = target(webarchiveJsonUrl(PI)).request().accept(MediaType.APPLICATION_JSON).get()) {
@@ -142,7 +146,8 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(
                 Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER, List.of("https://example.org/archive/site1.wacz"))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(fallbackDocs);
 
         try (Response response = target(webarchiveJsonUrl(PI)).request().accept(MediaType.APPLICATION_JSON).get()) {
@@ -163,7 +168,8 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
         String jsonUrl = "https://example.org/manifest/index.json";
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER, List.of(jsonUrl))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(fallbackDocs);
 
         try (Response response = target(webarchiveJsonUrl(PI))
@@ -187,7 +193,8 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
                 "https://archive.example.org/replay?source=" + java.net.URLEncoder.encode(actualJsonUrl, java.nio.charset.StandardCharsets.UTF_8);
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER, List.of(rawIdentifier))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(fallbackDocs);
 
         try (Response response = target(webarchiveJsonUrl(PI))
@@ -209,7 +216,8 @@ class RecordWebArchiveResourceApiIT extends AbstractRestApiTest {
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(
                 Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER, List.of("http://exa mple.org/broken"))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.any()))
                 .thenReturn(fallbackDocs);
 
         try (Response response = target(webarchiveJsonUrl(PI)).request().accept(MediaType.APPLICATION_JSON).get()) {

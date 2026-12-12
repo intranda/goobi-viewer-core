@@ -129,6 +129,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -1104,7 +1106,7 @@ public class RecordResource {
                 @Override
                 public void run() {
                     try {
-                        if (DataManager.getInstance().getSearchIndex().getHitCount(SolrConstants.PI_PARENT + ":" + pi) > 0) {
+                        if (IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).getHitCount(SolrConstants.PI_PARENT + ":" + pi) > 0) {
                             ret.put(JsonTools.KEY_STATUS, HttpServletResponse.SC_FORBIDDEN);
                             ret.put(JsonTools.KEY_MESSAGE, ViewerResourceBundle.getTranslation("deleteRecord_failure_volumes_present", null));
                         }
@@ -1189,8 +1191,7 @@ public class RecordResource {
         String query = "+" + SolrConstants.PI + ":\"" + pi + "\"";
         logger.trace(query);
         SolrDocumentList docs =
-                DataManager.getInstance()
-                        .getSearchIndex()
+                IndexAccess.filtered(servletRequest)
                         .search(SearchHelper.buildFinalQuery(query, false, servletRequest, null), config.getFieldNames());
         logger.trace("{} hits.", docs.size());
         if (docs.isEmpty()) {
@@ -1268,7 +1269,8 @@ public class RecordResource {
      */
     private static StructElement getStructElement(String pi) throws PresentationException, IndexUnreachableException, ContentNotFoundException {
         // logger.trace("getStructElement: {}", pi); //NOSONAR Debug
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc("PI:" + pi, null);
+        // Each endpoint checks access with its own privilege (access binding or resource builder)
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc("PI:" + pi, null);
         // Guard against missing records: getFirstDoc() returns null when no document matches.
         // Without this check the subsequent field access would throw a NullPointerException
         // and surface as an unhandled HTTP 500.

@@ -48,13 +48,13 @@ import io.goobi.viewer.managedbeans.SearchBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.metadata.MetadataContainer;
-import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -474,7 +474,7 @@ public class IdentifierResolver extends HttpServlet {
      * @param fieldValue value to match in the given field
      * @param moreFields additional field names indexed by position number
      * @param moreValues additional field values indexed by position number
-     * @param request current HTTP request used to append access suffixes
+     * @param request current HTTP request whose access condition filters the result
      * @return {@link SolrDocumentList}
      * @throws PresentationException
      * @throws IndexUnreachableException
@@ -502,12 +502,11 @@ public class IdentifierResolver extends HttpServlet {
             }
         }
 
-        sbQuery.append(SearchHelper.getAllSuffixes(request, false, false));
         String query = StringTools.stripPatternBreakingChars(sbQuery.toString());
         logger.trace("query: {}", query); //NOSONAR Debug
 
         // 3. evaluate the search
-        return DataManager.getInstance().getSearchIndex().search(query);
+        return IndexAccess.filtered(request).search(query);
     }
 
     /**

@@ -70,6 +70,8 @@ import io.goobi.viewer.model.log.LogMessage;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -197,7 +199,8 @@ public class CampaignItemResource {
             List<String> allMetadataFields =
                     campaign.getQuestions().stream().flatMap(q -> q.getMetadataFields().stream()).distinct().collect(Collectors.toList());
             String query = SolrConstants.PI + ":" + pi;
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, allMetadataFields);
+            // CrowdsourcingCampaignFilter admits only users who may take part in the campaign
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, allMetadataFields);
             if (doc == null) {
                 throw new ContentNotFoundException("Record not found: " + pi);
             }

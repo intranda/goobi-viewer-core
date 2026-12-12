@@ -754,7 +754,33 @@ public final class SearchHelper {
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addArchiveFilterSuffix, boolean addStaticQuerySuffix,
             boolean addCollectionBlacklistSuffix, String privilege) {
-        StringBuilder sbSuffix = new StringBuilder("");
+        StringBuilder sbSuffix = new StringBuilder(getScopeSuffixes(addArchiveFilterSuffix, addStaticQuerySuffix, addCollectionBlacklistSuffix));
+        String filterQuerySuffix = getFilterQuerySuffix(request, privilege);
+        // logger.trace("filterQuerySuffix: {}", filterQuerySuffix); //NOSONAR Debug
+        if (filterQuerySuffix != null) {
+            sbSuffix.append(filterQuerySuffix);
+        }
+
+        return sbSuffix.toString();
+    }
+
+    /**
+     * Returns the suffixes that limit the scope of a search, without the access condition of the caller.
+     *
+     * <p>Meant for queries sent through {@code IndexAccess.filtered()}, which adds the access condition itself.
+     *
+     * @param addArchiveFilterSuffix if true, append a filter excluding archive documents
+     * @param addStaticQuerySuffix if true, append the configured static query suffix
+     * @param addCollectionBlacklistSuffix if true, append collection blacklist filter
+     * @return Generated Solr query suffix; empty if nothing is requested or configured
+     * @should add archive filter suffix
+     * @should add static suffix
+     * @should add collection blacklist suffix
+     * @should not add access condition
+     * @should return empty string if nothing requested
+     */
+    public static String getScopeSuffixes(boolean addArchiveFilterSuffix, boolean addStaticQuerySuffix, boolean addCollectionBlacklistSuffix) {
+        StringBuilder sbSuffix = new StringBuilder();
         if (addArchiveFilterSuffix) {
             sbSuffix.append(" -").append(SolrConstants.DOCTYPE).append(':').append(DocType.ARCHIVE.toString());
         }
@@ -767,11 +793,6 @@ public final class SearchHelper {
         }
         if (addCollectionBlacklistSuffix) {
             sbSuffix.append(getCollectionBlacklistFilterSuffix(SolrConstants.DC));
-        }
-        String filterQuerySuffix = getFilterQuerySuffix(request, privilege);
-        // logger.trace("filterQuerySuffix: {}", filterQuerySuffix); //NOSONAR Debug
-        if (filterQuerySuffix != null) {
-            sbSuffix.append(filterQuerySuffix);
         }
 
         return sbSuffix.toString();

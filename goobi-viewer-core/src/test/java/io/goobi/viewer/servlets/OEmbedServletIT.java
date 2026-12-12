@@ -21,6 +21,8 @@
  */
 package io.goobi.viewer.servlets;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -30,12 +32,12 @@ import io.goobi.viewer.servlets.oembed.OEmbedRecord;
 class OEmbedServletIT extends AbstractSolrEnabledTest {
 
     /**
-     * @see OEmbedServlet#parseUrl(String)
+     * @see OEmbedServlet#parseUrl(String, HttpServletRequest)
      * @verifies parse url with page number correctly
      */
     @Test
     void parseUrl_shouldParseUrlWithPageNumberCorrectly() throws Exception {
-        OEmbedRecord rec = OEmbedServlet.parseUrl("/image/PPN517154005/2/");
+        OEmbedRecord rec = OEmbedServlet.parseUrl("/image/PPN517154005/2/", null);
         Assertions.assertNotNull(rec);
         Assertions.assertNotNull(rec.getPhysicalElement());
         Assertions.assertEquals("PPN517154005", rec.getPhysicalElement().getPi());
@@ -44,32 +46,32 @@ class OEmbedServletIT extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see OEmbedServlet#parseUrl(String)
+     * @see OEmbedServlet#parseUrl(String, HttpServletRequest)
      * @verifies parse url without page number correctly
      */
     @Test
     void parseUrl_shouldParseUrlWithoutPageNumberCorrectly() throws Exception {
-        OEmbedRecord rec = OEmbedServlet.parseUrl("/image/PPN517154005/");
+        OEmbedRecord rec = OEmbedServlet.parseUrl("/image/PPN517154005/", null);
         Assertions.assertNotNull(rec);
         Assertions.assertNotNull(rec.getPhysicalElement());
         Assertions.assertEquals(1, rec.getPhysicalElement().getOrder());
     }
 
     /**
-     * @see OEmbedServlet#parseUrl(String)
+     * @see OEmbedServlet#parseUrl(String, HttpServletRequest)
      * @verifies return null if url contains no pi
      */
     @Test
     void parseUrl_shouldReturnNullIfUrlContainsNoPi() throws Exception {
-        Assertions.assertNull(OEmbedServlet.parseUrl("/image/"));
+        Assertions.assertNull(OEmbedServlet.parseUrl("/image/", null));
     }
 
     /**
-     * @see OEmbedServlet#parseUrl(String)
+     * @see OEmbedServlet#parseUrl(String, HttpServletRequest)
      * @verifies return null if page number is not an integer
      */
     @Test
     void parseUrl_shouldReturnNullIfPageNumberIsNotAnInteger() throws Exception {
-        Assertions.assertNull(OEmbedServlet.parseUrl("/image/PPN517154005/DC:some.collection/"));
+        Assertions.assertNull(OEmbedServlet.parseUrl("/image/PPN517154005/DC:some.collection/", null));
     }
 }

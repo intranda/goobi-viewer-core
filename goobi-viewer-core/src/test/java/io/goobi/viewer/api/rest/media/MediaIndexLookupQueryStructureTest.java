@@ -49,7 +49,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Pins the structure of the Solr requests built by {@link MediaIndexLookup} without a running Solr.
@@ -64,12 +64,12 @@ class MediaIndexLookupQueryStructureTest {
     /** Numbered parameters that carry the path form <code>&lt;folder&gt;/&lt;pi&gt;/&lt;name&gt;</code> of a client requested file. */
     private static final Pattern PATH_VALUE_PARAM = Pattern.compile("a?pfv\\d+");
 
-    private SolrSearchIndex index;
+    private IndexAccess index;
     private MediaIndexLookup lookup;
 
     @BeforeEach
     void setUp() throws Exception {
-        index = mock(SolrSearchIndex.class);
+        index = mock(IndexAccess.class);
         when(index.searchWithLocalParams(ArgumentMatchers.any(SolrQuery.class))).thenReturn(new SolrDocumentList());
         lookup = new MediaIndexLookup(index);
     }

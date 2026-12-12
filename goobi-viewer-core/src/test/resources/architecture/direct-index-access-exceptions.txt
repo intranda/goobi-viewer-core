@@ -1,13 +1,6 @@
 # Source files (relative to src/main/java) that still access the search index directly via getSearchIndex() or SolrSearchIndex.
 # New code uses io.goobi.viewer.solr.access.IndexAccess instead. The test must find exactly these files, so remove an entry
 # as soon as its file is migrated. This list may only shrink.
-io/goobi/viewer/api/rest/RepresentativeImageForward.java
-io/goobi/viewer/api/rest/filters/FilterTools.java
-io/goobi/viewer/api/rest/filters/PdfRequestFilter.java
-io/goobi/viewer/api/rest/media/MediaFileResolutionFilter.java
-io/goobi/viewer/api/rest/media/MediaFileResolver.java
-io/goobi/viewer/api/rest/media/MediaIndexLookup.java
-io/goobi/viewer/api/rest/model/tasks/TaskManager.java
 io/goobi/viewer/api/rest/resourcebuilders/IIIFPresentation2ResourceBuilder.java
 io/goobi/viewer/api/rest/resourcebuilders/LayoutTagBuilder.java
 io/goobi/viewer/api/rest/resourcebuilders/LayoutTagIndexBuilder.java
@@ -15,22 +8,7 @@ io/goobi/viewer/api/rest/resourcebuilders/NERBuilder.java
 io/goobi/viewer/api/rest/resourcebuilders/PodcastFeedResourceBuilder.java
 io/goobi/viewer/api/rest/resourcebuilders/PodloveEpisodeResourceBuilder.java
 io/goobi/viewer/api/rest/resourcebuilders/TextResourceBuilder.java
-io/goobi/viewer/api/rest/v1/annotations/AnnotationResource.java
-io/goobi/viewer/api/rest/v1/cms/CMSSliderResource.java
-io/goobi/viewer/api/rest/v1/crowdsourcing/CampaignItemResource.java
-io/goobi/viewer/api/rest/v1/index/IndexResource.java
-io/goobi/viewer/api/rest/v1/monitoring/MonitoringResource.java
-io/goobi/viewer/api/rest/v1/records/CalendarResource.java
 io/goobi/viewer/api/rest/v1/records/ChangeDiscoveryResource.java
-io/goobi/viewer/api/rest/v1/records/RecordResource.java
-io/goobi/viewer/api/rest/v1/records/RecordSectionResource.java
-io/goobi/viewer/api/rest/v1/records/RecordsListResource.java
-io/goobi/viewer/api/rest/v1/records/media/RecordWebArchiveResource.java
-io/goobi/viewer/api/rest/v1/records/media/ViewerRecordPDFResource.java
-io/goobi/viewer/api/rest/v1/records/media/ViewerSectionPDFResource.java
-io/goobi/viewer/api/rest/v1/search/QuickFilterResource.java
-io/goobi/viewer/api/rest/v1/search/SearchResultResource.java
-io/goobi/viewer/api/rest/v2/auth/AuthorizationFlowResource.java
 io/goobi/viewer/controller/DataFileTools.java
 io/goobi/viewer/controller/GeoCoordinateConverter.java
 io/goobi/viewer/controller/IndexerTools.java
@@ -137,8 +115,3 @@ io/goobi/viewer/model/viewer/pageloader/EagerPageLoader.java
 io/goobi/viewer/model/viewer/pageloader/LeanPageLoader.java
 io/goobi/viewer/model/viewer/record/relatedgroups/RecommendationsResolver.java
 io/goobi/viewer/model/viewer/record/relatedgroups/RelatedGroupsResolver.java
-io/goobi/viewer/servlets/DFGViewerImage.java
-io/goobi/viewer/servlets/IdentifierResolver.java
-io/goobi/viewer/servlets/MetsResolver.java
-io/goobi/viewer/servlets/OEmbedServlet.java
-io/goobi/viewer/servlets/PpnResolver.java

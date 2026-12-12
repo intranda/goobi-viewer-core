@@ -54,6 +54,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -211,8 +212,7 @@ public class RecordsListResource {
             }
 
             SolrDocumentList docs =
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.filtered(servletRequest)
                             .search(SearchHelper.buildFinalQuery(config.getQuery(), false, servletRequest, null), config.getFieldNames());
             logger.trace("{} hits.", docs.size());
             for (SolrDocument doc : docs) {

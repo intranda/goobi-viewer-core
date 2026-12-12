@@ -54,7 +54,6 @@ import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.resourcebuilders.IIIFPresentation2ResourceBuilder;
 import io.goobi.viewer.api.rest.resourcebuilders.RisResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.faces.validators.LogIdValidator;
 import io.goobi.viewer.faces.validators.PIValidator;
@@ -64,6 +63,8 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -213,8 +214,8 @@ public class RecordSectionResource {
      */
     private static StructElement getStructElement(String pi, String divId)
             throws PresentationException, IndexUnreachableException, ContentNotFoundException {
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        // RisResourceBuilder checks the list privilege for the section
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc("+PI_TOPSTRUCT:" + ClientUtils.escapeQueryChars(pi) + " +DOCTYPE:DOCSTRCT +LOGID:" + ClientUtils.escapeQueryChars(divId),
                         null);
         // Guard against NPE when no matching section is found in the index

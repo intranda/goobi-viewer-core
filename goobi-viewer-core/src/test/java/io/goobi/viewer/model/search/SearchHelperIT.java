@@ -1063,6 +1063,55 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
+     * @verifies add archive filter suffix
+     */
+    @Test
+    void getScopeSuffixes_shouldAddArchiveFilterSuffix() {
+        assertTrue(SearchHelper.getScopeSuffixes(true, false, false).contains(" -DOCTYPE:ARCHIVE"));
+    }
+
+    /**
+     * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
+     * @verifies add static suffix
+     */
+    @Test
+    void getScopeSuffixes_shouldAddStaticSuffix() {
+        assertTrue(SearchHelper.getScopeSuffixes(false, true, false).contains(DataManager.getInstance().getConfiguration().getStaticQuerySuffix()));
+    }
+
+    /**
+     * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
+     * @verifies add collection blacklist suffix
+     */
+    @Test
+    void getScopeSuffixes_shouldAddCollectionBlacklistSuffix() {
+        assertTrue(SearchHelper.getScopeSuffixes(false, false, true)
+                .contains(" -" + SolrConstants.DC + ":collection1 -" + SolrConstants.DC + ":collection2"));
+    }
+
+    /**
+     * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
+     * @verifies not add access condition
+     */
+    @Test
+    void getScopeSuffixes_shouldNotAddAccessCondition() {
+        String suffix = SearchHelper.getScopeSuffixes(true, true, true);
+        Assertions.assertFalse(suffix.contains(SolrConstants.ACCESSCONDITION), suffix);
+        Assertions.assertEquals(suffix + SearchHelper.getFilterQuerySuffix(null, IPrivilegeHolder.PRIV_LIST),
+                SearchHelper.getAllSuffixes(null, true, true, true, IPrivilegeHolder.PRIV_LIST));
+    }
+
+    /**
+     * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
+     * @verifies return empty string if nothing requested
+     */
+    @Test
+    void getScopeSuffixes_shouldReturnEmptyStringIfNothingRequested() {
+        Assertions.assertEquals("", SearchHelper.getScopeSuffixes(false, false, false));
+    }
+
+    /**
      * Regression test for the security fix preventing AccessCondition bypass on sessionless REST calls (e.g. POST /api/v1/index/query without a
      * JSESSIONID cookie). Before the fix getFilterQuerySuffix returned null in this case, which caused getAllSuffixes() to silently skip the
      * AccessCondition filter, leaking protected records.

@@ -79,6 +79,7 @@ import io.goobi.viewer.model.annotation.serialization.SqlAnnotationDeleter;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -222,9 +223,7 @@ public class AnnotationResource {
         }
         // Look up the ALTO filename for this pi/pageNo via Solr
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageNo;
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, 1, null, List.of(SolrConstants.FILENAME_ALTO));
+        SolrDocumentList docs = IndexAccess.filtered(servletRequest).search(query, 1, null, List.of(SolrConstants.FILENAME_ALTO));
         if (docs == null || docs.isEmpty()) {
             throw new ContentNotFoundException("No page found for pi=" + pi + ", pageNo=" + pageNo);
         }
