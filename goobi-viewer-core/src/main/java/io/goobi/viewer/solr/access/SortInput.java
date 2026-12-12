@@ -50,8 +50,11 @@ public final class SortInput {
     /** Seeded random sort field of the index schema. */
     private static final Pattern RANDOM_FIELD = Pattern.compile("random_[0-9]+");
 
-    /** One sort clause from a request: optional "!" for descending, field name, optional direction. */
-    private static final Pattern CLIENT_CLAUSE = Pattern.compile("(!?)([A-Za-z0-9_]+)(?: +([A-Za-z]+))?");
+    /** One sort clause from a request: optional "!" for descending, field name, optional direction; spaces around it are ignored. */
+    private static final Pattern CLIENT_CLAUSE = Pattern.compile(" *(!?)([A-Za-z0-9_]+)(?: +([A-Za-z]+))? *");
+
+    /** One clause of the sort string of the search URL: optional "!" for descending and a field name, nothing else. */
+    private static final Pattern SEARCH_URL_CLAUSE = Pattern.compile("(!?)([A-Za-z_][A-Za-z0-9_]*)");
 
     /** Sort parameter value the index access sends: comma-separated {@code <field> <asc|desc>} clauses. */
     private static final Pattern SORT_PARAM = Pattern.compile("[A-Za-z0-9_]+ (?:asc|desc)(?: *, *[A-Za-z0-9_]+ (?:asc|desc))*");
@@ -93,6 +96,25 @@ public final class SortInput {
     }
 
     /**
+     * Returns the sort fields of the given sort string of the search URL, without checking the fields against the index.
+     *
+     * <p>The search URL carries field names separated by {@code ;}, each optionally prefixed with {@code !} for descending order, e.g.
+     * {@code !SORT_YEARPUBLISH;SORT_TITLE}. A trailing {@code ;} is ignored; spaces, directions and any other character are rejected.
+     *
+     * @param sortString sort string of the search URL; may be null
+     * @return field/direction pairs; empty if sortString is empty
+     * @throws RejectedQueryException if the sort string has another form
+     * @should parse fields with descending prefix
+     * @should reject spaces directions and functions
+     */
+    public static List<StringPair> parseSearchUrlSort(String sortString) {
+        if (StringUtils.isEmpty(sortString)) {
+            return Collections.emptyList();
+        }
+        return clauses(sortString, ";", SEARCH_URL_CLAUSE);
+    }
+
+    /**
      * Returns the field/direction pairs of the given sort string from a request in the form {@link #parse(String)} reads, without checking
      * the fields against the index.
      */
@@ -100,13 +122,21 @@ public final class SortInput {
         if (StringUtils.isBlank(sortString)) {
             return Collections.emptyList();
         }
+        return clauses(sortString, "[;,]", CLIENT_CLAUSE);
+    }
+
+    /**
+     * Returns the field/direction pairs of the given non-empty sort string. Group 1 of the clause pattern is the descending prefix, group 2
+     * the field and an optional group 3 the direction.
+     */
+    private static List<StringPair> clauses(String sortString, String separator, Pattern clausePattern) {
         List<StringPair> ret = new ArrayList<>();
-        for (String clause : sortString.split("[;,]")) {
-            Matcher m = CLIENT_CLAUSE.matcher(clause.trim());
+        for (String clause : sortString.split(separator)) {
+            Matcher m = clausePattern.matcher(clause);
             if (!m.matches()) {
                 throw new RejectedQueryException();
             }
-            String direction = m.group(3) == null ? null : m.group(3).toLowerCase(Locale.ROOT);
+            String direction = m.groupCount() < 3 || m.group(3) == null ? null : m.group(3).toLowerCase(Locale.ROOT);
             if (direction != null && (!m.group(1).isEmpty() || !(ASC.equals(direction) || DESC.equals(direction)))) {
                 throw new RejectedQueryException();
             }

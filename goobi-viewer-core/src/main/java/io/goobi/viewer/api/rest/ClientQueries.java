@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.model.viewer.StringPair;
@@ -57,11 +58,7 @@ public final class ClientQueries {
      * @throws IllegalRequestException if the filter is outside the grammar
      */
     public static String filter(String filter) throws IllegalRequestException {
-        try {
-            return FilterInput.parse(filter);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException(QueryInput.MESSAGE);
-        }
+        return checked(() -> FilterInput.parse(filter));
     }
 
     /**
@@ -72,11 +69,7 @@ public final class ClientQueries {
      * @throws IllegalRequestException if the sort string is malformed or names a field clients may not sort by
      */
     public static List<StringPair> sort(String sortString) throws IllegalRequestException {
-        try {
-            return SortInput.parse(sortString);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException(QueryInput.MESSAGE);
-        }
+        return checked(() -> SortInput.parse(sortString));
     }
 
     /**
@@ -87,11 +80,7 @@ public final class ClientQueries {
      * @throws IllegalRequestException if a field is not allowed
      */
     public static List<StringPair> sortFields(List<StringPair> sortFields) throws IllegalRequestException {
-        try {
-            return SortInput.requireAllowed(sortFields);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException(QueryInput.MESSAGE);
-        }
+        return checked(() -> SortInput.requireAllowed(sortFields));
     }
 
     /**
@@ -105,8 +94,15 @@ public final class ClientQueries {
         if (field == null || field.isBlank()) {
             return;
         }
+        checked(() -> SortInput.requireAllowedField(field));
+    }
+
+    /**
+     * Returns the result of the given check and answers its rejection, an {@link IllegalArgumentException}, as a bad request.
+     */
+    private static <T> T checked(Supplier<T> check) throws IllegalRequestException {
         try {
-            SortInput.requireAllowedField(field);
+            return check.get();
         } catch (IllegalArgumentException e) {
             throw new IllegalRequestException(QueryInput.MESSAGE);
         }

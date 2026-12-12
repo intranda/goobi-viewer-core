@@ -200,6 +200,36 @@ class SortInputTest extends AbstractTest {
     }
 
     /**
+     * @see SortInput#parseSearchUrlSort(String)
+     * @verifies parse fields with descending prefix
+     */
+    @Test
+    void parseSearchUrlSort_shouldParseFieldsWithDescendingPrefix() {
+        List<StringPair> fields = SortInput.parseSearchUrlSort("!SORT_YEARPUBLISH;SORT_NOT_IN_INDEX;");
+        assertEquals(2, fields.size());
+        assertEquals("SORT_YEARPUBLISH", fields.get(0).getOne());
+        assertEquals("desc", fields.get(0).getTwo());
+        assertEquals("SORT_NOT_IN_INDEX", fields.get(1).getOne());
+        assertEquals("asc", fields.get(1).getTwo());
+        assertTrue(SortInput.parseSearchUrlSort(null).isEmpty());
+        assertTrue(SortInput.parseSearchUrlSort("").isEmpty());
+    }
+
+    /**
+     * @see SortInput#parseSearchUrlSort(String)
+     * @verifies reject spaces directions and functions
+     */
+    @Test
+    void parseSearchUrlSort_shouldRejectSpacesDirectionsAndFunctions() {
+        for (String sort : List.of("SORT_TITLE asc", " SORT_TITLE", "SORT_A,SORT_B", "SORT_A;;SORT_B", "!", "!!SORT_TITLE", "-", "1SORT", "   ")) {
+            assertThrows(RejectedQueryException.class, () -> SortInput.parseSearchUrlSort(sort), sort);
+        }
+        for (String sort : FUNCTION_SORTS) {
+            assertThrows(RejectedQueryException.class, () -> SortInput.parseSearchUrlSort(sort), sort);
+        }
+    }
+
+    /**
      * @see SortInput#isAllowed(String,Collection)
      * @verifies accept trusted fields the index does not know
      */

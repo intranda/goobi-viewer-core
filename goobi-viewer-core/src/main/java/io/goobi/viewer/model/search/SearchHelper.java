@@ -110,6 +110,7 @@ import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.AccessFilter;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.SortInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -189,7 +190,6 @@ public final class SearchHelper {
     private static final Random RANDOM = new SecureRandom();
 
     /** One sort field of a sort string: optional "!" for descending, then a Solr field name. */
-    private static final Pattern PATTERN_SORT_FIELD = Pattern.compile("^!?[A-Za-z_][A-Za-z0-9_]*$");
     /** Regex pattern for negations in brackets. */
     private static final Pattern PATTERN_NOT_BRACKETS = Pattern.compile("NOT\\([^()]*\\)");
     /** Regex pattern for negations not followed by brackets. */
@@ -4414,13 +4414,12 @@ public final class SearchHelper {
         if (StringUtils.isEmpty(sortString)) {
             return false;
         }
-        // Same split as parseSortString: a trailing ";" (e.g. grouping field without further sort fields) is allowed
-        for (String field : sortString.split(";")) {
-            if (!PATTERN_SORT_FIELD.matcher(field).matches()) {
-                return false;
-            }
+        try {
+            SortInput.parseSearchUrlSort(sortString);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
-        return true;
     }
 
     /**
@@ -4432,26 +4431,26 @@ public final class SearchHelper {
      * @should parse semicolon-separated sort string into list of sort fields
      */
     public static List<StringPair> parseSortString(String sortString, NavigationHelper navigationHelper) {
-        if (StringUtils.isEmpty(sortString)) {
+        List<StringPair> fields;
+        try {
+            fields = SortInput.parseSearchUrlSort(sortString);
+        } catch (IllegalArgumentException e) {
+            logger.warn("Invalid sort string ignored: {}", sortString.replaceAll("[\n\r]", "_"));
             return Collections.emptyList();
         }
 
         List<StringPair> ret = new ArrayList<>();
-        String[] sortStringSplit = sortString.split(";");
-        if (sortStringSplit.length > 0) {
-            for (String field : sortStringSplit) {
-                ret.add(new StringPair(field.replace("!", ""), field.charAt(0) == '!' ? "desc" : "asc"));
-                String s = field.replaceAll("[\n\r]", "_");
-                logger.trace("Added sort field: {}", s);
-                // add translated sort fields
-                if (navigationHelper != null && field.startsWith(SolrConstants.PREFIX_SORT)) {
-                    Iterable<Locale> locales = navigationHelper::getSupportedLocales;
-                    StreamSupport.stream(locales.spliterator(), false)
-                            .sorted(new LocaleComparator(BeanUtils.getLocale()))
-                            .map(locale -> field + SolrConstants.MIDFIX_LANG + locale.getLanguage().toUpperCase())
-                            .peek(language -> logger.trace("Adding sort field: {}", language))
-                            .forEach(language -> ret.add(new StringPair(language.replace("!", ""), language.charAt(0) == '!' ? "desc" : "asc")));
-                }
+        for (StringPair field : fields) {
+            ret.add(field);
+            logger.trace("Added sort field: {}", field.getOne());
+            // add translated sort fields
+            if (navigationHelper != null && field.getOne().startsWith(SolrConstants.PREFIX_SORT)) {
+                Iterable<Locale> locales = navigationHelper::getSupportedLocales;
+                StreamSupport.stream(locales.spliterator(), false)
+                        .sorted(new LocaleComparator(BeanUtils.getLocale()))
+                        .map(locale -> field.getOne() + SolrConstants.MIDFIX_LANG + locale.getLanguage().toUpperCase())
+                        .peek(language -> logger.trace("Adding sort field: {}", language))
+                        .forEach(language -> ret.add(new StringPair(language, field.getTwo())));
             }
         }
 
