@@ -56,6 +56,7 @@ import io.goobi.viewer.controller.XmlTools;
 import io.goobi.viewer.exceptions.HTTPException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * <p>
@@ -90,9 +91,6 @@ public class SruServlet extends HttpServlet {
     private static final String ATTR_NAME_PRIMARY = "primary";
     private static final String ATTR_VALUE_FALSE = "false";
     private static final String LOG_HTTP_ERROR = "{}: {}";
-
-    /** Solr syntax that is not part of CQL and could change how the query is parsed: local parameters, nested and function queries. */
-    private static final Pattern PATTERN_FORBIDDEN_QUERY_SYNTAX = Pattern.compile("\\{!|_query_|_val_", Pattern.CASE_INSENSITIVE);
 
     /**
      * Answers an SRU request with the records the client may download metadata of.
@@ -411,7 +409,10 @@ public class SruServlet extends HttpServlet {
 
     /**
      * Checks whether the given SRU query is free of Solr syntax that is not part of CQL and could change how Solr parses the query (local
-     * parameters such as <code>{!lucene v=...}</code>, nested queries and function queries).
+     * parameters such as <code>{!lucene v=...}</code>, nested queries and function queries), also in escaped form.
+     *
+     * <p>The check is {@link QueryInput#requireNoLocalParams(String)}, the same as for the other interfaces. Field mapping only replaces CQL
+     * index names, so the query reaches Solr otherwise unchanged.
      *
      * @param query SRU query
      * @return true if the query may be passed to Solr; false otherwise
@@ -420,9 +421,18 @@ public class SruServlet extends HttpServlet {
      * @should return false for nested local parameters
      * @should return false for magic fields
      * @should return true for cql and dc queries
+     * @should return false for escaped forms
      */
     static boolean isQueryAllowed(String query) {
-        return query != null && !PATTERN_FORBIDDEN_QUERY_SYNTAX.matcher(query).find();
+        if (query == null) {
+            return false;
+        }
+        try {
+            QueryInput.requireNoLocalParams(query);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**

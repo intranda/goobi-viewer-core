@@ -217,6 +217,18 @@ class SruServletIT extends AbstractSolrEnabledTest {
 
     /**
      * @see SruServlet#isQueryAllowed(String)
+     * @verifies return false for escaped forms
+     */
+    @Test
+    void isQueryAllowed_shouldReturnFalseForEscapedForms() {
+        Assertions.assertFalse(SruServlet.isQueryAllowed("_quer\\y_:\"{\\!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE\""));
+        Assertions.assertFalse(SruServlet.isQueryAllowed("{\\!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE"));
+        Assertions.assertFalse(SruServlet.isQueryAllowed("\\u005fquery_:\"x\""));
+        Assertions.assertFalse(SruServlet.isQueryAllowed("foo /* comment */"));
+    }
+
+    /**
+     * @see SruServlet#isQueryAllowed(String)
      * @verifies return true for cql and dc queries
      */
     @Test
