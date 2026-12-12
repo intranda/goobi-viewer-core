@@ -137,6 +137,7 @@ public class SearchResultResource {
      * @should export accessible works only
      * @should ignore facet links whose field carries query syntax
      * @should reject local parameters in query
+     * @should export downloadable work found through a section the user may list but not download
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_XML)
@@ -189,6 +190,7 @@ public class SearchResultResource {
      * @should export only works the user may list and download
      * @should export only header row when no listable record matches
      * @should reject local parameters in query
+     * @should export downloadable work found through a section the user may list but not download
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
@@ -294,11 +296,11 @@ public class SearchResultResource {
     private Response denyIfNoDownloadableRecords(String query, String activeFacetString)
             throws PresentationException, IndexUnreachableException, DAOException {
         String currentQuery = SearchHelper.prepareQuery(query);
-        IndexAccess downloadableIndex = downloadableIndex();
-        IndexAccess listIndex = IndexAccess.filtered(servletRequest);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        if (downloadableIndex.getHitCount(exportQuery(downloadableIndex, currentQuery), filterQueries) == 0
-                && listIndex.getHitCount(exportQuery(listIndex, currentQuery), filterQueries) > 0) {
+        String exportQuery = exportQuery(index, currentQuery);
+        if (index.getHitCount(addDownloadMetadataFilter(exportQuery), filterQueries) == 0
+                && index.getHitCount(exportQuery, filterQueries) > 0) {
             return errorResponse(Status.FORBIDDEN, "You are not permitted to download metadata for the matching record(s)");
         }
         return null;
@@ -453,22 +455,17 @@ public class SearchResultResource {
     private SolrDocumentList executeSolrQuery(String query, String activeFacetString, int rows)
             throws PresentationException, IndexUnreachableException, DAOException {
         String currentQuery = SearchHelper.prepareQuery(query);
-        IndexAccess index = downloadableIndex();
+        IndexAccess index = IndexAccess.filtered(servletRequest);
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        return index.search(exportQuery(index, currentQuery), 0, rows, null, null, null, null, filterQueries, null).getResults();
+        String finalQuery = addDownloadMetadataFilter(exportQuery(index, currentQuery));
+        return index.search(finalQuery, 0, rows, null, null, null, null, filterQueries, null).getResults();
     }
 
     /**
-     * Builds the export query with the access condition of the index access that sends it, which applies inside its joins.
+     * Builds the export query: as in the search, its join leads to a work from the documents the requester may list. Exports are metadata
+     * downloads, so callers append {@link #addDownloadMetadataFilter(String)}, which restricts the works themselves.
      */
     private static String exportQuery(IndexAccess index, String currentQuery) {
         return SearchHelper.buildFinalQuery(index, currentQuery, true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-    }
-
-    /**
-     * Returns the index access filtered to records the caller may both list and download as metadata, as exports are metadata downloads.
-     */
-    private IndexAccess downloadableIndex() {
-        return IndexAccess.filtered(servletRequest, IPrivilegeHolder.PRIV_LIST, IPrivilegeHolder.PRIV_DOWNLOAD_METADATA);
     }
 }
