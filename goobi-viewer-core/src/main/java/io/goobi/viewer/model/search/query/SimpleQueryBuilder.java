@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -46,6 +47,9 @@ public final class SimpleQueryBuilder {
 
     private static final Logger logger = LogManager.getLogger(SimpleQueryBuilder.class);
 
+    /** Characters that would otherwise start query syntax (regular expressions, ranges, boosts, operators). */
+    private static final String TERM_SYNTAX_CHARS = "\\/!^~[]\"&|";
+
     public static final String URL_ENCODING = "UTF8";
 
     private SearchFilter searchFilter;
@@ -59,6 +63,17 @@ public final class SimpleQueryBuilder {
         return new Builder();
     }
 
+    /**
+     * Builds the query for the given search input.
+     *
+     * <p>Words are matched as values: characters that would start query syntax are escaped, except the truncation characters * and ?, a
+     * leading minus for negation and phrases in double quotes.
+     *
+     * @param rawInput search input as entered or URL-encoded; may be null
+     * @return query result
+     * @should accept words with slashes and punctuation
+     * @should never build a query the index access rejects
+     */
     public QueryResult build(String rawInput) {
         String normalized = normalizeInput(rawInput);
         if (normalized.isEmpty()) {
@@ -164,11 +179,11 @@ public final class SimpleQueryBuilder {
             if ("||".equals(term) && it.hasNext() && !prepared.isEmpty()) {
                 String prev = prepared.remove(prepared.size() - 1);
                 String next = cleanTerm(it.next());
-                prepared.add(prev + " OR " + next);
-                updateSearchTerms(next);
+                prepared.add(prev + " OR " + withFuzzyToken(escapeTermSyntax(next)));
+                updateSearchTerms(withFuzzyToken(next));
             } else {
-                prepared.add(term);
-                updateSearchTerms(term);
+                prepared.add(withFuzzyToken(escapeTermSyntax(term)));
+                updateSearchTerms(withFuzzyToken(term));
             }
         }
         return prepared;
@@ -179,7 +194,7 @@ public final class SimpleQueryBuilder {
             return "";
         }
 
-        String term = SearchHelper.cleanUpSearchTerm(raw.trim());
+        String term = withoutBraces(SearchHelper.cleanUpSearchTerm(raw.trim()));
         term = term.replace("\\*", "*"); // unescape falsely escaped truncation
 
         if (term.isEmpty()) {
@@ -193,16 +208,46 @@ public final class SimpleQueryBuilder {
             return "";
         }
 
-        if (fuzzySearchEnabled) {
-            String[] wildcards = SearchHelper.getWildcardsTokens(term);
-            term = SearchHelper.addFuzzySearchToken(
-                    wildcards[1],
-                    wildcards[0],
-                    wildcards[2]);
+        if (StringUtils.containsOnly(term, "+-!")) {
+            // A lone operator is not a word
+            return "";
         }
 
         logger.trace("term: {}", term);
         return term;
+    }
+
+    private String withFuzzyToken(String term) {
+        if (!fuzzySearchEnabled || term.isEmpty()) {
+            return term;
+        }
+        if (StringUtils.containsOnly(term, '*')) {
+            return term;
+        }
+        String[] wildcards = SearchHelper.getWildcardsTokens(term);
+        return SearchHelper.addFuzzySearchToken(wildcards[1], wildcards[0], wildcards[2]);
+    }
+
+    /**
+     * Removes curly braces, which the index access strips from queries as blocks together with the text between them, also across clauses.
+     */
+    private static String withoutBraces(String text) {
+        return StringUtils.remove(StringUtils.remove(text, '{'), '}');
+    }
+
+    private static String escapeTermSyntax(String term) {
+        if ("||".equals(term)) {
+            return term;
+        }
+        StringBuilder sb = new StringBuilder(term.length());
+        for (int i = 0; i < term.length(); i++) {
+            char c = term.charAt(i);
+            if (TERM_SYNTAX_CHARS.indexOf(c) >= 0) {
+                sb.append('\\');
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     private String buildOuterQuery(String innerQuery) {
@@ -288,7 +333,7 @@ public final class SimpleQueryBuilder {
 
         sb.append(field)
                 .append(":(\"")
-                .append(phrase)
+                .append(withoutBraces(phrase).replace("\\", "\\\\"))
                 .append('"');
 
         if (proximityDistance > 0) {
