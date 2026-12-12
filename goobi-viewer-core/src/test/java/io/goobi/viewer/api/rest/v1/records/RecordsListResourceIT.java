@@ -60,4 +60,18 @@ class RecordsListResourceIT extends AbstractTest {
         assertTrue(finalQuery.contains(" +" + discriminatorField + ":\\*\\)\\ OR\\ \\(\\*\\:"),
                 "Escaped subtheme value expected in the Solr query: " + finalQuery);
     }
+
+    /**
+     * @see RecordsListResource#createQuery(String, String, String, String)
+     * @verifies match all records if no criteria given
+     */
+    @Test
+    void createQuery_shouldMatchAllRecordsIfNoCriteriaGiven() throws Exception {
+        RecordsListResource resource = new RecordsListResource();
+        Field requestField = RecordsListResource.class.getDeclaredField("servletRequest");
+        requestField.setAccessible(true);
+        requestField.set(resource, Mockito.mock(HttpServletRequest.class));
+
+        assertTrue(resource.createQuery(null, null, null, null).startsWith("+*:*"));
+    }
 }
