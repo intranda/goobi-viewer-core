@@ -703,4 +703,20 @@ class IndexAccessTest extends AbstractTest {
         Mockito.when(request.getSession()).thenReturn(session);
         return request;
     }
+
+    /**
+     * @see IndexAccess#searchFacetsAndStatistics(String,List,List,int,boolean)
+     * @verifies reject filter queries that pass only after clean up
+     */
+    @Test
+    void searchFacetsAndStatistics_shouldRejectFilterQueriesThatPassOnlyAfterCleanUp() throws Exception {
+        IndexAccess access = IndexAccess.filtered(null);
+        // The clean-up removes this join form, but the search index sends these filter queries as they are
+        List<String> fqs = List.of("{!join to=PI from=PI_TOPSTRUCT}+DEFAULT:*");
+        assertThrows(RejectedQueryException.class, () -> access.searchFacetsAndStatistics(QUERY, fqs, List.of("DC"), 1, false));
+        Mockito.verify(searchIndex, Mockito.never())
+                .searchFacetsAndStatistics(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean());
+        // The forms the application builds still pass
+        access.searchFacetsAndStatistics(QUERY, List.of("{!cache=false}+DOCTYPE:DOCSTRCT"), List.of("DC"), 1, false);
+    }
 }

@@ -420,11 +420,19 @@ public final class IndexAccess {
     }
 
     /**
-     * Returns the given queries after checking each of them (see {@link #checked(String)}).
+     * Returns the given filter queries unchanged after checking each of them in the form given and in the form after
+     * {@link SolrTools#cleanUpQuery(String)} (see {@link #checked(String)}).
+     *
+     * <p>Some methods of the search index send filter queries as they are, others clean them up first, so both forms must pass.
      */
     private List<String> checked(List<String> queries) {
         if (queries != null) {
-            queries.forEach(this::checked);
+            for (String query : queries) {
+                if (query != null) {
+                    QueryForms.check(query, accessFilterQuery());
+                    checked(query);
+                }
+            }
         }
         return queries;
     }
@@ -794,6 +802,7 @@ public final class IndexAccess {
      * @return {@link QueryResponse} without documents
      * @throws PresentationException if any.
      * @throws IndexUnreachableException if any.
+     * @should reject filter queries that pass only after clean up
      */
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
