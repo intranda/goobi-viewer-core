@@ -172,4 +172,15 @@ class QueryInputTest extends AbstractTest {
         assertFalse(QueryInput.isKnownField("PI:x OR PI"));
         assertFalse(QueryInput.isKnownField(null));
     }
+
+    /**
+     * @see QueryInput#withPlainSpaces(String)
+     * @verifies replace tabs line breaks and other space characters
+     */
+    @Test
+    void withPlainSpaces_shouldReplaceTabsLineBreaksAndOtherSpaceCharacters() {
+        assertEquals("a b  c d e f g h", QueryInput.withPlainSpaces("a\tb\r\nc\u3000d\u00a0e\ff\u2028g\u000bh"));
+        assertEquals("a b", QueryInput.withPlainSpaces("a b"));
+        assertEquals(null, QueryInput.withPlainSpaces(null));
+    }
 }

@@ -39,6 +39,7 @@ import io.goobi.viewer.managedbeans.SearchBean;
 import io.goobi.viewer.model.search.SearchFilter;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * Builds a simple search String for a {@link SearchBean}.
@@ -75,7 +76,7 @@ public final class SimpleQueryBuilder {
      * @should never build a query the index access rejects
      */
     public QueryResult build(String rawInput) {
-        String normalized = normalizeInput(rawInput);
+        String normalized = QueryInput.withPlainSpaces(normalizeInput(rawInput));
         if (normalized.isEmpty()) {
             return emptyResult();
         }

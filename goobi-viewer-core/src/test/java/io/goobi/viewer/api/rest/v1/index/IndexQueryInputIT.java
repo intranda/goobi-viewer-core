@@ -58,6 +58,8 @@ import io.goobi.viewer.model.search.SearchQueryItem;
 import io.goobi.viewer.model.search.SearchQueryItem.SearchItemOperator;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.characterization.AbstractCharacterizationRestTest;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.ServerQuerySignature;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
@@ -97,6 +99,19 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
                 .request()
                 .accept(MediaType.APPLICATION_JSON)
                 .post(Entity.entity(params, MediaType.APPLICATION_JSON));
+    }
+
+    /**
+     * Returns the records the aggregated query finds, or an empty set if the index access rejects the query.
+     */
+    private Set<String> queryPisUnlessRejected(String query) {
+        try (Response response = postQuery(query, true)) {
+            if (response.getStatus() == 400) {
+                assertTrue(response.readEntity(String.class).contains(QueryInput.MESSAGE));
+                return Set.of();
+            }
+        }
+        return queryPis(query, true);
     }
 
     private Set<String> queryPis(String query) {
@@ -175,10 +190,14 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
     @Test
     void getRecordsForQuery_shouldKeepClientTextInsideTheEmbeddedAggregationJoin() {
         // Backslashes before a quotation mark must not close the nested query literal around the client text
+        // (the index access also rejects the quotation mark directly after the escaped backslash, which is an equally safe outcome)
         String probe = "MD_TITLE:a\\\\( MD_TITLE:%s) MD_TITLE:x\\\\\\\\\" OR y\\\\\"";
-        Set<String> found = queryPis(probe.formatted(RESTRICTED_CHAPTER_TITLE_TERM), true);
+        Set<String> found = queryPisUnlessRejected(probe.formatted(RESTRICTED_CHAPTER_TITLE_TERM));
         assertFalse(found.contains(OPEN_WORK_RESTRICTED_CHAPTER), found.toString());
-        assertFalse(queryPis(probe.formatted(CONTROL_TERM), true).contains(OPEN_WORK_RESTRICTED_CHAPTER));
+        assertFalse(queryPisUnlessRejected(probe.formatted(CONTROL_TERM)).contains(OPEN_WORK_RESTRICTED_CHAPTER));
+        // The same text without the quotation mark after the backslash reaches the index and stays inside the join
+        String quoteAfterSpace = "MD_TITLE:a\\\\( MD_TITLE:%s) MD_TITLE:x\\\\\\\\ \"OR y\"";
+        assertFalse(queryPis(quoteAfterSpace.formatted(RESTRICTED_CHAPTER_TITLE_TERM), true).contains(OPEN_WORK_RESTRICTED_CHAPTER));
         // The same search with a correct join does not find the work either: only the chapter matches
         assertFalse(queryPis("MD_TITLE:" + RESTRICTED_CHAPTER_TITLE_TERM, true).contains(OPEN_WORK_RESTRICTED_CHAPTER));
         assertTrue(queryPis("FULLTEXT:\"" + TOKEN_COINED_WORD + "\"", true).contains(OPEN));
@@ -209,10 +228,14 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
         assertEquals(200, rawGet(heatmap, "gridLevel=1&" + signed));
         assertEquals(200, rawGet(features, signed));
 
-        String combined = "+(DC:a) +(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(DC:b)\")";
+        // Same form as the advanced search negation filter: the join carries the access condition of the requester
+        String combined = "+(DC:a) +(*:* -" + IndexAccess.filtered().joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, "DC:b") + ")";
         String withFacetQuery = "query=" + encode("*:*") + "&facetQuery=" + encode(combined) + "&facetQuerySignature="
                 + encode(ServerQuerySignature.sign(combined));
         assertEquals(200, rawGet(heatmap, "gridLevel=1&" + withFacetQuery));
+        String withoutCondition = "+(DC:a) +(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(DC:b)\")";
+        assertEquals(400, rawGet(heatmap, "gridLevel=1&query=" + encode("*:*") + "&facetQuery=" + encode(withoutCondition)
+                + "&facetQuerySignature=" + encode(ServerQuerySignature.sign(withoutCondition))));
 
         assertEquals(400, rawGet(heatmap, "gridLevel=1&query=" + searchBean.getFinalSolrQueryEscaped()));
         assertEquals(400, rawGet(features, "query=" + searchBean.getFinalSolrQueryEscaped() + "+OR+*%3A*&querySignature="

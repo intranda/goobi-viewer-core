@@ -148,6 +148,29 @@ public final class QueryInput {
     }
 
     /**
+     * Returns the given client query text with every space or line separator other than the plain space replaced by a plain space.
+     *
+     * <p>The index access rejects tabs, line breaks and the ideographic space outside phrases, and every such separator in range bounds, so
+     * code that reads client query text, which may span several lines or carry other space characters, passes it through this method before
+     * the query is built.
+     *
+     * @param query client query text; may be null
+     * @return query with plain spaces; null if query is null
+     * @should replace tabs line breaks and other space characters
+     */
+    public static String withPlainSpaces(String query) {
+        if (query == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(query.length());
+        for (int i = 0; i < query.length(); i++) {
+            char c = query.charAt(i);
+            sb.append(c != ' ' && (Character.isWhitespace(c) || Character.isSpaceChar(c)) ? ' ' : c);
+        }
+        return sb.toString();
+    }
+
+    /**
      * Returns a query clause that matches the given value as a phrase in the given field.
      *
      * <p>Backslashes and double quotes in the value are escaped, so the value cannot leave the phrase.

@@ -3967,13 +3967,15 @@ public final class SearchHelper {
      * @should remove join prefixes nested into each other without aggregation
      * @should add date item joins with access condition
      * @should leave date item text inside phrases without join
+     * @should replace line breaks and other space characters of the client query by plain spaces
      */
     public static String buildFinalQuery(IndexAccess index, final String inRawQuery, boolean boostTopLevelDocstructs,
             SearchAggregationType aggregationType) {
         if (inRawQuery == null) {
             throw new IllegalArgumentException("rawQuery may not be null");
         }
-        String rawQuery = withDateItemsInPhrasesEscaped(withoutLegacyDateItemJoins(inRawQuery));
+        // Client query text may span several lines; the index access rejects line breaks outside phrases and other space characters in ranges
+        String rawQuery = withDateItemsInPhrasesEscaped(withoutLegacyDateItemJoins(QueryInput.withPlainSpaces(inRawQuery)));
 
         // logger.trace("rawQuery: {}", rawQuery); //NOSONAR Debug
         StringBuilder sbQuery = new StringBuilder();

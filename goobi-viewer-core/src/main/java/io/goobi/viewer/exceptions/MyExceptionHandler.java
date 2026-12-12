@@ -58,6 +58,7 @@ import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.managedbeans.NavigationHelper;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
+import io.goobi.viewer.solr.access.RejectedQueryException;
 
 /*
  * taken from here:
@@ -175,7 +176,8 @@ public class MyExceptionHandler extends ExceptionHandlerWrapper {
                         msg = rawMsg;
                     }
                     handleError(msg, "download");
-                } else if (t instanceof IllegalUrlParameterException || isCausedByExceptionType(t, IllegalUrlParameterException.class.getName())) {
+                } else if (t instanceof IllegalUrlParameterException || isCausedByExceptionType(t, IllegalUrlParameterException.class.getName())
+                        || isCausedByExceptionType(t, RejectedQueryException.class.getName())) {
                     // Use getCause() (walks the full cause chain) instead of getRootCause() (JSF spec,
                     // only unwraps FacesException/ELException — leaves PrettyException as-is)
                     String msg = getCause(t).getMessage();

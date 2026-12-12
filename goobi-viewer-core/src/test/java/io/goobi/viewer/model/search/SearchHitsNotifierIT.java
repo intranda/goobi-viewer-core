@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -34,10 +35,12 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.model.security.user.User;
 
 /**
  * @author florian
@@ -82,7 +85,9 @@ class SearchHitsNotifierIT extends AbstractDatabaseAndSolrEnabledTest {
         search.setQuery("ISWORK:*");
         int lastHitsCount = 10;
         search.setLastHitsCount(lastHitsCount);
+        search.setExpandQuery("");
         search.setPage(1);
+        search.setDateUpdated(LocalDateTime.now());
         List<SearchHit> newHits = resource.getNewHits(search);
         assertFalse(newHits.isEmpty());
         assertEquals(Math.min(search.getLastHitsCount() - lastHitsCount, 100), newHits.size());
@@ -101,7 +106,9 @@ class SearchHitsNotifierIT extends AbstractDatabaseAndSolrEnabledTest {
         Search search = new Search();
         search.setQuery("_query_:\"{!join from=PI_TOPSTRUCT to=PI}ISWORK:*\"");
         search.setLastHitsCount(0);
+        search.setExpandQuery("");
         search.setPage(1);
+        search.setDateUpdated(LocalDateTime.now());
         List<SearchHit> newHits = new SearchHitsNotifier().getNewHits(search);
         assertTrue(newHits.isEmpty());
         assertEquals(0, search.getLastHitsCount());
@@ -121,9 +128,50 @@ class SearchHitsNotifierIT extends AbstractDatabaseAndSolrEnabledTest {
         String range = "[10000101 TO 29991231]";
         search.setQuery("ISWORK:true (YEARMONTHDAY:" + range + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}YEARMONTHDAY:" + range + "\")");
         search.setLastHitsCount(0);
+        search.setExpandQuery("");
         search.setPage(1);
+        search.setDateUpdated(LocalDateTime.now());
         List<SearchHit> newHits = new SearchHitsNotifier().getNewHits(search);
         assertFalse(newHits.isEmpty());
         assertTrue(search.getLastHitsCount() > 0);
+    }
+
+    /**
+     * @see SearchHitsNotifier#sendNewHitsNotifications()
+     * @verifies continue with the next saved search if the index access rejects one
+     */
+    @Test
+    void sendNewHitsNotifications_shouldContinueWithTheNextSavedSearchIfTheIndexAccessRejectsOne() throws Exception {
+        IDAO dao = DataManager.getInstance().getDao();
+        User owner = dao.getUser(1);
+        // The dataset's saved searches carry sort fields the index does not know
+        for (Search fixture : dao.getAllSearches()) {
+            fixture.setNewHitsNotification(false);
+            dao.updateSearch(fixture);
+        }
+        // Passes the check for client syntax, but not the index access: the quotation mark inside the range bound
+        Search rejected = savedSearch(dao, owner, "+ISWORK:true +MD_TITLE:[a\" TO *]");
+        Search accepted = savedSearch(dao, owner, "+ISWORK:true");
+        try {
+            new SearchHitsNotifier().sendNewHitsNotifications();
+            assertEquals(0, dao.getSearch(rejected.getId()).getLastHitsCount());
+            assertTrue(dao.getSearch(accepted.getId()).getLastHitsCount() > 0);
+        } finally {
+            dao.deleteSearch(dao.getSearch(rejected.getId()));
+            dao.deleteSearch(dao.getSearch(accepted.getId()));
+        }
+    }
+
+    private static Search savedSearch(IDAO dao, User owner, String query) throws DAOException {
+        Search search = new Search();
+        search.setOwner(owner);
+        search.setName("notification test " + query);
+        search.setQuery(query);
+        search.setExpandQuery("");
+        search.setPage(1);
+        search.setDateUpdated(LocalDateTime.now());
+        search.setNewHitsNotification(true);
+        search.setLastHitsCount(0);
+        return dao.addSearch(search);
     }
 }

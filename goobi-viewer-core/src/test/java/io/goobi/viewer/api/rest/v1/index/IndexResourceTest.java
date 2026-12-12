@@ -135,11 +135,11 @@ class IndexResourceTest extends AbstractTest {
     }
 
     /**
-     * Returns a date item in the form the advanced search builds it (see SearchQueryItem#generateQuery).
+     * Returns a date item in the form the search builds it for an anonymous requester (see SearchHelper#buildFinalQuery).
      */
     private static String dateItemQuery() {
         String dateClause = "CALENDAR_DAY:[19950101 TO 19951231]";
-        return "+(" + dateClause + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}" + dateClause + "\")";
+        return "+(" + dateClause + " " + IndexAccess.anonymous().joinQuery("IDDOC", "IDDOC_OWNER", dateClause) + ")";
     }
 
     /**
@@ -150,12 +150,17 @@ class IndexResourceTest extends AbstractTest {
     void getHeatmap_shouldAcceptSignedServerExpressions() throws Exception {
         String dateQuery = dateItemQuery();
         assertTrue(dateQuery.contains("_query_:"), dateQuery);
-        String facetQuery = "+(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(DC:a)\")";
+        String facetQuery = "+(*:* -" + IndexAccess.anonymous().joinQuery("PI_TOPSTRUCT", "PI", "DC:a") + ")";
 
         resource.getHeatmap("WKT_COORDS", REGION, dateQuery, facetQuery, 1, ServerQuerySignature.sign(dateQuery),
                 ServerQuerySignature.sign(facetQuery));
 
         assertTrue(sentHeatmapQuery().contains("{!join from=IDDOC to=IDDOC_OWNER}"));
+
+        // A signed join without the access condition of the requester is not sent
+        String joinWithoutCondition = "+(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(DC:a)\")";
+        assertThrows(IllegalRequestException.class, () -> resource.getHeatmap("WKT_COORDS", REGION, dateQuery, joinWithoutCondition, 1,
+                ServerQuerySignature.sign(dateQuery), ServerQuerySignature.sign(joinWithoutCondition)));
     }
 
     /**

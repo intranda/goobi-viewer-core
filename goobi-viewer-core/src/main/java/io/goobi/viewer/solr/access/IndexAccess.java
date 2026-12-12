@@ -51,6 +51,7 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.Tag;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.SolrTools;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -90,6 +91,9 @@ public final class IndexAccess {
 
     /** Field names a join accepts. */
     private static final String FIELD_NAME_REGEX = "[A-Za-z0-9_]+";
+
+    /** Parameters besides q and fq that Solr parses as queries. */
+    private static final List<String> QUERY_PARAMS = List.of("bq", "bf", "boost", ExpandParams.EXPAND_Q, ExpandParams.EXPAND_FQ);
 
     /** Values Solr reads as true for boolean parameters. */
     private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
@@ -320,7 +324,7 @@ public final class IndexAccess {
             return withAccess(filterQueries);
         }
         List<String> ret = new ArrayList<>(withAccess(filterQueries));
-        ret.add(paramFilterQuery);
+        ret.add(checked(paramFilterQuery));
         return ret;
     }
 
@@ -342,6 +346,13 @@ public final class IndexAccess {
     private Map<String, String> forwardedParams(Map<String, String> params) {
         if (params == null) {
             return null;
+        }
+        for (String name : QUERY_PARAMS) {
+            // The search index sends these parameters unchanged, without SolrTools.cleanUpQuery, so they are checked as they are
+            String value = params.get(name);
+            if (value != null) {
+                QueryForms.check(value, accessFilterQuery());
+            }
         }
         // Without a condition the caller's empty expand.fq stays set, since without it Solr applies the main filter queries to the children
         boolean filterChildren = !accessFilterQueries.isEmpty() && isTrue(params.get(ExpandParams.EXPAND));
@@ -367,8 +378,34 @@ public final class IndexAccess {
         }
         List<String> ret = new ArrayList<>(accessFilterQueries.size() + filterQueries.size());
         ret.addAll(accessFilterQueries);
-        ret.addAll(filterQueries);
+        ret.addAll(checked(filterQueries));
         return ret;
+    }
+
+    /**
+     * Returns the given query as the search index sends it, after {@link SolrTools#cleanUpQuery(String)}, once it is checked that it carries
+     * only the local parameter forms the application builds, and every join the access condition of this instance (see
+     * {@link QueryForms#check(String, String)}). The search index applies the clean-up again, which leaves a cleaned query unchanged.
+     *
+     * @throws RejectedQueryException if the query carries another form
+     */
+    private String checked(String query) {
+        if (query == null) {
+            return null;
+        }
+        String cleaned = SolrTools.cleanUpQuery(query);
+        QueryForms.check(cleaned, accessFilterQuery());
+        return cleaned;
+    }
+
+    /**
+     * Returns the given queries after checking each of them (see {@link #checked(String)}).
+     */
+    private List<String> checked(List<String> queries) {
+        if (queries != null) {
+            queries.forEach(this::checked);
+        }
+        return queries;
     }
 
     /**
@@ -394,7 +431,7 @@ public final class IndexAccess {
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, String facetSort,
             List<String> fieldList, List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
-        return index().search(query, first, rows, sortFields, facetFields, facetSort, fieldList,
+        return index().search(checked(query), first, rows, sortFields, facetFields, facetSort, fieldList,
                 withAccess(filterQueries, params), forwardedParams(params));
     }
 
@@ -418,7 +455,7 @@ public final class IndexAccess {
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params)
             throws PresentationException, IndexUnreachableException {
-        return index().search(query, first, rows, sortFields, facetFields, facetQueries, facetSort, fieldList,
+        return index().search(checked(query), first, rows, sortFields, facetFields, checked(facetQueries), facetSort, fieldList,
                 withAccess(filterQueries, params), forwardedParams(params));
     }
 
@@ -444,7 +481,7 @@ public final class IndexAccess {
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params, METHOD queryMethod)
             throws PresentationException, IndexUnreachableException {
-        return index().search(query, first, rows, sortFields, facetFields, facetQueries, facetSort, fieldList,
+        return index().search(checked(query), first, rows, sortFields, facetFields, checked(facetQueries), facetSort, fieldList,
                 withAccess(filterQueries, params), forwardedParams(params),
                 queryMethod);
     }
@@ -463,10 +500,12 @@ public final class IndexAccess {
      * @return {@link QueryResponse}
      * @throws PresentationException if any.
      * @throws IndexUnreachableException if any.
+     * @should reject regular expressions and other space characters in range bounds for both query parsers
+     * @should run a simple search with a slash inside a term
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList,
             List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
-        return index().search(query, first, rows, sortFields, facetFields, fieldList,
+        return index().search(checked(query), first, rows, sortFields, facetFields, fieldList,
                 withAccess(filterQueries, params), forwardedParams(params));
     }
 
@@ -485,7 +524,7 @@ public final class IndexAccess {
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList)
             throws PresentationException, IndexUnreachableException {
-        return index().search(query, first, rows, sortFields, facetFields, fieldList, accessFilterQueries, null);
+        return index().search(checked(query), first, rows, sortFields, facetFields, fieldList, accessFilterQueries, null);
     }
 
     /**
@@ -501,7 +540,7 @@ public final class IndexAccess {
      */
     public SolrDocumentList search(String query, int rows, List<StringPair> sortFields, List<String> fieldList)
             throws PresentationException, IndexUnreachableException {
-        return index().search(query, rows, sortFields, fieldList, accessFilterQueries);
+        return index().search(checked(query), rows, sortFields, fieldList, accessFilterQueries);
     }
 
     /**
@@ -514,7 +553,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if any.
      */
     public SolrDocumentList search(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
-        return index().search(query, fieldList, accessFilterQueries);
+        return index().search(checked(query), fieldList, accessFilterQueries);
     }
 
     /**
@@ -526,7 +565,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if any.
      */
     public SolrDocumentList search(String query) throws PresentationException, IndexUnreachableException {
-        return index().search(query, null, accessFilterQueries);
+        return index().search(checked(query), null, accessFilterQueries);
     }
 
     /**
@@ -539,6 +578,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if Solr cannot be reached or returns partial results
      */
     public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
+        QueryForms.checkLocalParamsQuery(query);
         return index().searchWithLocalParams(query, accessFilterQueries);
     }
 
@@ -554,7 +594,7 @@ public final class IndexAccess {
      * @should return restricted work unrestricted
      */
     public SolrDocument getFirstDoc(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
-        return index().getFirstDoc(query, fieldList, null, accessFilterQueries);
+        return index().getFirstDoc(checked(query), fieldList, null, accessFilterQueries);
     }
 
     /**
@@ -569,7 +609,7 @@ public final class IndexAccess {
      */
     public SolrDocument getFirstDoc(String query, List<String> fieldList, List<StringPair> sortFields)
             throws PresentationException, IndexUnreachableException {
-        return index().getFirstDoc(query, fieldList, sortFields, accessFilterQueries);
+        return index().getFirstDoc(checked(query), fieldList, sortFields, accessFilterQueries);
     }
 
     /**
@@ -582,7 +622,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if any.
      */
     public SolrDocumentList getDocs(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
-        return index().getDocs(query, fieldList, accessFilterQueries);
+        return index().getDocs(checked(query), fieldList, accessFilterQueries);
     }
 
     /**
@@ -595,7 +635,7 @@ public final class IndexAccess {
      * @should count only open works anonymously
      */
     public long getHitCount(String query) throws IndexUnreachableException, PresentationException {
-        return index().getHitCount(query, accessFilterQueries);
+        return index().getHitCount(checked(query), accessFilterQueries);
     }
 
     /**
@@ -606,9 +646,12 @@ public final class IndexAccess {
      * @return number of hits
      * @throws IndexUnreachableException if any.
      * @throws PresentationException if any.
+     * @should reject quotation marks in range bounds that hide a join
+     * @should reject whitespace of the query parser other than the plain space outside phrases
+     * @should read other space characters as term characters like the index
      */
     public long getHitCount(String query, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
-        return index().getHitCount(query, withAccess(filterQueries));
+        return index().getHitCount(checked(query), withAccess(filterQueries));
     }
 
     /**
@@ -620,6 +663,7 @@ public final class IndexAccess {
      * @throws PresentationException if any.
      */
     public SolrDocument getDocumentByPI(String pi) throws IndexUnreachableException, PresentationException {
+        QueryForms.checkValue(pi);
         return index().getDocumentByPI(pi, accessFilterQueries);
     }
 
@@ -632,6 +676,7 @@ public final class IndexAccess {
      * @throws PresentationException if any.
      */
     public SolrDocument getDocumentByIddoc(String iddoc) throws IndexUnreachableException, PresentationException {
+        QueryForms.checkValue(iddoc);
         return index().getDocumentByIddoc(iddoc, accessFilterQueries);
     }
 
@@ -645,6 +690,8 @@ public final class IndexAccess {
      * @throws PresentationException if any.
      */
     public SolrDocument getDocumentByPIAndLogId(String pi, String divId) throws IndexUnreachableException, PresentationException {
+        QueryForms.checkValue(pi);
+        QueryForms.checkValue(divId);
         return index().getDocumentByPIAndLogId(pi, divId, accessFilterQueries);
     }
 
@@ -657,6 +704,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if any.
      */
     public String getIddocFromIdentifier(String identifier) throws PresentationException, IndexUnreachableException {
+        QueryForms.checkValue(identifier);
         return index().getIddocFromIdentifier(identifier, accessFilterQueries);
     }
 
@@ -669,6 +717,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if any.
      */
     public String getIdentifierFromIddoc(String iddoc) throws PresentationException, IndexUnreachableException {
+        QueryForms.checkValue(iddoc);
         return index().getIdentifierFromIddoc(iddoc, accessFilterQueries);
     }
 
@@ -682,6 +731,8 @@ public final class IndexAccess {
      * @throws PresentationException if any.
      */
     public String getIddocByLogid(String pi, String logId) throws IndexUnreachableException, PresentationException {
+        QueryForms.checkValue(pi);
+        QueryForms.checkValue(logId);
         return index().getIddocByLogid(pi, logId, accessFilterQueries);
     }
 
@@ -695,6 +746,7 @@ public final class IndexAccess {
      * @throws PresentationException if any.
      */
     public String getImageOwnerIddoc(String pi, int pageNo) throws IndexUnreachableException, PresentationException {
+        QueryForms.checkValue(pi);
         return index().getImageOwnerIddoc(pi, pageNo, accessFilterQueries);
     }
 
@@ -712,7 +764,7 @@ public final class IndexAccess {
      */
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
-        return index().searchFacetsAndStatistics(query, withAccess(filterQueries), facetFields, facetMinCount, getFieldStatistics);
+        return index().searchFacetsAndStatistics(checked(query), withAccess(filterQueries), facetFields, facetMinCount, getFieldStatistics);
     }
 
     /**
@@ -730,7 +782,7 @@ public final class IndexAccess {
      */
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             Map<String, String> params, boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
-        return index().searchFacetsAndStatistics(query, withAccess(filterQueries, params), facetFields, facetMinCount,
+        return index().searchFacetsAndStatistics(checked(query), withAccess(filterQueries, params), facetFields, facetMinCount,
                 forwardedParams(params), getFieldStatistics);
     }
 
@@ -750,7 +802,7 @@ public final class IndexAccess {
      */
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             String facetPrefix, Map<String, String> params, boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
-        return index().searchFacetsAndStatistics(query, withAccess(filterQueries, params), facetFields, facetMinCount, facetPrefix,
+        return index().searchFacetsAndStatistics(checked(query), withAccess(filterQueries, params), facetFields, facetMinCount, facetPrefix,
                 forwardedParams(params), getFieldStatistics);
     }
 
@@ -767,7 +819,7 @@ public final class IndexAccess {
      */
     public String getHeatMap(String solrField, String wktRegion, String query, String filterQuery, Integer gridLevel)
             throws IndexUnreachableException {
-        return index().getHeatMap(solrField, wktRegion, query,
+        return index().getHeatMap(solrField, wktRegion, checked(query),
                 withAccess(StringUtils.isNotBlank(filterQuery) ? List.of(filterQuery) : null), gridLevel);
     }
 
@@ -780,6 +832,7 @@ public final class IndexAccess {
      * @throws IndexUnreachableException if any.
      */
     public List<Tag> generateFilteredTagCloud(String fieldName, String querySuffix) throws IndexUnreachableException {
+        checked(fieldName + ":*" + querySuffix);
         return index().generateFilteredTagCloud(fieldName, querySuffix, accessFilterQueries);
     }
 
@@ -796,6 +849,7 @@ public final class IndexAccess {
      * @throws DAOException if any.
      */
     public PhysicalElement getPage(String pi, int order) throws IndexUnreachableException, PresentationException, DAOException {
+        QueryForms.checkValue(pi);
         return index().getPage(pi, order, accessFilterQueries);
     }
 
@@ -827,6 +881,11 @@ public final class IndexAccess {
      */
     public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values)
             throws PresentationException, IndexUnreachableException {
+        QueryForms.checkValue(field);
+        QueryForms.checkValue(labelField);
+        if (values != null) {
+            values.forEach(QueryForms::checkValue);
+        }
         return index().getLabelValuesForFacetField(field, labelField, values, accessFilterQueries);
     }
 
@@ -840,6 +899,7 @@ public final class IndexAccess {
      */
     public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi)
             throws PresentationException, IndexUnreachableException {
+        QueryForms.checkValue(pi);
         return index().getDisplayUserGeneratedContentsForRecord(pi, accessFilterQueries);
     }
 

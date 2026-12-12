@@ -465,6 +465,33 @@ class IndexAccessTest extends AbstractTest {
                 IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).aggregatedQuery(QUERY, false));
     }
 
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies reject join without access condition before sending
+     */
+    @Test
+    void search_shouldRejectJoinWithoutAccessConditionBeforeSending() throws Exception {
+        IndexAccess access = IndexAccess.anonymous();
+        String join = IndexAccess.AGGREGATION_QUERY_PREFIX + "MD_TITLE:x";
+        Map<String, String> boost = Map.of("bq", access.joinQuery("PI_TOPSTRUCT", "PI", "+DOCTYPE:METADATA") + "^2");
+
+        assertThrows(RejectedQueryException.class, () -> access.search(join, 0, 10, null, null, null, null, null, null));
+        assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 0, 10, null, null, null, null, List.of(join), null));
+        assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 0, 10, null, null, null, null, null, Map.of("bq", join)));
+        assertThrows(RejectedQueryException.class,
+                () -> access.search(QUERY, 0, 10, null, null, null, null, null, Map.of("bq", "{!join from=PI to=PI_TOPSTRUCT}MD_TITLE:x")));
+        assertThrows(RejectedQueryException.class, () -> access.getHitCount(QUERY, List.of("_query_:\"" + join + "\"")));
+        assertThrows(RejectedQueryException.class, () -> access.getDocumentByPI("x\" _query_:\"" + join + "\""));
+        Mockito.verify(searchIndex, Mockito.never()).search(ArgumentMatchers.any(), ArgumentMatchers.anyInt(), ArgumentMatchers.anyInt(),
+                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any());
+        Mockito.verify(searchIndex, Mockito.never()).getHitCount(ArgumentMatchers.any(), ArgumentMatchers.any());
+        Mockito.verify(searchIndex, Mockito.never()).getDocumentByPI(ArgumentMatchers.any(), ArgumentMatchers.any());
+
+        access.search(access.aggregatedQuery(QUERY, true), 0, 10, null, null, null, null, null, boost);
+        IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).search(join, 0, 10, null, null, null, null, null, null);
+    }
+
     private static Map<String, String> expandParams(String expandFilter) {
         Map<String, String> params = new HashMap<>();
         params.put(ExpandParams.EXPAND, "true");

@@ -500,9 +500,10 @@ public class IndexResource {
         // param and Solr rejects it with a 400. When query is blank (e.g. ?query=), default to
         // "*:*" to avoid an empty main query.
         String receivedQuery = StringUtils.isBlank(filterQuery) ? "*:*" : filterQuery;
-        String mainQuery =
-                SolrTools.cleanUpQuery(checkedQuery(receivedQuery, querySignature, StringTools.unescapeCriticalUrlChracters(receivedQuery)));
-        checkedQuery(facetQuery, facetQuerySignature, facetQuery);
+        // Client query text may span several lines; the index access accepts only plain spaces outside phrases
+        String mainQuery = QueryInput.withPlainSpaces(
+                SolrTools.cleanUpQuery(checkedQuery(receivedQuery, querySignature, StringTools.unescapeCriticalUrlChracters(receivedQuery))));
+        String plainFacetQuery = QueryInput.withPlainSpaces(checkedQuery(facetQuery, facetQuerySignature, facetQuery));
 
         // An aggregation join from the request is rebuilt by IndexAccess, which places the access condition inside the join
         IndexAccess index = IndexAccess.filtered(servletRequest);
@@ -518,8 +519,8 @@ public class IndexResource {
         StringBuilder resultFilter = new StringBuilder()
                 .append("+(*:* -MD_GEOJSON_POLYGON:* -MD_GPS_POLYGON:*)")
                 .append(SearchHelper.getScopeSuffixes(false, true, true));
-        if (org.apache.commons.lang3.StringUtils.isNotBlank(facetQuery)) {
-            resultFilter.append(" +(").append(facetQuery).append(')');
+        if (org.apache.commons.lang3.StringUtils.isNotBlank(plainFacetQuery)) {
+            resultFilter.append(" +(").append(plainFacetQuery).append(')');
         }
         try {
             return index.getHeatMap(solrField, wktRegion, mainQuery, resultFilter.toString(), gridLevel);
@@ -677,9 +678,10 @@ public class IndexResource {
         servletResponse.setHeader("Cache-Control", "private, max-age=300");
         servletResponse.setHeader("Vary", "Cookie");
 
-        String finalQuery =
-                SolrTools.cleanUpQuery(checkedQuery(filterQuery, querySignature, StringTools.unescapeCriticalUrlChracters(filterQuery)));
-        checkedQuery(facetQuery, facetQuerySignature, facetQuery);
+        // Client query text may span several lines; the index access accepts only plain spaces outside phrases
+        String finalQuery = QueryInput.withPlainSpaces(
+                SolrTools.cleanUpQuery(checkedQuery(filterQuery, querySignature, StringTools.unescapeCriticalUrlChracters(filterQuery))));
+        String plainFacetQuery = QueryInput.withPlainSpaces(checkedQuery(facetQuery, facetQuerySignature, facetQuery));
 
         String coordQuery = "*:*";
         if (!finalQuery.startsWith("{!join")) { //NOSONAR - filterQuery carries a @DefaultValue, so cleanUpQuery never returns null
@@ -689,13 +691,13 @@ public class IndexResource {
                             .append(" +({wktField}:{wktCoords}) ".replace("{wktField}", solrField).replace("{wktCoords}", wktRegion))
                             .append(SearchHelper.getScopeSuffixes(false, true, true))
                             .toString();
-            if (StringUtils.isNotBlank(facetQuery)) {
-                coordQuery = facetQuery;
+            if (StringUtils.isNotBlank(plainFacetQuery)) {
+                coordQuery = plainFacetQuery;
             }
-        } else if (StringUtils.isBlank(facetQuery)) {
+        } else if (StringUtils.isBlank(plainFacetQuery)) {
             coordQuery = "{wktField}:{wktCoords}".replace("{wktField}", solrField).replace("{wktCoords}", wktRegion);
         } else {
-            coordQuery = facetQuery;
+            coordQuery = plainFacetQuery;
         }
 
         Collection<GeoMapFeature> features;

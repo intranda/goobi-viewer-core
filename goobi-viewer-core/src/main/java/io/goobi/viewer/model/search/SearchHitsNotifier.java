@@ -42,6 +42,7 @@ import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.RejectedQueryException;
 import jakarta.mail.MessagingException;
 
 /**
@@ -51,6 +52,18 @@ public class SearchHitsNotifier {
 
     private static final Logger logger = LogManager.getLogger(SearchHitsNotifier.class);
 
+    /**
+     * Sends a notification for every saved search with notifications enabled that has new hits since the last run.
+     *
+     * <p>A saved search whose query the index access does not accept is skipped, and the next one is processed.
+     *
+     * @return debug text
+     * @throws DAOException if any.
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @throws ViewerConfigurationException if any.
+     * @should continue with the next saved search if the index access rejects one
+     */
     public String sendNewHitsNotifications() throws DAOException, PresentationException, IndexUnreachableException, ViewerConfigurationException {
         logger.trace("sendNewHitsNotifications");
         Map<String, String> filters = new HashMap<>();
@@ -65,7 +78,13 @@ public class SearchHitsNotifier {
             List<Search> searches = DataManager.getInstance().getDao().getSearches(null, i, pageSize, null, false, filters);
             for (Search search : searches) {
                 // TODO access condition filters for each user
-                List<SearchHit> newHits = getNewHits(search);
+                List<SearchHit> newHits;
+                try {
+                    newHits = getNewHits(search);
+                } catch (RejectedQueryException e) {
+                    logger.warn("Saved search {} skipped: the index access does not accept its query.", search.getId());
+                    continue;
+                }
                 if (!newHits.isEmpty()) {
                     String email = search.getOwner().getEmail();
                     sendEmailNotification(newHits, search.getName(), email);

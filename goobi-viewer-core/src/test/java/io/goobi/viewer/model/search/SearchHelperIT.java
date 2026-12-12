@@ -1922,6 +1922,17 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchHelper#buildFinalQuery(IndexAccess,String,boolean,SearchAggregationType)
+     * @verifies replace line breaks and other space characters of the client query by plain spaces
+     */
+    @Test
+    void buildFinalQuery_shouldReplaceLineBreaksAndOtherSpaceCharactersOfTheClientQueryByPlainSpaces() {
+        String query = SearchHelper.buildFinalQuery(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION), "DC:a\tAND\r\nDC:b\u3000DC:\u00a0c",
+                false, SearchAggregationType.NO_AGGREGATION);
+        Assertions.assertTrue(query.contains("DC:a AND  DC:b DC: c"), query);
+    }
+
+    /**
      * @verifies not add join statement if aggregateHits false
      * @see SearchHelper#buildFinalQuery(String, boolean, SearchAggregationType)
      */
