@@ -40,11 +40,6 @@ io/goobi/viewer/model/annotation/serialization/SolrAnnotationDeleter.java
 io/goobi/viewer/model/bookmark/Bookmark.java
 io/goobi/viewer/model/bookmark/BookmarkList.java
 io/goobi/viewer/model/citation/CitationTools.java
-io/goobi/viewer/model/cms/Highlight.java
-io/goobi/viewer/model/cms/collections/CMSCollection.java
-io/goobi/viewer/model/cms/collections/DynamicCollection.java
-io/goobi/viewer/model/cms/itemfunctionality/TocFunctionality.java
-io/goobi/viewer/model/cms/recordnotes/CMSMultiRecordNote.java
 io/goobi/viewer/model/crowdsourcing/campaigns/Campaign.java
 io/goobi/viewer/model/crowdsourcing/campaigns/CampaignRecordStatistic.java
 io/goobi/viewer/model/crowdsourcing/questions/Question.java

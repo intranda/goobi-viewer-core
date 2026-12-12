@@ -49,7 +49,7 @@ import io.goobi.viewer.model.cms.HighlightData.ImageMode;
 import io.goobi.viewer.model.cms.HighlightData.TargetType;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
 import io.goobi.viewer.model.metadata.Metadata;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class HighlightIT extends AbstractSolrEnabledTest {
 
@@ -106,15 +106,16 @@ class HighlightIT extends AbstractSolrEnabledTest {
         data.setRecordIdentifier("PPN123");
         Highlight highlight = new Highlight(data, thumbs, mockConfig);
 
-        SolrSearchIndex mockIndex = mock(SolrSearchIndex.class);
+        IndexAccess mockIndex = mock(IndexAccess.class);
         when(mockIndex.getDocumentByPI("PPN123")).thenThrow(new IndexUnreachableException("Solr unreachable"));
 
         DataManager mockDm = mock(DataManager.class);
-        when(mockDm.getSearchIndex()).thenReturn(mockIndex);
 
         try (MockedStatic<DataManager> dmStatic = mockStatic(DataManager.class);
-                MockedStatic<BeanUtils> buStatic = mockStatic(BeanUtils.class)) {
+                MockedStatic<BeanUtils> buStatic = mockStatic(BeanUtils.class);
+                MockedStatic<IndexAccess> iaStatic = mockStatic(IndexAccess.class)) {
             dmStatic.when(DataManager::getInstance).thenReturn(mockDm);
+            iaStatic.when(IndexAccess::filtered).thenReturn(mockIndex);
             buStatic.when(BeanUtils::getLocale).thenReturn(Locale.GERMAN);
 
             List<Metadata> result = highlight.getMetadataList();

@@ -60,6 +60,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Wraps a {@link HighlightData} entity to provide a view-layer object for a highlighted content
@@ -189,8 +191,7 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
                         .map(URI::create)
                         .orElse(null);
             case RECORD_REPRESENTATIVE:
-                SolrDocument solrDoc = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getFirstDoc("PI:" + this.data.getRecordIdentifier(), List.of(SolrConstants.MIMETYPE));
                 if (solrDoc != null) {
                     String mimeType = SolrTools.getSingleFieldStringValue(solrDoc, SolrConstants.MIMETYPE);
@@ -444,7 +445,7 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
             return null;
         }
 
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(recordPi);
+        SolrDocument solrDoc = IndexAccess.filtered().getDocumentByPI(recordPi);
         if (solrDoc == null) {
             return null;
         }
