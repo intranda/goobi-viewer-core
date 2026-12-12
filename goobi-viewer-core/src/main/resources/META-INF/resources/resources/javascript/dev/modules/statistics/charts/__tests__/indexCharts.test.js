@@ -76,4 +76,17 @@ describe('indexCharts (browser-bundle namespace)', () => {
         expect(config.data.labels).toEqual(['Pages', 'Fulltexts']);
         expect(config.data.datasets[0].data).toEqual([100, 40]);
     });
+
+    test('filterOf_shouldReturnTheDataFilterAttributeOfTheCanvasVerbatim', () => {
+        const filter = '+DC:a\' -DOCSTRCT:"b" </script><script>alert(1)</script>';
+        const canvas = document.getElementById('test-canvas');
+        canvas.setAttribute('data-filter', filter);
+
+        expect(window.viewerJS.statistics.charts.filterOf('test-canvas')).toBe(filter);
+    });
+
+    test('filterOf_shouldReturnEmptyStringWithoutFilterOrCanvas', () => {
+        expect(window.viewerJS.statistics.charts.filterOf('test-canvas')).toBe('');
+        expect(window.viewerJS.statistics.charts.filterOf('missing-canvas')).toBe('');
+    });
 });

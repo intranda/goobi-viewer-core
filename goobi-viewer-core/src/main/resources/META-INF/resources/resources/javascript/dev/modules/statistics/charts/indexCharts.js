@@ -66,6 +66,15 @@
         }
     }
 
+    /**
+     * Returns the stored filter of a chart. The composites write it into a {@code data-filter} attribute of the canvas, which the
+     * page escapes as an HTML attribute value, instead of into the inline script, where it would need JavaScript escaping.
+     */
+    function filterOf(canvasId) {
+        const canvas = document.getElementById(canvasId);
+        return (canvas && canvas.dataset.filter) || '';
+    }
+
     async function renderPublicationTypes(canvasId, endpointUrl, searchBaseUrl, filter) {
         const data = await fetchJson(endpointUrl);
         const ctx = document.getElementById(canvasId);
@@ -306,6 +315,7 @@
 
     const ns = ensureNamespace();
     if (ns) {
+        ns.filterOf = filterOf;
         ns.renderPublicationTypes = renderPublicationTypes;
         ns.renderImportTrend = renderImportTrend;
         ns.renderImportSummary = renderImportSummary;

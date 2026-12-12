@@ -29,17 +29,24 @@
                     <div class="content-component__not-published-info">#{msg.cms__content_not_published_yet}</div>
                 </ui:fragment>
                 <h2>#{msg.cms_component__chart_publication_types__label}</h2>
+                <ui:fragment rendered="#{not (empty cc.attrs.component.getContent('filter') or cc.attrs.component.getContent('filter').filterAccepted)}">
+                    <p class="statistics-chart__no-data">#{msg.cms_component__chart_filter_not_accepted}</p>
+                </ui:fragment>
                 <h:panelGroup
                     layout="block"
-                    styleClass="statistics-chart__canvas-wrap">
-                    <canvas id="canvas-publication-types#{cc.clientId}" />
+                    styleClass="statistics-chart__canvas-wrap"
+                    rendered="#{empty cc.attrs.component.getContent('filter') or cc.attrs.component.getContent('filter').filterAccepted}">
+                    <canvas
+                        id="canvas-publication-types#{cc.clientId}"
+                        data-filter="#{cc.attrs.component.getContent('filter').filterQuery}" />
                 </h:panelGroup>
             </h:panelGroup>
 
             <!-- CHART SCRIPT -->
+            <ui:fragment rendered="#{empty cc.attrs.component.getContent('filter') or cc.attrs.component.getContent('filter').filterAccepted}">
             <script type="text/javascript">
                 (function () {
-                    const filter = '#{cc.attrs.component.getContent("filter").filterQuery}';
+                    const filter = viewerJS.statistics.charts.filterOf('canvas-publication-types#{cc.clientId}');
                     // URLSEARCHPARAMS, NO HAND-WRITTEN AMPERSANDS IN FACELETS SCRIPTS
                     const url = new URL('#{request.contextPath}/api/v1/statistics/index/publication-types', window.location.origin);
                     url.searchParams.set('lang', '#{navigationHelper.localeString}');
@@ -49,6 +56,7 @@
                     viewerJS.statistics.charts.renderPublicationTypes('canvas-publication-types#{cc.clientId}', url.toString(), '#{request.contextPath}/search/', filter);
                 })();
             </script>
+            </ui:fragment>
         </ui:fragment>
     </composite:implementation>
 </ui:composition>

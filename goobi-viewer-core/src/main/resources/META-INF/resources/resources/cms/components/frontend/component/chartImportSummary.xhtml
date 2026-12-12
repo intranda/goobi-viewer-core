@@ -29,17 +29,24 @@
                     <div class="content-component__not-published-info">#{msg.cms__content_not_published_yet}</div>
                 </ui:fragment>
                 <h2>#{msg.cms_component__chart_import_summary__label}</h2>
+                <ui:fragment rendered="#{not (empty cc.attrs.component.getContent('filter') or cc.attrs.component.getContent('filter').filterAccepted)}">
+                    <p class="statistics-chart__no-data">#{msg.cms_component__chart_filter_not_accepted}</p>
+                </ui:fragment>
                 <h:panelGroup
                     layout="block"
-                    styleClass="statistics-chart__canvas-wrap">
-                    <canvas id="canvas-import-summary#{cc.clientId}" />
+                    styleClass="statistics-chart__canvas-wrap"
+                    rendered="#{empty cc.attrs.component.getContent('filter') or cc.attrs.component.getContent('filter').filterAccepted}">
+                    <canvas
+                        id="canvas-import-summary#{cc.clientId}"
+                        data-filter="#{cc.attrs.component.getContent('filter').filterQuery}" />
                 </h:panelGroup>
             </h:panelGroup>
 
             <!-- CHART SCRIPT -->
+            <ui:fragment rendered="#{empty cc.attrs.component.getContent('filter') or cc.attrs.component.getContent('filter').filterAccepted}">
             <script type="text/javascript">
                 (function () {
-                    const filter = '#{cc.attrs.component.getContent("filter").filterQuery}';
+                    const filter = viewerJS.statistics.charts.filterOf('canvas-import-summary#{cc.clientId}');
                     let url = '#{request.contextPath}/api/v1/statistics/index/imports-summary';
                     if (filter) {
                         url += '?filter=' + encodeURIComponent(filter);
@@ -47,6 +54,7 @@
                     viewerJS.statistics.charts.renderImportSummary('canvas-import-summary#{cc.clientId}', url, '#{msg.statistics_importedPages}', '#{msg.statistics_importedFullTexts}');
                 })();
             </script>
+            </ui:fragment>
         </ui:fragment>
     </composite:implementation>
 </ui:composition>
