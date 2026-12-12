@@ -2963,27 +2963,44 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(List, float)
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(IndexAccess, List, float)
      * @verifies build join boost query for multiple metadata group fields
      */
     @Test
     void buildGroupCooccurrenceBoostQuery_shouldBuildJoinBoostQueryForMultipleMetadataGroupFields() {
         List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"), andItem("MD_CITY", "Bern"));
-        String result = SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f);
-        Assertions.assertTrue(result.startsWith("{!join from=PI_TOPSTRUCT to=PI}(+DOCTYPE:METADATA"), result);
+        String result =
+                SearchHelper.buildGroupCooccurrenceBoostQuery(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION), items, 100f);
+        Assertions.assertTrue(result.startsWith("_query_:\"{!join from=PI_TOPSTRUCT to=PI}+(+DOCTYPE:METADATA"), result);
         Assertions.assertTrue(result.contains("MD_STREET:"), result);
         Assertions.assertTrue(result.contains("MD_CITY:"), result);
-        Assertions.assertTrue(result.endsWith(")^100.0"), result);
+        Assertions.assertTrue(result.endsWith(")\"^100.0"), result);
     }
 
     /**
-     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(List, float)
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(IndexAccess, List, float)
+     * @verifies put access condition inside the join
+     */
+    @Test
+    void buildGroupCooccurrenceBoostQuery_shouldPutAccessConditionInsideTheJoin() {
+        List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"), andItem("MD_CITY", "Bern"));
+        IndexAccess index = IndexAccess.anonymous();
+        String result = SearchHelper.buildGroupCooccurrenceBoostQuery(index, items, 100f);
+        Assertions.assertFalse(index.accessFilterQuery().isEmpty());
+        Assertions.assertTrue(result.endsWith(IndexAccess.escapeForNestedQuery(index.accessFilterQuery()) + "\"^100.0"), result);
+        // The index accepts the boost query in the form the search sends it
+        Map<String, String> params = Map.of("defType", "edismax", "bq", result);
+        Assertions.assertDoesNotThrow(() -> index.search("+ISWORK:true", 0, 1, null, null, null, null, null, params));
+    }
+
+    /**
+     * @see SearchHelper#buildGroupCooccurrenceBoostQuery(IndexAccess, List, float)
      * @verifies return empty string for fewer than two metadata fields
      */
     @Test
     void buildGroupCooccurrenceBoostQuery_shouldReturnEmptyStringForFewerThanTwoMetadataFields() {
         List<SearchQueryItem> items = List.of(andItem("MD_STREET", "Hauptstrasse"));
-        Assertions.assertEquals("", SearchHelper.buildGroupCooccurrenceBoostQuery(items, 100f));
+        Assertions.assertEquals("", SearchHelper.buildGroupCooccurrenceBoostQuery(IndexAccess.anonymous(), items, 100f));
     }
 
     /**

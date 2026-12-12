@@ -3238,14 +3238,20 @@ public final class SearchHelper {
      * records where one group doc satisfies all the combined field terms. Built from the required (AND) items on
      * specific {@code MD_} fields, and only when at least two such items are present.
      *
+     * <p>The join is built by {@link IndexAccess#joinQuery(String, String, String)} of the given index access, which places its access
+     * condition on the side of the metadata documents, so that only groups the agent may list raise the score of a record. The query must be
+     * executed through an index access with the same access condition.
+     *
+     * @param index index access whose access condition applies to the metadata documents
      * @param items the advanced-search query items
      * @param weight the additive boost weight
-     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two
+     * @return the {@code _query_:"{!join …}+(+DOCTYPE:METADATA …) <condition>"^weight} boost query, or an empty string if fewer than two
      *         qualifying items are present
      * @should build join boost query for multiple metadata group fields
      * @should return empty string for fewer than two metadata fields
+     * @should put access condition inside the join
      */
-    public static String buildGroupCooccurrenceBoostQuery(List<SearchQueryItem> items, float weight) {
+    public static String buildGroupCooccurrenceBoostQuery(IndexAccess index, List<SearchQueryItem> items, float weight) {
         if (items == null) {
             return "";
         }
@@ -3267,16 +3273,14 @@ public final class SearchHelper {
         if (clauses.size() < 2) {
             return "";
         }
-        StringBuilder sbBoost = new StringBuilder(AGGREGATION_QUERY_PREFIX)
-                .append("(+")
+        StringBuilder sbGroup = new StringBuilder("+")
                 .append(SolrConstants.DOCTYPE)
                 .append(':')
                 .append(SolrConstants.DocType.METADATA.name());
         for (String clause : clauses) {
-            sbBoost.append(' ').append(clause);
+            sbGroup.append(' ').append(clause);
         }
-        sbBoost.append(")^").append(weight);
-        return sbBoost.toString();
+        return index.joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, sbGroup.toString()) + "^" + weight;
     }
 
     /**

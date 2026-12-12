@@ -1179,8 +1179,8 @@ public class SearchBean implements SearchInterface, Serializable {
         // Boost records whose advanced-search terms co-occur within a single metadata group
         if (activeSearchType == SearchHelper.SEARCH_TYPE_ADVANCED
                 && DataManager.getInstance().getConfiguration().isSearchGroupCooccurrenceBoostEnabled()) {
-            newSearch.setGroupBoostQuery(SearchHelper.buildGroupCooccurrenceBoostQuery(advancedSearchQueryGroup.getQueryItems(),
-                    DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight()));
+            newSearch.setGroupBoostQuery(SearchHelper.buildGroupCooccurrenceBoostQuery(IndexAccess.filtered(),
+                    advancedSearchQueryGroup.getQueryItems(), DataManager.getInstance().getConfiguration().getSearchGroupCooccurrenceBoostWeight()));
         }
         newSearch.setPage(currentPage);
         newSearch.setSortString(searchSortingOption != null ? searchSortingOption.getSortString() : null);
