@@ -37,6 +37,8 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.solr.SolrTools;
@@ -95,5 +97,18 @@ public class SolrQueryValidator implements Validator<String> {
     public static long getHitCount(String query) throws SolrServerException, IOException {
         QueryResponse resp = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).testQuery(query);
         return resp.getResults().getNumFound();
+    }
+
+    /**
+     * Returns the number of hits of the given query on the given index access.
+     *
+     * @param index index access to count on
+     * @param query Solr query string to execute
+     * @return Hit count
+     * @throws PresentationException if the query cannot be parsed
+     * @throws IndexUnreachableException if the index cannot be reached
+     */
+    public static long getHitCount(IndexAccess index, String query) throws PresentationException, IndexUnreachableException {
+        return index.getHitCount(query);
     }
 }

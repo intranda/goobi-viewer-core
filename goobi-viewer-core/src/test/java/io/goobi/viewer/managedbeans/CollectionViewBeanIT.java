@@ -41,6 +41,7 @@ import io.goobi.viewer.model.cms.pages.content.types.CMSCollectionContent;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.model.viewer.collections.HierarchicalBrowseDcElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class CollectionViewBeanIT extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -88,9 +89,9 @@ class CollectionViewBeanIT extends AbstractDatabaseAndSolrEnabledTest {
             assertNotNull(e1, "Entry for cvb_dyncol_1 should exist");
             assertNotNull(e2, "Entry for cvb_dyncol_2 should exist");
 
-            // Counts must match the hit count of the collection's stored query
-            assertEquals(SolrQueryValidator.getHitCount("ISWORK:true"), e1.getNumberOfVolumes());
-            assertEquals(SolrQueryValidator.getHitCount("DOCSTRCT:monograph"), e2.getNumberOfVolumes());
+            // Counts must match the hit count of the collection's stored query among the records the request may list
+            assertEquals(SolrQueryValidator.getHitCount(IndexAccess.filtered(), "ISWORK:true"), e1.getNumberOfVolumes());
+            assertEquals(SolrQueryValidator.getHitCount(IndexAccess.filtered(), "DOCSTRCT:monograph"), e2.getNumberOfVolumes());
             assertTrue(e1.getNumberOfVolumes() > 0, "The dynamic collection should report a positive hit count");
 
             // Labels must come from the DB translation, not the identifier
