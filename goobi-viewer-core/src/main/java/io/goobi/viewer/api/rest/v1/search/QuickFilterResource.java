@@ -41,6 +41,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.solr.client.solrj.response.FacetField;
 import org.apache.solr.client.solrj.response.FacetField.Count;
 import org.apache.solr.client.solrj.response.QueryResponse;
+import org.json.JSONObject;
 
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -53,6 +54,7 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -68,6 +70,9 @@ public class QuickFilterResource {
 
     private static final Logger logger = LogManager.getLogger(QuickFilterResource.class);
 
+    /** Fixed message of the response to index errors; the detail is only logged. */
+    static final String INDEX_ERROR_MESSAGE = "Facet values could not be loaded";
+
     /**
      * Returns the facet values for a Solr field, grouped by the first letter of their (optionally translated) label.
      *
@@ -80,6 +85,8 @@ public class QuickFilterResource {
      * @param template facet template name whose field config to use for translation (defaults to _DEFAULT)
      * @return a {@link Response} with the facet values grouped by first-letter, or an error if 'field' is missing
      * @should count accessible works
+     * @should reject fields the index does not know
+     * @should answer index errors with 500 and a fixed message
      */
     @GET
     @Path(ApiUrls.QUICKFILTERS_FACETS)
@@ -106,6 +113,9 @@ public class QuickFilterResource {
             String template) {
         if (StringUtils.isBlank(field)) {
             return Response.status(Response.Status.BAD_REQUEST).entity("{\"error\":\"Missing 'field' parameter\"}").build();
+        }
+        if (!QueryInput.isKnownField(field)) {
+            return Response.status(Response.Status.BAD_REQUEST).entity("{\"error\":\"Invalid 'field' parameter\"}").build();
         }
 
         try {
@@ -146,9 +156,10 @@ public class QuickFilterResource {
 
             return Response.ok(grouped).build();
         } catch (PresentationException | IndexUnreachableException e) {
+            // The index message can quote the query including the access condition, so it is only logged
             logger.error("Error loading quick filter facet values for field '{}': {}", field, e.getMessage());
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity("{\"error\":\"" + e.getMessage() + "\"}")
+                    .entity(new JSONObject().put("error", INDEX_ERROR_MESSAGE).toString())
                     .build();
         }
     }
