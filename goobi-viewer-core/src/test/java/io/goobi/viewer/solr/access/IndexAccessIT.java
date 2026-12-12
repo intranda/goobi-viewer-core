@@ -61,8 +61,8 @@ class IndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Returns a query that hides a join without access condition between two ranges whose unquoted bounds contain a quotation mark; the nested
-     * query field and the opening brace are Unicode escapes.
+     * Returns a query with a join without access condition between two ranges whose unquoted bounds contain a quotation mark; the nested query
+     * field and the opening brace are Unicode escapes.
      */
     private static String rangeBoundJoin(String term, String openRange) {
         String range = " +MD_TITLE:" + openRange + "a\" TO *]";
@@ -97,8 +97,8 @@ class IndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Returns a query that hides a join without access condition behind a range whose unquoted bound ends at the given space character for this
-     * check but not for the query parser.
+     * Returns a query with a join without access condition after a range whose unquoted bound ends at the given space character for this check
+     * but not for the query parser.
      */
     private static String spaceInRangeBoundJoin(String term, String space) {
         return "+PI:" + IndexTestRecords.OPEN_WORK_RESTRICTED_CHAPTER + " +MD_TITLE:[a" + space + "\"x TO *]"
