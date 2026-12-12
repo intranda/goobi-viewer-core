@@ -109,6 +109,7 @@ import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.AccessFilter;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -958,14 +959,20 @@ public final class SearchHelper {
      * @param filterForWhitelist if true, restrict results to whitelisted document structures
      * @param filterForBlacklist if true, exclude blacklisted collection values
      * @param splittingChar character used to separate hierarchy levels in collection values
-     * @return StringPair containing the PI and the target page type of the first record.
+     * @return StringPair containing the PI and the target page type of the first record; null if the field is not a plain field name
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @should match the value literally
+     * @should return null for field that is not a plain field name
      */
     public static StringPair getFirstRecordPiAndPageType(String luceneField, String value, boolean filterForWhitelist,
             boolean filterForBlacklist, final String splittingChar) throws IndexUnreachableException, PresentationException {
         // logger.trace("getFirstRecordPiAndPageType: {}:{}", luceneField, value); //NOSONAR Debug
         if (luceneField == null || value == null) {
+            return null;
+        }
+        if (!luceneField.matches("[A-Za-z0-9_]+") || luceneField.startsWith("_")) {
+            logger.warn("Collection field is not a plain field name, no record opened");
             return null;
         }
 
@@ -983,13 +990,10 @@ public final class SearchHelper {
         }
         sbQuery.append(getScopeSuffixes(false, true, false));
         sbQuery.append(" AND (")
-                .append(luceneField)
-                .append(":")
-                .append(value)
+                .append(QueryInput.term(luceneField, value))
                 .append(SolrConstants.SOLR_QUERY_OR)
-                .append(luceneField)
-                .append(":")
-                .append(value + useSplittingChar + "*)");
+                .append(QueryInput.term(luceneField, value + useSplittingChar))
+                .append("*)");
         if (filterForBlacklist) {
             sbQuery.append(getCollectionBlacklistFilterSuffix(luceneField));
         }

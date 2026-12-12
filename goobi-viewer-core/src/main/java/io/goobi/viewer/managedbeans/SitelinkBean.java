@@ -50,6 +50,7 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * SitelinkBean.
@@ -95,6 +96,7 @@ public class SitelinkBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @should return accessible works
+     * @should match the value as a phrase
      */
     public String searchAction() throws IndexUnreachableException, PresentationException, DAOException {
         String field = DataManager.getInstance().getConfiguration().getSitelinksField();
@@ -109,7 +111,7 @@ public class SitelinkBean implements Serializable {
                 SolrConstants.MIMETYPE, SolrConstants.CURRENTNO };
         // PI is included so buildAnchorDocMap can key the returned documents by identifier
         String[] anchorFields = { SolrConstants.PI, SolrConstants.LABEL, SolrConstants.TITLE };
-        String query = SearchHelper.buildFinalQuery(field + ":\"" + value + '"' + (filterQuery != null ? " AND " + filterQuery : ""), false,
+        String query = SearchHelper.buildFinalQuery(QueryInput.phrase(field, value) + (filterQuery != null ? " AND " + filterQuery : ""), false,
                 SearchAggregationType.NO_AGGREGATION);
         logger.trace("q: {}", query);
 

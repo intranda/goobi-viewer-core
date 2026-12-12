@@ -53,6 +53,7 @@ import io.goobi.viewer.model.termbrowsing.BrowseTermComparator;
 import io.goobi.viewer.model.termbrowsing.BrowsingMenuFieldConfig;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -147,13 +148,20 @@ public class TermBrowseBean implements Serializable {
      * searchTerms.
      *
      * @return the navigation outcome after executing the term browse search
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any, also if the filter query from the URL carries local parameters,
+     *             nested queries or comments
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws RedirectException
+     * @should reject filter query with local parameters
      */
     public String searchTerms() throws PresentationException, IndexUnreachableException, RedirectException {
         synchronized (this) {
             logger.trace("searchTerms");
+            try {
+                QueryInput.requireNoLocalParams(filterQuery);
+            } catch (IllegalArgumentException e) {
+                throw SearchBean.rejectedQueryException();
+            }
             if (breadcrumbBean != null) {
                 breadcrumbBean.updateBreadcrumbsWithCurrentUrl("browseTitle", BreadcrumbBean.WEIGHT_SEARCH_TERMS);
             }
