@@ -16,6 +16,8 @@
 package io.goobi.viewer.connector.oai.model.formats;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
 
@@ -48,6 +50,35 @@ public class GoobiViewerUpdateFormat extends Format {
     private static final String URL_PARAM_FROM = "&from=";
     private static final String URL_PARAM_UNTIL = "&until=";
 
+    /**
+     * Returns the from and until parameters of the given request for the harvest URL, each value URL-encoded.
+     *
+     * @param handler OAI request
+     * @return parameters, each starting with an ampersand; empty if the request has neither
+     * @should encode the values
+     */
+    static String dateParams(RequestHandler handler) {
+        StringBuilder sb = new StringBuilder();
+        if (handler.getFrom() != null) {
+            sb.append(URL_PARAM_FROM).append(URLEncoder.encode(handler.getFrom(), StandardCharsets.UTF_8));
+        }
+        if (handler.getUntil() != null) {
+            sb.append(URL_PARAM_UNTIL).append(URLEncoder.encode(handler.getUntil(), StandardCharsets.UTF_8));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Returns the identifier parameter for the harvest URL, with the value URL-encoded.
+     *
+     * @param identifier record identifier
+     * @return parameter starting with an ampersand
+     * @should encode the identifier
+     */
+    static String identifierParam(String identifier) {
+        return "&identifier=" + URLEncoder.encode(identifier, StandardCharsets.UTF_8);
+    }
+
     /** {@inheritDoc} */
     @Override
     public Element createListRecords(RequestHandler handler, int firstVirtualRow, int firstRawRow, int numRows, String versionDiscriminatorField,
@@ -64,12 +95,7 @@ public class GoobiViewerUpdateFormat extends Format {
             default:
                 return new ErrorCode().getBadArgument();
         }
-        if (handler.getFrom() != null) {
-            sbUrl.append(URL_PARAM_FROM).append(handler.getFrom());
-        }
-        if (handler.getUntil() != null) {
-            sbUrl.append(URL_PARAM_UNTIL).append(handler.getUntil());
-        }
+        sbUrl.append(dateParams(handler));
         sbUrl.append("&first=").append(firstVirtualRow).append("&pageSize=").append(numRows);
 
         try {
@@ -99,13 +125,7 @@ public class GoobiViewerUpdateFormat extends Format {
         }
         try {
             StringBuilder sbUrlRoot = new StringBuilder(DataManager.getInstance().getConfiguration().getHarvestUrl()).append('?');
-            if (handler.getFrom() != null) {
-                sbUrlRoot.append(URL_PARAM_FROM).append(handler.getFrom());
-            }
-            if (handler.getUntil() != null) {
-                sbUrlRoot.append(URL_PARAM_UNTIL).append(handler.getUntil());
-            }
-            sbUrlRoot.append("&identifier=").append(handler.getIdentifier()).append("&action=");
+            sbUrlRoot.append(dateParams(handler)).append(identifierParam(handler.getIdentifier())).append("&action=");
             String urlRoot = sbUrlRoot.toString();
             switch (handler.getMetadataPrefix()) {
                 case IV_OVERVIEWPAGE:
@@ -163,13 +183,7 @@ public class GoobiViewerUpdateFormat extends Format {
         Element xmlListRecords = new Element(recordType, OAI_NS);
 
         StringBuilder sbUrlRoot = new StringBuilder(DataManager.getInstance().getConfiguration().getHarvestUrl()).append('?');
-        if (handler.getFrom() != null) {
-            sbUrlRoot.append(URL_PARAM_FROM).append(handler.getFrom());
-        }
-        if (handler.getUntil() != null) {
-            sbUrlRoot.append(URL_PARAM_UNTIL).append(handler.getUntil());
-        }
-        sbUrlRoot.append("&identifier=");
+        sbUrlRoot.append(dateParams(handler));
         String urlRoot = sbUrlRoot.toString();
         for (int i = 0; i < jsonArray.length(); ++i) {
             JSONObject jsonObj = (JSONObject) jsonArray.get(i);
@@ -223,7 +237,7 @@ public class GoobiViewerUpdateFormat extends Format {
                 }
 
                 // Add dataset URL
-                String url = urlRoot + identifier + "&action=";
+                String url = urlRoot + identifierParam(identifier) + "&action=";
                 switch (handler.getMetadataPrefix()) {
                     case IV_OVERVIEWPAGE:
                         Element eleUrl = new Element("url", nsOverviewPage);
