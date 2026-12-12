@@ -130,6 +130,7 @@ public class RecordsListResource {
      * @should not list inaccessible work with open section
      * @should not list hidden work for query without work filter
      * @should reject local parameters in query
+     * @should list open works for request without criteria
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -252,6 +253,7 @@ public class RecordsListResource {
      * @param subtheme subtheme discriminator value for filtering
      * @return Generated query
      * @should escape solr special chars in subtheme value
+     * @should match all records if no criteria given
      */
     String createQuery(String query, final String start, final String end, String subtheme) {
         String finalQuery = "";
@@ -268,6 +270,10 @@ public class RecordsListResource {
             // Escape Solr special characters in the user-supplied subtheme value to prevent Solr query injection
             // and to handle legitimate field values containing whitespace, colons, parentheses, etc.
             finalQuery += " +" + discriminatorField + ":" + ClientUtils.escapeQueryChars(subtheme);
+        }
+        if (finalQuery.isEmpty()) {
+            // The aggregation join groups the query, and a group of negative clauses alone (the scope suffixes) matches nothing
+            finalQuery = "+*:*";
         }
         finalQuery += SearchHelper.getScopeSuffixes(false, true, true);
 
