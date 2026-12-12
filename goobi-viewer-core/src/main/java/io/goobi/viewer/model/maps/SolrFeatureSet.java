@@ -45,6 +45,7 @@ import com.ocpsoft.pretty.PrettyContext;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.controller.model.CachingMap;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
@@ -53,6 +54,7 @@ import io.goobi.viewer.model.maps.features.FeatureGenerator;
 import io.goobi.viewer.model.maps.features.IFeatureDataProvider;
 import io.goobi.viewer.model.maps.features.LabelCreator;
 import io.goobi.viewer.model.maps.features.MetadataDocument;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -71,6 +73,7 @@ public class SolrFeatureSet extends FeatureSet {
     protected static final int MAX_RECORD_HITS = 50_000;
     private static final long serialVersionUID = -9054215108168526688L;
     private static final Logger logger = LogManager.getLogger(SolrFeatureSet.class);
+    private static final int MAX_CACHED_ACCESS_CONDITIONS = 16;
 
     @Column(name = "solr_query", columnDefinition = "TEXT")
     private String solrQuery = null;
@@ -104,8 +107,12 @@ public class SolrFeatureSet extends FeatureSet {
     private MarkerGenerationType markerGeneration =
             DataManager.getInstance().getConfiguration().useHeatmapForCMSMaps() ? MarkerGenerationType.HEATMAP : MarkerGenerationType.FEATURELIST;
 
+    /**
+     * Features as JSON array string, mapped to the access condition they were computed with. Feature sets of CMS maps are shared between users
+     * (application-wide map cache), so the key keeps the features of different access conditions apart.
+     */
     @Transient
-    protected String featuresAsString = null;
+    private transient CachingMap<String, String> featuresByAccessCondition = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
 
     @Transient
     private GeomapItemFilter itemFilter;
@@ -130,16 +137,37 @@ public class SolrFeatureSet extends FeatureSet {
         return new SolrFeatureSet(this);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Computes the features once per access condition of the requesting agent.
+     *
+     * @should compute separate features per access condition
+     */
     @Override
     public String getFeaturesAsString() throws PresentationException {
-        if (this.featuresAsString == null) {
+        if (featuresByAccessCondition == null) {
+            featuresByAccessCondition = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
+        }
+        IndexAccess index = IndexAccess.filtered();
+        String key = index.accessFilterQuery();
+        String ret = featuresByAccessCondition.get(key);
+        if (ret == null) {
             try {
-                this.featuresAsString = createFeaturesAsString(false);
+                ret = createFeaturesAsString(false, index);
             } catch (IndexUnreachableException e) {
                 throw new PresentationException("Error loading features", e);
             }
+            featuresByAccessCondition.put(key, ret);
         }
-        return this.featuresAsString;
+        return ret;
+    }
+
+    /**
+     * Drops the features computed for all access conditions.
+     */
+    protected void clearFeatures() {
+        featuresByAccessCondition = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
     }
 
     @Override
@@ -153,15 +181,19 @@ public class SolrFeatureSet extends FeatureSet {
     }
 
     public void setFeaturesAsString(String featuresAsString) {
-        this.featuresAsString = null;
+        clearFeatures();
     }
 
     protected String createFeaturesAsString(boolean escapeJson) throws PresentationException, IndexUnreachableException {
+        return createFeaturesAsString(escapeJson, IndexAccess.filtered());
+    }
+
+    protected String createFeaturesAsString(boolean escapeJson, IndexAccess index) throws PresentationException, IndexUnreachableException {
         if (this.isUseHeatmap()) {
             //No features required since they will be loaded dynamically with the heatmap
             return "[]";
         }
-        Collection<GeoMapFeature> featuresFromSolr = createFeatures();
+        Collection<GeoMapFeature> featuresFromSolr = createFeatures(getSolrQuery(), Collections.emptyList(), index);
         String ret = toJsonString(escapeJson, featuresFromSolr);
 
         return "[" + ret + "]";
@@ -183,6 +215,11 @@ public class SolrFeatureSet extends FeatureSet {
 
     protected Collection<GeoMapFeature> createFeatures(String query, List<String> facetFilterQueries)
             throws PresentationException, IndexUnreachableException {
+        return createFeatures(query, facetFilterQueries, IndexAccess.filtered());
+    }
+
+    protected Collection<GeoMapFeature> createFeatures(String query, List<String> facetFilterQueries, IndexAccess index)
+            throws PresentationException, IndexUnreachableException {
 
         LabelCreator markerLabels =
                 new LabelCreator(DataManager.getInstance().getConfiguration().getMetadataTemplates(getMarkerMetadataList()),
@@ -194,7 +231,8 @@ public class SolrFeatureSet extends FeatureSet {
         try {
             IFeatureDataProvider queryGenerator =
                     AbstractFeatureDataProvider.getDataProvider(getSearchScope() == null ? SolrSearchScope.ALL : getSearchScope(),
-                            ListUtils.union(coordinateFields, ListUtils.union(markerLabels.getFieldsToQuery(), itemLabels.getFieldsToQuery())));
+                            ListUtils.union(coordinateFields, ListUtils.union(markerLabels.getFieldsToQuery(), itemLabels.getFieldsToQuery())),
+                            index);
             hits = queryGenerator.getResults(query, facetFilterQueries, MAX_RECORD_HITS);
         } catch (SolrException e) {
             throw new IndexUnreachableException("SOLR communication failed:" + e.toString());
@@ -305,7 +343,7 @@ public class SolrFeatureSet extends FeatureSet {
 
     public void setSolrQuery(String solrQuery) {
         this.solrQuery = solrQuery;
-        this.featuresAsString = null;
+        clearFeatures();
     }
 
     public boolean hasSolrQuery() {
@@ -324,7 +362,7 @@ public class SolrFeatureSet extends FeatureSet {
 
     @Override
     public void updateFeatures() {
-        this.featuresAsString = null;
+        clearFeatures();
         this.itemFilter = null;
     }
 
@@ -371,7 +409,7 @@ public class SolrFeatureSet extends FeatureSet {
 
     public void setSearchScope(SolrSearchScope searchScope) {
         this.searchScope = searchScope;
-        this.featuresAsString = null;
+        clearFeatures();
     }
 
     @Override
