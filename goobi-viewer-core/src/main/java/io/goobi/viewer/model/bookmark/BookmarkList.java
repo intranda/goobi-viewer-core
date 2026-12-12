@@ -69,6 +69,7 @@ import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * Represents a named list of bookmarks owned by a user, optionally shareable with others.
@@ -255,6 +256,7 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
      *
      * @should return correct query
      * @should match exactly the bookmarked records
+     * @should match identifiers literally
      * @return the Solr query string matching all records in this bookmark list
      */
     public String generateSolrQueryForItems() {
@@ -267,13 +269,9 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
                 if (StringUtils.isNotEmpty(item.getLogId())) {
                     // with LOGID
                     sb.append('(')
-                            .append(SolrConstants.PI_TOPSTRUCT)
-                            .append(':')
-                            .append(item.getPi())
+                            .append(QueryInput.term(SolrConstants.PI_TOPSTRUCT, item.getPi()))
                             .append(SolrConstants.SOLR_QUERY_AND)
-                            .append(SolrConstants.LOGID)
-                            .append(':')
-                            .append(item.getLogId())
+                            .append(QueryInput.term(SolrConstants.LOGID, item.getLogId()))
                             .append(SolrConstants.SOLR_QUERY_AND)
                             .append(SolrConstants.DOCTYPE)
                             .append(':')
@@ -281,18 +279,14 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
                             .append(')');
                 } else {
                     // just PI
-                    sb.append('(').append(SolrConstants.PI).append(':').append(item.getPi()).append(')');
+                    sb.append('(').append(QueryInput.term(SolrConstants.PI, item.getPi())).append(')');
                 }
                 sb.append(" OR ");
             } else if (StringUtils.isNotEmpty(item.getUrn())) {
                 sb.append('(')
-                        .append(SolrConstants.URN)
-                        .append(':')
-                        .append(item.getUrn())
+                        .append(QueryInput.term(SolrConstants.URN, item.getUrn()))
                         .append(SolrConstants.SOLR_QUERY_OR)
-                        .append(SolrConstants.IMAGEURN)
-                        .append(':')
-                        .append(item.getUrn())
+                        .append(QueryInput.term(SolrConstants.IMAGEURN, item.getUrn()))
                         .append(") OR ");
             }
         }

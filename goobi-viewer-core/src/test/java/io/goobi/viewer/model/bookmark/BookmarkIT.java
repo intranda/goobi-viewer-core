@@ -84,4 +84,19 @@ class BookmarkIT extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertNotNull(mdPage);
     }
 
+    /**
+     * @verifies return null for bookmark without pi
+     * @see Bookmark#getBrowseElement
+     */
+    @Test
+    void getBrowseElement_shouldReturnNullForBookmarkWithoutPi() throws Exception {
+        Bookmark bookmark = new Bookmark(null, null, TITLE);
+        bookmark.setUrn("urn:nbn:de:test-1");
+        bookmark.setLogId(LOGID);
+        Assertions.assertNull(bookmark.getBrowseElement());
+        Assertions.assertNull(bookmark.getMetadataElement());
+        Assertions.assertFalse(bookmark.isHasImages());
+        Assertions.assertThrows(PresentationException.class, bookmark::getDocumentTitle);
+    }
+
 }

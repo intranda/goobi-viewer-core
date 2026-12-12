@@ -79,6 +79,7 @@ import io.goobi.viewer.model.viewer.Tag;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * Provides all Solr query operations for the viewer, wrapping the SolrJ client with viewer-specific convenience methods.
@@ -757,9 +758,11 @@ public class SolrSearchIndex implements java.io.Closeable {
     public SolrDocument getDocumentByPI(String pi, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         // logger.trace("getDocumentByIddoc: {}", iddoc); //NOSONAR Debug
         SolrDocument ret = null;
+        if (pi == null) {
+            return ret;
+        }
         SolrDocumentList hits =
-                search(new StringBuilder(SolrConstants.PI).append(':').append(SolrTools.cleanUpQuery('"' + pi + '"')).toString(), 0, 1, null, null,
-                        null, filterQueries, null).getResults();
+                search(QueryInput.phrase(SolrConstants.PI, pi), 0, 1, null, null, null, filterQueries, null).getResults();
         if (hits != null && !hits.isEmpty()) {
             ret = hits.get(0);
         }
@@ -935,8 +938,11 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public String getIddocFromIdentifier(String identifier, List<String> filterQueries) throws PresentationException, IndexUnreachableException {
         // logger.trace("getIddocFromIdentifier: {}", identifier); //NOSONAR Debug
-        SolrDocumentList docs = search(new StringBuilder(SolrConstants.PI).append(':').append(SolrTools.cleanUpQuery(identifier)).toString(), 1, null,
-                Collections.singletonList(SolrConstants.IDDOC), filterQueries);
+        if (identifier == null) {
+            return null;
+        }
+        SolrDocumentList docs = search(QueryInput.phrase(SolrConstants.PI, identifier), 1, null, Collections.singletonList(SolrConstants.IDDOC),
+                filterQueries);
         if (!docs.isEmpty()) {
             return (String) docs.get(0).getFieldValue(SolrConstants.IDDOC);
         }
@@ -1078,14 +1084,13 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public String getIddocByLogid(String pi, String logId, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         logger.trace("getIddocByLogid: {}:{}", pi, logId);
+        if (pi == null || logId == null) {
+            return null;
+        }
         String query = SolrTools.cleanUpQuery(new StringBuilder("+")
-                .append(SolrConstants.PI_TOPSTRUCT)
-                .append(":")
-                .append(pi)
+                .append(QueryInput.phrase(SolrConstants.PI_TOPSTRUCT, pi))
                 .append(" +")
-                .append(SolrConstants.LOGID)
-                .append(":")
-                .append(logId)
+                .append(QueryInput.phrase(SolrConstants.LOGID, logId))
                 .append(" +")
                 .append(SolrConstants.DOCTYPE)
                 .append(":")

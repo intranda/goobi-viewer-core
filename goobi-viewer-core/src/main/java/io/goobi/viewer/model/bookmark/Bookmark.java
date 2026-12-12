@@ -55,6 +55,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -324,7 +325,7 @@ public class Bookmark implements Serializable {
         logger.trace("getDocumentTitle: {}/{}", pi, logId);
         IndexAccess index = IndexAccess.filtered();
         String iddoc = null;
-        if (StringUtils.isNotBlank(logId)) {
+        if (StringUtils.isNoneBlank(pi, logId)) {
             iddoc = index.getIddocByLogid(pi, logId);
         } else if (StringUtils.isNotBlank(pi)) {
             iddoc = index.getIddocFromIdentifier(pi);
@@ -535,6 +536,10 @@ public class Bookmark implements Serializable {
      * @throws IndexUnreachableException
      */
     private SolrDocument retrieveSolrDocument() throws IndexUnreachableException {
+        if (StringUtils.isBlank(pi)) {
+            // Bookmarks that carry only a URN have no record document
+            return null;
+        }
         try {
             String query = getSolrQueryForDocument();
             return IndexAccess.filtered().getFirstDoc(query, null);
@@ -550,17 +555,21 @@ public class Bookmark implements Serializable {
      */
     @JsonIgnore
     public String getSolrQueryForDocument() {
-        String query = "+PI_TOPSTRUCT:%s";
+        String query = "+" + QueryInput.term(SolrConstants.PI_TOPSTRUCT, this.pi);
         if (StringUtils.isNotBlank(logId)) {
-            query += " +LOGID:%s";
-            query = String.format(query, this.pi, this.logId);
-        } else {
-            query += " +(ISWORK:* OR ISANCHOR:*)";
-            query = String.format(query, this.pi);
+            return query + " +" + QueryInput.term(SolrConstants.LOGID, this.logId);
         }
-        return query;
+        return query + " +(ISWORK:* OR ISANCHOR:*)";
     }
 
+    /**
+     * Returns the search hit element of the bookmarked document.
+     *
+     * @return browse element; null if the bookmark has no record identifier or the document is not found
+     * @throws DAOException if any.
+     * @throws IndexUnreachableException if any.
+     * @should return null for bookmark without pi
+     */
     @JsonIgnore
     public BrowseElement getBrowseElement() throws DAOException, IndexUnreachableException {
         if (this.browseElement == null) {
@@ -613,6 +622,9 @@ public class Bookmark implements Serializable {
     }
 
     private boolean isHasImagesFromSolr() throws IndexUnreachableException, PresentationException {
+        if (StringUtils.isBlank(pi)) {
+            return false;
+        }
         SolrDocument doc = IndexAccess.filtered()
                 .getFirstDoc(getSolrQueryForDocument(), Arrays.asList(SolrConstants.THUMBNAIL, SolrConstants.FILENAME));
         return SolrTools.isHasImages(doc);

@@ -578,13 +578,13 @@ public class IIIFSearchBuilder {
     private AnnotationResultList searchAnnotations(String query, String pi, int firstHitIndex, int hitsPerPage, HttpServletRequest request) {
 
         StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
+        queryBuilder.append(" +").append(QueryInput.term(SolrConstants.PI_TOPSTRUCT, pi));
         queryBuilder.append(" +DOCTYPE:UGC");
-        queryBuilder.append(" +UGCTERMS:").append(query);
+        queryBuilder.append(" +").append(wordsClause(SolrConstants.UGCTERMS, query, ""));
 
         AnnotationResultList results = new AnnotationResultList();
         try {
-            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(query, request);
+            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(queryBuilder.toString(), request);
             if (firstHitIndex < docList.size()) {
                 List<SolrDocument> filteredDocList = docList.subList(firstHitIndex, Math.min(firstHitIndex + hitsPerPage, docList.size()));
                 for (SolrDocument doc : filteredDocList) {

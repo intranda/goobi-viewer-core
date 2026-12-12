@@ -55,6 +55,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
@@ -331,7 +332,7 @@ public class ArchiveManager implements Serializable {
         }
 
         // Determine main archive PI for the given node ID
-        String query1 = "+" + SolrConstants.EAD_NODE_ID + ":\"" + entryId + "\" +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name();
+        String query1 = "+" + QueryInput.phrase(SolrConstants.EAD_NODE_ID, entryId) + " +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name();
         SolrDocument archiveRootDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc(query1, Collections.singletonList(SolrConstants.PI_TOPSTRUCT));
         if (archiveRootDoc == null) {
@@ -509,7 +510,8 @@ public class ArchiveManager implements Serializable {
     private ArchiveResource getArchiveForEntrySolr(String identifier) throws PresentationException, IndexUnreachableException {
         // logger.trace("getArchiveForEntrySolr: {}", identifier); //NOSONAR Debug
         SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
-                .getFirstDoc("+" + SolrConstants.EAD_NODE_ID + ":\"" + identifier + "\" +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name(),
+                .getFirstDoc("+" + QueryInput.phrase(SolrConstants.EAD_NODE_ID, identifier) + " +" + SolrConstants.DOCTYPE + ":"
+                        + DocType.ARCHIVE.name(),
                         Collections.singletonList(SolrConstants.PI_TOPSTRUCT));
         if (doc != null) {
             String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI_TOPSTRUCT);

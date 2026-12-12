@@ -63,6 +63,7 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.model.viewer.collections.HierarchicalBrowseDcElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
@@ -230,7 +231,7 @@ public class CollectionBuilder extends AbstractBuilder {
     public String createCollectionQuery(String collectionField, final String topElement) {
         String query;
         if (topElement != null) {
-            query = collectionField + ":\"" + topElement + "\" OR " + collectionField + ":\"" + topElement + ".*\"";
+            query = QueryInput.phrase(collectionField, topElement) + " OR " + QueryInput.phrase(collectionField, topElement + ".*");
         } else {
             query = collectionField + ":*";
         }

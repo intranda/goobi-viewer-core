@@ -44,6 +44,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.model.SelectItem;
 
@@ -264,7 +265,7 @@ public class LeanPageLoader extends AbstractPageLoader implements Serializable {
             sbQuery.append(" +").append(SolrConstants.ORDER).append(':').append(pageNumber);
         }
         if (fileName != null) {
-            sbQuery.append(" +").append(SolrConstants.FILENAME).append(":\"").append(fileName).append("\"");
+            sbQuery.append(" +").append(QueryInput.phrase(SolrConstants.FILENAME, fileName));
         }
         SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(sbQuery.toString(), 1, null, fields);
         if (result.isEmpty()) {

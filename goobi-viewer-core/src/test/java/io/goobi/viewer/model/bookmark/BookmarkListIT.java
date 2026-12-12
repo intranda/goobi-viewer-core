@@ -81,6 +81,25 @@ class BookmarkListIT extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see BookmarkList#generateSolrQueryForItems()
+     * @verifies match identifiers literally
+     */
+    @Test
+    void generateSolrQueryForItems_shouldMatchIdentifiersLiterally() throws Exception {
+        BookmarkList bookmarkList = new BookmarkList();
+        Bookmark item = new Bookmark();
+        item.setPi("PI1 OR PI:*");
+        bookmarkList.getItems().add(item);
+        item = new Bookmark();
+        item.setPi("PI2");
+        item.setLogId("LOG1) OR (MD_TITLE:x");
+        bookmarkList.getItems().add(item);
+
+        Assertions.assertEquals("(PI:PI1\\ OR\\ PI\\:\\*) OR (PI_TOPSTRUCT:PI2 AND LOGID:LOG1\\)\\ OR\\ \\(MD_TITLE\\:x AND DOCTYPE:DOCSTRCT)",
+                bookmarkList.generateSolrQueryForItems());
+    }
+
+    /**
      * @verifies generate Mirador JSON with data and windowObjects arrays matching bookmark count
      */
     @Test

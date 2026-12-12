@@ -50,6 +50,7 @@ import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletOutputStream;
@@ -111,9 +112,9 @@ public class MetsResolver extends HttpServlet {
 
         String query = null;
         if (id != null) {
-            query = SolrConstants.PI + ":\"" + id + '"';
+            query = QueryInput.phrase(SolrConstants.PI, id);
         } else {
-            query = SolrConstants.URN + ":\"" + urn + '"';
+            query = QueryInput.phrase(SolrConstants.URN, urn);
         }
         SolrDocumentList hits = null;
         try {
