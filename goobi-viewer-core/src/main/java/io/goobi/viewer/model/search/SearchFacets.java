@@ -704,16 +704,7 @@ public class SearchFacets implements Serializable {
      * @return true if the link may be used; false otherwise
      */
     private static boolean isAcceptedFacetLink(String field, String value) {
-        if (!PATTERN_FACET_FIELD.matcher(field).matches()) {
-            return false;
-        }
-        try {
-            QueryInput.requireNoLocalParams(field);
-            QueryInput.requireNoLocalParams(value);
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-        return true;
+        return PATTERN_FACET_FIELD.matcher(field).matches() && QueryInput.isAllowed(field) && QueryInput.isAllowed(value);
     }
 
     /**

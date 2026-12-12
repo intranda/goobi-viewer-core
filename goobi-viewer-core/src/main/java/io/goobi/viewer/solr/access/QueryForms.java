@@ -359,7 +359,7 @@ final class QueryForms {
         int i = start;
         while (i < s.length() && s.charAt(i) != ' ' && s.charAt(i) != ')') {
             char c = s.charAt(i);
-            if ("\t\n{^\\\"".indexOf(c) >= 0 || Character.isWhitespace(c) || Character.isSpaceChar(c)) {
+            if ("{^\\\"".indexOf(c) >= 0 || QueryInput.isOtherSpace(c)) {
                 throw rejected();
             }
             i++;
@@ -386,7 +386,7 @@ final class QueryForms {
      * @throws RejectedQueryException if the character is such a separator
      */
     private static void requireNoOtherSpace(char c) {
-        if (c != ' ' && (Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+        if (QueryInput.isOtherSpace(c)) {
             throw rejected();
         }
     }

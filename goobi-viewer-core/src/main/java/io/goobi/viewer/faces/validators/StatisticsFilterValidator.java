@@ -92,14 +92,6 @@ public class StatisticsFilterValidator implements Validator<String> {
      * @should reject filters outside the grammar
      */
     public boolean validate(String value) {
-        if (StringUtils.isEmpty(value)) {
-            return true;
-        }
-        try {
-            FilterInput.parse(value);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        return StringUtils.isEmpty(value) || FilterInput.isValid(value);
     }
 }

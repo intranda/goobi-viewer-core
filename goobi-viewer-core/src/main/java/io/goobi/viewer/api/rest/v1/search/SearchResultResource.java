@@ -154,7 +154,7 @@ public class SearchResultResource {
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
             @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
             @Parameter(description = "Maximum number of results") @QueryParam("rows") @DefaultValue("100") int rows) {
-        if (!isClientQueryAllowed(query)) {
+        if (!QueryInput.isAllowed(query)) {
             return errorResponse(Status.BAD_REQUEST, QueryInput.MESSAGE);
         }
         int limitedRows = ResultRowLimits.clamp(rows, DEFAULT_EXPORT_ROWS);
@@ -228,7 +228,7 @@ public class SearchResultResource {
         if (!exportFormat.isEnabled()) {
             return errorResponse(Status.FORBIDDEN, "Export format is disabled: " + format);
         }
-        if (!isClientQueryAllowed(query)) {
+        if (!QueryInput.isAllowed(query)) {
             return errorResponse(Status.BAD_REQUEST, QueryInput.MESSAGE);
         }
 
@@ -390,21 +390,6 @@ public class SearchResultResource {
      * @param message plain-text error message
      * @return the built {@link Response}
      */
-    /**
-     * Checks whether the given client query is free of local parameters, nested queries, comments and control characters.
-     *
-     * @param query query sent by the client
-     * @return true if the query may be executed
-     */
-    private static boolean isClientQueryAllowed(String query) {
-        try {
-            QueryInput.requireNoLocalParams(query);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-    }
-
     private static Response errorResponse(Status status, String message) {
         return Response.status(status).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build();
     }

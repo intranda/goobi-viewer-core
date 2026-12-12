@@ -31,10 +31,10 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import io.goobi.viewer.api.rest.ClientQueries;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
-import io.goobi.viewer.api.rest.v1.index.IndexResource;
 import io.goobi.viewer.model.rss.Channel;
 import io.goobi.viewer.model.rss.RSSFeed;
 import io.goobi.viewer.model.search.SearchHelper;
@@ -112,7 +112,7 @@ public class RSSResource {
             throws ContentLibException {
 
         String useQuery = SearchHelper.withoutLegacyDateItemJoins(query);
-        IndexResource.clientQuery(useQuery);
+        ClientQueries.requireAllowed(useQuery);
         return RSSFeed.createRssFeedString(language, maxHits, subtheme, useQuery, facets, servletRequest, sortField, sortDescending == null
                 || sortDescending);
     }
@@ -167,7 +167,7 @@ public class RSSResource {
             throws ContentLibException {
 
         String useQuery = SearchHelper.withoutLegacyDateItemJoins(query);
-        IndexResource.clientQuery(useQuery);
+        ClientQueries.requireAllowed(useQuery);
         return RSSFeed.createRssResponse(language, maxHits, subtheme, useQuery, facets, servletRequest, sortField,
                 sortDescending == null || sortDescending);
     }

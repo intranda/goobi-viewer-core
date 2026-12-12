@@ -160,6 +160,26 @@ class QueryInputTest extends AbstractTest {
     }
 
     /**
+     * @see QueryInput#isAllowed(String)
+     * @verifies return true for null and plain queries
+     */
+    @Test
+    void isAllowed_shouldReturnTrueForNullAndPlainQueries() {
+        assertTrue(QueryInput.isAllowed(null));
+        assertTrue(QueryInput.isAllowed("+MD_TITLE:faust +DC:a"));
+    }
+
+    /**
+     * @see QueryInput#isAllowed(String)
+     * @verifies return false for queries with local parameters
+     */
+    @Test
+    void isAllowed_shouldReturnFalseForQueriesWithLocalParameters() {
+        assertFalse(QueryInput.isAllowed("{!join from=PI_TOPSTRUCT to=PI}ISWORK:true"));
+        assertFalse(QueryInput.isAllowed("_query_:\"ISWORK:true\""));
+    }
+
+    /**
      * @see QueryInput#term(String, String)
      * @verifies reject null value
      */

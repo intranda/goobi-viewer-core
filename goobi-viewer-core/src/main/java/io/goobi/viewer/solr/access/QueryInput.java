@@ -117,7 +117,35 @@ public final class QueryInput {
         return sb.toString();
     }
 
-    private static String dropBackslashes(String query) {
+    /**
+     * Checks whether {@link #requireNoLocalParams(String)} accepts the given client query.
+     *
+     * @param query query sent by a client; may be null
+     * @return true if the query is null or carries no syntax that clients may not send
+     * @should return true for null and plain queries
+     * @should return false for queries with local parameters
+     */
+    public static boolean isAllowed(String query) {
+        try {
+            requireNoLocalParams(query);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Checks whether the given character is a space or line separator other than the plain space (U+0020): Java whitespace or a Unicode
+     * space character.
+     */
+    static boolean isOtherSpace(char c) {
+        return c != ' ' && (Character.isWhitespace(c) || Character.isSpaceChar(c));
+    }
+
+    /**
+     * Returns the given text with each backslash removed and the character after it kept; a trailing backslash is removed.
+     */
+    static String dropBackslashes(String query) {
         StringBuilder sb = new StringBuilder(query.length());
         int i = 0;
         while (i < query.length()) {
@@ -167,7 +195,7 @@ public final class QueryInput {
         StringBuilder sb = new StringBuilder(query.length());
         for (int i = 0; i < query.length(); i++) {
             char c = query.charAt(i);
-            sb.append(c != ' ' && (Character.isWhitespace(c) || Character.isSpaceChar(c)) ? ' ' : c);
+            sb.append(isOtherSpace(c) ? ' ' : c);
         }
         return sb.toString();
     }

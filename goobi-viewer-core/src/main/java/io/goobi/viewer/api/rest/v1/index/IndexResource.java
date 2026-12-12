@@ -59,6 +59,7 @@ import org.omnifaces.el.functions.Arrays;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.api.rest.ClientQueries;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.model.RecordsRequestParameters;
@@ -211,7 +212,7 @@ public class IndexResource {
         if (query != null && !query.matches("[ -~]*")) {
             throw new IllegalRequestException("Query must contain only printable ASCII characters");
         }
-        clientQuery(query);
+        ClientQueries.requireAllowed(query);
         String useQuery = query;
         // Treat empty/blank string same as null to avoid Solr syntax error from "+()".
         if (StringUtils.isBlank(useQuery)) {
@@ -293,7 +294,7 @@ public class IndexResource {
             ret.put("message", "Invalid JSON request object");
             return ret.toString();
         }
-        clientQuery(params.getQuery());
+        ClientQueries.requireAllowed(params.getQuery());
 
         IndexAccess index = IndexAccess.filtered(servletRequest);
         SearchAggregationType aggregationType =
@@ -557,22 +558,8 @@ public class IndexResource {
         if (ServerQuerySignature.isValid(received, signature)) {
             return expression;
         }
-        clientQuery(expression);
+        ClientQueries.requireAllowed(expression);
         return expression;
-    }
-
-    /**
-     * Rejects client input with local parameters as a bad request.
-     *
-     * @param query query sent by a client; may be null
-     * @throws IllegalRequestException if the query carries local parameters, the nested query field or control characters
-     */
-    public static void clientQuery(String query) throws IllegalRequestException {
-        try {
-            QueryInput.requireNoLocalParams(query);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException(QueryInput.MESSAGE);
-        }
     }
 
     /**

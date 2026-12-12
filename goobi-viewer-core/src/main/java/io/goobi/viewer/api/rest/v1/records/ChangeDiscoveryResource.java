@@ -46,6 +46,7 @@ import de.intranda.api.iiif.discovery.Activity;
 import de.intranda.api.iiif.discovery.OrderedCollection;
 import de.intranda.api.iiif.discovery.OrderedCollectionPage;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.api.rest.ClientQueries;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -56,7 +57,6 @@ import io.goobi.viewer.model.iiif.discovery.ActivityCollectionBuilder;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.FilterInput;
 import io.goobi.viewer.solr.access.IndexAccess;
-import io.goobi.viewer.solr.access.QueryInput;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -145,7 +145,7 @@ public class ChangeDiscoveryResource {
             throw new IllegalRequestException("Invalid filter: must contain only printable ASCII characters (matching ^[ -~]*$)");
         }
         if (StringUtils.isNotBlank(filterQuery)) {
-            builder.setFilterQuery(parseFilter(filterQuery));
+            builder.setFilterQuery(ClientQueries.filter(filterQuery));
         }
         try {
             OrderedCollection<Activity> collection = builder.buildCollection();
@@ -220,7 +220,7 @@ public class ChangeDiscoveryResource {
             throw new IllegalRequestException("Invalid filter: must contain only printable ASCII characters (matching ^[ -~]*$)");
         }
         if (StringUtils.isNotBlank(filterQuery)) {
-            builder.setFilterQuery(parseFilter(filterQuery));
+            builder.setFilterQuery(ClientQueries.filter(filterQuery));
         }
         try {
             OrderedCollectionPage<Activity> page = builder.buildPage(pageNo);
@@ -231,21 +231,6 @@ public class ChangeDiscoveryResource {
                 throw new IllegalRequestException(INVALID_FILTER);
             }
             throw e;
-        }
-    }
-
-    /**
-     * Returns the given client filter rebuilt by {@link FilterInput#parse(String)}.
-     *
-     * @param filterQuery filter sent by the client
-     * @return the rebuilt filter
-     * @throws IllegalRequestException with the message {@value QueryInput#MESSAGE} if the filter is outside the grammar
-     */
-    private static String parseFilter(String filterQuery) throws IllegalRequestException {
-        try {
-            return FilterInput.parse(filterQuery);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException(QueryInput.MESSAGE);
         }
     }
 }

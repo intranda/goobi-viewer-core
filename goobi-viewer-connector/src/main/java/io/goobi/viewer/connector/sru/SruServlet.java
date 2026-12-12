@@ -424,15 +424,7 @@ public class SruServlet extends HttpServlet {
      * @should return false for escaped forms
      */
     static boolean isQueryAllowed(String query) {
-        if (query == null) {
-            return false;
-        }
-        try {
-            QueryInput.requireNoLocalParams(query);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        return query != null && QueryInput.isAllowed(query);
     }
 
     /**

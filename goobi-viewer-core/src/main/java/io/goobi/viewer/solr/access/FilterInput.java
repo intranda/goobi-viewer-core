@@ -222,7 +222,7 @@ public final class FilterInput {
         String rawValue = token.substring(colon + 1);
         char first = rawValue.charAt(0);
         if (first == '"') {
-            return QueryInput.phrase(field, nonEmpty(unescape(rawValue.substring(1, rawValue.length() - 1))));
+            return QueryInput.phrase(field, nonEmpty(QueryInput.dropBackslashes(rawValue.substring(1, rawValue.length() - 1))));
         }
         if (first == '[' || first == '{') {
             return field + ':' + range(rawValue);
@@ -245,7 +245,7 @@ public final class FilterInput {
         if (WILDCARD.equals(rawBound)) {
             return WILDCARD;
         }
-        String bound = nonEmpty(unescape(rawBound));
+        String bound = nonEmpty(QueryInput.dropBackslashes(rawBound));
         // The Lucene parser ends a range bound at whitespace, ']' and '}' even when they are escaped
         if (bound.chars().anyMatch(c -> Character.isWhitespace(c) || c == ']' || c == '}')) {
             throw rejected();
@@ -314,24 +314,6 @@ public final class FilterInput {
             throw rejected();
         }
         return value;
-    }
-
-    /**
-     * Returns the given raw value with every backslash removed and the character after it kept.
-     */
-    private static String unescape(String rawValue) {
-        StringBuilder sb = new StringBuilder(rawValue.length());
-        int i = 0;
-        while (i < rawValue.length()) {
-            if (rawValue.charAt(i) == '\\') {
-                i++;
-            }
-            if (i < rawValue.length()) {
-                sb.append(rawValue.charAt(i));
-            }
-            i++;
-        }
-        return sb.toString();
     }
 
     private String peek() {

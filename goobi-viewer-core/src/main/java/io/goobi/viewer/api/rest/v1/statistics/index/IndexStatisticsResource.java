@@ -26,12 +26,12 @@ import java.util.Locale;
 import java.util.Map;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.api.rest.ClientQueries;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.statistics.index.IndexStatisticsService;
 import io.goobi.viewer.model.statistics.index.StatisticsUnavailableException;
 import io.goobi.viewer.solr.access.FilterInput;
-import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -114,7 +114,7 @@ public class IndexStatisticsResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response getPublicationTypes(@QueryParam("lang") String lang, @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getPublicationTypes(resolveLocale(lang), parseFilter(filter)));
+            return ok(service.getPublicationTypes(resolveLocale(lang), ClientQueries.filter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -142,7 +142,7 @@ public class IndexStatisticsResource {
             @QueryParam("buckets") @DefaultValue("12") int buckets,
             @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getImportTrend(days, buckets, parseFilter(filter)));
+            return ok(service.getImportTrend(days, buckets, ClientQueries.filter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -165,7 +165,7 @@ public class IndexStatisticsResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response getImportSummary(@QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getImportSummary(parseFilter(filter)));
+            return ok(service.getImportSummary(ClientQueries.filter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -188,7 +188,7 @@ public class IndexStatisticsResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response getPublicationCenturies(@QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getPublicationCenturies(parseFilter(filter)));
+            return ok(service.getPublicationCenturies(ClientQueries.filter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -213,7 +213,7 @@ public class IndexStatisticsResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response getLanguages(@QueryParam("lang") String lang, @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getLanguages(resolveLocale(lang), parseFilter(filter)));
+            return ok(service.getLanguages(resolveLocale(lang), ClientQueries.filter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -241,24 +241,9 @@ public class IndexStatisticsResource {
             @QueryParam("lang") String lang,
             @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getTopCollections(size, resolveLocale(lang), parseFilter(filter)));
+            return ok(service.getTopCollections(size, resolveLocale(lang), ClientQueries.filter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
-        }
-    }
-
-    /**
-     * Returns the given client filter rebuilt by {@link FilterInput#parse(String)}.
-     *
-     * @param filter filter sent by the client; may be null or blank
-     * @return the rebuilt filter; null or blank if filter is
-     * @throws IllegalRequestException with the message {@value QueryInput#MESSAGE} if the filter is outside the grammar
-     */
-    private static String parseFilter(String filter) throws IllegalRequestException {
-        try {
-            return FilterInput.parse(filter);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalRequestException(QueryInput.MESSAGE);
         }
     }
 
