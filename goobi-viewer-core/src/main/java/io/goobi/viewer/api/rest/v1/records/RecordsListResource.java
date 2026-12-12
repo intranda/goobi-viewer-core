@@ -88,6 +88,12 @@ public class RecordsListResource {
     
     private static final int DEFAULT_MAX_ROWS = 100;
     private static final Logger logger = LogManager.getLogger(RecordsListResource.class);
+
+    /** Fixed message of the answer to a request the index cannot run; it never repeats the query or the message of the index. */
+    static final String INVALID_REQUEST_MESSAGE = "Invalid query parameters";
+
+    /** Fixed message of the response to index errors that the request did not cause; the detail is only logged. */
+    static final String INDEX_ERROR_MESSAGE = "The records could not be listed";
     @Context
     private HttpServletRequest servletRequest;
     @Context
@@ -115,6 +121,9 @@ public class RecordsListResource {
      * @throws IllegalRequestException if the query or sort field is invalid
      * @should list accessible works with first rows and sort
      * @should reject function sort
+     * @should answer a query the index cannot run with a fixed message
+     * @should answer a sort the index cannot run with the same fixed message
+     * @should answer other index errors with 500 and a fixed message
      * @should respect start and end date
      * @should filter by subtheme
      * @should not list inaccessible work with open section
@@ -156,15 +165,13 @@ public class RecordsListResource {
             items = builder.getManifestsForQuery(finalQuery, sortFields, firstRow == null ? 0 : firstRow,
                     ResultRowLimits.clamp(rows, DEFAULT_MAX_ROWS));
         } catch (PresentationException e) {
-            // An empty or syntactically invalid query, or an invalid sort field, can cause Solr to reject the request.
-            // Also handle "sort param field can't be found" which Solr returns when the sort field name is valid syntax
-            // but does not exist in the index schema (e.g. GET /records/list?sort=A).
-            if (SolrTools.isQuerySyntaxError(e)
-                    || (e.getMessage() != null && e.getMessage().contains("sort param could not be parsed"))
-                    || (e.getMessage() != null && e.getMessage().contains("sort param field can't be found"))) {
-                throw new IllegalRequestException("Invalid query parameters: " + e.getMessage());
+            // The index message can quote the whole query including the access condition, so it is only logged
+            if (SolrTools.isQuerySyntaxError(e) || (e.getMessage() != null && e.getMessage().contains("sort param could not be parsed"))) {
+                logger.warn("Records list request rejected by the index: {}", e.getMessage());
+                throw new IllegalRequestException(INVALID_REQUEST_MESSAGE);
             }
-            throw e;
+            logger.error("Records list request failed in the index: {}", e.getMessage());
+            throw new PresentationException(INDEX_ERROR_MESSAGE);
         }
 
         OrderedCollectionPage<IPresentationModelElement> page = new OrderedCollectionPage<>();

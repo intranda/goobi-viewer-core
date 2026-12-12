@@ -139,6 +139,20 @@ class SortParameterInputIT extends AbstractCharacterizationRestTest {
     }
 
     /**
+     * @see RecordsListResource#listManifests(String, Integer, Integer, String, String, String, String)
+     * @verifies answer a sort the index cannot run with the same fixed message
+     */
+    @Test
+    void listManifests_shouldAnswerASortTheIndexCannotRunWithTheSameFixedMessage() {
+        // A known but multi-valued field passes the sort check; the index refuses to sort by it
+        String[] answer = get(urls.path(RECORDS_LIST).build(), "sort", "MD_TITLE");
+        assertEquals("400", answer[0], answer[1]);
+        assertTrue(answer[1].contains("Invalid query parameters"), answer[1]);
+        assertFalse(answer[1].contains("MD_TITLE"), answer[1]);
+        assertFalse(answer[1].contains("multi"), answer[1]);
+    }
+
+    /**
      * @see SearchResultResource#getSearchResultsAsFormat(String, String, String, String, int, int, String)
      * @verifies reject function sort
      */

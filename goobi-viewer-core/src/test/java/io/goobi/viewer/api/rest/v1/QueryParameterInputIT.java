@@ -45,13 +45,17 @@ import jakarta.ws.rs.core.Response;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.api.rest.v1.index.IndexResource;
 import io.goobi.viewer.api.rest.v1.records.RSSResource;
 import io.goobi.viewer.api.rest.v1.records.RecordsListResource;
 import io.goobi.viewer.api.rest.v1.search.SearchResultResource;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.search.FacetItem;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.characterization.AbstractCharacterizationRestTest;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
@@ -202,5 +206,43 @@ class QueryParameterInputIT extends AbstractCharacterizationRestTest {
     @Test
     void listManifests_shouldRejectLocalParametersInQuery() {
         assertRejectsLocalParameters(urls.path(RECORDS_LIST).build());
+    }
+
+    /**
+     * @see RecordsListResource#listManifests(String, Integer, Integer, String, String, String, String)
+     * @verifies answer a query the index cannot run with a fixed message
+     */
+    @Test
+    void listManifests_shouldAnswerAQueryTheIndexCannotRunWithAFixedMessage() {
+        String[] answer = get(urls.path(RECORDS_LIST).build(), "YEAR:[Siegelxyz TO 1900]");
+        assertEquals("400", answer[0], answer[1]);
+        assertTrue(answer[1].contains("Invalid query parameters"), answer[1]);
+        assertFalse(answer[1].contains("Siegelxyz"), answer[1]);
+        assertFalse(answer[1].contains(SolrConstants.ACCESSCONDITION), answer[1]);
+    }
+
+    /**
+     * @see RecordsListResource#listManifests(String, Integer, Integer, String, String, String, String)
+     * @verifies answer other index errors with 500 and a fixed message
+     */
+    @Test
+    void listManifests_shouldAnswerOtherIndexErrorsWith500AndAFixedMessage() {
+        SolrSearchIndex realIndex = DataManager.getInstance().getSearchIndex();
+        SolrSearchIndex failingIndex = Mockito.mock(SolrSearchIndex.class, Mockito.withSettings().spiedInstance(realIndex).defaultAnswer(call -> {
+            if (call.getMethod().getName().startsWith("search")) {
+                throw new PresentationException("Index failure Quatschwortxyz " + SolrConstants.ACCESSCONDITION);
+            }
+            return call.callRealMethod();
+        }));
+        DataManager.getInstance().injectSearchIndex(failingIndex);
+        try {
+            String[] answer = get(urls.path(RECORDS_LIST).build(), "MD_TITLE:x");
+            assertEquals("500", answer[0], answer[1]);
+            assertTrue(answer[1].contains("The records could not be listed"), answer[1]);
+            assertFalse(answer[1].contains("Quatschwortxyz"), answer[1]);
+            assertFalse(answer[1].contains(SolrConstants.ACCESSCONDITION), answer[1]);
+        } finally {
+            DataManager.getInstance().injectSearchIndex(realIndex);
+        }
     }
 }
