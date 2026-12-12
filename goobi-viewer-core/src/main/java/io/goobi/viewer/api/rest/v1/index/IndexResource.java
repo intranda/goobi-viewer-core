@@ -122,7 +122,7 @@ public class IndexResource {
 
     private static final Logger logger = LogManager.getLogger(IndexResource.class);
 
-    /** Answer to a query Solr rejects; the Solr message is not repeated because it contains the query. */
+    /** Answer to a query Solr rejects or cannot run; the Solr message is not repeated because it can contain the query. */
     private static final String INVALID_QUERY = "Invalid query";
 
     /** Answer to a heatmap or feature query Solr rejects; the Solr message is not repeated because it contains the query. */
@@ -266,6 +266,7 @@ public class IndexResource {
      * @should not return inaccessible work with open section
      * @should not return inaccessible children
      * @should keep client text inside the embedded aggregation join
+     * @should answer a query that cannot be run without the message of the index
      */
     @POST
     @CORSBinding
@@ -368,11 +369,8 @@ public class IndexResource {
 
             return object.toString();
         } catch (PresentationException e) {
-            if (SolrTools.isQuerySyntaxError(e)) {
-                logger.debug("Solr rejected the query: {}", e.getMessage());
-                throw new IllegalRequestException(INVALID_QUERY);
-            }
-            throw new IllegalRequestException(e.getMessage());
+            logger.debug("The query could not be run: {}", e.getMessage());
+            throw new IllegalRequestException(INVALID_QUERY);
         }
     }
 

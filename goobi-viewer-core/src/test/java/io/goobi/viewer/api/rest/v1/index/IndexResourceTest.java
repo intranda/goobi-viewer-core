@@ -40,8 +40,10 @@ import org.mockito.Mockito;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.api.rest.model.RecordsRequestParameters;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.access.IndexAccess;
@@ -124,6 +126,22 @@ class IndexResourceTest extends AbstractTest {
         IllegalRequestException e =
                 assertThrows(IllegalRequestException.class, () -> resource.getHeatmap("WKT_COORDS", REGION, query, "", 1, null, null));
         assertEquals("Invalid Solr field or query", e.getMessage());
+    }
+
+    /**
+     * @see IndexResource#getRecordsForQuery(RecordsRequestParameters)
+     * @verifies answer a query that cannot be run without the message of the index
+     */
+    @Test
+    void getRecordsForQuery_shouldAnswerAQueryThatCannotBeRunWithoutTheMessageOfTheIndex() throws Exception {
+        Mockito.when(searchIndex.search(ArgumentMatchers.any(), ArgumentMatchers.anyInt(), ArgumentMatchers.anyInt(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
+                .thenThrow(new PresentationException("Bad query: MD_TITLE:Siegel +(ACCESSCONDITION:\"restricted\")"));
+        RecordsRequestParameters params = new RecordsRequestParameters();
+        params.setQuery("MD_TITLE:Siegel");
+
+        IllegalRequestException e = assertThrows(IllegalRequestException.class, () -> resource.getRecordsForQuery(params));
+        assertEquals("Invalid query", e.getMessage());
     }
 
     private String sentHeatmapQuery() throws Exception {
