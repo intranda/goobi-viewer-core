@@ -68,6 +68,7 @@ class DownloadTaskEndpointIT extends AbstractTest {
         endpoint.setSession(wsSession);
         endpoint.setStorageBean(storageBean);
         endpoint.setUrlService(urlService);
+        endpoint.setRecordAccessCheck((pi, httpSession) -> true);
     }
 
     /**
@@ -104,6 +105,45 @@ class DownloadTaskEndpointIT extends AbstractTest {
         assertEquals(serverTemplate, mqCaptor.getValue().getProperties().get("urlTemplate"));
     }
 
+    /**
+     * @see DownloadTaskEndpoint#onMessage(String)
+     * @verifies reject url like an unknown url if record privilege is missing
+     */
+    @Test
+    void onMessage_shouldRejectUrlLikeAnUnknownUrlIfRecordPrivilegeIsMissing() throws Exception {
+        String allowedUrl = "https://trusted.example.com/resource/PPN123";
+        Mockito.when(urlService.getAllowedUrls("PPN123")).thenReturn(Map.of(allowedUrl, "https://trusted.example.com/resource/{PI}"));
+        Mockito.when(urlService.getAllowedUrls("PPN_UNKNOWN")).thenReturn(Collections.emptyMap());
+        endpoint.setRecordAccessCheck((pi, httpSession) -> false);
+
+        endpoint.onMessage("{\"action\":\"startdownload\",\"pi\":\"PPN123\",\"url\":\"" + allowedUrl + "\"}");
+        endpoint.setRecordAccessCheck((pi, httpSession) -> true);
+        endpoint.onMessage("{\"action\":\"startdownload\",\"pi\":\"PPN_UNKNOWN\",\"url\":\"" + allowedUrl + "\"}");
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(remote, Mockito.times(2)).sendText(captor.capture());
+        String denied = captor.getAllValues().get(0);
+        String unknown = captor.getAllValues().get(1);
+        assertTrue(denied.contains("\"status\":\"error\""));
+        assertEquals(unknown.replace("PPN_UNKNOWN", "PPN123"), denied);
+        Mockito.verify(urlService, Mockito.never()).getAllowedUrls("PPN123");
+        Mockito.verify(queueManager, Mockito.never()).addToQueue(Mockito.any());
+    }
+
+    /**
+     * @see DownloadTaskEndpoint#onMessage(String)
+     * @verifies accept permitted url if record privilege is granted
+     */
+    @Test
+    void onMessage_shouldAcceptPermittedUrlIfRecordPrivilegeIsGranted() throws Exception {
+        String allowedUrl = "https://trusted.example.com/resource/PPN123";
+        Mockito.when(urlService.getAllowedUrls("PPN123")).thenReturn(Map.of(allowedUrl, "https://trusted.example.com/resource/{PI}"));
+        Mockito.when(queueManager.addToQueue(Mockito.any())).thenReturn("queue-id-1");
+
+        endpoint.onMessage("{\"action\":\"startdownload\",\"pi\":\"PPN123\",\"url\":\"" + allowedUrl + "\"}");
+
+        Mockito.verify(queueManager).addToQueue(Mockito.any());
+    }
 
     /**
      * @see DownloadTaskEndpoint#toUri(Path)

@@ -60,6 +60,7 @@ public class ExternalResourceUrlService {
     public ExternalResourceUrlService() {
         this.urlTemplates = DataManager.getInstance().getConfiguration().getExternalResourceUrlTemplates();
         this.factory = pi -> {
+            // Callers check the born-digital download privilege of the record (record page, download web socket)
             var doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
             if (doc == null) {
                 return null;
