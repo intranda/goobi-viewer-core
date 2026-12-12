@@ -620,6 +620,7 @@ public class SearchFacets implements Serializable {
      * @should decode plus signs as spaces in form encoded facet values
      * @should skip facet links whose field is not a plain field name
      * @should skip hierarchical facet links whose value carries local parameters
+     * @should skip facet links whose value carries local parameters
      */
     static void parseFacetString(final String facetString, final List<IFacetItem> facetItems, final Map<String, String> labelMap) {
         if (facetItems == null) {
@@ -694,8 +695,9 @@ public class SearchFacets implements Serializable {
     /**
      * Checks whether a facet link from the URL may become part of a filter query.
      *
-     * <p>The field must be a plain field name other than the nested query fields. Hierarchical facet values go into the filter query
-     * unescaped, so they may not carry local parameters, nested queries or comments either.
+     * <p>The field must be a plain field name other than the nested query fields. The value may not carry local parameters, nested queries or
+     * comments either: hierarchical facet values go into the filter query unescaped, and the values of other facets can end up inside a nested
+     * query, whose parser reads them unescaped once more.
      *
      * @param field field part of the facet link
      * @param value value part of the facet link
@@ -707,9 +709,7 @@ public class SearchFacets implements Serializable {
         }
         try {
             QueryInput.requireNoLocalParams(field);
-            if (isFieldHierarchical(field)) {
-                QueryInput.requireNoLocalParams(value);
-            }
+            QueryInput.requireNoLocalParams(value);
         } catch (IllegalArgumentException e) {
             return false;
         }

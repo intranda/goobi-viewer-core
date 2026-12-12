@@ -263,6 +263,18 @@ class SearchQueryInputIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchBean#search()
+     * @verifies ignore facet links whose value carries query syntax
+     */
+    @Test
+    void search_shouldIgnoreFacetLinksWhoseValueCarriesQuerySyntax() throws Exception {
+        String work = "PI:" + OPEN_WORK_RESTRICTED_CHAPTER;
+        String probe = "DOCSTRCT_SUB:x _query_:\"\\u007B!join from=PI_TOPSTRUCT to=PI}MD_TITLE:%s\"";
+        assertEquals(openLinkWithFacets(work, probe.formatted("Quatschwortxyz")),
+                openLinkWithFacets(work, probe.formatted(RESTRICTED_CHAPTER_TITLE_TERM)));
+    }
+
+    /**
      * @see SearchBean#executeSearch()
      * @verifies reject only the search of the request with the rejected search string
      */

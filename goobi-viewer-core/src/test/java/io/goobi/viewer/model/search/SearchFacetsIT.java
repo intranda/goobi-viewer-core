@@ -307,6 +307,19 @@ class SearchFacetsIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see SearchFacets#parseFacetString(String,List,Map)
+     * @verifies skip facet links whose value carries local parameters
+     */
+    @Test
+    void parseFacetString_shouldSkipFacetLinksWhoseValueCarriesLocalParameters() {
+        List<IFacetItem> facetItems = new ArrayList<>();
+        SearchFacets.parseFacetString("DOCSTRCT_SUB:x _query_:\"\\u007B!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel\";;"
+                + "MD_TITLE:a {!join from=PI_TOPSTRUCT to=PI}b;;DOCSTRCT_SUB:Chapter;;", facetItems, null);
+        Assertions.assertEquals(1, facetItems.size());
+        Assertions.assertEquals("Chapter", facetItems.get(0).getValue());
+    }
+
+    /**
+     * @see SearchFacets#parseFacetString(String,List,Map)
      * @verifies skip facet links with leading semicolon caused by triple separators in URL
      */
     @Test

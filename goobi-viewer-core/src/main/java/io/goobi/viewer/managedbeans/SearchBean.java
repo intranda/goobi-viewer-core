@@ -307,6 +307,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
      * @should reject filter query parameter with local parameters
      * @should ignore facet links whose field carries query syntax
+     * @should ignore facet links whose value carries query syntax
      */
     public String search() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         String effectiveFilterQuery;
