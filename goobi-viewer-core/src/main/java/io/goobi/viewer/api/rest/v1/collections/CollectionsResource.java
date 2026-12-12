@@ -55,6 +55,7 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -99,6 +100,8 @@ public class CollectionsResource {
      * @param ignoreString comma separated list of collections to ignore in response
      * @return the IIIF Presentation 2.1.1 collection listing the field's top-level collections
      * @throws ContentNotFoundException if no collections exist for the given field
+     * @throws IllegalRequestException if the grouping field is not a field of the index
+     * @should reject grouping fields that are not index fields
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -116,6 +119,7 @@ public class CollectionsResource {
                     schema = @Schema(pattern = "^[A-Za-z_][A-Za-z0-9_]*$")) @QueryParam("grouping") String grouping,
             @Parameter(description = "comma separated list of collections to ignore in response") @QueryParam("ignore") String ignoreString)
             throws PresentationException, IndexUnreachableException, ContentLibException, URISyntaxException, ViewerConfigurationException {
+        checkGroupingField(grouping);
         IIIFPresentation2ResourceBuilder builder = new IIIFPresentation2ResourceBuilder(urls, request);
         Collection2 collection;
         List<String> ignore = StringUtils.isNotBlank(ignoreString) ? Arrays.asList(ignoreString.split(",")) : Collections.emptyList();
@@ -145,7 +149,9 @@ public class CollectionsResource {
      * @param ignoreString comma separated list of subcollections to ignore in response
      * @return the IIIF Presentation 2.1.1 collection for the given collection name
      * @throws ContentNotFoundException if the requested collection has no members
+     * @throws IllegalRequestException if the grouping field is not a field of the index
      * @should count accessible members
+     * @should reject grouping fields that are not index fields
      * @should list only accessible works as members
      */
     @GET
@@ -171,6 +177,7 @@ public class CollectionsResource {
             @Parameter(description = "comma separated list of subcollections to ignore in response")
             @QueryParam("ignore") String ignoreString)
             throws PresentationException, IndexUnreachableException, ContentLibException, URISyntaxException, ViewerConfigurationException {
+        checkGroupingField(grouping);
         IIIFPresentation2ResourceBuilder builder = new IIIFPresentation2ResourceBuilder(urls, request);
         // StringTools.decodeUrl uses URLDecoder which throws IllegalArgumentException for malformed
         // percent-encoded sequences (e.g. '%ó' — a bare '%' not followed by two hex digits).
@@ -227,4 +234,16 @@ public class CollectionsResource {
         return builder.getCollections(solrField, input);
     }
 
+
+    /**
+     * Checks that the given grouping field, if any, is a field of the index; its values are requested as facets.
+     *
+     * @param grouping grouping field from the request; may be blank
+     * @throws IllegalRequestException if the field is not a field of the index
+     */
+    private static void checkGroupingField(String grouping) throws IllegalRequestException {
+        if (StringUtils.isNotBlank(grouping) && !QueryInput.isKnownField(grouping)) {
+            throw new IllegalRequestException("Unknown grouping field");
+        }
+    }
 }

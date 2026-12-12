@@ -156,4 +156,30 @@ class CollectionsResourceIT extends AbstractRestApiTest {
             assertEquals(4, collection.getJSONArray("members").length());
         }
     }
+
+    /**
+     * @see CollectionsResource#getAllCollections(String, String)
+     * @verifies reject grouping fields that are not index fields
+     */
+    @Test
+    void getAllCollections_shouldRejectGroupingFieldsThatAreNotIndexFields() {
+        assertGroupingStatus(urls.path(COLLECTIONS).params(SOLR_FIELD).build(), "MD_NOSUCHFIELD", 400);
+        assertGroupingStatus(urls.path(COLLECTIONS).params(SOLR_FIELD).build(), "DOCSTRCT", 200);
+    }
+
+    /**
+     * @see CollectionsResource#getCollection(String, String, String)
+     * @verifies reject grouping fields that are not index fields
+     */
+    @Test
+    void getCollection_shouldRejectGroupingFieldsThatAreNotIndexFields() {
+        assertGroupingStatus(urls.path(COLLECTIONS, COLLECTIONS_COLLECTION).params(SOLR_FIELD, COLLECTION).build(), "MD_NOSUCHFIELD", 400);
+        assertGroupingStatus(urls.path(COLLECTIONS, COLLECTIONS_COLLECTION).params(SOLR_FIELD, COLLECTION).build(), "DOCSTRCT", 200);
+    }
+
+    private void assertGroupingStatus(String url, String grouping, int expectedStatus) {
+        try (Response response = target(url).queryParam("grouping", grouping).request().accept(MediaType.APPLICATION_JSON).get()) {
+            assertEquals(expectedStatus, response.getStatus(), grouping + ": " + response.readEntity(String.class));
+        }
+    }
 }
