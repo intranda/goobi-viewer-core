@@ -53,6 +53,8 @@ import jakarta.faces.event.ExceptionQueuedEventContext;
 import jakarta.faces.event.PhaseId;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.solr.common.SolrException;
+import org.apache.solr.common.SolrException.ErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -286,6 +288,37 @@ class MyExceptionHandlerTest {
         verify(mockNav).handleNavigation(eq(mockFc), eq(null), any());
         verify(mockSession).setAttribute(eq("errorType"), eq("general"));
         assertEquals("NullPointerException: null", requestMap.get("errMsg"));
+    }
+
+    /**
+     * @see MyExceptionHandler#handle()
+     * @verifies not show index error message on error page
+     */
+    @Test
+    void handle_shouldNotShowIndexErrorMessageOnErrorPage() throws Exception {
+        FacesContext mockFc = ContextMocker.mockFacesContext();
+        ExternalContext mockEc = mockFc.getExternalContext();
+        HttpSession mockSession = mock(HttpSession.class);
+        Application mockApp = mock(Application.class);
+        NavigationHandler mockNav = mock(NavigationHandler.class);
+
+        Map<String, Object> requestMap = new HashMap<>();
+        when(mockFc.getCurrentPhaseId()).thenReturn(PhaseId.RENDER_RESPONSE);
+        when(mockEc.isResponseCommitted()).thenReturn(false);
+        when(mockEc.getRequestMap()).thenReturn(requestMap);
+        when(mockEc.getSession(true)).thenReturn(mockSession);
+        when(mockFc.getApplication()).thenReturn(mockApp);
+        when(mockApp.getNavigationHandler()).thenReturn(mockNav);
+
+        SolrException solrError = new SolrException(ErrorCode.BAD_REQUEST, "Error from server at http://solr.example:8983/solr/current/select");
+        PresentationException e = new PresentationException("Bad query.", solrError);
+        MyExceptionHandler handler = new MyExceptionHandler(buildWrappedHandlerWith(mockFc, e));
+        assertDoesNotThrow(handler::handle);
+
+        verify(mockNav).handleNavigation(eq(mockFc), eq(null), any());
+        verify(mockSession).setAttribute(eq("errorType"), eq("general"));
+        verify(mockSession).setAttribute(eq("errorDetails"), eq(null));
+        assertNull(requestMap.get("errMsg"));
     }
 
     /**

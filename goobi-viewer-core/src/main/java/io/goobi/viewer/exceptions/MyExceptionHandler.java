@@ -49,6 +49,8 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import org.apache.solr.client.solrj.SolrServerException;
+import org.apache.solr.common.SolrException;
 
 import com.ocpsoft.pretty.PrettyContext;
 import com.ocpsoft.pretty.PrettyException;
@@ -80,7 +82,11 @@ public class MyExceptionHandler extends ExceptionHandlerWrapper {
         super(wrapped);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should not show index error message on error page
+     */
     @Override
     public void handle() throws FacesException {
         for (Iterator<ExceptionQueuedEvent> i = getUnhandledExceptionQueuedEvents().iterator(); i.hasNext();) {
@@ -203,6 +209,10 @@ public class MyExceptionHandler extends ExceptionHandlerWrapper {
                     String msg = getCause(t).getMessage();
                     logger.warn("Invalid URL parameter in PrettyFaces mapping: {}", t.getMessage());
                     handleError(msg, "general_no_url");
+                } else if (isCausedByIndexError(t)) {
+                    // Messages of index errors name the index host and the query, which must not reach the page
+                    logger.error("{} {}", t.getMessage(), buildDiagnosticContext(t, context, fc), t);
+                    handleError(null, "general");
                 } else if (isCausedByExceptionType(t, ConcurrentModificationException.class.getName())) {
                     // CME during JSF view build/render — most commonly thrown by Mojarra's
                     // ForEachHandler while iterating a collection that another thread structurally
@@ -386,6 +396,15 @@ public class MyExceptionHandler extends ExceptionHandlerWrapper {
             cause = cause.getCause();
         }
 
+        return false;
+    }
+
+    private static boolean isCausedByIndexError(Throwable t) {
+        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SolrException || cause instanceof SolrServerException) {
+                return true;
+            }
+        }
         return false;
     }
 
