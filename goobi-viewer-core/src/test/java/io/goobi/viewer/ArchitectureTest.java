@@ -24,12 +24,14 @@ package io.goobi.viewer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -79,6 +81,37 @@ class ArchitectureTest {
                     .toList();
             assertEquals(List.of(), offenders);
         }
+    }
+
+    /**
+     * Requires that the production sources reach the search index through {@code IndexAccess}. The files that still access it directly are
+     * listed in {@code architecture/direct-index-access-exceptions.txt}; the list must match exactly, so it can only shrink.
+     */
+    @Test
+    void sources_shouldAccessTheIndexOnlyThroughIndexAccess() throws IOException {
+        Path sourceRoot = Path.of("src/main/java");
+        Pattern directAccess = Pattern.compile("getSearchIndex\\(\\)|\\bSolrSearchIndex\\b");
+        List<String> offenders;
+        try (Stream<Path> files = Files.walk(sourceRoot)) {
+            offenders = files.filter(p -> p.toString().endsWith(".java"))
+                    .map(p -> sourceRoot.relativize(p).toString().replace('\\', '/'))
+                    .filter(name -> !name.startsWith("io/goobi/viewer/solr/") && !name.equals("io/goobi/viewer/controller/DataManager.java"))
+                    .filter(name -> directAccess.matcher(readSource(sourceRoot.resolve(name))).find())
+                    .sorted()
+                    .toList();
+        }
+        List<String> exceptions;
+        try (InputStream in = ArchitectureTest.class.getResourceAsStream("/architecture/direct-index-access-exceptions.txt")) {
+            exceptions = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .sorted()
+                    .toList();
+        }
+        assertEquals(exceptions, offenders,
+                "Access the search index through io.goobi.viewer.solr.access.IndexAccess instead of getSearchIndex()/SolrSearchIndex. "
+                        + "Files that no longer access the index directly must be removed from "
+                        + "src/test/resources/architecture/direct-index-access-exceptions.txt; new files must not be added to it.");
     }
 
     private static Class<?> loadClass(String name) {
