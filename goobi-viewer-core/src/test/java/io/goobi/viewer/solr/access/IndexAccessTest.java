@@ -368,8 +368,66 @@ class IndexAccessTest extends AbstractTest {
     void aggregatedQuery_shouldEscapeQuotationMarksInEmbeddedJoin() {
         IndexAccess access = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION);
 
-        assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\") TITLE:\\\"x\\\")\")",
+        assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\") TITLE:\\\\\\\"x\\\\\\\")\")",
                 access.aggregatedQuery("DEFAULT:(\"foo bar\") TITLE:\\\"x\\\"", true));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies keep client text inside embedded join
+     */
+    @Test
+    void aggregatedQuery_shouldKeepClientTextInsideEmbeddedJoin() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+        for (String clientText : List.of("MD_TITLE:a\\\\( MD_TITLE:Siegel) MD_TITLE:x\\\\\\\\\" OR y\\\\\"", "a\\", "\\\\\" b",
+                "MD_TITLE:\"a \\\"b\\\" c\"")) {
+            String embedded = IndexAccess.anonymous().aggregatedQuery(clientText, true);
+
+            assertTrue(embedded.startsWith("+(_query_:\"") && embedded.endsWith("\")"), embedded);
+            String literal = embedded.substring("+(_query_:\"".length(), embedded.length() - 2);
+            assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + clientText + ")" + condition, unescapeLiteral(literal), clientText);
+        }
+    }
+
+    /**
+     * @see IndexAccess#embeddedQuery(String)
+     * @verifies escape backslashes and quotation marks completely
+     */
+    @Test
+    void embeddedQuery_shouldEscapeBackslashesAndQuotationMarksCompletely() {
+        assertEquals("_query_:\"a\\\\\\\" OR b\\\"\"", IndexAccess.embeddedQuery("a\\\" OR b\""));
+    }
+
+    /**
+     * @see IndexAccess#embeddedQuery(String)
+     * @verifies keep escaped quotation marks of the query as escaped quotation marks
+     */
+    @Test
+    void embeddedQuery_shouldKeepEscapedQuotationMarksOfTheQueryAsEscapedQuotationMarks() {
+        String query = "MD_TITLE:\"a \\\"b\\\" c\"";
+        String embedded = IndexAccess.embeddedQuery(query);
+
+        assertEquals(query, unescapeLiteral(embedded.substring("_query_:\"".length(), embedded.length() - 1)));
+    }
+
+    /**
+     * Returns the content of a nested query literal the way the query parser reads it: the literal ends at the first quotation mark that is
+     * not escaped, and every backslash escapes the following character.
+     */
+    private static String unescapeLiteral(String literal) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < literal.length(); i++) {
+            char c = literal.charAt(i);
+            if (c == '"') {
+                throw new IllegalStateException("literal ends at " + i + ": " + literal);
+            }
+            if (c == '\\' && i + 1 < literal.length()) {
+                i++;
+                c = literal.charAt(i);
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     /**

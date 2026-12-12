@@ -258,6 +258,7 @@ public class IndexResource {
      * @should find expected works for query syntax
      * @should not return inaccessible work with open section
      * @should not return inaccessible children
+     * @should keep client text inside the embedded aggregation join
      */
     @POST
     @CORSBinding

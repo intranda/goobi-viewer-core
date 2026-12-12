@@ -31,6 +31,7 @@ import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN_WORK_R
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.TOKEN_COINED_WORD;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.TOKEN_RESTRICTED_CHAPTER_OF_OPEN_WORK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -67,6 +68,12 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
 
     private static final int MAX_COUNT = 200;
 
+    /** Title word of the restricted chapter of {@link IndexTestRecords#OPEN_WORK_RESTRICTED_CHAPTER}. */
+    private static final String RESTRICTED_CHAPTER_TITLE_TERM = "Siegel";
+
+    /** Word that occurs nowhere in the test index. */
+    private static final String CONTROL_TERM = "Quatschwortxyz";
+
     /** Internal placeholder of the query sanitizer for the joins it keeps. */
     private static final String SANITIZER_PLACEHOLDER = " WLP0\u0000";
 
@@ -76,8 +83,14 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
     }
 
     private Response postQuery(String query) {
+        return postQuery(query, false);
+    }
+
+    private Response postQuery(String query, boolean aggregateAndBoost) {
         RecordsRequestParameters params = new RecordsRequestParameters();
         params.setQuery(query);
+        params.setIncludeChildHits(aggregateAndBoost);
+        params.setBoostTopLevelDocstructs(aggregateAndBoost);
         params.setCount(MAX_COUNT);
         params.setResultFields(List.of(SolrConstants.PI, SolrConstants.PI_TOPSTRUCT));
         return target(urls.path(INDEX, INDEX_QUERY).build())
@@ -87,7 +100,11 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
     }
 
     private Set<String> queryPis(String query) {
-        try (Response response = postQuery(query)) {
+        return queryPis(query, false);
+    }
+
+    private Set<String> queryPis(String query, boolean aggregateAndBoost) {
+        try (Response response = postQuery(query, aggregateAndBoost)) {
             String entity = response.readEntity(String.class);
             assertEquals(200, response.getStatus(), entity);
             JSONArray docs = new JSONObject(entity).getJSONArray("docs");
@@ -149,6 +166,22 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
         assertEquals(200, queryStatus("MD_TITLE:\"{Heft 3}\""));
         assertEquals(200, queryStatus("\"Titel: Band 2!\""));
         assertEquals(200, queryStatus("\"a \\\"b\\\" c\""));
+    }
+
+    /**
+     * @see IndexResource#getRecordsForQuery(RecordsRequestParameters)
+     * @verifies keep client text inside the embedded aggregation join
+     */
+    @Test
+    void getRecordsForQuery_shouldKeepClientTextInsideTheEmbeddedAggregationJoin() {
+        // Backslashes before a quotation mark must not close the nested query literal around the client text
+        String probe = "MD_TITLE:a\\\\( MD_TITLE:%s) MD_TITLE:x\\\\\\\\\" OR y\\\\\"";
+        Set<String> found = queryPis(probe.formatted(RESTRICTED_CHAPTER_TITLE_TERM), true);
+        assertFalse(found.contains(OPEN_WORK_RESTRICTED_CHAPTER), found.toString());
+        assertFalse(queryPis(probe.formatted(CONTROL_TERM), true).contains(OPEN_WORK_RESTRICTED_CHAPTER));
+        // The same search with a correct join does not find the work either: only the chapter matches
+        assertFalse(queryPis("MD_TITLE:" + RESTRICTED_CHAPTER_TITLE_TERM, true).contains(OPEN_WORK_RESTRICTED_CHAPTER));
+        assertTrue(queryPis("FULLTEXT:\"" + TOKEN_COINED_WORD + "\"", true).contains(OPEN));
     }
 
     /**

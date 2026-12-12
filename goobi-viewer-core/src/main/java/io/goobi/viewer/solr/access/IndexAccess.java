@@ -198,6 +198,7 @@ public final class IndexAccess {
      * @should put access condition inside join
      * @should put access condition inside embedded join if boosting
      * @should escape quotation marks in embedded join
+     * @should keep client text inside embedded join
      * @should remove existing join prefix
      * @should remove join prefixes nested into each other
      * @should add no condition for unrestricted instance
@@ -278,14 +279,16 @@ public final class IndexAccess {
     /**
      * Returns the given query as a nested query ({@code _query_:"..."}).
      *
+     * <p>Backslashes and quotation marks are escaped completely (see {@link #escapeForNestedQuery(String)}), so that the parser of the nested
+     * query receives exactly the given query, and no part of it can close the literal.
+     *
      * @param query query to embed
-     * @return nested query with quotation marks escaped; quotation marks that are already escaped stay single-escaped
+     * @return nested query with backslashes and quotation marks escaped
+     * @should escape backslashes and quotation marks completely
+     * @should keep escaped quotation marks of the query as escaped quotation marks
      */
     public static String embeddedQuery(String query) {
-        return "_query_:\"" + query
-                .replace("\\\"", "$$$")
-                .replace("\"", "\\\"")
-                .replace("$$$", "\\\"") + "\"";
+        return "_query_:\"" + escapeForNestedQuery(query) + "\"";
     }
 
     /**
