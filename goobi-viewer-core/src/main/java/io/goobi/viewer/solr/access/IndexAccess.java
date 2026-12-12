@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -37,6 +38,7 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.params.CommonParams;
+import org.apache.solr.common.params.ExpandParams;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -70,6 +72,10 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * <p>Superusers and localhost with full access get no filter query at all. Each entry call creates a lightweight instance that holds the filter
  * queries computed at creation; the search index itself is looked up on every call.
+ *
+ * <p>Filter queries reach only the documents a query returns. Queries that aggregate child documents to their top-level work therefore take the
+ * access condition inside the join as well ({@link #aggregatedQuery(String, boolean)}), and expanded child documents are filtered by the access
+ * condition through {@code expand.fq}, so that a work is neither found through nor shown with a child the agent may not list.
  */
 public final class IndexAccess {
 
@@ -78,6 +84,12 @@ public final class IndexAccess {
 
     /** Maximum number of expanded child hits per main hit; same as {@link SolrSearchIndex#MAX_HITS_EXPANDED}. */
     public static final int MAX_HITS_EXPANDED = SolrSearchIndex.MAX_HITS_EXPANDED;
+
+    /** Local parameters that join the documents of a record to its top-level document. */
+    public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
+
+    /** Values Solr reads as true for boolean parameters. */
+    private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
 
     private final List<String> accessFilterQueries;
     private final UnrestrictedUse unrestrictedUse;
@@ -105,6 +117,7 @@ public final class IndexAccess {
      * @should keep caller filter queries
      * @should add no filter query for superuser
      * @should add no filter query for localhost with full access
+     * @should list ip restricted record for ip range request only
      * @should reject maintenance calls
      * @should pass access filter to every query method
      */
@@ -167,6 +180,52 @@ public final class IndexAccess {
     }
 
     /**
+     * Returns the query that finds the top-level works of all documents matching the given query and the access condition of this instance.
+     *
+     * <p>The access condition is placed inside the join, so that only child documents the agent may list lead to a work; the works themselves
+     * are filtered by the filter queries of this instance. The query must therefore be executed through an instance with the same access
+     * condition. Callers that execute it also pass {@code SearchHelper.getAggregationScopeFilterQueries} as filter queries, which restrict
+     * the works to the configured scope.
+     *
+     * @param rawQuery query for the documents to aggregate; an aggregation prefix it already contains is removed
+     * @param boostTopLevelDocstructs if true, the join is embedded as a nested query so that boost parameters apply to the works
+     * @return aggregated query
+     * @throws IllegalArgumentException if rawQuery is null
+     * @should put access condition inside join
+     * @should put access condition inside embedded join if boosting
+     * @should escape quotation marks in embedded join
+     * @should remove existing join prefix
+     * @should add no condition for unrestricted instance
+     */
+    public String aggregatedQuery(String rawQuery, boolean boostTopLevelDocstructs) {
+        if (rawQuery == null) {
+            throw new IllegalArgumentException("rawQuery may not be null");
+        }
+        StringBuilder sbQuery = new StringBuilder(AGGREGATION_QUERY_PREFIX);
+        if (StringUtils.isNotBlank(rawQuery)) {
+            sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(')');
+        }
+        sbQuery.append(accessFilterQuery());
+        if (boostTopLevelDocstructs) {
+            return "+(" + embeddedQuery(sbQuery.toString()) + ")";
+        }
+        return sbQuery.toString();
+    }
+
+    /**
+     * Returns the given query as a nested query ({@code _query_:"..."}).
+     *
+     * @param query query to embed
+     * @return nested query with quotation marks escaped; quotation marks that are already escaped stay single-escaped
+     */
+    public static String embeddedQuery(String query) {
+        return "_query_:\"" + query
+                .replace("\\\"", "$$$")
+                .replace("\"", "\\\"")
+                .replace("$$$", "\\\"") + "\"";
+    }
+
+    /**
      * Returns the search index.
      */
     private static SolrSearchIndex index() {
@@ -200,14 +259,36 @@ public final class IndexAccess {
     }
 
     /**
-     * Returns the given parameters without the filter query, which is passed separately so that it cannot replace the access filter.
+     * Checks whether the given parameter value is true the way Solr reads boolean parameters ({@code true}, {@code on}, {@code yes}).
      */
-    private static Map<String, String> withoutFilterQuery(Map<String, String> params) {
-        if (params == null || !params.containsKey(CommonParams.FQ)) {
+    private static boolean isTrue(String value) {
+        return value != null && SOLR_TRUE_VALUES.contains(value.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Returns the parameters to forward to the index without modifying the given ones: without the filter query, which is passed separately so
+     * that it cannot replace the access filter, and, if child documents are expanded, with the access condition added to the filter of the
+     * expanded documents, which the filter queries do not reach.
+     *
+     * <p>With an access condition, {@code expand.fq} is always set to it (combined with a filter of the caller). This replaces the default of
+     * Solr, which applies the main filter queries to the expanded children when {@code expand.fq} is absent.
+     */
+    private Map<String, String> forwardedParams(Map<String, String> params) {
+        if (params == null) {
+            return null;
+        }
+        // Without a condition the caller's empty expand.fq stays set, since without it Solr applies the main filter queries to the children
+        boolean filterChildren = !accessFilterQueries.isEmpty() && isTrue(params.get(ExpandParams.EXPAND));
+        if (!filterChildren && !params.containsKey(CommonParams.FQ)) {
             return params;
         }
         Map<String, String> ret = new HashMap<>(params);
         ret.remove(CommonParams.FQ);
+        if (filterChildren) {
+            String callerFilter = params.get(ExpandParams.EXPAND_FQ);
+            String condition = accessFilterQuery();
+            ret.put(ExpandParams.EXPAND_FQ, StringUtils.isBlank(callerFilter) ? condition.trim() : "+(" + callerFilter + ") " + condition.trim());
+        }
         return ret;
     }
 
@@ -240,11 +321,15 @@ public final class IndexAccess {
      * @throws PresentationException if any.
      * @throws IndexUnreachableException if any.
      * @should keep access filter if params contain filter query
+     * @should add access condition to expand filter
+     * @should keep caller expand filter
+     * @should add access condition to expand filter for any value solr reads as true
+     * @should not change expand filter for superuser
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, String facetSort,
             List<String> fieldList, List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
         return index().search(query, first, rows, sortFields, facetFields, facetSort, fieldList,
-                withAccess(filterQueries, params), withoutFilterQuery(params));
+                withAccess(filterQueries, params), forwardedParams(params));
     }
 
     /**
@@ -268,7 +353,7 @@ public final class IndexAccess {
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params)
             throws PresentationException, IndexUnreachableException {
         return index().search(query, first, rows, sortFields, facetFields, facetQueries, facetSort, fieldList,
-                withAccess(filterQueries, params), withoutFilterQuery(params));
+                withAccess(filterQueries, params), forwardedParams(params));
     }
 
     /**
@@ -294,7 +379,7 @@ public final class IndexAccess {
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params, METHOD queryMethod)
             throws PresentationException, IndexUnreachableException {
         return index().search(query, first, rows, sortFields, facetFields, facetQueries, facetSort, fieldList,
-                withAccess(filterQueries, params), withoutFilterQuery(params),
+                withAccess(filterQueries, params), forwardedParams(params),
                 queryMethod);
     }
 
@@ -316,7 +401,7 @@ public final class IndexAccess {
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList,
             List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
         return index().search(query, first, rows, sortFields, facetFields, fieldList,
-                withAccess(filterQueries, params), withoutFilterQuery(params));
+                withAccess(filterQueries, params), forwardedParams(params));
     }
 
     /**
@@ -580,7 +665,7 @@ public final class IndexAccess {
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             Map<String, String> params, boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
         return index().searchFacetsAndStatistics(query, withAccess(filterQueries, params), facetFields, facetMinCount,
-                withoutFilterQuery(params), getFieldStatistics);
+                forwardedParams(params), getFieldStatistics);
     }
 
     /**
@@ -600,7 +685,7 @@ public final class IndexAccess {
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             String facetPrefix, Map<String, String> params, boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
         return index().searchFacetsAndStatistics(query, withAccess(filterQueries, params), facetFields, facetMinCount, facetPrefix,
-                withoutFilterQuery(params), getFieldStatistics);
+                forwardedParams(params), getFieldStatistics);
     }
 
     /**

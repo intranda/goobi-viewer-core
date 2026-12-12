@@ -188,13 +188,20 @@ public class GeoCoordinateConverter {
 
         String coordinateFieldsQuery = coordinateFields.stream().map(s -> s + ":*").collect(Collectors.joining(" "));
         String filterQuery = SearchHelper.getScopeSuffixes(false, true, true);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
         String useQuery = query;
-        if (!useQuery.startsWith("{!join")) {
-            useQuery = String.format("+(%s)", useQuery);
+        String finalQuery;
+        if (useQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX)) {
+            // The documents that lead to a work must pass the access condition as well, so the join is rebuilt by IndexAccess
+            String joinedQuery = useQuery.substring(SearchHelper.AGGREGATION_QUERY_PREFIX.length());
+            finalQuery = index.aggregatedQuery(String.format("%s +(%s) +(%s *:*)", joinedQuery, coordinateFieldsQuery, filterQuery), false);
+        } else {
+            if (!useQuery.startsWith("{!join")) {
+                useQuery = String.format("+(%s)", useQuery);
+            }
+            finalQuery = String.format("%s +(%s) +(%s *:*)", useQuery, coordinateFieldsQuery, filterQuery);
         }
-        String finalQuery = String.format("%s +(%s) +(%s *:*)", useQuery, coordinateFieldsQuery, filterQuery);
         Map<String, String> params = new HashMap<>();
-        IndexAccess index = IndexAccess.filtered();
 
         QueryResponse response = index.search(finalQuery, 0, MAX_QUERY_RESULTS, null, null,
                 getSolrFieldsForMainQuery(coordinateFields, markerTitleField, aggregateResults), filterQueries, params);

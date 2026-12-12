@@ -114,6 +114,8 @@ public class RecordsListResource {
      * @should list accessible works with first rows and sort
      * @should respect start and end date
      * @should filter by subtheme
+     * @should not list inaccessible work with open section
+     * @should not list hidden work for query without work filter
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })

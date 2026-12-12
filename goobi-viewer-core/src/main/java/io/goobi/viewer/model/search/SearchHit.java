@@ -488,7 +488,7 @@ public class SearchHit implements Comparable<SearchHit> {
                             if (StringUtils.isNotEmpty(entryId)) {
                                 childHit.url = "archives/" + pi + "/?selected=" + entryId + "#selected";
                                 SolrDocument relatedRecordDoc =
-                                        IndexAccess.filtered()
+                                        factory.getIndexAccess()
                                                 .getFirstDoc(
                                                         '+' + SolrConstants.DOCTYPE + ':' + DocType.DOCSTRCT.name() + " +" + SolrConstants.EAD_NODE_ID
                                                                 + ":\"" + entryId + '"',

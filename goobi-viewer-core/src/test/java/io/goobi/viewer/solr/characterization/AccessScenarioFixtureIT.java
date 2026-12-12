@@ -56,6 +56,7 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.search.SearchAggregationType;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Verifies that the access scenarios of the characterization tests reach the access filter of the index.
@@ -169,7 +170,7 @@ class AccessScenarioFixtureIT extends AbstractCharacterizationRestTest {
     }
 
     /**
-     * @see SearchHelper#buildFinalQuery(String, boolean, HttpServletRequest, SearchAggregationType)
+     * @see IndexAccess#filtered(HttpServletRequest)
      * @verifies list ip restricted record for ip range request only
      */
     @Test
@@ -178,10 +179,10 @@ class AccessScenarioFixtureIT extends AbstractCharacterizationRestTest {
         as(AccessScenario.IP_RANGE);
         String forIpRange = SearchHelper.buildFinalQuery(raw, false, AccessScenarios.request(AccessScenario.IP_RANGE),
                 SearchAggregationType.NO_AGGREGATION);
-        assertEquals(1, DataManager.getInstance().getSearchIndex().getHitCount(forIpRange));
+        assertEquals(1, IndexAccess.filtered(AccessScenarios.request(AccessScenario.IP_RANGE)).getHitCount(forIpRange));
         as(AccessScenario.ANONYMOUS_EXTERNAL);
         String forAnonymous = SearchHelper.buildFinalQuery(raw, false, AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL),
                 SearchAggregationType.NO_AGGREGATION);
-        assertEquals(0, DataManager.getInstance().getSearchIndex().getHitCount(forAnonymous));
+        assertEquals(0, IndexAccess.filtered(AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL)).getHitCount(forAnonymous));
     }
 }

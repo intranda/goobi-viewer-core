@@ -1101,8 +1101,9 @@ public class AdminLicenseBean implements Serializable {
      * @throws PresentationException if any.
      */
     private static long countRecordsForAccessConditionQuery(String query) throws IndexUnreachableException, PresentationException {
-        String finalQuery = SearchHelper.buildFinalQuery(query, false, BeanUtils.getRequest(), SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        return IndexAccess.filtered().getHitCount(finalQuery);
+        IndexAccess index = IndexAccess.filtered();
+        String finalQuery = SearchHelper.buildFinalQuery(index, query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        return index.getHitCount(finalQuery, SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
     }
 
     /**

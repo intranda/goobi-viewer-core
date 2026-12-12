@@ -36,6 +36,7 @@ import java.util.Set;
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrRequest.METHOD;
 import org.apache.solr.common.params.CommonParams;
+import org.apache.solr.common.params.ExpandParams;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -220,6 +221,137 @@ class IndexAccessTest extends AbstractTest {
         assertEquals(List.of(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST), "+DOCTYPE:DOCSTRCT"), filterCaptor.getValue());
         assertEquals(Map.of("rq", "x"), paramsCaptor.getValue());
         assertEquals("+DOCTYPE:DOCSTRCT", params.get(CommonParams.FQ));
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies add access condition to expand filter
+     */
+    @Test
+    void search_shouldAddAccessConditionToExpandFilter() throws Exception {
+        Map<String, String> params = expandParams("");
+
+        IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, params);
+
+        assertEquals(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim(), captureSearchParams().get(ExpandParams.EXPAND_FQ));
+        assertEquals("", params.get(ExpandParams.EXPAND_FQ));
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies keep caller expand filter
+     */
+    @Test
+    void search_shouldKeepCallerExpandFilter() throws Exception {
+        IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, expandParams("DOCTYPE:DOCSTRCT"));
+
+        assertEquals("+(DOCTYPE:DOCSTRCT) " + AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim(),
+                captureSearchParams().get(ExpandParams.EXPAND_FQ));
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies add access condition to expand filter for any value solr reads as true
+     */
+    @Test
+    void search_shouldAddAccessConditionToExpandFilterForAnyValueSolrReadsAsTrue() throws Exception {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim();
+        for (String value : List.of("on", "YES", " True ")) {
+            Mockito.reset(searchIndex);
+            Map<String, String> params = expandParams("");
+            params.put(ExpandParams.EXPAND, value);
+
+            IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, params);
+
+            assertEquals(condition, captureSearchParams().get(ExpandParams.EXPAND_FQ), value);
+        }
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies not change expand filter for superuser
+     */
+    @Test
+    void search_shouldNotChangeExpandFilterForSuperuser() throws Exception {
+        User superuser = Mockito.mock(User.class);
+        Mockito.when(superuser.isSuperuser()).thenReturn(true);
+
+        IndexAccess.filtered(newRequest(superuser)).search(QUERY, 0, 10, null, null, null, null, null, expandParams(""));
+
+        assertEquals("", captureSearchParams().get(ExpandParams.EXPAND_FQ));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies put access condition inside join
+     */
+    @Test
+    void aggregatedQuery_shouldPutAccessConditionInsideJoin() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+
+        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")" + condition, IndexAccess.anonymous().aggregatedQuery(QUERY, false));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies put access condition inside embedded join if boosting
+     */
+    @Test
+    void aggregatedQuery_shouldPutAccessConditionInsideEmbeddedJoinIfBoosting() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+
+        assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")" + condition.replace("\"", "\\\"") + "\")",
+                IndexAccess.anonymous().aggregatedQuery(QUERY, true));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies escape quotation marks in embedded join
+     */
+    @Test
+    void aggregatedQuery_shouldEscapeQuotationMarksInEmbeddedJoin() {
+        IndexAccess access = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION);
+
+        assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\") TITLE:\\\"x\\\")\")",
+                access.aggregatedQuery("DEFAULT:(\"foo bar\") TITLE:\\\"x\\\"", true));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies remove existing join prefix
+     */
+    @Test
+    void aggregatedQuery_shouldRemoveExistingJoinPrefix() {
+        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")",
+                IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).aggregatedQuery(IndexAccess.AGGREGATION_QUERY_PREFIX + QUERY, false));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies add no condition for unrestricted instance
+     */
+    @Test
+    void aggregatedQuery_shouldAddNoConditionForUnrestrictedInstance() {
+        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")",
+                IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).aggregatedQuery(QUERY, false));
+    }
+
+    private static Map<String, String> expandParams(String expandFilter) {
+        Map<String, String> params = new HashMap<>();
+        params.put(ExpandParams.EXPAND, "true");
+        params.put(ExpandParams.EXPAND_Q, QUERY);
+        params.put(ExpandParams.EXPAND_FQ, expandFilter);
+        return params;
+    }
+
+    private Map<String, String> captureSearchParams() throws Exception {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> paramsCaptor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(searchIndex)
+                .search(ArgumentMatchers.eq(QUERY), ArgumentMatchers.eq(0), ArgumentMatchers.eq(10), ArgumentMatchers.isNull(),
+                        ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), ArgumentMatchers.any(),
+                        paramsCaptor.capture());
+        return paramsCaptor.getValue();
     }
 
     /**

@@ -73,6 +73,7 @@ public class RSSResource {
      * @return the RSS feed as an XML string
      * @throws ContentLibException if the Solr query is malformed or the index cannot be reached
      * @should contain accessible works only
+     * @should not contain inaccessible work with open section
      */
     @GET
     @Produces({ MediaType.TEXT_XML })

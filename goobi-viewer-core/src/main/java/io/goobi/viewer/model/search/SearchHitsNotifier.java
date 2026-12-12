@@ -40,6 +40,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.mail.MessagingException;
 
 /**
@@ -132,7 +133,9 @@ public class SearchHitsNotifier {
         tempSearch.setOwner(null);
         SearchFacets facets = new SearchFacets();
         facets.setActiveFacetString(tempSearch.getFacetString());
-        tempSearch.execute(facets, null, 0, null);
+        // Notifications go out by mail without a request of their recipient, so they list only what an anonymous agent may list
+        IndexAccess index = IndexAccess.anonymous();
+        tempSearch.execute(index, facets, null, 0, null, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         // TODO what if there're >100 new hits?
         if (tempSearch.getHitsCount() > tempSearch.getLastHitsCount()) {
             int newHitsCount = (int) (tempSearch.getHitsCount() - tempSearch.getLastHitsCount());
@@ -143,7 +146,7 @@ public class SearchHitsNotifier {
             tempSearch.setPage(1);
             //reset hits count to 0 to actually perform search
             tempSearch.setHitsCount(0);
-            tempSearch.execute(facets, null, newHitsCount, null);
+            tempSearch.execute(index, facets, null, newHitsCount, null, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
             List<SearchHit> newHits = tempSearch.getHits();
 
             // Update last count

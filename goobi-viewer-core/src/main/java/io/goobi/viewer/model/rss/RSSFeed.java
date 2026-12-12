@@ -906,20 +906,22 @@ public final class RSSFeed {
     public static SyndFeed createRssFeed(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        IndexAccess index = IndexAccess.filtered(servletRequest);
         String q = createQuery(query, null, subtheme, false);
+        List<String> filterQueries = new ArrayList<>();
         if (StringUtils.isNotBlank(q)) {
-            q = SearchHelper.buildFinalQuery(q, false, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            q = SearchHelper.buildFinalQuery(index, q, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            filterQueries.addAll(SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         }
 
         // Optional faceting
-        List<String> filterQueries = null;
         if (StringUtils.isNotBlank(facets)) {
             SearchFacets searchFacets = new SearchFacets();
             searchFacets.setActiveFacetString(facets);
-            filterQueries = searchFacets.generateFacetFilterQueries(true);
+            filterQueries.addAll(searchFacets.generateFacetFilterQueries(true));
         }
 
-        return RSSFeed.createRss(IndexAccess.filtered(servletRequest), ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest), q,
+        return RSSFeed.createRss(index, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest), q,
                 filterQueries,
                 language != null ? language : servletRequest.getLocale().getLanguage(),
                 maxHits != null ? maxHits : DataManager.getInstance().getConfiguration().getRssFeedItems(), sortField, sortDescending);

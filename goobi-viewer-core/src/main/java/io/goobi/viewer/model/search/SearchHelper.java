@@ -144,7 +144,7 @@ public final class SearchHelper {
     public static final SearchFilter SEARCH_FILTER_ALL = new SearchFilter("filter_ALL", "ALL", false);
     public static final String SEARCH_FILTER_ALL_FIELD = "ALL";
     public static final String TITLE_TERMS = "_TITLE_TERMS";
-    public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
+    public static final String AGGREGATION_QUERY_PREFIX = IndexAccess.AGGREGATION_QUERY_PREFIX;
     /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
     public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
@@ -299,8 +299,39 @@ public final class SearchHelper {
     public static List<SearchHit> searchWithFulltext(String query, int first, int rows, List<StringPair> sortFields, List<String> resultFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, List<String> exportFields, Locale locale,
             boolean keepSolrDoc, int proximitySearchDistance, User user) throws PresentationException, IndexUnreachableException, DAOException {
+        return searchWithFulltext(IndexAccess.filtered(), query, first, rows, sortFields, resultFields, filterQueries, params, searchTerms,
+                exportFields, locale, keepSolrDoc, proximitySearchDistance, user);
+    }
+
+    /**
+     * Main search method for flat search, querying the index through the given index access.
+     *
+     * @param index index access used for the search and the lookups of the hits
+     * @param query Solr search query; merges full-text and metadata hits into their corresponding docstructs
+     * @param first index of the first result (pagination)
+     * @param rows number of results to return
+     * @param sortFields list of sort field/direction pairs
+     * @param resultFields Solr field names to include in results
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param exportFields field names to include in export metadata
+     * @param locale language locale for translation
+     * @param keepSolrDoc if true, the raw Solr document is retained in the search hit
+     * @param proximitySearchDistance word distance for proximity search
+     * @param user The user performing the search. Used for calculating thumbnail access conditions. If null, it is fetched from the jsfContext if one
+     *            exists
+     * @return List of <code>StructElement</code>s containing the search hits.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     */
+    public static List<SearchHit> searchWithFulltext(IndexAccess index, String query, int first, int rows, List<StringPair> sortFields,
+            List<String> resultFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms,
+            List<String> exportFields, Locale locale, boolean keepSolrDoc, int proximitySearchDistance, User user)
+            throws PresentationException, IndexUnreachableException, DAOException {
         Map<String, SolrDocument> ownerDocs = new HashMap<>();
-        QueryResponse resp = IndexAccess.filtered().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
+        QueryResponse resp = index.search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
         if (resp.getResults() == null) {
             return Collections.emptyList();
         }
@@ -312,7 +343,8 @@ public final class SearchHelper {
         List<SearchHit> ret = new ArrayList<>(resp.getResults().size());
         int count = first;
         ThumbnailHandler thumbs = BeanUtils.getImageDeliveryBean().getThumbs();
-        SearchHitFactory factory = new SearchHitFactory(searchTerms, sortFields, exportFields, proximitySearchDistance, thumbs, locale).setUser(user);
+        SearchHitFactory factory = new SearchHitFactory(searchTerms, sortFields, exportFields, proximitySearchDistance, thumbs, locale).setUser(user)
+                .setIndexAccess(index);
         for (SolrDocument doc : resp.getResults()) {
             logger.trace("result iddoc: {}", doc.getFieldValue(SolrConstants.IDDOC));
             String fulltext = null;
@@ -442,7 +474,35 @@ public final class SearchHelper {
                 exportFields, additionalMetadataListType, locale, keepSolrDoc, proximitySearchDistance, user);
     }
 
-    private static List<SearchHit> searchWithAggregation(IndexAccess index, String query, int first, int rows, List<StringPair> sortFields,
+    /**
+     * Main search method for aggregated search, querying the index through the given index access.
+     *
+     * <p>The lookups made while building the hits and their child hits use the same index access, so the search may run on a thread without
+     * the request of the agent it is executed for (e.g. an export worker).
+     *
+     * @param index index access used for the search and the lookups of the hits
+     * @param query Solr search query; merges full-text and metadata hits into their corresponding docstructs
+     * @param first index of the first result (pagination)
+     * @param rows number of results to return
+     * @param sortFields list of sort field/direction pairs
+     * @param resultFields Solr field names to include in results
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param exportFields field names to include in export metadata
+     * @param additionalMetadataListType Optional addtional metadata list type, to be used on alternative search hit views, etc.
+     * @param locale language locale for translation
+     * @param keepSolrDoc if true, the raw Solr document is retained in the search hit
+     * @param proximitySearchDistance word distance for proximity search
+     * @param user The user performing the search. Used for calculating thumbnail access conditions. If null, it is fetched from the jsfContext if one
+     *            exists
+     * @return List of <code>StructElement</code>s containing the search hits.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     */
+    public static List<SearchHit> searchWithAggregation(IndexAccess index, String query, int first, int rows, List<StringPair> sortFields,
             List<String> resultFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms,
             List<String> exportFields, String additionalMetadataListType, Locale locale, boolean keepSolrDoc, int proximitySearchDistance, User user)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
@@ -459,7 +519,8 @@ public final class SearchHelper {
         List<SearchHit> ret = new ArrayList<>(resp.getResults().size());
         ThumbnailHandler thumbs = BeanUtils.getImageDeliveryBean().getThumbs();
 
-        SearchHitFactory factory = new SearchHitFactory(searchTerms, sortFields, exportFields, proximitySearchDistance, thumbs, locale);
+        SearchHitFactory factory =
+                new SearchHitFactory(searchTerms, sortFields, exportFields, proximitySearchDistance, thumbs, locale).setIndexAccess(index);
         if (StringUtils.isNotBlank(additionalMetadataListType)) {
             factory.setAdditionalMetadataListType(additionalMetadataListType);
         }
@@ -804,6 +865,27 @@ public final class SearchHelper {
         }
 
         return sbSuffix.toString();
+    }
+
+    /**
+     * Returns the scope suffixes as filter queries for the works that an aggregated query returns.
+     *
+     * <p>Without boosting, an aggregated query consists of the join alone, so the scope suffixes appended by
+     * {@link #buildFinalQuery(String, boolean, SearchAggregationType)} restrict only the documents that lead to a work. Callers that execute
+     * such a query pass these filter queries as well, so that a work outside the scope (e.g. hidden) is not returned through one of its
+     * documents.
+     *
+     * @param aggregationType aggregation of the query the filter queries are meant for
+     * @return list with the scope suffixes as one filter query for aggregated queries; empty list otherwise or if no scope is configured
+     * @should return scope suffixes for aggregated queries
+     * @should return empty list without aggregation
+     */
+    public static List<String> getAggregationScopeFilterQueries(SearchAggregationType aggregationType) {
+        if (!SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)) {
+            return Collections.emptyList();
+        }
+        String scope = getScopeSuffixes(false, true, true).trim();
+        return scope.isEmpty() ? Collections.emptyList() : List.of(scope);
     }
 
     /**
@@ -3786,7 +3868,11 @@ public final class SearchHelper {
     }
 
     /**
-     * Constructs the complete query using the raw query and adding all available suffixes.
+     * Constructs the complete query using the raw query and adding the scope suffixes.
+     *
+     * <p>The access condition of the current request is placed inside an aggregation join; the query must be executed through
+     * {@link IndexAccess#filtered()}, which filters the returned documents.
+     * Callers that execute an aggregated query also pass {@link #getAggregationScopeFilterQueries(SearchAggregationType)} as filter queries.
      *
      * @param rawQuery raw search query string before suffixes are applied
      * @param boostTopLevelDocstructs If true, query elements for boosting will be added
@@ -3805,11 +3891,15 @@ public final class SearchHelper {
     }
 
     /**
-     * Constructs the complete query using the raw query and adding all available suffixes.
+     * Constructs the complete query using the raw query and adding the scope suffixes.
+     *
+     * <p>The access condition of the given request is placed inside an aggregation join; the query must be executed through
+     * {@link IndexAccess#filtered(HttpServletRequest)} with the same request, which filters the returned documents.
+     * Callers that execute an aggregated query also pass {@link #getAggregationScopeFilterQueries(SearchAggregationType)} as filter queries.
      *
      * @param rawQuery raw search query string before suffixes are applied
      * @param boostTopLevelDocstructs If true, query elements for boosting will be added
-     * @param request HTTP servlet request used to retrieve filter query suffix
+     * @param request HTTP servlet request whose access condition applies to the aggregated documents; if null, the request of the current thread
      * @param aggregationType {@link SearchAggregationType}
      * @return complete Solr query string with all suffixes
      * @should add embedded query template if boostTopLevelDocstructs true
@@ -3818,9 +3908,34 @@ public final class SearchHelper {
      * @should add join statement if aggregateHits true
      * @should not add join statement if aggregateHits false
      * @should remove existing join statement
-     * @should list ip restricted record for ip range request only
      */
     public static String buildFinalQuery(final String rawQuery, boolean boostTopLevelDocstructs, HttpServletRequest request,
+            SearchAggregationType aggregationType) {
+        if (rawQuery == null) {
+            throw new IllegalArgumentException("rawQuery may not be null");
+        }
+        IndexAccess index = SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType) ? IndexAccess.filtered(request) : null;
+        return buildFinalQuery(index, rawQuery, boostTopLevelDocstructs, aggregationType);
+    }
+
+    /**
+     * Constructs the complete query using the raw query and adding the scope suffixes.
+     *
+     * <p>An aggregation join is built by {@link IndexAccess#aggregatedQuery(String, boolean)} of the given index access, which places its access
+     * condition inside the join; the query must be executed through the same index access, which filters the returned documents. The scope
+     * suffixes (static query suffix, collection blacklist) are appended; the access condition is never part of a query that is not aggregated.
+     * Callers that execute an aggregated query also pass {@link #getAggregationScopeFilterQueries(SearchAggregationType)} as filter queries.
+     *
+     * @param index index access whose access condition applies to the aggregated documents; only used for aggregated queries
+     * @param rawQuery raw search query string before suffixes are applied
+     * @param boostTopLevelDocstructs If true, query elements for boosting will be added
+     * @param aggregationType {@link SearchAggregationType}
+     * @return complete Solr query string with all suffixes
+     * @throws IllegalArgumentException if rawQuery is null, or index is null for an aggregated query
+     * @should put access condition of given index access inside join
+     * @should not add access condition without aggregation
+     */
+    public static String buildFinalQuery(IndexAccess index, final String rawQuery, boolean boostTopLevelDocstructs,
             SearchAggregationType aggregationType) {
         if (rawQuery == null) {
             throw new IllegalArgumentException("rawQuery may not be null");
@@ -3829,30 +3944,20 @@ public final class SearchHelper {
         // logger.trace("rawQuery: {}", rawQuery); //NOSONAR Debug
         StringBuilder sbQuery = new StringBuilder();
         if (SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)) {
-            sbQuery.append(AGGREGATION_QUERY_PREFIX);
-            // https://wiki.apache.org/solr/FieldCollapsing
-            // https://wiki.apache.org/solr/Join
-        }
-        if (StringUtils.isNotBlank(rawQuery)) {
-            sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(")");
-        }
-
-        // Boosting
-        if (boostTopLevelDocstructs) {
-            String template = "+(" + EMBEDDED_QUERY_TEMPLATE.replace("{0}", sbQuery.toString()
-                    // All backslaches in the boost query are escaped here (not sure why anymore)
-                    // However, escaped double quotes must be preserved, hence the crude temporary replacement
-                    .replace("\\\"", "$$$")
-                    .replace("\"", "\\\"")
-                    .replace("$$$", "\\\"")) + ")";
-            sbQuery = new StringBuilder(template);
+            if (index == null) {
+                throw new IllegalArgumentException("index may not be null for an aggregated query");
+            }
+            sbQuery.append(index.aggregatedQuery(rawQuery, boostTopLevelDocstructs));
+        } else {
+            if (StringUtils.isNotBlank(rawQuery)) {
+                sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(")");
+            }
+            if (boostTopLevelDocstructs) {
+                sbQuery = new StringBuilder("+(" + IndexAccess.embeddedQuery(sbQuery.toString()) + ")");
+            }
         }
 
-        // Suffixes
-        String suffixes = getAllSuffixes(request, true, true);
-        if (StringUtils.isNotBlank(suffixes)) {
-            sbQuery.append(suffixes);
-        }
+        sbQuery.append(getScopeSuffixes(false, true, true));
 
         return sbQuery.toString();
     }
@@ -4186,7 +4291,8 @@ public final class SearchHelper {
             params.put(ExpandParams.EXPAND_ROWS, String.valueOf(maxHits));
         }
         params.put(ExpandParams.EXPAND_SORT, SolrConstants.ORDER + " asc");
-        params.put(ExpandParams.EXPAND_FQ, ""); // The main filter query may not apply to the expand query to produce child hits
+        // The caller's filter queries select works and must not apply to child hits; IndexAccess adds its access condition to this filter
+        params.put(ExpandParams.EXPAND_FQ, "");
         return params;
     }
 

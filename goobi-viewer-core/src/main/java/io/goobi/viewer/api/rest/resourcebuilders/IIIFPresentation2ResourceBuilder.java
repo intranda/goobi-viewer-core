@@ -407,11 +407,13 @@ public class IIIFPresentation2ResourceBuilder {
     public List<IPresentationModelElement> getManifestsForQuery(String query, String sortFields, int first, int rows)
             throws DAOException, PresentationException, IndexUnreachableException, URISyntaxException, ViewerConfigurationException {
 
-        String finalQuery = SearchHelper.buildFinalQuery(query, false, request, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        IndexAccess index = IndexAccess.filtered(request);
+        String finalQuery = SearchHelper.buildFinalQuery(index, query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
 
         List<StringPair> sortFieldList = SolrTools.getSolrSortFieldsAsList(sortFields == null ? "" : sortFields, ",", " ");
-        SolrDocumentList queryResults = IndexAccess.filtered(request)
-                .search(finalQuery, first, rows, sortFieldList, null, getContainedRecordsFieldList())
+        SolrDocumentList queryResults = index
+                .search(finalQuery, first, rows, sortFieldList, null, getContainedRecordsFieldList(),
+                        SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT), null)
                 .getResults();
 
         List<IPresentationModelElement> manifests = new ArrayList<>(queryResults.size());

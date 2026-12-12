@@ -89,6 +89,8 @@ public class SearchHitFactory {
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataNoHighlightFields());
     private final int proximitySearchDistance;
     private User user;
+    /** Index access for the lookups made while creating hits; null means the filter of the current request. */
+    private IndexAccess indexAccess;
 
     private final ThumbnailHandler thumbnailHandler;
     private final Locale locale;
@@ -228,7 +230,7 @@ public class SearchHitFactory {
         if (StringUtils.isNotEmpty(entryId) && HitType.DOCSTRCT.equals(hitType)) {
             // Related record link 
             SolrDocument relatedRecordDoc =
-                    IndexAccess.filtered()
+                    getIndexAccess()
                             .getFirstDoc(
                                     '+' + SolrConstants.DOCTYPE + ':' + DocType.ARCHIVE.name() + " +" + SolrConstants.EAD_NODE_ID
                                             + ":\"" + entryId + '"',
@@ -295,6 +297,29 @@ public class SearchHitFactory {
     }
 
     /**
+     * Returns the index access for the lookups made while creating hits and their child hits.
+     *
+     * @return the index access set by {@link #setIndexAccess(IndexAccess)}; otherwise one filtered by the current request
+     * @should return filtered index access if none is set
+     */
+    public IndexAccess getIndexAccess() {
+        return indexAccess != null ? indexAccess : IndexAccess.filtered();
+    }
+
+    /**
+     * Sets the index access for the lookups made while creating hits and their child hits, so that they apply the access condition of the
+     * search also on threads without the request of the searching agent.
+     *
+     * @param indexAccess index access of the search; null for the filter of the current request
+     * @return this
+     * @should use given index access for anchor lookups
+     */
+    public SearchHitFactory setIndexAccess(IndexAccess indexAccess) {
+        this.indexAccess = indexAccess;
+        return this;
+    }
+
+    /**
      * Loads the SHAPE metadata of all given documents up front, so that hits created from these documents need no query of their own.
      *
      * <p>If loading fails, each hit loads its own SHAPE metadata as before.
@@ -337,7 +362,7 @@ public class SearchHitFactory {
             }
         }
         try {
-            this.preloadedAnchorDocs = loadDocsByPi(parentPis);
+            this.preloadedAnchorDocs = loadDocsByPi(getIndexAccess(), parentPis);
         } catch (PresentationException | IndexUnreachableException e) {
             logger.warn("Could not preload anchor documents, loading them per hit: {}", e.getMessage());
             this.preloadedAnchorDocs = null;
@@ -358,6 +383,21 @@ public class SearchHitFactory {
      * @should omit records the request may not list
      */
     static Map<String, SolrDocument> loadDocsByPi(Collection<String> pis) throws PresentationException, IndexUnreachableException {
+        return loadDocsByPi(IndexAccess.filtered(), pis);
+    }
+
+    /**
+     * Loads the documents with the given PI values that the given index access may list, with all fields.
+     *
+     * @param index index access used for the query
+     * @param pis PI values
+     * @return map of PI to its document; PIs without a document are missing in the map
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @should query through given index access
+     */
+    static Map<String, SolrDocument> loadDocsByPi(IndexAccess index, Collection<String> pis)
+            throws PresentationException, IndexUnreachableException {
         Map<String, SolrDocument> ret = new HashMap<>();
         if (pis == null || pis.isEmpty()) {
             return ret;
@@ -371,7 +411,7 @@ public class SearchHitFactory {
                             .map(pi -> '"' + pi.replace("\\", "\\\\").replace("\"", "\\\"") + '"')
                             .collect(Collectors.joining(" OR "))
                     + ')';
-            for (SolrDocument doc : IndexAccess.filtered().search(query, IndexAccess.MAX_HITS, null, null)) {
+            for (SolrDocument doc : index.search(query, IndexAccess.MAX_HITS, null, null)) {
                 String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
                 if (pi != null) {
                     ret.putIfAbsent(pi, doc);

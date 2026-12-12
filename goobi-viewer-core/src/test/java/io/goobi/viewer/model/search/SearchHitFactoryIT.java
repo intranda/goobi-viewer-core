@@ -51,6 +51,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.StructElementStub;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 class SearchHitFactoryIT extends AbstractSolrEnabledTest {
@@ -251,6 +252,51 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
         Map<String, SolrDocument> result =
                 SearchHitFactory.loadDocsByPi(List.of(IndexTestRecords.OPEN, IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER));
         Assertions.assertEquals(Set.of(IndexTestRecords.OPEN), result.keySet());
+    }
+
+    /**
+     * @see SearchHitFactory#getIndexAccess()
+     * @verifies return filtered index access if none is set
+     */
+    @Test
+    void getIndexAccess_shouldReturnFilteredIndexAccessIfNoneIsSet() {
+        SearchHitFactory factory = new SearchHitFactory(null, null, null, 0, null, Locale.ENGLISH);
+        Assertions.assertEquals(IndexAccess.filtered().accessFilterQuery(), factory.getIndexAccess().accessFilterQuery());
+    }
+
+    /**
+     * @see SearchHitFactory#setIndexAccess(IndexAccess)
+     * @verifies use given index access for anchor lookups
+     */
+    @Test
+    void setIndexAccess_shouldUseGivenIndexAccessForAnchorLookups() throws Exception {
+        SolrDocument volume = new SolrDocument();
+        volume.setField(SolrConstants.PI_PARENT, PI_KLEIUNIV);
+        IndexAccess index = Mockito.mock(IndexAccess.class);
+        Mockito.when(index.search(Mockito.anyString(), Mockito.anyInt(), Mockito.any(), Mockito.any())).thenReturn(new SolrDocumentList());
+
+        new SearchHitFactory(null, null, null, 0, null, Locale.ENGLISH).setIndexAccess(index).preloadAnchorDocs(List.of(volume));
+
+        Mockito.verify(index).search(Mockito.contains(PI_KLEIUNIV), Mockito.eq(IndexAccess.MAX_HITS), Mockito.isNull(), Mockito.isNull());
+    }
+
+    /**
+     * @see SearchHitFactory#loadDocsByPi(IndexAccess, java.util.Collection)
+     * @verifies query through given index access
+     */
+    @Test
+    void loadDocsByPi_shouldQueryThroughGivenIndexAccess() throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.PI, PI_KLEIUNIV);
+        SolrDocumentList docs = new SolrDocumentList();
+        docs.add(doc);
+        IndexAccess index = Mockito.mock(IndexAccess.class);
+        Mockito.when(index.search(Mockito.anyString(), Mockito.anyInt(), Mockito.any(), Mockito.any())).thenReturn(docs);
+
+        Map<String, SolrDocument> result = SearchHitFactory.loadDocsByPi(index, List.of(PI_KLEIUNIV));
+
+        Assertions.assertSame(doc, result.get(PI_KLEIUNIV));
+        Mockito.verify(index).search(Mockito.contains(PI_KLEIUNIV), Mockito.eq(IndexAccess.MAX_HITS), Mockito.isNull(), Mockito.isNull());
     }
 
     private static String describeStubs(SearchHit hit) {

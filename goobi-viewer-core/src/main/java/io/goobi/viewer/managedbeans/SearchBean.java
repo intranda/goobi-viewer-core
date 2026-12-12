@@ -3488,10 +3488,12 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException
      * @throws io.goobi.viewer.exceptions.PresentationException
      * @should not count work matched only in inaccessible section
+     * @should not count inaccessible work with open section
      */
     public long getQueryResultCount(String query) throws IndexUnreachableException, PresentationException {
-        String finalQuery = SearchHelper.buildFinalQuery(query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        return IndexAccess.filtered().getHitCount(finalQuery);
+        IndexAccess index = IndexAccess.filtered();
+        String finalQuery = SearchHelper.buildFinalQuery(index, query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        return index.getHitCount(finalQuery, SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
     }
 
     /**

@@ -49,6 +49,21 @@ public class DocStructDataProvider extends AbstractFeatureDataProvider {
         super(indexAccess, requiredFields);
     }
 
+    /**
+     * Returns the top-level works of the documents matching the given query, with the matching documents as expanded children.
+     *
+     * <p>Only documents the index access may list lead to a work and are returned as children.
+     *
+     * @param query Solr query for the documents carrying the features
+     * @param facetFilterQueries filter queries for the works
+     * @param maxResults maximum number of works
+     * @return list of {@link MetadataDocument}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @should put access condition inside join
+     * @should filter expanded children by access condition
+     */
+    @Override
     public List<MetadataDocument> getResults(String query, List<String> facetFilterQueries, int maxResults)
             throws PresentationException, IndexUnreachableException {
 
@@ -58,7 +73,7 @@ public class DocStructDataProvider extends AbstractFeatureDataProvider {
 
         String docStructQuery = "+(%s) +DOCTYPE:DOCSTRCT -(ISWORK:true ISANCHOR:true)".formatted(query);
         String filteredQuery = SearchHelper.buildFinalQuery(docStructQuery, false, SearchAggregationType.NO_AGGREGATION);
-        String mainDocQuery = SearchHelper.AGGREGATION_QUERY_PREFIX + filteredQuery;
+        String mainDocQuery = getIndexAccess().aggregatedQuery(filteredQuery, false);
 
         Map<String, String> paramMap = SearchHelper.getExpandQueryParams(docStructQuery, MAX_DOCSTRUCTS_PER_RECORD);
 

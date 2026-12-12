@@ -761,7 +761,7 @@ public class CalendarBean implements Serializable {
                     .append("*");
         }
         sbSearchString.append(docstructFilterQuery);
-        sbSearchString.append(SearchHelper.getAllSuffixes());
+        sbSearchString.append(SearchHelper.getScopeSuffixes(false, true, true));
 
         logger.trace("getAllActiveYears query: {}", sbSearchString);
         return SearchHelper.searchCalendar(sbSearchString.toString(), Arrays.asList(fields), 1, false);

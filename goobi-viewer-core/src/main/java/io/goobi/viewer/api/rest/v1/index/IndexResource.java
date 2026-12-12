@@ -251,6 +251,8 @@ public class IndexResource {
      * @should list only accessible works per scenario
      * @should return open children with include child hits
      * @should find expected works for query syntax
+     * @should not return inaccessible work with open section
+     * @should not return inaccessible children
      */
     @POST
     @CORSBinding
@@ -278,8 +280,10 @@ public class IndexResource {
             return ret.toString();
         }
 
-        String query = SearchHelper.buildFinalQuery(params.getQuery(), params.isBoostTopLevelDocstructs(),
-                params.isIncludeChildHits() ? SearchAggregationType.AGGREGATE_TO_TOPSTRUCT : SearchAggregationType.NO_AGGREGATION);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
+        SearchAggregationType aggregationType =
+                params.isIncludeChildHits() ? SearchAggregationType.AGGREGATE_TO_TOPSTRUCT : SearchAggregationType.NO_AGGREGATION;
+        String query = SearchHelper.buildFinalQuery(index, params.getQuery(), params.isBoostTopLevelDocstructs(), aggregationType);
 
         logger.trace("query: {}", query);
 
@@ -340,9 +344,8 @@ public class IndexResource {
             if (params.isIncludeChildHits()) {
                 paramMap = SearchHelper.getExpandQueryParams(params.getQuery());
             }
-            QueryResponse response =
-                    IndexAccess.filtered(servletRequest)
-                            .search(query, params.getOffset(), count, sortFieldList, facetFields, fieldList, null, paramMap);
+            QueryResponse response = index.search(query, params.getOffset(), count, sortFieldList, facetFields, fieldList,
+                    SearchHelper.getAggregationScopeFilterQueries(aggregationType), paramMap);
 
             JSONObject object = new JSONObject();
             object.put("numFound", response.getResults().getNumFound());
@@ -416,6 +419,7 @@ public class IndexResource {
      * @throws IllegalRequestException if solrField, the region parameter, or gridLevel is invalid
      * @throws ContentNotFoundException if the given Solr field does not exist in the index
      * @should return 400 when invalid solr field
+     * @should rebuild every aggregation join with the access condition
      */
     @GET
     @Path(INDEX_SPATIAL_HEATMAP)
@@ -471,6 +475,12 @@ public class IndexResource {
                 StringTools.unescapeCriticalUrlChracters(
                         org.apache.commons.lang3.StringUtils.isBlank(filterQuery) ? "*:*" : filterQuery));
 
+        // An aggregation join from the request is rebuilt by IndexAccess, which places the access condition inside the join
+        IndexAccess index = IndexAccess.filtered(servletRequest);
+        if (mainQuery.contains(SearchHelper.AGGREGATION_QUERY_PREFIX)) {
+            mainQuery = index.aggregatedQuery(mainQuery, false);
+        }
+
         // Exclude polygon docs (otherwise the heatmap saturates) and apply the scope suffixes as a
         // *filter query*. The access condition is a separate filter query added by IndexAccess, so
         // both constraints hold even when mainQuery is a "{!join ...}".
@@ -483,8 +493,7 @@ public class IndexResource {
             resultFilter.append(" +(").append(facetQuery).append(')');
         }
         try {
-            return IndexAccess.filtered(servletRequest)
-                    .getHeatMap(solrField, wktRegion, mainQuery, resultFilter.toString(), gridLevel);
+            return index.getHeatMap(solrField, wktRegion, mainQuery, resultFilter.toString(), gridLevel);
         } catch (IllegalArgumentException e) {
             // HeatmapFacetMap.setGridLevel() throws IllegalArgumentException for out-of-range values
             throw new IllegalRequestException("Invalid heatmap parameters: " + e.getMessage());
@@ -609,7 +618,7 @@ public class IndexResource {
                     new StringBuilder()
                             .append(finalQuery)
                             .append(" +({wktField}:{wktCoords}) ".replace("{wktField}", solrField).replace("{wktCoords}", wktRegion))
-                            .append(SearchHelper.getAllSuffixes(servletRequest, true, true))
+                            .append(SearchHelper.getScopeSuffixes(false, true, true))
                             .toString();
             if (StringUtils.isNotBlank(facetQuery)) {
                 coordQuery = facetQuery;
