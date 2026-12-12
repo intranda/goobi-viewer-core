@@ -41,9 +41,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.LostConnectionException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
@@ -57,6 +59,9 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.model.job.download.PdfDownloadJob;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.BadRequestException;
@@ -69,6 +74,7 @@ import jakarta.ws.rs.container.ContainerRequestContext;
  */
 class ViewerRecordPDFResourceIT extends AbstractRestApiTest {
     private static final String PI = "02008031921530";
+    private static final String UNKNOWN_PI = "idxtest_unknown";
 
     @BeforeAll
     public static void setUpClass() throws Exception {
@@ -174,6 +180,37 @@ class ViewerRecordPDFResourceIT extends AbstractRestApiTest {
             ViewerRecordPDFResource resource = resource("false");
             assertDoesNotThrow(() -> resource.getPdf().write(OutputStream.nullOutputStream()));
         }
+    }
+
+    /**
+     * @see ViewerRecordPDFResource#getEpubInfoAsJson()
+     * @verifies answer like an unknown record if the request may not list the record
+     */
+    @Test
+    void getEpubInfoAsJson_shouldAnswerLikeAnUnknownRecordIfTheRequestMayNotListTheRecord() throws Exception {
+        String restrictedPi = IndexTestRecords.IP_ONLY;
+        try (MockedStatic<DataFileTools> files = Mockito.mockStatic(DataFileTools.class, Mockito.CALLS_REAL_METHODS)) {
+            AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+            HttpServletRequest anonymous = AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL);
+            ContentNotFoundException restricted =
+                    assertThrows(ContentNotFoundException.class, () -> epubResource(anonymous, restrictedPi).getEpubInfoAsJson());
+            ContentNotFoundException unknown =
+                    assertThrows(ContentNotFoundException.class, () -> epubResource(anonymous, UNKNOWN_PI).getEpubInfoAsJson());
+            assertEquals(unknown.getMessage().replace(UNKNOWN_PI, restrictedPi), restricted.getMessage());
+            files.verify(() -> DataFileTools.getDataset(restrictedPi), Mockito.never());
+
+            // Control: a request that may list the record reaches its dataset
+            HttpServletRequest listing = AccessScenarios.request(AccessScenario.IP_RANGE);
+            assertThrows(ContentNotFoundException.class, () -> epubResource(listing, restrictedPi).getEpubInfoAsJson());
+            files.verify(() -> DataFileTools.getDataset(restrictedPi));
+        } finally {
+            AccessScenarios.reset();
+        }
+    }
+
+    private ViewerRecordPDFResource epubResource(HttpServletRequest request, String pi) throws ContentLibException {
+        return new ViewerRecordPDFResource(Mockito.mock(ContainerRequestContext.class), request, Mockito.mock(HttpServletResponse.class), urls,
+                pi, "false");
     }
 
     private ViewerRecordPDFResource resource(String usePdfSource) throws ContentLibException {

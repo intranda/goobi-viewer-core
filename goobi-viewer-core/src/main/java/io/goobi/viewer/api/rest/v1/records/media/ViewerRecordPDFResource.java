@@ -28,6 +28,7 @@ import java.util.Optional;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.goobi.presentation.contentServlet.controller.GetMetsPageCountAction;
 
@@ -209,7 +210,8 @@ public class ViewerRecordPDFResource {
      * Returns epub information (title, page count, size) resolved from the record's METS file.
      *
      * @return epub info DTO
-     * @throws ContentLibException with a 404 status if the record's dataset cannot be resolved
+     * @throws ContentLibException with a 404 status if the record's dataset cannot be resolved or the request may not list the record
+     * @should answer like an unknown record if the request may not list the record
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_EPUB_INFO)
@@ -226,6 +228,9 @@ public class ViewerRecordPDFResource {
         // Same as getInfoAsJson(): rethrow ContentLibPdfException (missing METS) as 404.
         try {
             String cleanedPi = StringTools.cleanUserGeneratedData(this.pi);
+            if (IndexAccess.filtered(request).getHitCount("+" + SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(cleanedPi)) == 0) {
+                throw new RecordNotFoundException(cleanedPi);
+            }
             Dataset work = DataFileTools.getDataset(cleanedPi);
             MetsPdfRequest pdfRequest = PdfDownloadJob.createPdfRequest(work, Optional.empty(), false, cleanedPi);
             PdfInformation info = new GetMetsPageCountAction(ContentServerCacheManager.getInstance()).getEpubInfo(pdfRequest);
