@@ -137,6 +137,14 @@ public class HighlightsBean implements Serializable {
         }
     }
 
+    /**
+     * Discards the loaded highlights, including the record metadata cached in them, so that they are loaded anew with the access of the current
+     * user.
+     */
+    public void resetProviders() {
+        initProviders(DateTools.now());
+    }
+
     void initProviders(LocalDateTime now) {
         allObjectsProvider = TableDataProvider.initDataProvider(NUM_ITEMS_PER_PAGE, ALL_OBJECTS_SORT_FIELD, ALL_OBJECTS_SORT_ORDER,
                 (first, pageSize, sortField, descending, filters) -> dao

@@ -115,15 +115,13 @@ public class TermBrowseBean implements Serializable {
      * Resets all lists for term browsing.
      */
     public void resetTerms() {
-        // Assign null rather than calling clear() on the existing list instances.
+        // Assign null or a new instance rather than calling clear() on the existing instances.
         // Calling clear() on a live reference while a JSF render thread holds an iterator
-        // to the same list causes ConcurrentModificationException.
+        // to the same collection causes ConcurrentModificationException.
         browseTermList = null;
         browseTermListEscaped = null;
         browseTermHitCountList = null;
-        if (availableStringFilters != null) {
-            availableStringFilters.clear();
-        }
+        availableStringFilters = new HashMap<>();
     }
 
     /**

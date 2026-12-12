@@ -169,6 +169,13 @@ public class TagCloudBean implements Serializable {
         return this.getTagsForField(luceneField, shuffle, topCount, query);
     }
 
+    /**
+     * Drops the cached tag lists so that they are computed anew with the access of the current user.
+     */
+    public void invalidate() {
+        lists.clear();
+    }
+
     private List<Tag> getTagsForField(String luceneField, boolean shuffle, int topCount, String query) throws IndexUnreachableException {
         if (!lists.containsKey(luceneField) || StringUtils.isNotEmpty(query)) {
             List<Tag> mytags = new ArrayList<>();

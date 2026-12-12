@@ -99,6 +99,16 @@ public class CollectionBrowseBean implements Serializable {
     }
 
     /**
+     * Drops all collection views of this session, including those of dynamic collections, so that they are built again on next access.
+     *
+     * @should drop collection views and dynamic collection views
+     */
+    public void invalidate() {
+        collections = new HashMap<>();
+        dynamicCollectionViews = new HashMap<>();
+    }
+
+    /**
      * resetDcList.
      */
     public void resetDcList() {
