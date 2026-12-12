@@ -3545,6 +3545,7 @@ public class ViewManager implements Serializable {
      * Getter for the field <code>versionHistory</code>.
      *
      * @should create create history correctly
+     * @should stop at next version that may not be listed
      * @return a list of version identifier strings representing the version history of this record
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
@@ -3584,6 +3585,9 @@ public class ViewManager implements Serializable {
                         if (doc.getFieldValues(nextVersionIdentifierField) != null) {
                             identifier = (String) doc.getFieldValues(nextVersionIdentifierField).iterator().next();
                         }
+                    } else {
+                        // Identifier has no matching document the request may list
+                        break;
                     }
                 }
                 Collections.reverse(next);

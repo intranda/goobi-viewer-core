@@ -109,6 +109,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -120,6 +121,29 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
     public void setUp() throws Exception {
         super.setUp();
 
+    }
+
+    /**
+     * @see ViewManager#getVersionHistory()
+     * @verifies stop at next version that may not be listed
+     */
+    @Test
+    void getVersionHistory_shouldStopAtNextVersionThatMayNotBeListed() throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC, "version-test-iddoc");
+        doc.setField(SolrConstants.PI, "version_test_pi");
+        doc.setField(SolrConstants.ISWORK, true);
+        doc.setField(SolrConstants.DOCTYPE, "DOCSTRCT");
+        // Restricted work: an anonymous request may not list it
+        doc.setField(DataManager.getInstance().getConfiguration().getNextVersionIdentifierField(),
+                IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
+        StructElement se = new StructElement("version-test-iddoc", doc, Collections.emptyList());
+        ViewManager viewManager = new ViewManager(se, null, se.getLuceneId(), null, null, null);
+
+        List<String> history = assertTimeoutPreemptively(Duration.ofSeconds(30), viewManager::getVersionHistory);
+
+        assertEquals(1, history.size(), history.toString());
+        assertTrue(history.get(0).contains("version_test_pi"), history.toString());
     }
 
     /**
