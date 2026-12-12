@@ -27,6 +27,8 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_RECORD;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -213,8 +215,12 @@ public class ActivityCollectionBuilder {
     /**
      * Gets the URI to request a specific collection page.
      *
+     * <p>The filter is percent-encoded before it is added, so braces are not read as URI template variables and plus signs and spaces keep
+     * their meaning.
+     *
      * @param no the page number
      * @return the URI to request a specific collection page
+     * @should keep braces parentheses and plus signs of the filter
      */
     public URI getPageURI(int no) {
         String urlString = this.urls.path(RECORDS_CHANGES, RECORDS_CHANGES_PAGE).params(no).build();
@@ -223,9 +229,24 @@ public class ActivityCollectionBuilder {
             uri.queryParam("start", startDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
         }
         if (StringUtils.isNotBlank(filterQuery)) {
-            uri.queryParam("filter", filterQuery);
+            uri.queryParam("filter", URLEncoder.encode(filterQuery, StandardCharsets.UTF_8).replace("+", "%20"));
         }
         return uri.build();
+    }
+
+    /**
+     * Returns the filter queries for the client filter, marked as not to be cached.
+     *
+     * <p>Client filters are arbitrary; caching them would push the shared entries, such as the access filters, out of the Solr filter
+     * cache. The prefix is a local parameter built here, on a filter that has already been rebuilt from the allowlisted grammar.
+     *
+     * @return an empty list if there is no client filter
+     */
+    private List<String> clientFilterQueries() {
+        if (StringUtils.isBlank(filterQuery)) {
+            return Collections.emptyList();
+        }
+        return List.of("{!cache=false}" + filterQuery);
     }
 
     private int getLastPageNo() throws PresentationException, IndexUnreachableException {
@@ -289,7 +310,7 @@ public class ActivityCollectionBuilder {
             query += " +(DATEUPDATED:[" + startDate.toInstant(ZoneOffset.UTC).toEpochMilli() + " TO *] DATECREATED:["
                     + startDate.toInstant(ZoneOffset.UTC).toEpochMilli() + " TO *])";
         }
-        QueryResponse qr = indexAccess.searchFacetsAndStatistics(query, List.of(filterQuery), Arrays.asList(FACET_FIELDS), 1, false);
+        QueryResponse qr = indexAccess.searchFacetsAndStatistics(query, clientFilterQueries(), Arrays.asList(FACET_FIELDS), 1, false);
         if (qr != null) {
             Long count = qr.getFacetFields()
                     .stream()
@@ -326,7 +347,7 @@ public class ActivityCollectionBuilder {
             query += " +(DATEUPDATED:[" + DateTools.getMillisFromLocalDateTime(startDate, false) + " TO *] DATECREATED:["
                     + DateTools.getMillisFromLocalDateTime(startDate, false) + " TO *])";
         }
-        QueryResponse qr = indexAccess.searchFacetsAndStatistics(query, List.of(filterQuery), Arrays.asList(FACET_FIELDS), 1, false);
+        QueryResponse qr = indexAccess.searchFacetsAndStatistics(query, clientFilterQueries(), Arrays.asList(FACET_FIELDS), 1, false);
         if (qr != null) {
             return qr.getFacetFields()
                     .stream()
@@ -357,6 +378,7 @@ public class ActivityCollectionBuilder {
      * @throws PresentationException
      * @throws IndexUnreachableException
      * @should only return topstructs
+     * @should pass the client filter as uncached filter query
      */
     SolrDocumentList getDocs(Long startDate, Long endDate) throws PresentationException, IndexUnreachableException {
         String query = QUERY_ISWORK;
@@ -366,6 +388,6 @@ public class ActivityCollectionBuilder {
         }
 
         return indexAccess.search(query, 0, Integer.MAX_VALUE, Collections.emptyList(), Collections.emptyList(), Arrays.asList(SOLR_FIELDS),
-                List.of(filterQuery), Collections.emptyMap()).getResults();
+                clientFilterQueries(), Collections.emptyMap()).getResults();
     }
 }

@@ -54,7 +54,9 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.iiif.discovery.ActivityCollectionBuilder;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.FilterInput;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -71,6 +73,10 @@ public class ChangeDiscoveryResource {
 
     private static final Logger logger = LogManager.getLogger(ChangeDiscoveryResource.class);
     private static final String[] CONTEXT = { "http://iiif.io/api/discovery/0/context.json", "https://www.w3.org/ns/activitystreams" };
+    private static final String INVALID_FILTER = "Invalid filter query";
+    private static final String FILTER_DESCRIPTION = "Optional filter: terms FIELD:value, FIELD:\"phrase\" or FIELD:[a TO b] on index fields,"
+            + " with the wildcards * and ? in unquoted values, an optional + or - sign per clause, combined with AND, OR, NOT and parentheses;"
+            + " clauses without operator must all carry a sign. Any other syntax is rejected with 400.";
 
     @Context
     private HttpServletRequest servletRequest;
@@ -86,13 +92,15 @@ public class ChangeDiscoveryResource {
      * <p>This resource also contains a count of the total number of activities
      * 
      * @param startDate If not null, must have the form 'yyyy-MM-dd'. Then only activities at or after this date will be listed
-     * @param filterQuery If not null or empty, must be a valid SOLR query string which is used to filter the results
+     * @param filterQuery If not null or empty, a filter in the grammar of {@link FilterInput#parse(String)} which is used to filter the results
      * @return An {@link de.intranda.api.iiif.discovery.OrderedCollection} of {@link Activity Activities}
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should list open record
      * @should accept configured filter value
      * @should not list inaccessible record
+     * @should reject filter outside allowlist
+     * @should answer filter with parentheses without server error
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -100,17 +108,17 @@ public class ChangeDiscoveryResource {
             tags = { "records", "iiif" },
             summary = "Get a IIIF change discovery activity stream of all record changes",
             description = "The start date must match yyyy-MM-dd; a value that matches this pattern but is not a valid calendar date (e.g."
-                    + " day 31 in a 30-day month) is silently ignored rather than rejected. When a filter query is supplied, any Solr error"
-                    + " building the collection is reported as a client error instead of an internal one, since the filter is the most"
-                    + " likely cause.")
+                    + " day 31 in a 30-day month) is silently ignored rather than rejected. The filter accepts terms, phrases and ranges on"
+                    + " index fields, wildcards, + and - signs, AND, OR, NOT and parentheses; any other filter is rejected with 400.")
     @ApiResponse(responseCode = "200", description = "Return activity stream according to IIIF change discovery specification",
             useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "Invalid date format for 'start' parameter (expected yyyy-MM-dd)")
+    @ApiResponse(responseCode = "400", description = "Invalid date format for 'start' parameter (expected yyyy-MM-dd) or filter outside the"
+            + " accepted grammar")
     @ApiResponse(responseCode = "500", description = "An internal error occurred, possibly due to an unreachable Solr index")
     public OrderedCollection<Activity> getAllChanges(
             @Parameter(description = "Optional date in the form 'yyyy-MM-dd' of the oldest changes to return",
                     schema = @Schema(pattern = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")) @QueryParam("start") String startDate,
-            @Parameter(description = "Optional Solr query to filter results",
+            @Parameter(description = FILTER_DESCRIPTION,
                     schema = @Schema(pattern = "^[ -~]*$")) @QueryParam("filter") String filterQuery)
             throws PresentationException, IndexUnreachableException, IllegalRequestException {
         ActivityCollectionBuilder builder = new ActivityCollectionBuilder(apiUrlManager, IndexAccess.filtered(servletRequest),
@@ -137,22 +145,21 @@ public class ChangeDiscoveryResource {
             throw new IllegalRequestException("Invalid filter: must contain only printable ASCII characters (matching ^[ -~]*$)");
         }
         if (StringUtils.isNotBlank(filterQuery)) {
-            builder.setFilterQuery(filterQuery);
+            builder.setFilterQuery(parseFilter(filterQuery));
         }
         try {
             OrderedCollection<Activity> collection = builder.buildCollection();
             collection.setContext(CONTEXT);
             return collection;
         } catch (IndexUnreachableException e) {
-            // If a user-supplied filter query is present, any Solr exception could be caused by
-            // that filter (e.g. bare '"', ')', '/' → SyntaxError). Return 400 rather than 500.
+            // With a client filter present, a Solr error is reported as a client error (400) rather than 500.
             if (StringUtils.isNotBlank(filterQuery) || SolrTools.isQuerySyntaxError(e)) {
-                throw new IllegalRequestException("Invalid filter query: " + filterQuery);
+                throw new IllegalRequestException(INVALID_FILTER);
             }
             throw e;
         } catch (PresentationException e) {
             if (StringUtils.isNotBlank(filterQuery) || SolrTools.isQuerySyntaxError(e)) {
-                throw new IllegalRequestException("Invalid filter query: " + filterQuery);
+                throw new IllegalRequestException(INVALID_FILTER);
             }
             throw e;
         }
@@ -166,7 +173,7 @@ public class ChangeDiscoveryResource {
      *
      * @param pageNo The page number, starting with 0
      * @param startDate If not null, must have the form 'yyyy-MM-dd'. Then only activities at or after this date will be listed
-     * @param filterQuery If not null or empty, must be a valid SOLR query string which is used to filter the results
+     * @param filterQuery If not null or empty, a filter in the grammar of {@link FilterInput#parse(String)} which is used to filter the results
      * @return An {@link de.intranda.api.iiif.discovery.OrderedCollectionPage} of {@link Activity Activities}
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
@@ -178,14 +185,15 @@ public class ChangeDiscoveryResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Get a single page of the IIIF change discovery activity stream", tags = { "records", "iiif" })
     @ApiResponse(responseCode = "200", description = "Ordered collection page of change activities")
-    @ApiResponse(responseCode = "400", description = "Invalid date format for 'start' parameter (expected yyyy-MM-dd)")
+    @ApiResponse(responseCode = "400", description = "Invalid date format for 'start' parameter (expected yyyy-MM-dd) or filter outside the"
+            + " accepted grammar")
     @ApiResponse(responseCode = "404", description = "No page found for the given page number")
     @ApiResponse(responseCode = "500", description = "An internal error occurred, possibly due to an unreachable Solr index")
     public OrderedCollectionPage<Activity> getPage(
             @Parameter(description = "page order within the collection of activities") @PathParam("pageNo") int pageNo,
             @Parameter(description = "Optional date in the form 'yyyy-MM-dd' of the oldest changes to return",
                     schema = @Schema(pattern = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")) @QueryParam("start") String startDate,
-            @Parameter(description = "Optional Solr query to filter results",
+            @Parameter(description = FILTER_DESCRIPTION,
                     schema = @Schema(pattern = "^[ -~]*$")) @QueryParam("filter") String filterQuery)
             throws PresentationException, IndexUnreachableException, IllegalRequestException {
         ActivityCollectionBuilder builder = new ActivityCollectionBuilder(apiUrlManager, IndexAccess.filtered(servletRequest),
@@ -212,7 +220,7 @@ public class ChangeDiscoveryResource {
             throw new IllegalRequestException("Invalid filter: must contain only printable ASCII characters (matching ^[ -~]*$)");
         }
         if (StringUtils.isNotBlank(filterQuery)) {
-            builder.setFilterQuery(filterQuery);
+            builder.setFilterQuery(parseFilter(filterQuery));
         }
         try {
             OrderedCollectionPage<Activity> page = builder.buildPage(pageNo);
@@ -220,10 +228,24 @@ public class ChangeDiscoveryResource {
             return page;
         } catch (PresentationException e) {
             if (StringUtils.isNotBlank(filterQuery) || SolrTools.isQuerySyntaxError(e)) {
-                throw new IllegalRequestException("Invalid filter query: " + filterQuery);
+                throw new IllegalRequestException(INVALID_FILTER);
             }
             throw e;
         }
     }
 
+    /**
+     * Returns the given client filter rebuilt by {@link FilterInput#parse(String)}.
+     *
+     * @param filterQuery filter sent by the client
+     * @return the rebuilt filter
+     * @throws IllegalRequestException with the message {@value QueryInput#MESSAGE} if the filter is outside the grammar
+     */
+    private static String parseFilter(String filterQuery) throws IllegalRequestException {
+        try {
+            return FilterInput.parse(filterQuery);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalRequestException(QueryInput.MESSAGE);
+        }
+    }
 }
