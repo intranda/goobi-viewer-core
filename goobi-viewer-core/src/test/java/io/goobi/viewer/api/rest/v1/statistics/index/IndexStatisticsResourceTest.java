@@ -23,6 +23,7 @@ package io.goobi.viewer.api.rest.v1.statistics.index;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,20 +33,54 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Locale;
 
-import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import jakarta.ws.rs.core.Response;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.api.rest.model.statistics.index.CollectionStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.ImportSummary;
 import io.goobi.viewer.api.rest.model.statistics.index.ImportTrendBucket;
 import io.goobi.viewer.api.rest.model.statistics.index.LanguageStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationCenturyStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationTypeStatistic;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.statistics.index.IndexStatisticsService;
 import io.goobi.viewer.model.statistics.index.StatisticsUnavailableException;
-import jakarta.ws.rs.core.Response;
+import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.QueryInput;
 
-class IndexStatisticsResourceTest {
+class IndexStatisticsResourceTest extends AbstractTest {
+
+    private static final String JOIN_FILTER = "{!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE";
+
+    private SolrSearchIndex previousIndex;
+
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        previousIndex = DataManager.getInstance().getSearchIndex();
+        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        when(searchIndex.getAllFieldNames()).thenReturn(List.of("DC", "PI"));
+        DataManager.getInstance().injectSearchIndex(searchIndex);
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataManager.getInstance().injectSearchIndex(previousIndex);
+    }
+
+    private static void assertRejected(Executable call) {
+        IllegalRequestException e = assertThrows(IllegalRequestException.class, call);
+        assertEquals(QueryInput.MESSAGE, e.getMessage());
+    }
 
     /**
      * @see IndexStatisticsResource#getPublicationTypes(String, String)
@@ -373,5 +408,81 @@ class IndexStatisticsResourceTest {
         res.getTopCollections(10, "de", "DC:zeitschriften");
 
         assertEquals("DC:zeitschriften", filterCaptor.getValue());
+    }
+
+    /**
+     * @see IndexStatisticsResource#getPublicationTypes(String, String)
+     * @verifies reject filter outside allowlist
+     */
+    @Test
+    void getPublicationTypes_shouldRejectFilterOutsideAllowlist() {
+        IndexStatisticsResource res = new IndexStatisticsResource(mock(IndexStatisticsService.class));
+        assertRejected(() -> res.getPublicationTypes(null, JOIN_FILTER));
+        assertRejected(() -> res.getPublicationTypes(null, "UNKNOWNFIELD:x"));
+    }
+
+    /**
+     * @see IndexStatisticsResource#getPublicationTypes(String, String)
+     * @verifies forward parsed filter to service
+     */
+    @Test
+    void getPublicationTypes_shouldForwardParsedFilterToService() throws Exception {
+        IndexStatisticsService svc = mock(IndexStatisticsService.class);
+        ArgumentCaptor<String> filterCaptor = ArgumentCaptor.forClass(String.class);
+        when(svc.getPublicationTypes(any(), filterCaptor.capture())).thenReturn(List.of());
+
+        new IndexStatisticsResource(svc).getPublicationTypes(null, "  PI:urn:nbn  OR (DC:a)");
+
+        assertEquals("PI:urn\\:nbn OR (DC:a)", filterCaptor.getValue());
+    }
+
+    /**
+     * @see IndexStatisticsResource#getImportTrend(int, int, String)
+     * @verifies reject filter outside allowlist
+     */
+    @Test
+    void getImportTrend_shouldRejectFilterOutsideAllowlist() {
+        IndexStatisticsResource res = new IndexStatisticsResource(mock(IndexStatisticsService.class));
+        assertRejected(() -> res.getImportTrend(180, 12, JOIN_FILTER));
+    }
+
+    /**
+     * @see IndexStatisticsResource#getImportSummary(String)
+     * @verifies reject filter outside allowlist
+     */
+    @Test
+    void getImportSummary_shouldRejectFilterOutsideAllowlist() {
+        IndexStatisticsResource res = new IndexStatisticsResource(mock(IndexStatisticsService.class));
+        assertRejected(() -> res.getImportSummary(JOIN_FILTER));
+    }
+
+    /**
+     * @see IndexStatisticsResource#getPublicationCenturies(String)
+     * @verifies reject filter outside allowlist
+     */
+    @Test
+    void getPublicationCenturies_shouldRejectFilterOutsideAllowlist() {
+        IndexStatisticsResource res = new IndexStatisticsResource(mock(IndexStatisticsService.class));
+        assertRejected(() -> res.getPublicationCenturies(JOIN_FILTER));
+    }
+
+    /**
+     * @see IndexStatisticsResource#getLanguages(String, String)
+     * @verifies reject filter outside allowlist
+     */
+    @Test
+    void getLanguages_shouldRejectFilterOutsideAllowlist() {
+        IndexStatisticsResource res = new IndexStatisticsResource(mock(IndexStatisticsService.class));
+        assertRejected(() -> res.getLanguages(null, JOIN_FILTER));
+    }
+
+    /**
+     * @see IndexStatisticsResource#getTopCollections(int, String, String)
+     * @verifies reject filter outside allowlist
+     */
+    @Test
+    void getTopCollections_shouldRejectFilterOutsideAllowlist() {
+        IndexStatisticsResource res = new IndexStatisticsResource(mock(IndexStatisticsService.class));
+        assertRejected(() -> res.getTopCollections(10, null, JOIN_FILTER));
     }
 }

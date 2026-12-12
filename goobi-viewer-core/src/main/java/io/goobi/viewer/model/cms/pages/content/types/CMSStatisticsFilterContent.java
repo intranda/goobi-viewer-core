@@ -25,15 +25,28 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.cms.pages.content.CMSComponent;
 import io.goobi.viewer.model.cms.pages.content.CMSContent;
+import io.goobi.viewer.model.cms.pages.content.PersistentCMSComponent;
+import io.goobi.viewer.solr.access.FilterInput;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 /**
  * Optional Solr-filter content for statistics chart components. Stores a single Lucene sub-query that the statistics
@@ -53,10 +66,19 @@ import jakarta.persistence.Table;
 @DiscriminatorValue("statistics_filter")
 public class CMSStatisticsFilterContent extends CMSContent {
 
+    private static final Logger logger = LogManager.getLogger(CMSStatisticsFilterContent.class);
+
     private static final String COMPONENT_NAME = "statisticsFilter";
+
+    /** Components whose stored filter has been reported as no longer accepted; each is reported once per JVM. */
+    private static final Set<Long> REPORTED_COMPONENTS = ConcurrentHashMap.newKeySet();
 
     @Column(name = "filter_query", columnDefinition = "LONGTEXT")
     private String filterQuery = "";
+
+    /** Result of the last check of the stored filter; not persisted. */
+    @Transient
+    private transient volatile FilterCheck lastFilterCheck;
 
     /**
      * Used by the publication-centuries chart to switch its Y-axis between linear and logarithmic. Persisted on every
@@ -96,6 +118,67 @@ public class CMSStatisticsFilterContent extends CMSContent {
 
     public void setFilterQuery(String filterQuery) {
         this.filterQuery = filterQuery;
+    }
+
+    /**
+     * Checks whether the stored filter is accepted by the statistics endpoints (see {@link FilterInput#parse(String)}).
+     *
+     * <p>Filters stored before the endpoints accepted only that grammar may be outside it. Their chart is shown without data, and the first
+     * check of each component logs a warning that names the component.
+     *
+     * @return true if the filter is blank or in the grammar
+     * @should accept blank filter
+     * @should reject filter outside the grammar
+     * @should not report component if the index is unreachable
+     */
+    public boolean isFilterAccepted() {
+        String filter = filterQuery;
+        FilterCheck check = lastFilterCheck;
+        if (check != null && Objects.equals(check.filter(), filter)) {
+            // A chart composite asks several times per render
+            return check.accepted();
+        }
+        if (StringUtils.isBlank(filter) || FilterInput.isValid(filter)) {
+            lastFilterCheck = new FilterCheck(filter, true);
+            return true;
+        }
+        if (!isFieldListReadable()) {
+            // The grammar check reads the field list of the index; without it the filter cannot be judged, so it is neither reported nor kept
+            logger.debug("Statistics chart filter not checked: the field list of the index cannot be read.");
+            return false;
+        }
+        lastFilterCheck = new FilterCheck(filter, false);
+        PersistentCMSComponent component = getOwningComponent();
+        Long componentId = component != null ? component.getId() : null;
+        if (componentId == null || REPORTED_COMPONENTS.add(componentId)) {
+            logger.warn("Statistics chart component {} on CMS page {}: the stored filter is no longer accepted, the chart is shown without data."
+                    + " Edit the filter in the page editor.", componentId, getOwningPage() != null ? getOwningPage().getId() : null);
+        }
+        return false;
+    }
+
+    /**
+     * Checks whether the given component has been reported as having a stored filter that is no longer accepted.
+     */
+    static boolean isReported(Long componentId) {
+        return REPORTED_COMPONENTS.contains(componentId);
+    }
+
+    private static boolean isFieldListReadable() {
+        try {
+            return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames() != null;
+        } catch (IndexUnreachableException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Result of a check of a stored filter.
+     *
+     * @param filter checked filter
+     * @param accepted true if the filter was accepted
+     */
+    private record FilterCheck(String filter, boolean accepted) {
     }
 
     public boolean isLogarithmicScale() {

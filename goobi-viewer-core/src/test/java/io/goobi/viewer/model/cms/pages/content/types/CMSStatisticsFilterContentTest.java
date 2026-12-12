@@ -26,11 +26,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.mockito.Mockito;
 
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.cms.pages.content.CMSContent;
+import io.goobi.viewer.model.cms.pages.content.PersistentCMSComponent;
+import io.goobi.viewer.solr.SolrSearchIndex;
 
 @Execution(ExecutionMode.CONCURRENT)
 class CMSStatisticsFilterContentTest {
@@ -72,5 +80,65 @@ class CMSStatisticsFilterContentTest {
     @Test
     void getBackendComponentName_shouldReturnStatisticsFilter() {
         assertEquals("statisticsFilter", new CMSStatisticsFilterContent().getBackendComponentName());
+    }
+
+    /**
+     * @see CMSStatisticsFilterContent#isFilterAccepted()
+     * @verifies accept blank filter
+     */
+    @Test
+    void isFilterAccepted_shouldAcceptBlankFilter() {
+        CMSStatisticsFilterContent content = new CMSStatisticsFilterContent();
+        assertTrue(content.isFilterAccepted());
+        content.setFilterQuery(" ");
+        assertTrue(content.isFilterAccepted());
+    }
+
+    /**
+     * @see CMSStatisticsFilterContent#isFilterAccepted()
+     * @verifies reject filter outside the grammar
+     */
+    @Test
+    void isFilterAccepted_shouldRejectFilterOutsideTheGrammar() {
+        CMSStatisticsFilterContent content = new CMSStatisticsFilterContent();
+        PersistentCMSComponent component = new PersistentCMSComponent();
+        component.setId(17L);
+        content.setOwningComponent(component);
+        content.setFilterQuery("{!join from=PI_TOPSTRUCT to=PI}DC:zeitschriften");
+        assertFalse(content.isFilterAccepted());
+        assertFalse(content.isFilterAccepted());
+    }
+
+    /**
+     * @see CMSStatisticsFilterContent#isFilterAccepted()
+     * @verifies not report component if the index is unreachable
+     */
+    @Test
+    @ResourceLock("DataManager")
+    void isFilterAccepted_shouldNotReportComponentIfTheIndexIsUnreachable() throws Exception {
+        SolrSearchIndex previousIndex = DataManager.getInstance().getSearchIndex();
+        try {
+            CMSStatisticsFilterContent content = new CMSStatisticsFilterContent();
+            PersistentCMSComponent component = new PersistentCMSComponent();
+            component.setId(4711L);
+            content.setOwningComponent(component);
+            content.setFilterQuery("UNKNOWNFIELD:a");
+
+            SolrSearchIndex unreachable = Mockito.mock(SolrSearchIndex.class);
+            Mockito.when(unreachable.getAllFieldNames()).thenThrow(new IndexUnreachableException("unreachable"));
+            Mockito.when(unreachable.getAllBooleanFieldNames()).thenThrow(new IndexUnreachableException("unreachable"));
+            DataManager.getInstance().injectSearchIndex(unreachable);
+            assertFalse(content.isFilterAccepted());
+            assertFalse(CMSStatisticsFilterContent.isReported(4711L));
+
+            SolrSearchIndex reachable = Mockito.mock(SolrSearchIndex.class);
+            Mockito.when(reachable.getAllFieldNames()).thenReturn(List.of("DC"));
+            Mockito.when(reachable.getAllBooleanFieldNames()).thenReturn(List.of());
+            DataManager.getInstance().injectSearchIndex(reachable);
+            assertFalse(content.isFilterAccepted());
+            assertTrue(CMSStatisticsFilterContent.isReported(4711L));
+        } finally {
+            DataManager.getInstance().injectSearchIndex(previousIndex);
+        }
     }
 }

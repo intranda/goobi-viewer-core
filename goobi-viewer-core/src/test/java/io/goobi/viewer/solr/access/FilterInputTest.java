@@ -22,6 +22,8 @@
 package io.goobi.viewer.solr.access;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -197,6 +199,28 @@ class FilterInputTest extends AbstractTest {
         assertRejected("(DC:a");
         assertRejected("()");
         assertRejected("(".repeat(FilterInput.MAX_DEPTH + 1) + "DC:a" + ")".repeat(FilterInput.MAX_DEPTH + 1));
+    }
+
+    /**
+     * @see FilterInput#isValid(String)
+     * @verifies return true for filter in the grammar
+     */
+    @Test
+    void isValid_shouldReturnTrueForFilterInTheGrammar() {
+        assertTrue(FilterInput.isValid("DC:a AND (DOCSTRCT:monograph OR DOCSTRCT:volume)"));
+        assertTrue(FilterInput.isValid(""));
+        assertTrue(FilterInput.isValid(null));
+    }
+
+    /**
+     * @see FilterInput#isValid(String)
+     * @verifies return false for filter outside the grammar
+     */
+    @Test
+    void isValid_shouldReturnFalseForFilterOutsideTheGrammar() {
+        assertFalse(FilterInput.isValid("DC:a DC:b"));
+        assertFalse(FilterInput.isValid("UNKNOWNFIELD:x"));
+        assertFalse(FilterInput.isValid("{!join from=PI_TOPSTRUCT to=PI}DC:a"));
     }
 
     /**

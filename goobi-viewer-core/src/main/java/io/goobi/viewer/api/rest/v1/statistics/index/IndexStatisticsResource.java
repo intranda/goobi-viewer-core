@@ -25,10 +25,13 @@ import java.util.IllformedLocaleException;
 import java.util.Locale;
 import java.util.Map;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.statistics.index.IndexStatisticsService;
 import io.goobi.viewer.model.statistics.index.StatisticsUnavailableException;
+import io.goobi.viewer.solr.access.FilterInput;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -93,21 +96,25 @@ public class IndexStatisticsResource {
      *
      * @param lang IETF BCP 47 language tag (e.g. {@code de}, {@code en}); typically supplied by the composite as
      *            {@code #{navigationHelper.localeString}} so the response matches the user's UI language
-     * @param filter optional Lucene sub-query forwarded from the CMS-admin filter input; restricts the docstruct
-     *            facet to a subset of the index. No validation here — the backend editor's {@code solrQueryValidator}
-     *            gate-keeps before persistence, and the service wraps the value in MUST so it can only narrow.
+     * @param filter optional filter forwarded from the CMS-admin filter input, in the grammar of
+     *            {@link FilterInput#parse(String)}; restricts the docstruct facet to a subset of the index. The service
+     *            wraps the parsed value in MUST so it can only narrow.
      * @return 200 + JSON list on success, 503 + JSON error body when the service signals unavailability
+     * @throws IllegalRequestException if the filter is outside the grammar of {@link FilterInput#parse(String)}
      * @should return service result with a private cache control header
      * @should return 503 when service throws StatisticsUnavailableException
      * @should forward lang query parameter to service
      * @should forward filter query parameter to service
+     * @should reject filter outside allowlist
+     * @should forward parsed filter to service
+     * @should accept stored chart filter in the grammar
      */
     @GET
     @Path("/publication-types")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getPublicationTypes(@QueryParam("lang") String lang, @QueryParam("filter") String filter) {
+    public Response getPublicationTypes(@QueryParam("lang") String lang, @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getPublicationTypes(resolveLocale(lang), filter));
+            return ok(service.getPublicationTypes(resolveLocale(lang), parseFilter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -118,11 +125,14 @@ public class IndexStatisticsResource {
      *
      * @param days size of the look-back window
      * @param buckets number of data points to produce
-     * @param filter optional Lucene sub-query forwarded from the CMS-admin filter input; restricts the time-series.
+     * @param filter optional filter forwarded from the CMS-admin filter input, in the grammar of
+     *            {@link FilterInput#parse(String)}; restricts the time-series.
      * @return 200 + JSON list on success, 503 + JSON error body when the service signals unavailability
+     * @throws IllegalRequestException if the filter is outside the grammar of {@link FilterInput#parse(String)}
      * @should pass through query parameters
      * @should return 503 when service throws StatisticsUnavailableException
      * @should forward filter query parameter to service
+     * @should reject filter outside allowlist
      */
     @GET
     @Path("/import-trend")
@@ -130,9 +140,9 @@ public class IndexStatisticsResource {
     public Response getImportTrend(
             @QueryParam("days") @DefaultValue("180") int days,
             @QueryParam("buckets") @DefaultValue("12") int buckets,
-            @QueryParam("filter") String filter) {
+            @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getImportTrend(days, buckets, filter));
+            return ok(service.getImportTrend(days, buckets, parseFilter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -141,18 +151,21 @@ public class IndexStatisticsResource {
     /**
      * Total page and full-text counts in the index.
      *
-     * @param filter optional Lucene sub-query forwarded from the CMS-admin filter input; applies to both counts.
+     * @param filter optional filter forwarded from the CMS-admin filter input, in the grammar of
+     *            {@link FilterInput#parse(String)}; applies to both counts.
      * @return 200 + JSON summary on success, 503 + JSON error body when the service signals unavailability
+     * @throws IllegalRequestException if the filter is outside the grammar of {@link FilterInput#parse(String)}
      * @should return summary from service
      * @should return 503 when service throws StatisticsUnavailableException
      * @should forward filter query parameter to service
+     * @should reject filter outside allowlist
      */
     @GET
     @Path("/imports-summary")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getImportSummary(@QueryParam("filter") String filter) {
+    public Response getImportSummary(@QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getImportSummary(filter));
+            return ok(service.getImportSummary(parseFilter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -161,18 +174,21 @@ public class IndexStatisticsResource {
     /**
      * Histogram of works by publication century.
      *
-     * @param filter optional Lucene sub-query forwarded from the CMS-admin filter input.
+     * @param filter optional filter forwarded from the CMS-admin filter input, in the grammar of
+     *            {@link FilterInput#parse(String)}.
      * @return 200 + JSON list on success, 503 + JSON error body when the service signals unavailability
+     * @throws IllegalRequestException if the filter is outside the grammar of {@link FilterInput#parse(String)}
      * @should return service result with a private cache control header
      * @should return 503 when service throws StatisticsUnavailableException
      * @should forward filter query parameter to service
+     * @should reject filter outside allowlist
      */
     @GET
     @Path("/publication-centuries")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getPublicationCenturies(@QueryParam("filter") String filter) {
+    public Response getPublicationCenturies(@QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getPublicationCenturies(filter));
+            return ok(service.getPublicationCenturies(parseFilter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -183,18 +199,21 @@ public class IndexStatisticsResource {
      *
      * @param lang IETF BCP 47 language tag for label translation; typically supplied by the composite as
      *            {@code #{navigationHelper.localeString}}.
-     * @param filter optional Lucene sub-query forwarded from the CMS-admin filter input.
+     * @param filter optional filter forwarded from the CMS-admin filter input, in the grammar of
+     *            {@link FilterInput#parse(String)}.
      * @return 200 + JSON list on success, 503 + JSON error body when the service signals unavailability
+     * @throws IllegalRequestException if the filter is outside the grammar of {@link FilterInput#parse(String)}
      * @should return service result with a private cache control header
      * @should return 503 when service throws StatisticsUnavailableException
      * @should forward filter query parameter to service
+     * @should reject filter outside allowlist
      */
     @GET
     @Path("/languages")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getLanguages(@QueryParam("lang") String lang, @QueryParam("filter") String filter) {
+    public Response getLanguages(@QueryParam("lang") String lang, @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getLanguages(resolveLocale(lang), filter));
+            return ok(service.getLanguages(resolveLocale(lang), parseFilter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
         }
@@ -205,11 +224,14 @@ public class IndexStatisticsResource {
      *
      * @param size maximum number of collections to return
      * @param lang IETF BCP 47 language tag for label translation
-     * @param filter optional Lucene sub-query forwarded from the CMS-admin filter input.
+     * @param filter optional filter forwarded from the CMS-admin filter input, in the grammar of
+     *            {@link FilterInput#parse(String)}.
      * @return 200 + JSON list on success, 503 + JSON error body when the service signals unavailability
+     * @throws IllegalRequestException if the filter is outside the grammar of {@link FilterInput#parse(String)}
      * @should return service result with a private cache control header
      * @should return 503 when service throws StatisticsUnavailableException
      * @should forward filter query parameter to service
+     * @should reject filter outside allowlist
      */
     @GET
     @Path("/top-collections")
@@ -217,11 +239,26 @@ public class IndexStatisticsResource {
     public Response getTopCollections(
             @QueryParam("size") @DefaultValue("10") int size,
             @QueryParam("lang") String lang,
-            @QueryParam("filter") String filter) {
+            @QueryParam("filter") String filter) throws IllegalRequestException {
         try {
-            return ok(service.getTopCollections(size, resolveLocale(lang), filter));
+            return ok(service.getTopCollections(size, resolveLocale(lang), parseFilter(filter)));
         } catch (StatisticsUnavailableException e) {
             return unavailable(e);
+        }
+    }
+
+    /**
+     * Returns the given client filter rebuilt by {@link FilterInput#parse(String)}.
+     *
+     * @param filter filter sent by the client; may be null or blank
+     * @return the rebuilt filter; null or blank if filter is
+     * @throws IllegalRequestException with the message {@value QueryInput#MESSAGE} if the filter is outside the grammar
+     */
+    private static String parseFilter(String filter) throws IllegalRequestException {
+        try {
+            return FilterInput.parse(filter);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalRequestException(QueryInput.MESSAGE);
         }
     }
 

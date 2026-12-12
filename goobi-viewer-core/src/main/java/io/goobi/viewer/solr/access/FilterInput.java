@@ -117,6 +117,23 @@ public final class FilterInput {
         return result;
     }
 
+    /**
+     * Checks whether the given client filter is in the grammar of {@link #parse(String)}.
+     *
+     * @param filter filter sent by a client or stored by an editor; may be null
+     * @return true if {@link #parse(String)} accepts the filter
+     * @should return true for filter in the grammar
+     * @should return false for filter outside the grammar
+     */
+    public static boolean isValid(String filter) {
+        try {
+            parse(filter);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private String or(int depth) {
         StringBuilder sb = new StringBuilder(and(depth));
         while (OR.equals(peek())) {
