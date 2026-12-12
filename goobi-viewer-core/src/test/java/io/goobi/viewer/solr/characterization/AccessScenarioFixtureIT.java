@@ -174,7 +174,7 @@ class AccessScenarioFixtureIT extends AbstractCharacterizationRestTest {
      * @verifies list ip restricted record for ip range request only
      */
     @Test
-    void ipOnlyRecord_shouldBeListedForIpRangeOnly() throws Exception {
+    void filtered_shouldListIpRestrictedRecordForIpRangeRequestOnly() throws Exception {
         String raw = "PI:" + IP_ONLY;
         as(AccessScenario.IP_RANGE);
         String forIpRange = SearchHelper.buildFinalQuery(raw, false, AccessScenarios.request(AccessScenario.IP_RANGE),
