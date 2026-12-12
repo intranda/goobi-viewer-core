@@ -21,6 +21,8 @@
  */
 package io.goobi.viewer.solr.access;
 
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_CHANGES;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_CHANGES_PAGE;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.IP_ONLY;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.ISSUE_1901_03_01;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.ISSUE_1901_03_02;
@@ -38,9 +40,15 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 
+import jakarta.ws.rs.core.Response;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,27 +56,31 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
-import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.api.rest.v1.records.ChangeDiscoveryResource;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.search.Search;
 import io.goobi.viewer.model.search.SearchHit;
 import io.goobi.viewer.model.search.SearchHitsNotifier;
 import io.goobi.viewer.model.sitemap.Sitemap;
+import io.goobi.viewer.solr.characterization.AbstractCharacterizationRestTest;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 /**
- * Checks that index access without an HTTP request (background jobs, sitemap, campaigns) applies the anonymous access filter.
+ * Checks that index access without an HTTP request (background jobs, sitemap, campaigns) applies the anonymous access filter and that change
+ * discovery lists only records the request may list.
  */
 @ResourceLock("DataManager")
-class RequestlessIndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
+class RequestlessIndexAccessIT extends AbstractCharacterizationRestTest {
 
     private static final String ROOT_URL = "https://viewer.example.org/viewer/";
     private static final String CONFIG_RESULT_GROUPS_ENABLED = "search.resultGroups[@enabled]";
     private static final String NEWSPAPER_QUERY = "+DC:" + IndexTestRecords.COLLECTION + ".zeitung";
+
+    private static final Pattern MANIFEST_ID = Pattern.compile("/records/([^/]+)/manifest/");
 
     private static boolean originalResultGroupsEnabled;
 
@@ -140,6 +152,46 @@ class RequestlessIndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(sitemap.contains("/" + OPEN + "/"), "Sitemap does not contain " + OPEN);
         Set<String> listed = inaccessible().stream().filter(pi -> sitemap.contains("/" + pi + "/")).collect(Collectors.toSet());
         assertEquals(Set.of(), listed, "Inaccessible works in the sitemap");
+    }
+
+    /**
+     * @see ChangeDiscoveryResource#getAllChanges(String, String)
+     * @verifies not list inaccessible record
+     */
+    @Test
+    void getAllChanges_shouldNotListInaccessibleRecord() {
+        as(AccessScenario.ANONYMOUS_EXTERNAL);
+        JSONObject collection = getJson(urls.path(RECORDS_CHANGES).build());
+        Set<String> pis = new HashSet<>();
+        for (int page = 0; page <= lastPageNo(collection); page++) {
+            JSONArray items = getJson(urls.path(RECORDS_CHANGES, RECORDS_CHANGES_PAGE).params(page).build()).getJSONArray("orderedItems");
+            for (int i = 0; i < items.length(); i++) {
+                Matcher matcher = MANIFEST_ID.matcher(items.getJSONObject(i).getJSONObject("object").getString("id"));
+                if (matcher.find()) {
+                    pis.add(matcher.group(1));
+                }
+            }
+        }
+        assertTrue(pis.contains(OPEN), "No activity for " + OPEN);
+        assertEquals(Set.of(), intersection(pis, inaccessible()), "Activities for inaccessible records");
+    }
+
+    private JSONObject getJson(String url) {
+        try (Response response = target(url).request().get()) {
+            String entity = response.readEntity(String.class);
+            assertEquals(200, response.getStatus(), entity);
+            return new JSONObject(entity);
+        }
+    }
+
+    /**
+     * Returns the number of the page the given collection names as its last one.
+     */
+    private static int lastPageNo(JSONObject collection) {
+        String lastId = collection.getJSONObject("last").getString("id");
+        String path = lastId.substring(0, lastId.indexOf('?') < 0 ? lastId.length() : lastId.indexOf('?'));
+        String trimmed = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        return Integer.parseInt(trimmed.substring(trimmed.lastIndexOf('/') + 1));
     }
 
     /**

@@ -36,16 +36,16 @@ import de.intranda.api.iiif.discovery.Activity;
 import de.intranda.api.iiif.discovery.ActivityType;
 import de.intranda.api.iiif.discovery.OrderedCollection;
 import de.intranda.api.iiif.discovery.OrderedCollectionPage;
-import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
-class ActivityCollectionBuiderIT extends AbstractSolrEnabledTest {
+class ActivityCollectionBuiderIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @throws IndexUnreachableException
@@ -55,7 +55,7 @@ class ActivityCollectionBuiderIT extends AbstractSolrEnabledTest {
     @Test
     void getDocs_shouldOnlyReturnTopstructs() throws PresentationException, IndexUnreachableException {
         ActivityCollectionBuilder builder = new ActivityCollectionBuilder(
-                DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null), DataManager.getInstance().getSearchIndex(), 10);
+                DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null), IndexAccess.anonymous(), 10);
         SolrDocumentList docs = builder.getDocs(null, null);
         Assertions.assertNotNull(docs);
         Assertions.assertFalse(docs.isEmpty());
@@ -87,7 +87,7 @@ class ActivityCollectionBuiderIT extends AbstractSolrEnabledTest {
         QueryResponse queryResponseMock2 = Mockito.mock(QueryResponse.class);
         Mockito.when(queryResponseMock2.getResults()).thenReturn(documentList);
 
-        SolrSearchIndex searchIndexMock = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndexMock = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndexMock.searchFacetsAndStatistics(Mockito.anyString(), Mockito.anyList(), Mockito.anyList(), Mockito.anyInt(),
                 Mockito.anyBoolean())).thenReturn(queryResponseMock);
         Mockito.when(searchIndexMock.search(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt(), Mockito.anyList(), Mockito.anyList(),
@@ -133,7 +133,7 @@ class ActivityCollectionBuiderIT extends AbstractSolrEnabledTest {
         QueryResponse queryResponseMock2 = Mockito.mock(QueryResponse.class);
         Mockito.when(queryResponseMock2.getResults()).thenReturn(documentList);
 
-        SolrSearchIndex searchIndexMock = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndexMock = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndexMock.searchFacetsAndStatistics(Mockito.anyString(), Mockito.anyList(), Mockito.anyList(), Mockito.anyInt(),
                 Mockito.anyBoolean())).thenReturn(queryResponseMock);
         Mockito.when(searchIndexMock.search(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt(), Mockito.anyList(), Mockito.anyList(),
