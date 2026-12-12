@@ -53,6 +53,7 @@ import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.RejectedQueryException;
 
 /**
  * Servlet implementation class RssResolver
@@ -72,6 +73,7 @@ public class RssResolver extends HttpServlet {
      * {@inheritDoc}
      *
      * @should reject local parameters in query and filter query
+     * @should answer queries the index access rejects with 400
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -225,6 +227,13 @@ public class RssResolver extends HttpServlet {
             //            response.isCommitted()
             try {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+            } catch (IOException e1) {
+                logger.error(e1.getMessage());
+            }
+        } catch (RejectedQueryException e) {
+            // The index access rejects query forms the client text produced after the checks of this servlet
+            try {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, QueryInput.MESSAGE);
             } catch (IOException e1) {
                 logger.error(e1.getMessage());
             }

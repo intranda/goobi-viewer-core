@@ -23,6 +23,7 @@ package io.goobi.viewer.servlets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +34,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
+import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +50,10 @@ class RssResolverTest extends AbstractTest {
     @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
+        IDAO dao = Mockito.mock(IDAO.class);
+        Mockito.when(dao.getAllLicenseTypesHydrated()).thenReturn(List.of(new LicenseType("restricted")));
+        DataManager.getInstance().injectDao(dao);
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
         previousIndex = DataManager.getInstance().getSearchIndex();
         searchIndex = Mockito.mock(SolrSearchIndex.class);
         DataManager.getInstance().injectSearchIndex(searchIndex);
@@ -55,6 +62,8 @@ class RssResolverTest extends AbstractTest {
     @AfterEach
     void tearDown() {
         DataManager.getInstance().injectSearchIndex(previousIndex);
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
     }
 
     private static MockHttpServletResponse get(Map<String, String[]> parameters) throws Exception {
@@ -80,5 +89,17 @@ class RssResolverTest extends AbstractTest {
         assertEquals(QueryInput.MESSAGE, response.getErrorMessage());
 
         Mockito.verifyNoInteractions(searchIndex);
+    }
+
+    /**
+     * @see RssResolver#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies answer queries the index access rejects with 400
+     */
+    @Test
+    void doGet_shouldAnswerQueriesTheIndexAccessRejectsWith400() throws Exception {
+        // A regular expression passes the check of the servlet, but the index access does not send it
+        MockHttpServletResponse response = get(Map.of("q", new String[] { "MD_TITLE:/a/" }));
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
+        assertEquals(QueryInput.MESSAGE, response.getErrorMessage());
     }
 }

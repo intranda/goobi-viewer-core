@@ -48,6 +48,7 @@ import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.RejectedQueryException;
 
 /**
  * This Servlet maps a given lucene field value to a url and then either redirects there or forwards there, depending on the config.
@@ -222,6 +223,13 @@ public class PpnResolver extends HttpServlet implements Serializable {
             logger.debug("IndexUnreachableException thrown here: {}", e.getMessage());
             try {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+            } catch (IOException e1) {
+                logger.error(e1.getMessage());
+            }
+        } catch (RejectedQueryException e) {
+            // The index access rejects query forms the client text produced after the checks of this servlet
+            try {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, QueryInput.MESSAGE);
             } catch (IOException e1) {
                 logger.error(e1.getMessage());
             }

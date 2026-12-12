@@ -55,6 +55,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.RejectedQueryException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -351,6 +352,13 @@ public class IdentifierResolver extends HttpServlet {
                 } catch (IOException e1) {
                     logger.error(e1.getMessage());
                 }
+            }
+        } catch (RejectedQueryException e) {
+            // The index access rejects query forms the client text produced after the checks of this servlet
+            try {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, QueryInput.MESSAGE);
+            } catch (IOException e1) {
+                logger.error(e1.getMessage());
             }
         }
     }
