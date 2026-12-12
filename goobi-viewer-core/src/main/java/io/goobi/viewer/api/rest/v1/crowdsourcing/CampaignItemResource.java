@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 
 import de.intranda.api.annotation.wa.Motivation;
@@ -149,7 +150,10 @@ public class CampaignItemResource {
      * @return a {@link io.goobi.viewer.model.crowdsourcing.campaigns.CampaignItem}
      * @throws java.net.URISyntaxException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if any.
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if the campaign does not exist or the record is not
+     *             one of its targets
+     * @should reject record outside campaign targets
+     * @should return item for target record
      */
     @GET
     @Path("/{pi}")
@@ -170,6 +174,11 @@ public class CampaignItemResource {
         Campaign campaign = DataManager.getInstance().getDao().getCampaign(campaignId);
         if (campaign == null) {
             throw new ContentNotFoundException("No campaign found with id " + campaignId);
+        }
+        // CrowdsourcingCampaignFilter admits only users allowed for the campaign, who may work on all of its targets regardless of record access
+        IndexAccess targets = IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS);
+        if (!isCampaignTarget(targets, campaign, pi)) {
+            throw new ContentNotFoundException("Record not found: " + pi);
         }
 
         CampaignItem item = new CampaignItem();
@@ -199,8 +208,7 @@ public class CampaignItemResource {
             List<String> allMetadataFields =
                     campaign.getQuestions().stream().flatMap(q -> q.getMetadataFields().stream()).distinct().collect(Collectors.toList());
             String query = SolrConstants.PI + ":" + pi;
-            // CrowdsourcingCampaignFilter admits only users who may take part in the campaign
-            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, allMetadataFields);
+            SolrDocument doc = targets.getFirstDoc(query, allMetadataFields);
             if (doc == null) {
                 throw new ContentNotFoundException("Record not found: " + pi);
             }
@@ -212,6 +220,29 @@ public class CampaignItemResource {
         }
 
         return item;
+    }
+
+    /**
+     * Returns whether the record with the given identifier is a target of the given campaign, i.e. a work with images matched by the campaign
+     * query. Fails closed if the query cannot be executed.
+     */
+    private static boolean isCampaignTarget(IndexAccess targets, Campaign campaign, String pi) {
+        StringBuilder query = new StringBuilder("+").append(SolrConstants.ISWORK)
+                .append(":true +")
+                .append(SolrConstants.BOOL_IMAGEAVAILABLE)
+                .append(":true +")
+                .append(SolrConstants.PI)
+                .append(':')
+                .append(ClientUtils.escapeQueryChars(pi));
+        if (StringUtils.isNotBlank(campaign.getSolrQuery())) {
+            query.append(" +(").append(campaign.getSolrQuery()).append(')');
+        }
+        try {
+            return targets.getHitCount(query.toString()) > 0;
+        } catch (IndexUnreachableException | PresentationException e) {
+            logger.error("Target check of campaign {} failed: {}", campaign.getId(), e.getMessage());
+            return false;
+        }
     }
 
     private static List<String> getFieldValues(SolrDocument doc, String field) {

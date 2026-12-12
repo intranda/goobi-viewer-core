@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.v1.crowdsourcing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import de.intranda.api.annotation.wa.WebAnnotation;
+import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
@@ -47,6 +49,8 @@ import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign.StatisticMode;
 import io.goobi.viewer.model.crowdsourcing.campaigns.CampaignItem;
 import io.goobi.viewer.model.crowdsourcing.campaigns.CrowdsourcingStatus;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.WebApplicationException;
 
@@ -95,6 +99,48 @@ class CampaignItemResourceIT extends AbstractTest {
         when(daoMock.getCampaign(campaignId)).thenReturn(campaign);
         HttpServletRequest request = mock(HttpServletRequest.class);
         return new CampaignItemResource(request, campaignId);
+    }
+
+    /**
+     * Builds a {@link CampaignItemResource} for a mocked campaign whose query selects the given record only.
+     *
+     * @param campaignId the campaign id to register on the DAO mock
+     * @param targetPi the only record matched by the campaign query
+     * @return a fresh resource instance with API URLs
+     * @throws Exception propagated DAO setup error
+     */
+    private CampaignItemResource newResourceWithTarget(long campaignId, String targetPi) throws Exception {
+        Campaign campaign = mock(Campaign.class);
+        when(campaign.getStatisticMode()).thenReturn(StatisticMode.RECORD);
+        when(campaign.getSolrQuery()).thenReturn(SolrConstants.PI + ":" + targetPi);
+        when(daoMock.getCampaign(campaignId)).thenReturn(campaign);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        return new CampaignItemResource(request, DataManager.getInstance().getRestApiManager().getDataApiManager().orElseThrow(), campaignId);
+    }
+
+    /**
+     * @see CampaignItemResource#getItemForManifest(String, HttpServletRequest)
+     * @verifies reject record outside campaign targets
+     */
+    @Test
+    void getItemForManifest_shouldRejectRecordOutsideCampaignTargets() throws Exception {
+        CampaignItemResource resource = newResourceWithTarget(1L, IndexTestRecords.IP_ONLY);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        assertThrows(ContentNotFoundException.class, () -> resource.getItemForManifest(IndexTestRecords.OPEN, request));
+    }
+
+    /**
+     * @see CampaignItemResource#getItemForManifest(String, HttpServletRequest)
+     * @verifies return item for target record
+     */
+    @Test
+    void getItemForManifest_shouldReturnItemForTargetRecord() throws Exception {
+        // The target is restricted; campaign participants work on it regardless of record access
+        CampaignItemResource resource = newResourceWithTarget(1L, IndexTestRecords.IP_ONLY);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        CampaignItem item = resource.getItemForManifest(IndexTestRecords.IP_ONLY, request);
+        assertEquals(IndexTestRecords.IP_ONLY, item.getRecordIdentifier());
+        assertNotNull(item.getMetadata());
     }
 
     /**

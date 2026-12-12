@@ -25,7 +25,6 @@ import static io.goobi.viewer.solr.characterization.IndexTestRecords.ISSUE_1902_
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -92,7 +91,6 @@ class OEmbedServletAccessIT extends AbstractDatabaseAndSolrEnabledTest {
 
         MockHttpServletResponse response = embed(ISSUE_1902_01_02);
         String content = response.getContentAsString();
-        assertNotEquals(HttpServletResponse.SC_OK, response.getStatus(), content);
         assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus(), content);
         assertFalse(content.contains("\"title\""), content);
     }
