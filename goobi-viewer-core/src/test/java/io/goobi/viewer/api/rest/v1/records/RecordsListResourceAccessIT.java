@@ -25,6 +25,7 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LIST;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.HIDDEN;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -33,6 +34,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.Response;
 
 import org.json.JSONArray;
@@ -58,9 +60,11 @@ class RecordsListResourceAccessIT extends AbstractCharacterizationRestTest {
     }
 
     private Set<String> manifestPis(String query) {
-        try (Response response = target(urls.path(RECORDS_LIST).build()).queryParam("query", query).queryParam("rows", MAX_COUNT)
-                .request()
-                .get()) {
+        WebTarget target = target(urls.path(RECORDS_LIST).build()).queryParam("rows", MAX_COUNT);
+        if (query != null) {
+            target = target.queryParam("query", query);
+        }
+        try (Response response = target.request().get()) {
             String entity = response.readEntity(String.class);
             assertEquals(200, response.getStatus(), entity);
             JSONArray items = new JSONObject(entity).getJSONArray("orderedItems");
@@ -84,5 +88,16 @@ class RecordsListResourceAccessIT extends AbstractCharacterizationRestTest {
         assertTrue(pis.contains(OPEN), pis.toString());
 
         assertEquals(IndexTestRecords.ANONYMOUS_WORKS, pis);
+    }
+
+    /**
+     * @see RecordsListResource#listManifests(String, Integer, Integer, String, String, String, String)
+     * @verifies list open works for request without criteria
+     */
+    @Test
+    void listManifests_shouldListOpenWorksForRequestWithoutCriteria() {
+        Set<String> pis = manifestPis(null);
+        assertTrue(pis.contains(OPEN), pis.toString());
+        assertFalse(pis.contains(HIDDEN), pis.toString());
     }
 }
