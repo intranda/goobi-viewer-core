@@ -294,10 +294,11 @@ public class SearchResultResource {
     private Response denyIfNoDownloadableRecords(String query, String activeFacetString)
             throws PresentationException, IndexUnreachableException, DAOException {
         String currentQuery = SearchHelper.prepareQuery(query);
-        String listQuery = SearchHelper.buildFinalQuery(currentQuery, true, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        IndexAccess downloadableIndex = downloadableIndex();
+        IndexAccess listIndex = IndexAccess.filtered(servletRequest);
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        if (downloadableIndex().getHitCount(listQuery, filterQueries) == 0
-                && IndexAccess.filtered(servletRequest).getHitCount(listQuery, filterQueries) > 0) {
+        if (downloadableIndex.getHitCount(exportQuery(downloadableIndex, currentQuery), filterQueries) == 0
+                && listIndex.getHitCount(exportQuery(listIndex, currentQuery), filterQueries) > 0) {
             return errorResponse(Status.FORBIDDEN, "You are not permitted to download metadata for the matching record(s)");
         }
         return null;
@@ -467,11 +468,16 @@ public class SearchResultResource {
     private SolrDocumentList executeSolrQuery(String query, String activeFacetString, int rows)
             throws PresentationException, IndexUnreachableException, DAOException {
         String currentQuery = SearchHelper.prepareQuery(query);
-        // Pass the servlet request so the access-condition filter suffix is resolved from the caller's session.
-        String finalQuery = SearchHelper.buildFinalQuery(currentQuery, true, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-
+        IndexAccess index = downloadableIndex();
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        return downloadableIndex().search(finalQuery, 0, rows, null, null, null, null, filterQueries, null).getResults();
+        return index.search(exportQuery(index, currentQuery), 0, rows, null, null, null, null, filterQueries, null).getResults();
+    }
+
+    /**
+     * Builds the export query with the access condition of the index access that sends it, which applies inside its joins.
+     */
+    private static String exportQuery(IndexAccess index, String currentQuery) {
+        return SearchHelper.buildFinalQuery(index, currentQuery, true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
     }
 
     /**
