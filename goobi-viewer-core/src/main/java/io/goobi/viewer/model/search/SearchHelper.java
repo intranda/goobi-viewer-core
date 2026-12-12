@@ -4134,6 +4134,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      * @throws java.io.IOException if writing the CSV fails
+     * @should write rows the given index access may list
      */
     public static void exportSearchAsCsv(IndexAccess index, Writer writer, String finalQuery, String exportQuery, List<StringPair> sortFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,

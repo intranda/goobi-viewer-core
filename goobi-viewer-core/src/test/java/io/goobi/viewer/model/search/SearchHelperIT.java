@@ -24,6 +24,7 @@ package io.goobi.viewer.model.search;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -73,6 +74,7 @@ import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 import jakarta.servlet.http.HttpServletRequest;
 
 class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
@@ -1991,6 +1993,34 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldNotAddAccessConditionWithoutAggregation() {
         Assertions.assertEquals("+(_query_:\"+(DEFAULT:*)\") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(IndexAccess.anonymous(), "DEFAULT:*", true, SearchAggregationType.NO_AGGREGATION));
+    }
+
+    /**
+     * @see SearchHelper#exportSearchAsCsv(IndexAccess, java.io.Writer, String, String, List, List, Map, Map, Locale, int)
+     * @verifies write rows the given index access may list
+     */
+    @Test
+    void exportSearchAsCsv_shouldWriteRowsTheGivenIndexAccessMayList() throws Exception {
+        // The thread is anonymous, as on an export worker; the rows must follow the index access of the IP range request
+        AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+        AccessScenarios.bindFacesContext(AccessScenario.ANONYMOUS_EXTERNAL);
+        try {
+            IndexAccess index = Mockito.spy(IndexAccess.filtered(AccessScenarios.request(AccessScenario.IP_RANGE)));
+            String finalQuery = SearchHelper.buildFinalQuery(index, SearchHelper.prepareQuery("DC:" + IndexTestRecords.COLLECTION), true,
+                    SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            StringWriter writer = new StringWriter();
+
+            SearchHelper.exportSearchAsCsv(index, writer, finalQuery, "DC:" + IndexTestRecords.COLLECTION, List.of(), List.of(), null, null,
+                    Locale.ENGLISH, 0);
+
+            Assertions.assertTrue(writer.toString().contains(IndexTestRecords.IP_ONLY), writer.toString());
+            Assertions.assertFalse(writer.toString().contains(IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER), writer.toString());
+            Mockito.verify(index, Mockito.atLeastOnce())
+                    .search(Mockito.eq(finalQuery), Mockito.anyInt(), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
+                            Mockito.any());
+        } finally {
+            AccessScenarios.reset();
+        }
     }
 
     /**
