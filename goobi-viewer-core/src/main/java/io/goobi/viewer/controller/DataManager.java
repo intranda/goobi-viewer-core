@@ -286,6 +286,8 @@ public final class DataManager {
     /**
      * Getter for the field <code>searchIndex</code>.
      *
+     * <p>Use {@link io.goobi.viewer.solr.access.IndexAccess}; direct use is reserved for the access layer and external modules.
+     *
      * @return the Solr search index instance, initialised lazily on first access
      */
     public SolrSearchIndex getSearchIndex() {

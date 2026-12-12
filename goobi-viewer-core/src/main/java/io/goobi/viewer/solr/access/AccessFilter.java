@@ -146,6 +146,24 @@ public final class AccessFilter {
     }
 
     /**
+     * Returns the access condition of an anonymous external caller for the given privilege, regardless of the request of the current thread.
+     *
+     * @param privilege privilege to check
+     * @return the access condition of an anonymous caller
+     * @should return anonymous condition
+     */
+    static String anonymousCondition(String privilege) {
+        try {
+            return compute(null, null, privilege);
+        } catch (IndexUnreachableException | DAOException e) {
+            logger.error("Failed to compute the anonymous access condition, admitting open access records only", e);
+        } catch (PresentationException e) {
+            logger.error("Failed to compute the anonymous access condition, admitting open access records only: {}", e.getMessage());
+        }
+        return ANONYMOUS_FALLBACK;
+    }
+
+    /**
      * Computes the access condition of the calling agent for the given privilege without reading or writing the session cache.
      *
      * @param request current request; if null, the request of the current thread is used

@@ -125,6 +125,20 @@ class AccessFilterTest extends AbstractTest {
 
     /**
      * @see AccessFilter#condition(HttpServletRequest, String)
+     * @verifies return empty condition for localhost with full access
+     */
+    @Test
+    void condition_shouldReturnEmptyConditionForLocalhostWithFullAccess() {
+        assertTrue(DataManager.getInstance().getConfiguration().isFullAccessForLocalhost());
+        HttpServletRequest request = newRequest(newSession(null));
+        Mockito.when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+
+        assertEquals("", AccessFilter.condition(request, IPrivilegeHolder.PRIV_LIST));
+        assertTrue(AccessFilter.filterQueries(request, IPrivilegeHolder.PRIV_LIST).isEmpty());
+    }
+
+    /**
+     * @see AccessFilter#condition(HttpServletRequest, String)
      * @verifies fall back to open access if computation fails with session
      */
     @Test
@@ -135,6 +149,34 @@ class AccessFilterTest extends AbstractTest {
         assertEquals(" +(ACCESSCONDITION:\"OPENACCESS\")", AccessFilter.condition(newRequest(session), IPrivilegeHolder.PRIV_LIST));
         Map<String, String> cache = cache(session);
         assertTrue(cache == null || !cache.containsKey(IPrivilegeHolder.PRIV_LIST));
+    }
+
+    /**
+     * @see AccessFilter#condition(HttpServletRequest, String)
+     * @verifies compute condition without session if session is invalidated
+     */
+    @Test
+    void condition_shouldComputeConditionWithoutSessionIfSessionIsInvalidated() throws Exception {
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute(Mockito.anyString())).thenThrow(new IllegalStateException("invalidated"));
+        Mockito.doThrow(new IllegalStateException("invalidated")).when(session).setAttribute(Mockito.anyString(), Mockito.any());
+
+        String condition = AccessFilter.condition(newRequest(session), IPrivilegeHolder.PRIV_LIST);
+
+        assertEquals(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST), condition);
+        Mockito.verify(session, Mockito.never()).setAttribute(Mockito.anyString(), Mockito.any());
+    }
+
+    /**
+     * @see AccessFilter#anonymousCondition(String)
+     * @verifies return anonymous condition
+     */
+    @Test
+    void anonymousCondition_shouldReturnAnonymousCondition() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+        assertTrue(condition.contains("ACCESSCONDITION:\"OPENACCESS\""), condition);
+        assertFalse(condition.contains(RESTRICTED), condition);
+        assertEquals(AccessFilter.condition(null, IPrivilegeHolder.PRIV_LIST), condition);
     }
 
     /**

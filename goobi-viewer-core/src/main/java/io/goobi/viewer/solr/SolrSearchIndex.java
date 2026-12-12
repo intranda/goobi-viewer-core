@@ -481,7 +481,24 @@ public class SolrSearchIndex implements java.io.Closeable {
     public SolrDocumentList search(String query, int rows, List<StringPair> sortFields, List<String> fieldList)
             throws PresentationException, IndexUnreachableException {
         //        logger.trace("search: {}", query); //NOSONAR Debug
-        return search(query, 0, rows, sortFields, null, fieldList).getResults();
+        return search(query, rows, sortFields, fieldList, null);
+    }
+
+    /**
+     * Returns the first documents matching the given query and filter queries.
+     *
+     * @param query Solr query string to execute
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return the list of matching Solr documents
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public SolrDocumentList search(String query, int rows, List<StringPair> sortFields, List<String> fieldList, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
+        return search(query, 0, rows, sortFields, null, fieldList, filterQueries, null).getResults();
     }
 
     /**
@@ -494,7 +511,22 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public SolrDocumentList search(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
         //        logger.trace("search: {}", query); //NOSONAR Debug
-        return search(query, 0, MAX_HITS, null, null, fieldList).getResults();
+        return search(query, fieldList, null);
+    }
+
+    /**
+     * Returns all documents matching the given query and filter queries.
+     *
+     * @param query Solr query string to execute
+     * @param fieldList list of Solr field names to include in returned documents; null for all fields
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return {@link SolrDocumentList}
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public SolrDocumentList search(String query, List<String> fieldList, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
+        return search(query, 0, MAX_HITS, null, null, fieldList, filterQueries, null).getResults();
     }
 
     /**
@@ -507,7 +539,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public SolrDocumentList search(String query) throws PresentationException, IndexUnreachableException {
         //        logger.trace("search: {}", query); //NOSONAR Debug
-        return search(query, 0, MAX_HITS, null, null, null).getResults();
+        return search(query, null, null);
     }
 
     /**
@@ -533,8 +565,29 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @should throw if solr returns partial results
      */
     public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
+        return searchWithLocalParams(query, null);
+    }
+
+    /**
+     * Executes the given query like {@link #searchWithLocalParams(SolrQuery)} and adds the given filter queries to the request.
+     *
+     * <p>The given query is not modified.
+     *
+     * @param query complete Solr query including rows, field list and parameters
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return {@link SolrDocumentList}
+     * @throws PresentationException if Solr rejects the query
+     * @throws IndexUnreachableException if Solr cannot be reached or returns partial results (e.g. after a time limit)
+     */
+    public SolrDocumentList searchWithLocalParams(SolrQuery query, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
         SolrQuery request = query.getCopy();
         request.set(PARAM_EXPAND_MACROS, false);
+        if (filterQueries != null) {
+            for (String fq : filterQueries) {
+                request.addFilterQuery(fq);
+            }
+        }
         QueryResponse response;
         try {
             response = client.query(request, DEFAULT_QUERY_METHOD);
@@ -585,8 +638,24 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public SolrDocument getFirstDoc(String query, List<String> fieldList, List<StringPair> sortFields)
             throws PresentationException, IndexUnreachableException {
+        return getFirstDoc(query, fieldList, sortFields, null);
+    }
+
+    /**
+     * Retrieves the first document found by the given query and filter queries.
+     *
+     * @param query The query to search
+     * @param fieldList The fields retrieved
+     * @param sortFields Sorting - the first volume according to this sorting is returned
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return The first hit returned by the query
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public SolrDocument getFirstDoc(String query, List<String> fieldList, List<StringPair> sortFields, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
         // logger.trace("getFirstDoc: {}", query); //NOSONAR Debug
-        SolrDocumentList hits = search(SolrTools.cleanUpQuery(query), 0, 1, sortFields, null, fieldList).getResults();
+        SolrDocumentList hits = search(SolrTools.cleanUpQuery(query), 0, 1, sortFields, null, fieldList, filterQueries, null).getResults();
         if (hits.getNumFound() > 0) {
             return hits.get(0);
         }
@@ -605,8 +674,23 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public SolrDocumentList getDocs(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
+        return getDocs(query, fieldList, null);
+    }
+
+    /**
+     * Returns all SolrDocuments matching the given query and filter queries. If no documents were found, null is returned
+     *
+     * @param query Solr query string to execute
+     * @param fieldList list of Solr field names to include in returned documents
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return the list of matching Solr documents, or null if no documents are found
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public SolrDocumentList getDocs(String query, List<String> fieldList, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
         // logger.trace("getDocs: {}", query); //NOSONAR Debug
-        SolrDocumentList hits = search(SolrTools.cleanUpQuery(query), fieldList);
+        SolrDocumentList hits = search(SolrTools.cleanUpQuery(query), fieldList, filterQueries);
         if (hits.getNumFound() > 0) {
             return hits;
         }
@@ -624,11 +708,23 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
     public SolrDocument getDocumentByIddoc(String iddoc) throws IndexUnreachableException, PresentationException {
+        return getDocumentByIddoc(iddoc, null);
+    }
 
+    /**
+     * Returns the document with the given IDDOC if it matches the given filter queries.
+     *
+     * @param iddoc internal Solr document identifier to look up
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return the Solr document matching the given IDDOC, or null if not found
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     */
+    public SolrDocument getDocumentByIddoc(String iddoc, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         SolrDocument ret = null;
         SolrDocumentList hits =
-                search(new StringBuilder(SolrConstants.IDDOC).append(':').append(SolrTools.cleanUpQuery(iddoc)).toString(), 0, 1, null, null, null)
-                        .getResults();
+                search(new StringBuilder(SolrConstants.IDDOC).append(':').append(SolrTools.cleanUpQuery(iddoc)).toString(), 0, 1, null, null, null,
+                        filterQueries, null).getResults();
         if (hits != null && !hits.isEmpty()) {
             ret = hits.get(0);
         }
@@ -646,11 +742,24 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
     public SolrDocument getDocumentByPI(String pi) throws IndexUnreachableException, PresentationException {
+        return getDocumentByPI(pi, null);
+    }
+
+    /**
+     * Returns the document with the given PI if it matches the given filter queries.
+     *
+     * @param pi persistent identifier of the record to look up
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return the Solr document matching the given PI, or null if not found
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     */
+    public SolrDocument getDocumentByPI(String pi, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         // logger.trace("getDocumentByIddoc: {}", iddoc); //NOSONAR Debug
         SolrDocument ret = null;
         SolrDocumentList hits =
                 search(new StringBuilder(SolrConstants.PI).append(':').append(SolrTools.cleanUpQuery('"' + pi + '"')).toString(), 0, 1, null, null,
-                        null).getResults();
+                        null, filterQueries, null).getResults();
         if (hits != null && !hits.isEmpty()) {
             ret = hits.get(0);
         }
@@ -659,17 +768,33 @@ public class SolrSearchIndex implements java.io.Closeable {
     }
 
     public SolrDocument getDocumentByPIAndLogId(String pi, String divId) throws IndexUnreachableException, PresentationException {
+        return getDocumentByPIAndLogId(pi, divId, null);
+    }
+
+    /**
+     * Returns the structure element with the given LOGID of the given record, or the record itself if no LOGID is given, if it matches the given
+     * filter queries.
+     *
+     * @param pi persistent identifier of the record
+     * @param divId logical structure identifier within the record; if blank, the record itself is returned
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return the matching Solr document, or null if not found
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     */
+    public SolrDocument getDocumentByPIAndLogId(String pi, String divId, List<String> filterQueries)
+            throws IndexUnreachableException, PresentationException {
         SolrDocument ret = null;
         if (StringUtils.isNoneBlank(pi, divId)) {
             // logger.trace("getDocumentByIddoc: {}", iddoc); //NOSONAR Debug
             String query = SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + SolrConstants.SOLR_QUERY_AND + SolrConstants.LOGID
                     + ":" + ClientUtils.escapeQueryChars(divId);
-            SolrDocumentList hits = search(query, 0, 1, null, null, null).getResults();
+            SolrDocumentList hits = search(query, 0, 1, null, null, null, filterQueries, null).getResults();
             if (hits != null && !hits.isEmpty()) {
                 ret = hits.get(0);
             }
         } else if (StringUtils.isNotBlank(pi)) {
-            ret = getDocumentByPI(pi);
+            ret = getDocumentByPI(pi, filterQueries);
         }
 
         return ret;
@@ -685,6 +810,19 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public List<Tag> generateFilteredTagCloud(String fieldName, String querySuffix) throws IndexUnreachableException {
+        return generateFilteredTagCloud(fieldName, querySuffix, null);
+    }
+
+    /**
+     * Returns a list of Tags created from the terms for the given field name in the documents matching the given filter queries.
+     *
+     * @param fieldName Solr field name whose terms to aggregate into tags
+     * @param querySuffix additional query suffix appended to filter the tag cloud results
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return a list of Tag objects generated from the terms of the given Solr field
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public List<Tag> generateFilteredTagCloud(String fieldName, String querySuffix, List<String> filterQueries) throws IndexUnreachableException {
         List<Tag> tags = new ArrayList<>();
 
         String query = SolrTools.cleanUpQuery(new StringBuilder(fieldName).append(":*").append(querySuffix).toString());
@@ -696,6 +834,11 @@ public class SolrSearchIndex implements java.io.Closeable {
         Map<String, Long> frequencyMap = new HashMap<>();
         SolrQuery solrQuery =
                 new SolrQuery(query).setRows(DataManager.getInstance().getConfiguration().getTagCloudSampleSize(fieldName)).addField(fieldName);
+        if (filterQueries != null) {
+            for (String fq : filterQueries) {
+                solrQuery.addFilterQuery(fq);
+            }
+        }
         try {
             QueryResponse resp = client.query(solrQuery);
             logger.trace("query done");
@@ -778,9 +921,22 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public String getIddocFromIdentifier(String identifier) throws PresentationException, IndexUnreachableException {
+        return getIddocFromIdentifier(identifier, null);
+    }
+
+    /**
+     * Returns the value of the IDDOC field for the document with the given PI if it matches the given filter queries.
+     *
+     * @param identifier persistent identifier of the record to look up
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return String value; null if none found
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public String getIddocFromIdentifier(String identifier, List<String> filterQueries) throws PresentationException, IndexUnreachableException {
         // logger.trace("getIddocFromIdentifier: {}", identifier); //NOSONAR Debug
         SolrDocumentList docs = search(new StringBuilder(SolrConstants.PI).append(':').append(SolrTools.cleanUpQuery(identifier)).toString(), 1, null,
-                Collections.singletonList(SolrConstants.IDDOC));
+                Collections.singletonList(SolrConstants.IDDOC), filterQueries);
         if (!docs.isEmpty()) {
             return (String) docs.get(0).getFieldValue(SolrConstants.IDDOC);
         }
@@ -797,9 +953,27 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public String getIdentifierFromIddoc(String iddoc) throws PresentationException, IndexUnreachableException {
+        return getIdentifierFromIddoc(iddoc, null);
+    }
+
+    /**
+     * Returns the record identifier of the document with the given IDDOC if it matches the given filter queries.
+     *
+     * @param iddoc internal Solr document identifier to resolve
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return the record identifier (PI) for the given IDDOC, or null if not found
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public String getIdentifierFromIddoc(String iddoc, List<String> filterQueries) throws PresentationException, IndexUnreachableException {
         logger.trace("getIdentifierFromIddoc: {}", iddoc);
         SolrQuery solrQuery = new SolrQuery(new StringBuilder(SolrConstants.IDDOC).append(":").append(iddoc).toString());
         solrQuery.setRows(1);
+        if (filterQueries != null) {
+            for (String fq : filterQueries) {
+                solrQuery.addFilterQuery(fq);
+            }
+        }
         // Only request the PI field to avoid fetching all document fields unnecessarily
         solrQuery.setFields(SolrConstants.PI);
         try {
@@ -842,6 +1016,20 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
     public String getImageOwnerIddoc(String pi, int pageNo) throws IndexUnreachableException, PresentationException {
+        return getImageOwnerIddoc(pi, pageNo, null);
+    }
+
+    /**
+     * Returns the IDDOC of the logical document to which the given page belongs, if the page matches the given filter queries.
+     *
+     * @param pi persistent identifier of the top-level record
+     * @param pageNo page order number (1-based) to look up
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return String value; null if none found
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     */
+    public String getImageOwnerIddoc(String pi, int pageNo, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         logger.trace("getImageOwnerIddoc: {}:{}", pi, pageNo);
         String query = SolrTools.cleanUpQuery(new StringBuilder(SolrConstants.PI_TOPSTRUCT).append(":")
                 .append(pi)
@@ -856,7 +1044,7 @@ public class SolrSearchIndex implements java.io.Closeable {
                 .toString());
         logger.trace("query: {}", query);
         String luceneOwner = SolrConstants.IDDOC_OWNER;
-        SolrDocument pageDoc = getFirstDoc(query, Collections.singletonList(luceneOwner));
+        SolrDocument pageDoc = getFirstDoc(query, Collections.singletonList(luceneOwner), null, filterQueries);
         if (pageDoc != null) {
             return (String) pageDoc.getFieldValue(luceneOwner);
         }
@@ -875,6 +1063,20 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @should retrieve correct IDDOC
      */
     public String getIddocByLogid(String pi, String logId) throws IndexUnreachableException, PresentationException {
+        return getIddocByLogid(pi, logId, null);
+    }
+
+    /**
+     * Returns the IDDOC of the logical document to which the given LOGID belongs, if it matches the given filter queries.
+     *
+     * @param pi persistent identifier of the top-level record
+     * @param logId logical structure identifier within the record
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return String value; null if none found
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     */
+    public String getIddocByLogid(String pi, String logId, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         logger.trace("getIddocByLogid: {}:{}", pi, logId);
         String query = SolrTools.cleanUpQuery(new StringBuilder("+")
                 .append(SolrConstants.PI_TOPSTRUCT)
@@ -889,7 +1091,7 @@ public class SolrSearchIndex implements java.io.Closeable {
                 .append(":")
                 .append(DocType.DOCSTRCT.name())
                 .toString());
-        SolrDocument doc = getFirstDoc(query, Collections.singletonList(SolrConstants.IDDOC));
+        SolrDocument doc = getFirstDoc(query, Collections.singletonList(SolrConstants.IDDOC), null, filterQueries);
         if (doc != null) {
             return (String) doc.getFieldValue(SolrConstants.IDDOC);
         }
@@ -1256,6 +1458,20 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi)
             throws PresentationException, IndexUnreachableException {
+        return getDisplayUserGeneratedContentsForRecord(pi, null);
+    }
+
+    /**
+     * Returns the user generated contents of the given record that match the given filter queries.
+     *
+     * @param pi persistent identifier of the record to load UGC for
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return contents for the given record, sorted by page
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
         if (StringUtils.isEmpty(pi)) {
             // Include a caller stacktrace so unexpected callers (plugins/reflection/new usages)
             // can be located; the only in-tree caller now pre-checks for empty PI
@@ -1272,7 +1488,7 @@ public class SolrSearchIndex implements java.io.Closeable {
                 .append(DocType.UGC.name())
                 .toString();
 
-        SolrDocumentList hits = search(query);
+        SolrDocumentList hits = search(query, null, filterQueries);
         if (hits.isEmpty()) {
             return Collections.emptyList();
         }
@@ -1304,6 +1520,22 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values)
             throws PresentationException, IndexUnreachableException {
+        return getLabelValuesForFacetField(field, labelField, values, null);
+    }
+
+    /**
+     * Returns the labels of the given facet field values from the metadata documents that match the given filter queries.
+     *
+     * @param field Solr field name whose values are to be looked up
+     * @param labelField Solr field name that contains the human-readable label
+     * @param values set of field values for which labels are requested
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @return Map
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     */
+    public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values, List<String> filterQueries)
+            throws PresentationException, IndexUnreachableException {
         if (field == null || labelField == null || values == null || values.isEmpty()) {
             return Collections.emptyMap();
         }
@@ -1327,7 +1559,7 @@ public class SolrSearchIndex implements java.io.Closeable {
 
             // logger.trace("label query: {}{}", queryRoot, sbValueQuery.toString()); //NOSONAR Debug
 
-            SolrDocumentList result = search(SolrTools.cleanUpQuery(queryRoot + sbValueQuery.toString()), Arrays.asList(fields));
+            SolrDocumentList result = search(SolrTools.cleanUpQuery(queryRoot + sbValueQuery.toString()), Arrays.asList(fields), filterQueries);
             for (SolrDocument doc : result) {
                 String value = SolrTools.getSingleFieldStringValue(doc, "MD_VALUE");
                 String label = String.valueOf(doc.getFirstValue(labelField));
@@ -1418,6 +1650,22 @@ public class SolrSearchIndex implements java.io.Closeable {
      */
     public String getHeatMap(String solrField, String wktRegion, String query, String filterQuery, Integer gridLevel)
             throws IndexUnreachableException {
+        return getHeatMap(solrField, wktRegion, query, filterQuery != null ? Collections.singletonList(filterQuery) : null, gridLevel);
+    }
+
+    /**
+     * Returns the heatmap of the documents matching the given query and all given filter queries.
+     *
+     * @param solrField Solr field name containing the geospatial coordinates
+     * @param wktRegion WKT string defining the spatial region to compute the heatmap for
+     * @param query Solr query string to filter documents
+     * @param filterQueries Solr filter queries to apply; null or empty for none
+     * @param gridLevel heatmap grid level controlling resolution
+     * @return String
+     * @throws IndexUnreachableException
+     */
+    public String getHeatMap(String solrField, String wktRegion, String query, List<String> filterQueries, Integer gridLevel)
+            throws IndexUnreachableException {
 
         HeatmapFacetMap facetMap = new HeatmapFacetMap(solrField)
                 .setHeatmapFormat(HeatmapFacetMap.HeatmapFormat.INTS2D)
@@ -1428,9 +1676,13 @@ public class SolrSearchIndex implements java.io.Closeable {
 
         final JsonQueryRequest request = new JsonQueryRequest()
                 .setQuery(SolrTools.cleanUpQuery(query))
-                .withFilter(SolrTools.cleanUpQuery(filterQuery))
                 .setLimit(0)
                 .withFacet("heatmapFacet", facetMap);
+        if (filterQueries != null) {
+            for (String fq : filterQueries) {
+                request.withFilter(SolrTools.cleanUpQuery(fq));
+            }
+        }
 
         try {
             QueryResponse response = request.process(client);
@@ -1501,7 +1753,23 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
     public PhysicalElement getPage(String pi, int order) throws IndexUnreachableException, PresentationException, DAOException {
-        SolrDocument doc = getDocumentByPI(pi);
+        return getPage(pi, order, null);
+    }
+
+    /**
+     * Returns the page with the given order of the given record if the record matches the given filter queries.
+     *
+     * @param pi persistent identifier of the record to load the page from
+     * @param order page order number (1-based) to retrieve
+     * @param filterQueries Solr filter queries the record document must match; null or empty for none
+     * @return the PhysicalElement at the given order position within the record, or null if not found
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     */
+    public PhysicalElement getPage(String pi, int order, List<String> filterQueries)
+            throws IndexUnreachableException, PresentationException, DAOException {
+        SolrDocument doc = getDocumentByPI(pi, filterQueries);
         if (doc != null) {
             StructElement struct = new StructElement(SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC), doc);
             IPageLoader pageLoader = AbstractPageLoader.create(struct, List.of(order));
