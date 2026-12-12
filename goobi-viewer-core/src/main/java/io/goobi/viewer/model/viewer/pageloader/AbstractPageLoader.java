@@ -48,8 +48,9 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.model.SelectItem;
 
 /**
@@ -215,9 +216,8 @@ public abstract class AbstractPageLoader implements IPageLoader {
                 .append(SolrConstants.ORDER)
                 .append(':')
                 .append(page);
-        SolrDocumentList result = DataManager.getInstance()
-                .getSearchIndex()
-                .search(sbQuery.toString(), SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")), fields);
+        SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .search(sbQuery.toString(), IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")), fields);
         if (result == null || result.isEmpty()) {
             return null;
         }

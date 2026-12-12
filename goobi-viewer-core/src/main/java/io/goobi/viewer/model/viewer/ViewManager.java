@@ -172,6 +172,8 @@ import io.goobi.viewer.model.viewer.pageloader.SelectPageItem;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.faces.event.ValueChangeEvent;
 import jakarta.faces.model.SelectItem;
@@ -1317,7 +1319,7 @@ public class ViewManager implements Serializable {
 
     private List<PhysicalResource> loadDownloadResources() throws PresentationException, IndexUnreachableException {
         String query = "+PI_TOPSTRUCT:%s +DOCTYPE:DOWNLOAD_RESOURCE".formatted(pi);
-        List<SolrDocument> docs = DataManager.getInstance().getSearchIndex().getDocs(query, null);
+        List<SolrDocument> docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocs(query, null);
         if (docs != null) {
             return docs.stream().map(PhysicalResource::create).filter(Objects::nonNull).toList();
         } else {
@@ -1532,7 +1534,7 @@ public class ViewManager implements Serializable {
         } else {
             // If a specific LOGID has been requested, look up its IDDOC
             logger.trace("Selecting currentElementIddoc by LOGID: {} ({})", logId, pi);
-            String iddoc = DataManager.getInstance().getSearchIndex().getIddocByLogid(getPi(), logId);
+            String iddoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocByLogid(getPi(), logId);
             if (iddoc != null) {
                 currentStructElementIddoc = iddoc;
             } else {
@@ -2832,8 +2834,7 @@ public class ViewManager implements Serializable {
         // so repeated calls (e.g. from isBelowFulltextThreshold and FileType.getTypesForRecord)
         // reuse the cached value instead of issuing a new Solr query each time.
         if (pagesWithFulltext == null) {
-            pagesWithFulltext = DataManager.getInstance()
-                    .getSearchIndex()
+            pagesWithFulltext = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                             .append(':')
                             .append(pi)
@@ -2929,8 +2930,7 @@ public class ViewManager implements Serializable {
      */
     public boolean isRecordHasTEIFiles() throws IndexUnreachableException, PresentationException {
         if (workHasTEIFiles == null) {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getFirstDoc(new StringBuilder("+").append(SolrConstants.PI)
                             .append(':')
                             .append(pi)
@@ -2990,9 +2990,9 @@ public class ViewManager implements Serializable {
                 .append(SolrConstants.DOCTYPE)
                 .append(':')
                 .append(DocType.GROUP)
-                .append(SearchHelper.getAllSuffixes())
+                .append(SearchHelper.getScopeSuffixes(false, true, true))
                 .toString();
-        SolrDocument groupDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        SolrDocument groupDoc = IndexAccess.filtered().getFirstDoc(query, null);
         if (groupDoc == null) {
             logger.debug("Group {} referenced in {} of {} not found or not accessible", groupPi, groupIdField, pi);
             return null;
@@ -3049,8 +3049,7 @@ public class ViewManager implements Serializable {
         // Fetch both FILENAME and MIMETYPE from Solr — using the pre-indexed MIMETYPE
         // field avoids calling getMimeTypeViaFileName() for every page, which would invoke
         // Files.probeContentType() (potentially filesystem I/O per file) 7000+ times.
-        List<SolrDocument> pageDocs = DataManager.getInstance()
-                .getSearchIndex()
+        List<SolrDocument> pageDocs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getDocs(new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                         .append(':')
                         .append(pi)
@@ -3153,8 +3152,7 @@ public class ViewManager implements Serializable {
         // so repeated calls (e.g. from isAltoAvailableForWork and FileType.getTypesForRecord)
         // reuse the cached value instead of issuing a new Solr query each time.
         if (pagesWithAlto == null) {
-            pagesWithAlto = DataManager.getInstance()
-                    .getSearchIndex()
+            pagesWithAlto = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                             .append(':')
                             .append(pi)
@@ -3567,7 +3565,7 @@ public class ViewManager implements Serializable {
                 List<String> next = new ArrayList<>();
                 String identifier = topStructElement.getMetadataValue(nextVersionIdentifierField);
                 while (identifier != null) {
-                    SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
+                    SolrDocument doc = IndexAccess.filtered().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
                     if (doc != null) {
                         JSONObject jsonObj = new JSONObject();
                         String versionLabel =
@@ -3608,7 +3606,7 @@ public class ViewManager implements Serializable {
                 List<String> previous = new ArrayList<>();
                 String identifier = topStructElement.getMetadataValue(prevVersionIdentifierField);
                 while (identifier != null) {
-                    SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
+                    SolrDocument doc = IndexAccess.filtered().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
                     if (doc != null) {
                         jsonObj = new JSONObject();
                         versionLabel =
@@ -4442,8 +4440,8 @@ public class ViewManager implements Serializable {
                 displayArchivesWidget = false;
             } else {
                 try {
-                    displayArchivesWidget = DataManager.getInstance()
-                            .getSearchIndex()
+                    // Archive nodes are checked with ARCHIVE_DISPLAY_NODE when the archive view displays them
+                    displayArchivesWidget = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                             .getHitCount("+" + SolrConstants.EAD_NODE_ID + ":" + getArchiveEntryIdentifier() + " +" + SolrConstants.DOCTYPE + ":"
                                     + DocType.ARCHIVE.name()) > 0;
                 } catch (IndexUnreachableException | PresentationException e) {
@@ -4487,7 +4485,8 @@ public class ViewManager implements Serializable {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
+        // Callers check access to the record
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(SolrConstants.PI + ":" + pi, null);
         if (doc == null) {
             throw new RecordNotFoundException(pi);
         }
@@ -4742,8 +4741,8 @@ public class ViewManager implements Serializable {
         }
 
         // Query 1: all SHAPE docs for this work — gives us the set of DOCSTRCT IDDOCs that have shapes
-        List<SolrDocument> shapeDocs =
-                DataManager.getInstance().getSearchIndex().search('+' + SolrConstants.PI_TOPSTRUCT + ':' + this.pi + " +METADATATYPE:SHAPE");
+        List<SolrDocument> shapeDocs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .search('+' + SolrConstants.PI_TOPSTRUCT + ':' + this.pi + " +METADATATYPE:SHAPE");
 
         Map<String, List<SolrDocument>> shapeDocsByIddocOwner = new HashMap<>();
         for (SolrDocument shapeDoc : shapeDocs) {
@@ -4758,7 +4757,7 @@ public class ViewManager implements Serializable {
         if (!shapeDocsByIddocOwner.isEmpty()) {
             String iddocClause = String.join(" ", shapeDocsByIddocOwner.keySet());
             List<SolrDocument> docstructDocs =
-                    DataManager.getInstance().getSearchIndex().search('+' + SolrConstants.IDDOC + ":(" + iddocClause + ')');
+                    IndexAccess.filtered().search('+' + SolrConstants.IDDOC + ":(" + iddocClause + ')');
             for (SolrDocument doc : docstructDocs) {
                 Number thumbPageNo = (Number) doc.getFieldValue(SolrConstants.THUMBPAGENO);
                 if (thumbPageNo != null) {

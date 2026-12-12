@@ -75,6 +75,7 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Metadata field configuration.
@@ -1061,7 +1062,7 @@ public class Metadata implements MetadataListElement, Serializable {
                         // If a conditional query is configured, check for match first
                         if (StringUtils.isNotEmpty(param.getCondition())) {
                             String query = param.getCondition().replace("{0}", value);
-                            if (DataManager.getInstance().getSearchIndex().getHitCount(query) == 0) {
+                            if (IndexAccess.filtered().getHitCount(query) == 0) {
                                 continue;
                             }
                         }
@@ -1220,7 +1221,7 @@ public class Metadata implements MetadataListElement, Serializable {
                             // If a conditional query is configured, check for match first
                             if (StringUtils.isNotEmpty(param.getCondition())) {
                                 String query = param.getCondition().replace("{0}", value);
-                                if (DataManager.getInstance().getSearchIndex().getHitCount(query) == 0) {
+                                if (IndexAccess.filtered().getHitCount(query) == 0) {
                                     continue;
                                 }
                                 logger.trace("conditional value added: {}", value);

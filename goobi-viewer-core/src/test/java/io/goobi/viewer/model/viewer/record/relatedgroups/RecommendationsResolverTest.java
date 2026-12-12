@@ -29,28 +29,28 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class RecommendationsResolverTest {
 
-    /** Sentinel access-control suffix returned by the mocked {@link SearchHelper#getAllSuffixes()}. */
-    private static final String ACCESS_SUFFIX = " +(ACCESSCONDITION:\"OPENACCESS\")";
+    /** Sentinel scope suffix returned by the mocked {@link SearchHelper#getScopeSuffixes(boolean, boolean, boolean)}. */
+    private static final String SCOPE_SUFFIX = " -BOOL_HIDE:true";
 
-    private SolrSearchIndex searchIndex;
+    private IndexAccess searchIndex;
     private Configuration config;
     private DataManager dataManager;
     private ImageDeliveryBean imageDelivery;
     private ViewManager viewManager;
     private StructElement topStruct;
     private MockedStatic<SearchHelper> searchHelperStatic;
+    private MockedStatic<IndexAccess> indexAccessStatic;
 
     @BeforeEach
     void setUp() throws Exception {
-        searchIndex = mock(SolrSearchIndex.class);
+        searchIndex = mock(IndexAccess.class);
         config = mock(Configuration.class);
         dataManager = mock(DataManager.class);
         when(dataManager.getConfiguration()).thenReturn(config);
-        when(dataManager.getSearchIndex()).thenReturn(searchIndex);
 
         when(config.getSidebarWidgetRecommendationsMaxResults()).thenReturn(4);
         when(config.getSidebarWidgetRecommendationsIdentifierFields()).thenReturn(List.of("IdentifierRelatedWork"));
@@ -66,16 +66,20 @@ class RecommendationsResolverTest {
         viewManager = mock(ViewManager.class);
         when(viewManager.getTopStructElement()).thenReturn(topStruct);
 
-        // Isolate the access-control suffix from request/session state; the resolver appends its return
-        // value to every Solr query it builds.
+        // The resolver appends the scope suffixes to every Solr query it builds and runs it through the filtered index access
         searchHelperStatic = mockStatic(SearchHelper.class);
-        searchHelperStatic.when(() -> SearchHelper.getAllSuffixes()).thenReturn(ACCESS_SUFFIX);
+        searchHelperStatic.when(() -> SearchHelper.getScopeSuffixes(false, true, true)).thenReturn(SCOPE_SUFFIX);
+        indexAccessStatic = mockStatic(IndexAccess.class);
+        indexAccessStatic.when(IndexAccess::filtered).thenReturn(searchIndex);
     }
 
     @AfterEach
     void tearDown() {
         if (searchHelperStatic != null) {
             searchHelperStatic.close();
+        }
+        if (indexAccessStatic != null) {
+            indexAccessStatic.close();
         }
     }
 
@@ -137,8 +141,8 @@ class RecommendationsResolverTest {
             String query = queryCaptor.getValue();
             assertTrue(query.contains("PI:(AC13373468)"), query);
             assertTrue(query.contains("-PI:PI_CURRENT"), query);
-            // Security: the access-control suffix must be appended to the query
-            assertTrue(query.contains("ACCESSCONDITION"), query);
+            // Only the filtered index access returns the mocked index, which adds the access condition
+            assertTrue(query.endsWith(SCOPE_SUFFIX), query);
         }
     }
 
@@ -156,8 +160,8 @@ class RecommendationsResolverTest {
             ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
             org.mockito.Mockito.verify(searchIndex).search(queryCaptor.capture(), anyInt(), any(), anyList());
             assertTrue(queryCaptor.getValue().contains("MD_TOPIC:\"Arbeitsmarkt\""), queryCaptor.getValue());
-            // Security: the access-control suffix must be appended to the query
-            assertTrue(queryCaptor.getValue().contains("ACCESSCONDITION"), queryCaptor.getValue());
+            // Only the filtered index access returns the mocked index, which adds the access condition
+            assertTrue(queryCaptor.getValue().endsWith(SCOPE_SUFFIX), queryCaptor.getValue());
         }
     }
 
@@ -249,12 +253,12 @@ class RecommendationsResolverTest {
             assertEquals(4, result.size());
             assertEquals("PI_A", result.get(0).getPi());
 
-            // Security: every query (incl. the collection-fill query) must carry the access-control suffix
+            // Every query (incl. the collection-fill query) runs through the filtered index access and carries the scope suffixes
             ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
             org.mockito.Mockito.verify(searchIndex, org.mockito.Mockito.atLeastOnce())
                     .search(queryCaptor.capture(), anyInt(), any(), anyList());
             for (String query : queryCaptor.getAllValues()) {
-                assertTrue(query.contains("ACCESSCONDITION"), query);
+                assertTrue(query.endsWith(SCOPE_SUFFIX), query);
             }
             assertTrue(queryCaptor.getAllValues().stream().anyMatch(q -> q.contains(SolrConstants.DC + ":")),
                     "Expected a collection-fill query on " + SolrConstants.DC);

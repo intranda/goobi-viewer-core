@@ -28,9 +28,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 
-class CalendarViewIT extends AbstractSolrEnabledTest {
+class CalendarViewIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see CalendarView#isDisplay()

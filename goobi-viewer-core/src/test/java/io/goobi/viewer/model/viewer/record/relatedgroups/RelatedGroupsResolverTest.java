@@ -48,27 +48,27 @@ import io.goobi.viewer.managedbeans.ImageDeliveryBean;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.ViewManager;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class RelatedGroupsResolverTest {
 
     private static final String ANCHOR_PI = "PI_ANCHOR_NEWSPAPER";
 
-    private SolrSearchIndex searchIndex;
+    private IndexAccess searchIndex;
     private DataManager dataManager;
     private ViewManager viewManager;
     private StructElement topStruct;
     private MockedStatic<SearchHelper> searchHelperStatic;
+    private MockedStatic<IndexAccess> indexAccessStatic;
 
     @BeforeEach
     void setUp() throws Exception {
-        searchIndex = mock(SolrSearchIndex.class);
+        searchIndex = mock(IndexAccess.class);
         when(searchIndex.search(anyString(), anyInt(), any(), anyList())).thenReturn(new SolrDocumentList());
         Configuration config = mock(Configuration.class);
         when(config.getSidebarWidgetRelatedGroupsMaxResults()).thenReturn(10);
         dataManager = mock(DataManager.class);
         when(dataManager.getConfiguration()).thenReturn(config);
-        when(dataManager.getSearchIndex()).thenReturn(searchIndex);
 
         topStruct = mock(StructElement.class);
         when(topStruct.getPi()).thenReturn("PI_VOLUME");
@@ -78,12 +78,15 @@ class RelatedGroupsResolverTest {
         when(viewManager.getAnchorPi()).thenReturn(ANCHOR_PI);
 
         searchHelperStatic = mockStatic(SearchHelper.class);
-        searchHelperStatic.when(SearchHelper::getAllSuffixes).thenReturn("");
+        searchHelperStatic.when(() -> SearchHelper.getScopeSuffixes(false, true, true)).thenReturn("");
+        indexAccessStatic = mockStatic(IndexAccess.class);
+        indexAccessStatic.when(IndexAccess::filtered).thenReturn(searchIndex);
     }
 
     @AfterEach
     void tearDown() {
         searchHelperStatic.close();
+        indexAccessStatic.close();
     }
 
     /**

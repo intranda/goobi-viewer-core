@@ -428,6 +428,6 @@ class StructElementIT extends AbstractSolrEnabledTest {
 
         // One query per field; repeated calls and missing values are answered from memory
         Mockito.verify(spy, Mockito.times(2)).search(Mockito.startsWith("DOCTYPE:PAGE AND " + SolrConstants.PI_TOPSTRUCT + ":"),
-                Mockito.eq(1), Mockito.any(), Mockito.any());
+                Mockito.eq(1), Mockito.any(), Mockito.any(), Mockito.any());
     }
 }

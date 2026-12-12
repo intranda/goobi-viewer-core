@@ -46,7 +46,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Old style page loading strategy (load all pages and keep them in memory).
@@ -122,7 +123,7 @@ public class EagerPageLoader extends AbstractPageLoader implements Serializable 
         if (pageOwnerIddocMap.get(pageOrder) == null) {
             // Log format adjusted to start with the PI for easier grep/log filtering
             logger.warn("PI: '{}', IDDOC for page {} not found, retrieving from Solr...", pi, pageOrder);
-            String iddoc = DataManager.getInstance().getSearchIndex().getImageOwnerIddoc(pi, pageOrder);
+            String iddoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getImageOwnerIddoc(pi, pageOrder);
             pageOwnerIddocMap.put(pageOrder, iddoc);
         }
 
@@ -196,9 +197,8 @@ public class EagerPageLoader extends AbstractPageLoader implements Serializable 
                 .append(SolrConstants.DOCTYPE)
                 .append(':')
                 .append(DocType.PAGE);
-        SolrDocumentList result = DataManager.getInstance()
-                .getSearchIndex()
-                .search(sbQuery.toString(), SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
+        SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .search(sbQuery.toString(), IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
                         fields);
         if (result.isEmpty()) {
             return ret;

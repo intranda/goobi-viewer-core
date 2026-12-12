@@ -93,7 +93,8 @@ import io.goobi.viewer.model.toc.TocMaker;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.model.viewer.record.views.FileType;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -404,9 +405,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
             if (Strings.CI.startsWith(text, WATERMARK_TEXT_TYPE_SOLR)) {
                 String field = text.substring(WATERMARK_TEXT_TYPE_SOLR.length());
                 try {
-                    SolrDocumentList res = DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(new StringBuilder(SolrConstants.PI).append(":").append(pi).toString(), SolrSearchIndex.MAX_HITS, null,
+                    SolrDocumentList res = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                            .search(new StringBuilder(SolrConstants.PI).append(":").append(pi).toString(), IndexAccess.MAX_HITS, null,
                                     Collections.singletonList(field));
                     if (res != null && !res.isEmpty() && res.get(0).getFirstValue(field) != null) {
                         // logger.debug("{}:{}", field, res.get(0).getFirstValue(field)); //NOSONAR Debug
@@ -1997,7 +1997,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         synchronized (lock) {
             if (containedStructElements == null) {
                 String query = '+' + SolrConstants.PI_TOPSTRUCT + ':' + pi + " +" + SolrConstants.THUMBPAGENO + ':' + order;
-                SolrDocumentList docstructDocs = DataManager.getInstance().getSearchIndex().search(query);
+                SolrDocumentList docstructDocs = IndexAccess.filtered().search(query);
                 buildContainedStructElements(docstructDocs, null);
             }
 

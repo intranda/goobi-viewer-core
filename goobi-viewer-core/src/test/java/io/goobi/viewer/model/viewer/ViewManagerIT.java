@@ -1244,10 +1244,10 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
 
         viewManager.getContainedStructElements();
 
-        // At most 2 top-level search(String) calls (SHAPE query + optional DOCSTRCT query).
-        Mockito.verify(spy, Mockito.atMost(2)).search(Mockito.anyString());
+        // At most 2 top-level search calls (SHAPE query + optional DOCSTRCT query).
+        Mockito.verify(spy, Mockito.atMost(2)).search(Mockito.anyString(), Mockito.any(), Mockito.any());
         // The old per-page THUMBPAGENO path must not be used.
-        Mockito.verify(spy, Mockito.never()).search(Mockito.contains(SolrConstants.THUMBPAGENO));
+        Mockito.verify(spy, Mockito.never()).search(Mockito.contains(SolrConstants.THUMBPAGENO), Mockito.any(), Mockito.any());
     }
 
     /**
@@ -1271,7 +1271,7 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
 
         viewManager.getContainedStructElements();
 
-        Mockito.verify(spy, Mockito.never()).search(Mockito.anyString());
+        Mockito.verify(spy, Mockito.never()).search(Mockito.anyString(), Mockito.any(), Mockito.any());
     }
 
     /**
@@ -1292,9 +1292,9 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
         viewManager.getContainedStructElements();
 
         // No batch SHAPE query.
-        Mockito.verify(spy, Mockito.never()).search(Mockito.contains("METADATATYPE:SHAPE"));
+        Mockito.verify(spy, Mockito.never()).search(Mockito.contains("METADATATYPE:SHAPE"), Mockito.any(), Mockito.any());
         // Per-page THUMBPAGENO query is used instead.
-        Mockito.verify(spy, Mockito.atLeastOnce()).search(Mockito.contains(SolrConstants.THUMBPAGENO));
+        Mockito.verify(spy, Mockito.atLeastOnce()).search(Mockito.contains(SolrConstants.THUMBPAGENO), Mockito.any(), Mockito.any());
     }
 
     /**
@@ -1314,8 +1314,8 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
 
         viewManager.getContainedStructElements();
 
-        Mockito.verify(spy, Mockito.never()).search(Mockito.contains("METADATATYPE:SHAPE"));
-        Mockito.verify(spy, Mockito.atLeastOnce()).search(Mockito.contains(SolrConstants.THUMBPAGENO));
+        Mockito.verify(spy, Mockito.never()).search(Mockito.contains("METADATATYPE:SHAPE"), Mockito.any(), Mockito.any());
+        Mockito.verify(spy, Mockito.atLeastOnce()).search(Mockito.contains(SolrConstants.THUMBPAGENO), Mockito.any(), Mockito.any());
     }
 
     /**

@@ -317,7 +317,7 @@ class CollectionViewIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void associateWithCMSCollections_shouldLoadRepresentativeRecordsInSingleQuery() throws Exception {
         SolrSearchIndex mockIndex = Mockito.mock(SolrSearchIndex.class);
-        Mockito.when(mockIndex.getDocs(Mockito.anyString(), Mockito.any())).thenReturn(null);
+        Mockito.when(mockIndex.getDocs(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(null);
         DataManager.getInstance().injectSearchIndex(mockIndex);
 
         Map<String, CollectionResult> providerMap = new HashMap<>();
@@ -336,9 +336,11 @@ class CollectionViewIT extends AbstractDatabaseAndSolrEnabledTest {
         view.associateElementsWithCMSData(cmsCollections);
 
         // The 15 representative records are fetched with one batched getDocs call instead of one getFirstDoc per node
-        Mockito.verify(mockIndex, Mockito.times(1)).getDocs(Mockito.anyString(), Mockito.any());
+        Mockito.verify(mockIndex, Mockito.times(1)).getDocs(Mockito.anyString(), Mockito.any(), Mockito.any());
         Mockito.verify(mockIndex, Mockito.never()).getFirstDoc(Mockito.anyString(), Mockito.any());
+        Mockito.verify(mockIndex, Mockito.never()).getFirstDoc(Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.any());
         Mockito.verify(mockIndex, Mockito.never()).getDocumentByPI(Mockito.anyString());
+        Mockito.verify(mockIndex, Mockito.never()).getDocumentByPI(Mockito.anyString(), Mockito.any());
     }
 
     /**

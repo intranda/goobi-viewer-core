@@ -376,7 +376,9 @@ class PhysicalElementIT extends AbstractDatabaseAndSolrEnabledTest {
         page.prefetchContainedStructElements(List.of(docstructDoc), shapeDocsByIddoc);
 
         // Shape query (IDDOC_OWNER + METADATATYPE:SHAPE) must NOT have been issued.
-        Mockito.verify(spy, Mockito.never()).search(Mockito.contains("METADATATYPE:SHAPE"));
+        // The shape lookup is a record lookup, which reaches SolrSearchIndex#search(String, int, List, List, List)
+        Mockito.verify(spy, Mockito.never())
+                .search(Mockito.contains("METADATATYPE:SHAPE"), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any());
 
         List<StructElement> elements = page.getContainedStructElements();
         assertEquals(1, elements.size(), "exactly one StructElement expected");
@@ -413,7 +415,7 @@ class PhysicalElementIT extends AbstractDatabaseAndSolrEnabledTest {
 
         List<StructElement> elements = page.getContainedStructElements();
         assertTrue(elements.isEmpty());
-        Mockito.verify(spy, Mockito.never()).search(Mockito.anyString());
+        Mockito.verify(spy, Mockito.never()).search(Mockito.anyString(), Mockito.any(), Mockito.any());
     }
 
     /**

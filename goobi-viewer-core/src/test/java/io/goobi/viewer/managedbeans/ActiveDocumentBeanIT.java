@@ -386,8 +386,10 @@ class ActiveDocumentBeanIT extends AbstractDatabaseAndSolrEnabledTest {
 
         SolrSearchIndex originalIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex indexSpy = Mockito.spy(originalIndex);
-        Mockito.doReturn("trace-iddoc").when(indexSpy).getIddocFromIdentifier(PI_KLEIUNIV);
-        Mockito.doReturn(traceDoc).when(indexSpy).getFirstDoc(SolrConstants.IDDOC + ":trace-iddoc", null);
+        Mockito.doReturn("trace-iddoc").when(indexSpy).getIddocFromIdentifier(Mockito.eq(PI_KLEIUNIV), Mockito.any());
+        Mockito.doReturn(traceDoc)
+                .when(indexSpy)
+                .getFirstDoc(Mockito.eq(SolrConstants.IDDOC + ":trace-iddoc"), Mockito.isNull(), Mockito.any(), Mockito.any());
         DataManager.getInstance().injectSearchIndex(indexSpy);
         try {
             Assertions.assertThrows(RecordDeletedException.class, () -> adb.update());

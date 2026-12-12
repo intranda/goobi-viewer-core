@@ -12,7 +12,6 @@ io/goobi/viewer/controller/imaging/WatermarkHandler.java
 io/goobi/viewer/faces/validators/PIInSolrValidator.java
 io/goobi/viewer/faces/validators/RelatedPIValidator.java
 io/goobi/viewer/faces/validators/SolrQueryValidator.java
-io/goobi/viewer/managedbeans/ActiveDocumentBean.java
 io/goobi/viewer/managedbeans/AdminLicenseBean.java
 io/goobi/viewer/managedbeans/CmsBean.java
 io/goobi/viewer/managedbeans/CmsCollectionsBean.java
@@ -48,10 +47,6 @@ io/goobi/viewer/model/maps/features/MetadataDataProvider.java
 io/goobi/viewer/model/maps/features/RecordDataProvider.java
 io/goobi/viewer/model/maps/features/RelationshipDataProvider.java
 io/goobi/viewer/model/media/webarchives/WebArchiveReader.java
-io/goobi/viewer/model/metadata/ComplexMetadataContainer.java
-io/goobi/viewer/model/metadata/Metadata.java
-io/goobi/viewer/model/metadata/MetadataTools.java
-io/goobi/viewer/model/metadata/RelationshipMetadataContainer.java
 io/goobi/viewer/model/resources/download/ExternalResourceUrlService.java
 io/goobi/viewer/model/rss/RSSFeed.java
 io/goobi/viewer/model/security/AccessConditionUtils.java
@@ -63,16 +58,5 @@ io/goobi/viewer/model/statistics/MovingWallAnnualStatistics.java
 io/goobi/viewer/model/statistics/index/IndexStatisticsService.java
 io/goobi/viewer/model/statistics/usage/StatisticsIndexTask.java
 io/goobi/viewer/model/statistics/usage/StatisticsSummaryBuilder.java
-io/goobi/viewer/model/toc/TocMaker.java
 io/goobi/viewer/model/translations/admin/SolrFieldNameTranslationGroupItem.java
 io/goobi/viewer/model/translations/admin/SolrFieldValueTranslationGroupItem.java
-io/goobi/viewer/model/viewer/PhysicalElement.java
-io/goobi/viewer/model/viewer/StructElement.java
-io/goobi/viewer/model/viewer/StructElementStub.java
-io/goobi/viewer/model/viewer/ViewManager.java
-io/goobi/viewer/model/viewer/collections/CollectionView.java
-io/goobi/viewer/model/viewer/pageloader/AbstractPageLoader.java
-io/goobi/viewer/model/viewer/pageloader/EagerPageLoader.java
-io/goobi/viewer/model/viewer/pageloader/LeanPageLoader.java
-io/goobi/viewer/model/viewer/record/relatedgroups/RecommendationsResolver.java
-io/goobi/viewer/model/viewer/record/relatedgroups/RelatedGroupsResolver.java

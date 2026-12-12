@@ -60,6 +60,8 @@ import io.goobi.viewer.model.urlresolution.ViewHistory;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.ws.rs.core.UriBuilder;
 
 /**
@@ -389,7 +391,7 @@ public class CollectionView implements Serializable {
 
     /**
      * Loads the top-level Solr documents of the given representative-work PIs in a single batched query, chunking the PI list to keep the query
-     * string bounded (mirrors the paging approach in {@link io.goobi.viewer.solr.SolrSearchIndex#getLabelValuesForFacetField}).
+     * string bounded (mirrors the paging approach in {@link IndexAccess#getLabelValuesForFacetField}).
      *
      * @param pis persistent identifiers of the representative works to load
      * @return map of PI to its top-level Solr document; empty if none could be loaded
@@ -413,7 +415,8 @@ public class CollectionView implements Serializable {
                     sbQuery.append('"').append(pisList.get(j)).append('"');
                 }
                 sbQuery.append(')');
-                SolrDocumentList docs = DataManager.getInstance().getSearchIndex().getDocs(sbQuery.toString(), null);
+                // Representative works; their thumbnails are checked with VIEW_THUMBNAILS
+                SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocs(sbQuery.toString(), null);
                 if (docs != null) {
                     for (SolrDocument doc : docs) {
                         String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);

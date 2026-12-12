@@ -472,7 +472,7 @@ class TocMakerIT extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.doAnswer(invocation -> {
             queries.add(invocation.getArgument(0));
             return invocation.callRealMethod();
-        }).when(indexSpy).search(Mockito.anyString(), Mockito.anyInt(), Mockito.any(), Mockito.any());
+        }).when(indexSpy).search(Mockito.anyString(), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any());
         DataManager.getInstance().injectSearchIndex(indexSpy);
         try {
             buildTocWithCalendarEligibleAnchor(false);
@@ -573,12 +573,12 @@ class TocMakerIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see TocMaker#buildGroupMembersQuery(List, String)
-     * @verifies add access condition suffix
+     * @verifies add scope suffixes
      */
     @Test
-    void buildGroupMembersQuery_shouldAddAccessConditionSuffix() {
-        String suffix = SearchHelper.getAllSuffixes();
-        Assertions.assertFalse(suffix.isBlank(), "test configuration must produce a filter suffix");
+    void buildGroupMembersQuery_shouldAddScopeSuffixes() {
+        String suffix = SearchHelper.getScopeSuffixes(false, true, true);
+        Assertions.assertFalse(suffix.isBlank(), "test configuration must produce a scope suffix");
         String query = TocMaker.buildGroupMembersQuery(List.of("GROUPID_CONVOLUTE"), "287831965_F75a");
         Assertions.assertTrue(query.startsWith(SearchHelper.ALL_RECORDS_QUERY + " +( GROUPID_CONVOLUTE:287831965_F75a)"), query);
         Assertions.assertTrue(query.endsWith(suffix), query);

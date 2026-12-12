@@ -181,7 +181,7 @@ class MetadataToolsIT extends AbstractSolrEnabledTest {
         Map<String, List<SolrDocument>> result = MetadataTools.getShapeMetadataByOwner(owners);
 
         Mockito.verify(spy, Mockito.times(3))
-                .search(Mockito.contains(SolrConstants.IDDOC_OWNER + ":("), Mockito.anyInt(), Mockito.any(), Mockito.any());
+                .search(Mockito.contains(SolrConstants.IDDOC_OWNER + ":("), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any());
         Assertions.assertEquals(owners.size(), result.size());
         Assertions.assertFalse(result.get(owner).isEmpty());
     }

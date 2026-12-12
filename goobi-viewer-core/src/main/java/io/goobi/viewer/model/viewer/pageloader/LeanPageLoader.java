@@ -43,7 +43,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.model.SelectItem;
 
 /**
@@ -126,7 +127,7 @@ public class LeanPageLoader extends AbstractPageLoader implements Serializable {
     /** {@inheritDoc} */
     @Override
     public String getOwnerIddocForPage(int pageOrder) throws IndexUnreachableException, PresentationException {
-        return DataManager.getInstance().getSearchIndex().getImageOwnerIddoc(topElement.getPi(), pageOrder);
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getImageOwnerIddoc(topElement.getPi(), pageOrder);
     }
 
     /** {@inheritDoc} */
@@ -144,9 +145,8 @@ public class LeanPageLoader extends AbstractPageLoader implements Serializable {
                     .append(SolrConstants.DOCTYPE)
                     .append(':')
                     .append(DocType.PAGE);
-            SolrDocumentList result = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(sbQuery.toString(), SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
+            SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                    .search(sbQuery.toString(), IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
                             Arrays.asList(SELECT_ITEM_FIELDS));
             String labelTemplate = buildPageLabelTemplate(DataManager.getInstance().getConfiguration().getPageSelectionFormat(), locale);
             for (SolrDocument doc : result) {
@@ -213,16 +213,14 @@ public class LeanPageLoader extends AbstractPageLoader implements Serializable {
                     .append(SolrConstants.DOCTYPE)
                     .append(':')
                     .append(DocType.PAGE);
-            SolrDocumentList result = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .search(sbQuery.toString(), 1, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
                             Collections.singletonList(SolrConstants.ORDER));
             if (!result.isEmpty()) {
                 firstPageOrder = (int) result.get(0).getFieldValue(SolrConstants.ORDER);
             }
 
-            result = DataManager.getInstance()
-                    .getSearchIndex()
+            result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .search(sbQuery.toString(), 1, Collections.singletonList(new StringPair(SolrConstants.ORDER, "desc")),
                             Collections.singletonList(SolrConstants.ORDER));
             if (!result.isEmpty()) {
@@ -268,7 +266,7 @@ public class LeanPageLoader extends AbstractPageLoader implements Serializable {
         if (fileName != null) {
             sbQuery.append(" +").append(SolrConstants.FILENAME).append(":\"").append(fileName).append("\"");
         }
-        SolrDocumentList result = DataManager.getInstance().getSearchIndex().search(sbQuery.toString(), 1, null, fields);
+        SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(sbQuery.toString(), 1, null, fields);
         if (result.isEmpty()) {
             return null;
         }
