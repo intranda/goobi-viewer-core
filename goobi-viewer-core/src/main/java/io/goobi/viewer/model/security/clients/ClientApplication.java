@@ -44,6 +44,8 @@ import io.goobi.viewer.model.security.License.AccessType;
 import io.goobi.viewer.model.security.user.AbstractLicensee;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -500,8 +502,7 @@ public class ClientApplication extends AbstractLicensee implements Serializable 
                         // If PI and Solr condition subquery are present, check via Solr
                         StringBuilder sbQuery = new StringBuilder();
                         sbQuery.append(SolrConstants.PI).append(':').append(pi).append(" AND (").append(license.getConditions()).append(')');
-                        if (DataManager.getInstance()
-                                .getSearchIndex()
+                        if (IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                                 .getFirstDoc(sbQuery.toString(), Collections.singletonList(SolrConstants.IDDOC)) != null) {
                             return AccessPermission.granted()
                                     .setDownloadTicketRequired(license.isTicketRequired())

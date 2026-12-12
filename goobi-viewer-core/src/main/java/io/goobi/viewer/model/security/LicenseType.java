@@ -48,6 +48,8 @@ import io.goobi.viewer.model.security.LicenseTypePlaceholderInfo.LicenseTypeImag
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -316,8 +318,7 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
     public boolean isUgcType() {
         if (ugcType == null) {
             try {
-                ugcType = DataManager.getInstance()
-                        .getSearchIndex()
+                ugcType = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .getHitCount(
                                 "+"
                                         + SolrConstants.DOCTYPE
@@ -328,8 +329,7 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
                                         + ":\""
                                         + name
                                         + "\"") == 0
-                        && DataManager.getInstance()
-                                .getSearchIndex()
+                        && IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                                 .getHitCount(
                                         "+"
                                                 + SolrConstants.DOCTYPE

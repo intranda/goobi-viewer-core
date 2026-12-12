@@ -29,12 +29,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.administration.legal.DisplayScope.PageScope;
 import io.goobi.viewer.model.viewer.PageType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 class DisplayScopeIT extends AbstractSolrEnabledTest {
 
@@ -87,7 +87,7 @@ class DisplayScopeIT extends AbstractSolrEnabledTest {
             assertTrue(scope.appliesToPage(pageType, "AC1234", null));
         }
         {
-            SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+            IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
             Mockito.when(searchIndex.getHitCount(Mockito.anyString())).thenAnswer(inv -> {
                String arg = inv.getArgument(0, String.class);
                if(arg.contains("PI1")) {
@@ -112,7 +112,7 @@ class DisplayScopeIT extends AbstractSolrEnabledTest {
     void appliesToPage_shouldReturnFalseWhenPiIsPlaceholder() throws PresentationException, IndexUnreachableException {
         DisplayScope scope = new DisplayScope(PageScope.RECORD, "PI:1");
         PageType pageType = PageType.viewImage;
-        SolrSearchIndex searchIndex = DataManager.getInstance().getSearchIndex();
+        IndexAccess searchIndex = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
         assertFalse(scope.appliesToPage(pageType, "-", searchIndex));
     }
 

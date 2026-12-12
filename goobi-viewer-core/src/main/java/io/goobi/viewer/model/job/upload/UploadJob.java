@@ -62,6 +62,8 @@ import io.goobi.viewer.exceptions.UploadException;
 import io.goobi.viewer.model.job.JobStatus;
 import io.goobi.viewer.model.job.download.AbstractTaskManagerRequest;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.controller.DateTools;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -383,7 +385,8 @@ public class UploadJob implements Serializable {
         }
 
         // Process exported and in index
-        if (DataManager.getInstance().getSearchIndex().getHitCount("+" + SolrConstants.PI + ":" + pi + " -" + SolrConstants.DATEDELETED + ":*") > 0) {
+        if (IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
+                .getHitCount("+" + SolrConstants.PI + ":" + pi + " -" + SolrConstants.DATEDELETED + ":*") > 0) {
             setStatus(JobStatus.READY);
             return oldStatus != status;
         }

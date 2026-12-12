@@ -65,17 +65,20 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
     void getSeedUrl_shouldNotUseFallbackWhenLocalDocsExist() throws Exception {
         SolrDocumentList localDocs = new SolrDocumentList();
         localDocs.add(new SolrDocument(Map.of(SolrConstants.FILENAME, "does-not-exist.wacz")));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(localDocs);
 
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER,
                 List.of("https://replayweb.page/?source=https://archive.example.org/replay.json#view=pages&url=https://example.org/"))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(fallbackDocs);
 
         assertEquals("", WebArchiveReader.getSeedUrl(PI));
-        Mockito.verify(mockedIndex, Mockito.never()).getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.any());
+        Mockito.verify(mockedIndex, Mockito.never()).getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.any(),
+                ArgumentMatchers.any());
     }
 
     /**
@@ -84,7 +87,8 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
      */
     @Test
     void getSeedUrl_shouldReturnUrlParamFromFallbackWhenNoLocalDocsExist() throws Exception {
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(null);
 
         // Real-world shape (replayweb.page): "source" is a query param, but "url" (the seed URL) is a param
@@ -93,7 +97,8 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
         fallbackDocs.add(new SolrDocument(Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER,
                 List.of("https://replayweb.page/?source=https%3A%2F%2Farchive.example.org%2Freplay.json"
                         + "#view=pages&url=https%3A%2F%2Fexample.org%2Fstart&ts=20251016100005"))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(fallbackDocs);
 
         assertEquals("https://example.org/start", WebArchiveReader.getSeedUrl(PI));
@@ -105,13 +110,15 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
      */
     @Test
     void getSeedUrl_shouldReturnEmptyWhenFallbackIdentifierHasNoUrlParam() throws Exception {
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(null);
 
         SolrDocumentList fallbackDocs = new SolrDocumentList();
         fallbackDocs.add(new SolrDocument(Map.of(SolrConstants.MD_WEBARCHIVE_IDENTIFIER,
                 List.of("https://replayweb.page/?source=https://archive.example.org/replay.json#view=pages"))));
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(fallbackDocs);
 
         assertEquals("", WebArchiveReader.getSeedUrl(PI));
@@ -123,7 +130,8 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
      */
     @Test
     void getSeedUrl_shouldSkipMalformedFallbackIdentifierAndUseNextOne() throws Exception {
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(null);
 
         SolrDocumentList fallbackDocs = new SolrDocumentList();
@@ -131,7 +139,8 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
                 List.of("http://exa mple.org/broken",
                         "https://replayweb.page/?source=https://archive.example.org/replay.json#view=pages&url=https://example.org/start"))));
 
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(fallbackDocs);
 
         assertEquals("https://example.org/start", WebArchiveReader.getSeedUrl(PI));
@@ -143,9 +152,11 @@ class WebArchiveReaderSeedUrlIT extends AbstractSolrEnabledTest {
      */
     @Test
     void getSeedUrl_shouldReturnEmptyWhenNothingFound() throws Exception {
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(PRIMARY_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(null);
-        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList())))
+        Mockito.when(mockedIndex.getDocs(ArgumentMatchers.startsWith(FALLBACK_QUERY_PREFIX), ArgumentMatchers.eq(Collections.emptyList()),
+                ArgumentMatchers.anyList()))
                 .thenReturn(null);
 
         assertEquals("", WebArchiveReader.getSeedUrl(PI));

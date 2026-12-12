@@ -122,6 +122,7 @@ public class SearchHitsNotifier {
      * @throws ViewerConfigurationException
      * @should return new hits when count exceeds last hits count
      * @should report open work among new hits of saved search with empty hit list
+     * @should not report inaccessible work
      */
     public List<SearchHit> getNewHits(Search search)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {

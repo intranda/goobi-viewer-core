@@ -37,10 +37,11 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Validates the query syntax and displays the number of hits.
@@ -92,7 +93,7 @@ public class SolrQueryValidator implements Validator<String> {
      * @throws IOException
      */
     public static long getHitCount(String query) throws SolrServerException, IOException {
-        QueryResponse resp = DataManager.getInstance().getSearchIndex().testQuery(query);
+        QueryResponse resp = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).testQuery(query);
         return resp.getResults().getNumFound();
     }
 }

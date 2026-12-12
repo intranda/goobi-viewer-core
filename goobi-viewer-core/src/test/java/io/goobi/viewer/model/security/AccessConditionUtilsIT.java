@@ -1966,7 +1966,7 @@ class AccessConditionUtilsIT extends AbstractDatabaseAndSolrEnabledTest {
         docs.add(new SolrDocument(Map.of(SolrConstants.ACCESSCONDITION, SolrConstants.OPEN_ACCESS_VALUE)));
         docs.add(new SolrDocument(Map.of(SolrConstants.ACCESSCONDITION, SolrConstants.OPEN_ACCESS_VALUE)));
         SolrSearchIndex searchIndex = mock(SolrSearchIndex.class);
-        when(searchIndex.search(anyString(), Mockito.eq(2), Mockito.isNull(), Mockito.anyList())).thenReturn(docs);
+        when(searchIndex.search(anyString(), Mockito.eq(2), Mockito.isNull(), Mockito.anyList(), Mockito.anyList())).thenReturn(docs);
         DataManager.getInstance().injectSearchIndex(searchIndex);
 
         assertFalse(AccessConditionUtils

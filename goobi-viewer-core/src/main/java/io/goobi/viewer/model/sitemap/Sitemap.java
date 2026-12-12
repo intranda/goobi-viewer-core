@@ -53,7 +53,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Sitemap generation.
@@ -84,6 +84,7 @@ public class Sitemap {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @should sitemap
      * @should contain urls of open works
+     * @should not contain inaccessible work
      */
     public List<File> generate(String viewerRootUrl, String outputPath)
             throws IOException, PresentationException, IndexUnreachableException, DAOException {
@@ -119,22 +120,22 @@ public class Sitemap {
             logger.warn("Sitemap: unable to read DAO, cannot include cms pages in sitemap", e);
         }
 
-        // Create query that filters out blacklisted collections and any records that do not allow listing by default
-        // (ignore any individual agent's privileges for the sitemap).
+        // Blacklisted collections are excluded by the query; records are listed only if an anonymous agent may list them
+        // (individual privileges do not apply to the sitemap)
+        IndexAccess index = IndexAccess.anonymous();
         StringBuilder sbQuery = new StringBuilder();
         sbQuery.append(SolrConstants.PI)
                 .append(":* AND NOT(")
                 .append(SolrConstants.DATEDELETED)
                 .append(":*)")
-                .append(SearchHelper.getAllSuffixes(null, true, true));
+                .append(SearchHelper.getScopeSuffixes(false, true, true));
         logger.debug("Sitemap: sitemap query: {}", sbQuery);
         String[] fields = { SolrConstants.PI, SolrConstants.DATECREATED, SolrConstants.DATEUPDATED, SolrConstants.FULLTEXTAVAILABLE,
                 SolrConstants.DOCTYPE, SolrConstants.ISANCHOR, SolrConstants.THUMBPAGENO };
         String[] pageFields = { SolrConstants.ORDER };
 
-        QueryResponse qr = DataManager.getInstance()
-                .getSearchIndex()
-                .search(sbQuery.toString(), 0, SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.DATECREATED, "asc")),
+        QueryResponse qr = index
+                .search(sbQuery.toString(), 0, IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.DATECREATED, "asc")),
                         null, null, Arrays.asList(fields), null, null);
         logger.debug("Sitemap: found {} records.", qr.getResults().size());
 
@@ -211,9 +212,8 @@ public class Sitemap {
                         .append(SolrConstants.FULLTEXTAVAILABLE)
                         .append(":true");
                 // logger.trace("Sitemap: pages query: {}", sbPagesQuery.toString()); //NOSONAR Debug
-                qrPages = DataManager.getInstance()
-                        .getSearchIndex()
-                        .search(sbPagesQuery.toString(), 0, SolrSearchIndex.MAX_HITS,
+                qrPages = index
+                        .search(sbPagesQuery.toString(), 0, IndexAccess.MAX_HITS,
                                 Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")), null, null, Arrays.asList(pageFields), null,
                                 null);
                 if (!qrPages.getResults().isEmpty()) {

@@ -52,7 +52,7 @@ import io.goobi.viewer.api.rest.model.statistics.index.PublicationTypeStatistic;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 // Extends AbstractTest because the production code calls ViewerResourceBundle.getTranslation(...),
 // which requires the DataManager configuration to be initialised before resource bundles can load.
@@ -81,7 +81,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationTypes_shouldIssueExactDocstructFacetQueryAndMapFacetValuesToDtos() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         FacetField.Count monograph = new FacetField.Count(field, "Monograph", 50);
@@ -94,7 +94,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
                 eq(Collections.singletonList("DOCSTRCT")), isNull(), isNull()))
                         .thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         List<PublicationTypeStatistic> result = svc.getPublicationTypes(null, null);
 
         assertEquals(2, result.size());
@@ -111,14 +111,14 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationTypes_shouldAppendFilterToSolrQueryWhenNonBlank() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         when(field.getValues()).thenReturn(Collections.emptyList());
         when(resp.getFacetField("DOCSTRCT")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getPublicationTypes(null, "DC:zeitschriften");
 
         // The filter must appear wrapped in MUST so the surrounding query can only narrow, never broaden.
@@ -132,14 +132,14 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationTypes_shouldTreatNullAndEmptyFilterAsSameCacheSlot() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         when(field.getValues()).thenReturn(Collections.emptyList());
         when(resp.getFacetField("DOCSTRCT")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getPublicationTypes(null, null);
         svc.getPublicationTypes(null, "");
 
@@ -153,10 +153,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationTypes_shouldThrowStatisticsUnavailableExceptionOnSolrErrorIfNoCache() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IndexUnreachableException("solr down"));
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
 
         assertThrows(StatisticsUnavailableException.class, () -> svc.getPublicationTypes(null, null));
     }
@@ -167,7 +167,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getImportTrend_shouldReturnOneBucketPerDataPointWithCumulativeCounts() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         long now = System.currentTimeMillis();
@@ -178,7 +178,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
         when(resp.getFacetField("DATECREATED")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         List<ImportTrendBucket> result = svc.getImportTrend(180, 12, null);
 
         assertEquals(12, result.size());
@@ -192,14 +192,14 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getImportTrend_shouldUseSeparateCacheSlotPerFilter() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         when(field.getValues()).thenReturn(Collections.emptyList());
         when(resp.getFacetField("DATECREATED")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getImportTrend(180, 12, "DC:zeitschriften");
         svc.getImportTrend(180, 12, "DC:bilder");
 
@@ -213,10 +213,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getImportTrend_shouldThrowStatisticsUnavailableExceptionOnSolrErrorIfNoCache() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IndexUnreachableException("solr down"));
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
 
         assertThrows(StatisticsUnavailableException.class, () -> svc.getImportTrend(180, 12, null));
     }
@@ -227,7 +227,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getImportSummary_shouldReturnAggregatedPageAndFulltextCounts() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         // Two argThat matchers differentiate the two queries:
         //   pagesQuery: contains "+DOCTYPE:PAGE" but NOT "+FULLTEXTAVAILABLE:true"
         //   fulltextQuery: contains "+FULLTEXTAVAILABLE:true"
@@ -236,7 +236,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
         when(index.getHitCount(argThat(q -> q != null && q.contains("+FULLTEXTAVAILABLE:true"))))
                 .thenReturn(40L);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         ImportSummary summary = svc.getImportSummary(null);
 
         assertEquals(100L, summary.pages());
@@ -249,10 +249,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getImportSummary_shouldApplyFilterToBothPageAndFulltextQueries() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.getHitCount(any())).thenReturn(0L);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getImportSummary("DC:zeitschriften");
 
         // The filter must be appended to both the page-count and the fulltext-count queries — otherwise the fulltext
@@ -270,10 +270,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getImportSummary_shouldThrowStatisticsUnavailableExceptionOnSolrErrorIfNoCache() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.getHitCount(any()))
                 .thenThrow(new IndexUnreachableException("solr down"));
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
 
         assertThrows(StatisticsUnavailableException.class, () -> svc.getImportSummary(null));
     }
@@ -286,7 +286,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationCenturies_shouldBucketYearsIntoCenturiesAndSortChronologicallyAndDropPreModern() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         // Sample years: 1873 + 1899 → century 18 (count 5); 1900 → century 19 (count 1); 2010 → century 20 (count 2);
@@ -301,7 +301,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
         when(resp.getFacetField("SORTNUM_YEAR")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         List<PublicationCenturyStatistic> result = svc.getPublicationCenturies(null);
 
         // Three buckets: 18 (1800–1899), 19 (1900–1999), 20 (2000–2099). BCE and empty are dropped.
@@ -320,14 +320,14 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationCenturies_shouldAppendFilterToSolrQueryWhenNonBlank() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         when(field.getValues()).thenReturn(Collections.emptyList());
         when(resp.getFacetField("SORTNUM_YEAR")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getPublicationCenturies("DC:zeitschriften");
 
         verify(index).search(argThat(q -> q != null && q.contains(" +(DC:zeitschriften)")),
@@ -340,10 +340,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getPublicationCenturies_shouldThrowStatisticsUnavailableExceptionOnSolrErrorIfNoCache() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IndexUnreachableException("solr down"));
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
 
         assertThrows(StatisticsUnavailableException.class, () -> svc.getPublicationCenturies(null));
     }
@@ -355,7 +355,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getLanguages_shouldTranslateLanguageCodesViaResourceBundle() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         // "en" exists in messages_en.properties as en=English; "xyz" has no translation and the bundle echoes the key.
@@ -365,7 +365,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
         when(resp.getFacetField("FACET_LANGUAGE")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         List<LanguageStatistic> result = svc.getLanguages(java.util.Locale.ENGLISH, null);
 
         assertEquals(2, result.size());
@@ -382,14 +382,14 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getLanguages_shouldAppendFilterToSolrQueryWhenNonBlank() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         when(field.getValues()).thenReturn(Collections.emptyList());
         when(resp.getFacetField("FACET_LANGUAGE")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getLanguages(null, "DC:bilder");
 
         verify(index).search(argThat(q -> q != null && q.contains(" +(DC:bilder)")),
@@ -402,10 +402,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getLanguages_shouldThrowStatisticsUnavailableExceptionOnSolrErrorIfNoCache() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IndexUnreachableException("solr down"));
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
 
         assertThrows(StatisticsUnavailableException.class, () -> svc.getLanguages(null, null));
     }
@@ -416,14 +416,14 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getTopCollections_shouldLimitCollectionsToRequestedSize() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         when(field.getValues()).thenReturn(Collections.emptyList());
         when(resp.getFacetField("DC")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         svc.getTopCollections(5, null, null);
 
         // The 9th argument (params) must carry facet.limit=5; without that override SolrSearchIndex's hardcoded
@@ -438,7 +438,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getTopCollections_shouldAppendFilterToSolrQueryWhenNonBlank() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         QueryResponse resp = mock(QueryResponse.class);
         FacetField field = mock(FacetField.class);
         FacetField.Count dc = new FacetField.Count(field, "newspapers", 42);
@@ -446,7 +446,7 @@ class IndexStatisticsServiceTest extends AbstractTest {
         when(resp.getFacetField("DC")).thenReturn(field);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
 
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
         List<CollectionStatistic> result = svc.getTopCollections(10, null, "DC:zeitschriften");
 
         assertEquals(1, result.size());
@@ -461,10 +461,10 @@ class IndexStatisticsServiceTest extends AbstractTest {
      */
     @Test
     void getTopCollections_shouldThrowStatisticsUnavailableExceptionOnSolrErrorIfNoCache() throws Exception {
-        SolrSearchIndex index = mock(SolrSearchIndex.class);
+        IndexAccess index = mock(IndexAccess.class);
         when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IndexUnreachableException("solr down"));
-        IndexStatisticsService svc = new IndexStatisticsService(index);
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
 
         assertThrows(StatisticsUnavailableException.class, () -> svc.getTopCollections(10, null, null));
     }

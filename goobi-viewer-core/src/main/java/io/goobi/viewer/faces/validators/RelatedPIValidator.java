@@ -108,7 +108,7 @@ public class RelatedPIValidator extends PIValidator {
         if (user == null || !user.isCmsAdmin()) {
             return "cms_page_related_pi_forbidden";
         }
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ':' + pi, null);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getFirstDoc(SolrConstants.PI + ':' + pi, null);
         if (doc == null) {
             return "cms_page_related_pi_not_found";
         }

@@ -39,13 +39,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 class StatisticsSummaryBuilderIT extends AbstractSolrEnabledTest {
 
@@ -56,7 +56,7 @@ class StatisticsSummaryBuilderIT extends AbstractSolrEnabledTest {
     @Test
     void loadSummary_shouldFilterResults() throws IndexUnreachableException, PresentationException {
 
-        SolrSearchIndex searchIndex = createSolrRecords();
+        IndexAccess searchIndex = createSolrRecords();
         createSolrStatistics(searchIndex);
         assertNotNull(searchIndex);
 
@@ -69,7 +69,7 @@ class StatisticsSummaryBuilderIT extends AbstractSolrEnabledTest {
 
     }
 
-    private static void createSolrStatistics(SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+    private static void createSolrStatistics(IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
 
         SolrDocumentList docs = new SolrDocumentList();
         docs.add(new SolrDocument(Map.of(
@@ -88,7 +88,7 @@ class StatisticsSummaryBuilderIT extends AbstractSolrEnabledTest {
                 .thenReturn(docs);
     }
 
-    private static SolrSearchIndex createSolrRecords() throws PresentationException, IndexUnreachableException {
+    private static IndexAccess createSolrRecords() throws PresentationException, IndexUnreachableException {
         SolrDocumentList docs = new SolrDocumentList();
         QueryResponse resp = Mockito.mock(QueryResponse.class);
         Mockito.when(resp.getResults()).thenReturn(docs);
@@ -96,7 +96,7 @@ class StatisticsSummaryBuilderIT extends AbstractSolrEnabledTest {
                 Date.from(LocalDate.of(2022, 8, 1).atStartOfDay(ZoneId.systemDefault()).toInstant()), SolrConstants.PI, "PI_01")));
         docs.add(new SolrDocument(Map.of(StatisticsLuceneFields.DATE,
                 Date.from(LocalDate.of(2022, 8, 1).atStartOfDay(ZoneId.systemDefault()).toInstant()), SolrConstants.PI, "PI_04")));
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndex.search(
                 Mockito.eq("+(DC:test) +(ISWORK:true ISANCHOR:true DOCTYPE:GROUP)"),
                 Mockito.anyList())).thenReturn(docs);
@@ -137,7 +137,8 @@ class StatisticsSummaryBuilderIT extends AbstractSolrEnabledTest {
     @Test
     void getFilteredIdentifierList_shouldExtractPiFromFilterCorrectly() throws Exception {
         StatisticsSummaryFilter filter = StatisticsSummaryFilter.forRecord(AbstractSolrEnabledTest.PI_KLEIUNIV);
-        List<String> result = new StatisticsSummaryBuilder(DataManager.getInstance().getSearchIndex()).getFilteredIdentifierList(filter);
+        List<String> result =
+                new StatisticsSummaryBuilder(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)).getFilteredIdentifierList(filter);
         assertNotNull(result);
         assertEquals(1, result.size());
         assertEquals(AbstractSolrEnabledTest.PI_KLEIUNIV, result.get(0));

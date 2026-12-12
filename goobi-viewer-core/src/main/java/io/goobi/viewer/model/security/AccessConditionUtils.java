@@ -69,8 +69,9 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -460,9 +461,8 @@ public final class AccessConditionUtils {
         // logger.trace("query: {}", query); //NOSONAR Sonar considers this log msg a security issue, so leave it commented out when not needed
         try {
             List<String> fields = Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.DOCTYPE);
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, "*".equals(fileName) ? SolrSearchIndex.MAX_HITS : 2, null, fields);
+            SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(query, "*".equals(fileName) ? IndexAccess.MAX_HITS : 2, null, fields);
             if (results == null) {
                 return Collections.emptyMap();
             }
@@ -470,8 +470,7 @@ public final class AccessConditionUtils {
                 //if thumbnail request, get hits for record THUMBNAIL
                 if (requiredPrivileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)) {
                     query = generateThumbnailAccessCheckQuery(identifier, fileName);
-                    results = DataManager.getInstance()
-                            .getSearchIndex()
+                    results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                             .search(query, 1, null, fields);
                 }
                 if (results.isEmpty()) {
@@ -636,9 +635,8 @@ public final class AccessConditionUtils {
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            SolrDocumentList pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, SolrSearchIndex.MAX_HITS, null,
+            SolrDocumentList pageDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(query, IndexAccess.MAX_HITS, null,
                             Arrays.asList(SolrConstants.ORDER, SolrConstants.ACCESSCONDITION));
             if (pageDocs == null || pageDocs.isEmpty()) {
                 return PagePermissions.EMPTY;
@@ -743,9 +741,8 @@ public final class AccessConditionUtils {
         String permissionQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            SolrDocumentList docs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, SolrSearchIndex.MAX_HITS, null,
+            SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(query, IndexAccess.MAX_HITS, null,
                             Arrays.asList(filenameField, SolrConstants.ACCESSCONDITION,
                                     SolrConstants.ORDER));
             if (docs == null || docs.isEmpty()) {
@@ -910,17 +907,15 @@ public final class AccessConditionUtils {
         StructurePagePermissions ret;
         String pageQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            SolrDocumentList pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(pageQuery, SolrSearchIndex.MAX_HITS, null,
+            SolrDocumentList pageDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(pageQuery, IndexAccess.MAX_HITS, null,
                             Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ACCESSCONDITION, SolrConstants.ORDER));
             if (pageDocs == null || pageDocs.isEmpty()) {
                 ret = new StructurePagePermissions(new HashSet<>(), new HashSet<>());
             } else {
-                SolrDocumentList docstructDocs = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocumentList docstructDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT,
-                                SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.IDDOC, SolrConstants.IDDOC_PARENT, SolrConstants.LOGID));
+                                IndexAccess.MAX_HITS, null, Arrays.asList(SolrConstants.IDDOC, SolrConstants.IDDOC_PARENT, SolrConstants.LOGID));
 
                 // Evaluate each distinct combination of access conditions only once
                 List<LicenseType> licenseTypes = DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes();
@@ -938,10 +933,9 @@ public final class AccessConditionUtils {
                 // Areas only matter if they lie on a denied page, so only load them in that case
                 List<SolrDocument> shapeDocs = Collections.emptyList();
                 if (grantedMap.containsValue(false)) {
-                    shapeDocs = DataManager.getInstance()
-                            .getSearchIndex()
+                    shapeDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                             .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.METADATA + " +"
-                                    + SolrConstants.METADATATYPE + ":" + MetadataGroupType.SHAPE, SolrSearchIndex.MAX_HITS, null,
+                                    + SolrConstants.METADATATYPE + ":" + MetadataGroupType.SHAPE, IndexAccess.MAX_HITS, null,
                                     Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ORDER));
                 }
                 Set<String> knownLogIds = new HashSet<>();
@@ -1104,8 +1098,7 @@ public final class AccessConditionUtils {
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);
 
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                     .search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
             if (results != null && !results.isEmpty()) {
                 Collection<Object> acValues = results.getFirst().getFieldValues(SolrConstants.ACCESSCONDITION);
@@ -1178,8 +1171,7 @@ public final class AccessConditionUtils {
         // Fetch two rows so that an ambiguous LOGID can be detected
         int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
         try {
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                     .search(query, rows, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
             if (results == null || results.isEmpty()) {
                 throw new RecordNotFoundException(identifier);
@@ -1426,9 +1418,8 @@ public final class AccessConditionUtils {
             String fetchQuery = buildTermsPermissionQuery(chunk);
             try {
                 logger.trace(fetchQuery); //NOSONAR Debug
-                SolrDocumentList results = DataManager.getInstance()
-                        .getSearchIndex()
-                        .search(fetchQuery, SolrSearchIndex.MAX_HITS, null,
+                SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                        .search(fetchQuery, IndexAccess.MAX_HITS, null,
                                 Arrays.asList(SolrConstants.LOGID, SolrConstants.ACCESSCONDITION, SolrConstants.PI_TOPSTRUCT));
                 if (results == null) {
                     continue;
@@ -1543,8 +1534,7 @@ public final class AccessConditionUtils {
             try {
                 Set<String> requiredAccessConditions = new HashSet<>();
                 String query = "+" + SolrConstants.PI + ":" + identifier;
-                SolrDocumentList results = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .search(query, 1, null, Arrays.asList(SolrConstants.ACCESSCONDITION));
                 if (results != null) {
                     for (SolrDocument doc : results) {
@@ -1606,8 +1596,7 @@ public final class AccessConditionUtils {
                 .toString();
         try {
             Set<String> requiredAccessConditions = new HashSet<>();
-            SolrDocumentList hits = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList hits = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                     .search(query, 1, null, Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.PI_TOPSTRUCT));
             for (SolrDocument doc : hits) {
                 Collection<Object> fieldsAccessConddition = doc.getFieldValues(SolrConstants.ACCESSCONDITION);
@@ -2257,7 +2246,7 @@ public final class AccessConditionUtils {
                         .append(')');
                 logger.trace("License relevance query: {}", //NOSONAR Debug
                         StringTools.stripPatternBreakingChars(StringTools.stripPatternBreakingChars(sbQuery.toString()))); //NOSONAR Debug
-                if (DataManager.getInstance().getSearchIndex().getHitCount(sbQuery.toString()) == 0) {
+                if (IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION).getHitCount(sbQuery.toString()) == 0) {
                     // logger.trace("LicenseType '{}' does not apply to resource described by '{}' due to the moving wall condition.", //NOSONAR Debug
                     // licenseType.getName(), StringTools.stripPatternBreakingChars(query)); //NOSONAR Debug
                     if (licenseType.isMovingWall()) {
@@ -2299,8 +2288,7 @@ public final class AccessConditionUtils {
             return 0;
         }
 
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                 .getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + '"',
                         Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.ACCESSCONDITION_PDF_PERCENTAGE_QUOTA));
         if (doc == null) {

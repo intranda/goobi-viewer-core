@@ -48,6 +48,8 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 public final class WebArchiveReader {
 
@@ -75,8 +77,7 @@ public final class WebArchiveReader {
         // Catch only the checked exceptions the query/file-read pipeline declares; a missing FILENAME field is guarded
         // explicitly below rather than swallowed as a blanket RuntimeException.
         try {
-            var docs = DataManager.getInstance()
-                    .getSearchIndex()
+            var docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getDocs("+PI_TOPSTRUCT:%s +DOCTYPE:PAGE +MIMETYPE:application/warc".formatted(pi),
                             Collections.emptyList());
             if (docs != null && !docs.isEmpty()) {
@@ -115,8 +116,7 @@ public final class WebArchiveReader {
      * @return the resolved seed URL, or {@code ""} if no matching document or usable identifier is found
      */
     private static String findExternalSeedUrl(String pi) throws IndexUnreachableException, PresentationException {
-        var docs = DataManager.getInstance()
-                .getSearchIndex()
+        var docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getDocs("+PI:%s +MD_WEBARCHIVE_IDENTIFIER:*".formatted(pi), Collections.emptyList());
         if (docs == null || docs.isEmpty()) {
             return "";

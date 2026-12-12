@@ -31,10 +31,11 @@ import jakarta.faces.validator.ValidatorException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.common.SolrDocument;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Syntax validator for passwords addresses.
@@ -74,7 +75,7 @@ public class PIInSolrValidator implements Validator<String> {
             if (!PIValidator.validatePi(pi)) {
                 return false;
             }
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getDocumentByPI(pi);
             return doc != null;
         }
 

@@ -40,6 +40,8 @@ import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.ILicensee;
 import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -98,8 +100,7 @@ public abstract class AbstractLicensee implements ILicensee {
                     } else if (StringUtils.isNotEmpty(pi)) {
                         // If PI and Solr condition subquery are present, check via Solr
                         String query = SolrConstants.PI + ":" + pi + " AND (" + license.getConditions() + ")";
-                        if (DataManager.getInstance()
-                                .getSearchIndex()
+                        if (IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                                 .getFirstDoc(query, Collections.singletonList(SolrConstants.IDDOC)) != null) {
                             logger.trace("Permission found (query: {})", query);
                             return AccessPermission.granted()

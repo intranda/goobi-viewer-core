@@ -41,7 +41,8 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.ws.rs.WebApplicationException;
 
 /**
@@ -56,21 +57,22 @@ public class StatisticsSummaryBuilder {
     /**
      * The SOLR interface from which to query the usage statistics.
      */
-    private final SolrSearchIndex searchIndex;
+    private final IndexAccess searchIndex;
 
     /**
      * Constructor using instances from {@link DataManager}.
      */
     public StatisticsSummaryBuilder() {
-        this(DataManager.getInstance().getSearchIndex());
+        // Usage statistics documents carry no access condition; callers are token-authorized statistics clients
+        this(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION));
     }
 
     /**
      * Default constructor.
      * 
-     * @param searchIndex the {@link SolrSearchIndex} to set
+     * @param searchIndex the {@link IndexAccess} to set
      */
-    public StatisticsSummaryBuilder(SolrSearchIndex searchIndex) {
+    public StatisticsSummaryBuilder(IndexAccess searchIndex) {
         this.searchIndex = searchIndex;
     }
 

@@ -58,6 +58,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -82,7 +84,7 @@ public final class DataFileTools {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public static String getDataRepositoryPathForRecord(String pi) throws PresentationException, IndexUnreachableException {
-        String dataRepositoryPath = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepositoryPath = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return getDataRepositoryPath(dataRepositoryPath);
     }
 
@@ -200,7 +202,7 @@ public final class DataFileTools {
             throw new IllegalArgumentException("dataFolderNames may not be null");
         }
 
-        String dataRepositoryName = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepositoryName = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
 
         Map<String, Path> ret = HashMap.newHashMap(dataFolderNames.length);
         for (String dataFolderName : dataFolderNames) {
@@ -226,7 +228,7 @@ public final class DataFileTools {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return getDataFolder(pi, dataFolderName, dataRepository);
     }
 
@@ -297,7 +299,7 @@ public final class DataFileTools {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        String dataRepositoryName = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepositoryName = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         String dataRepositoryPath = getDataRepositoryPath(dataRepositoryName);
 
         return Paths.get(dataRepositoryPath, relativeFilePath);
@@ -320,7 +322,7 @@ public final class DataFileTools {
      */
     public static String getSourceFilePath(String fileName, String format) throws PresentationException, IndexUnreachableException {
         String pi = FilenameUtils.getBaseName(fileName);
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return getSourceFilePath(fileName, dataRepository, format);
     }
 
@@ -438,7 +440,7 @@ public final class DataFileTools {
             return null;
         }
 
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return Paths.get(getDataRepositoryPath(dataRepository), relativeFilePath);
     }
 
@@ -719,7 +721,7 @@ public final class DataFileTools {
                 .isGranted()) {
             throw new AccessDeniedException("Access to MEI file for '" + pi + "' not allowed");
         }
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (solrDoc == null) {
             throw new RecordNotFoundException("Record not found: " + pi);
         }
@@ -751,7 +753,7 @@ public final class DataFileTools {
 
     public static Dataset getDataset(String pi) throws PresentationException, IndexUnreachableException, RecordNotFoundException, IOException {
 
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(SolrConstants.PI + ":" + pi, null);
         if (doc == null) {
             throw new RecordNotFoundException(pi);
         }

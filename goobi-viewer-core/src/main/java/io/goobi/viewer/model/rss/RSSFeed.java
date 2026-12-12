@@ -73,6 +73,7 @@ import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -192,8 +193,8 @@ public final class RSSFeed {
 
         String sortOrder = sortDescending ? "desc" : "asc";
         logger.trace("RSS query: {}", StringTools.stripPatternBreakingChars(query)); //NOSONAR Output is cleaned up prior to logging
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
+        IndexAccess index = IndexAccess.filtered();
+        SolrDocumentList docs = index
                 .search(query, 0, limitItems(maxItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
                         getFieldsWithTranslation(locale), filterQueries, null)
@@ -216,8 +217,7 @@ public final class RSSFeed {
             SolrDocument ownerDoc = null;
             if (child || page) {
                 // Find top level docstruct to extract metadata such as DATECREATED
-                List<SolrDocument> topDocs = DataManager.getInstance()
-                        .getSearchIndex()
+                List<SolrDocument> topDocs = index
                         .search(new StringBuilder(SolrConstants.PI).append(':').append(doc.getFieldValue(SolrConstants.PI_TOPSTRUCT)).toString(), 0,
                                 1, null, null, Arrays.asList(FIELDS))
                         .getResults();
@@ -226,7 +226,7 @@ public final class RSSFeed {
                 }
                 if (page) {
                     // Find page owner docstruct to extract its metadata
-                    ownerDoc = findOwnerDoc(doc);
+                    ownerDoc = findOwnerDoc(index, doc);
                 }
             }
 
@@ -280,8 +280,7 @@ public final class RSSFeed {
                         // For a volume, prepend the anchor (book series) label. Resolve the anchor by its stable
                         // PI (the anchor's IDDOC may have changed since this volume was indexed).
                         // TODO This query is executed O(size of feed) times.
-                        SolrDocumentList hits = DataManager.getInstance()
-                                .getSearchIndex()
+                        SolrDocumentList hits = index
                                 .search(new StringBuilder(SolrConstants.PI).append(":\"").append(value).append('"').toString(), 1, null,
                                         Collections.singletonList(SolrConstants.LABEL));
                         if (hits != null && hits.getNumFound() > 0) {
@@ -433,17 +432,18 @@ public final class RSSFeed {
     /**
      * Loads the structure element document that owns the given page document.
      *
+     * @param index index access of the feed
      * @param pageDoc page document
      * @return Owner structure element document; null if the page has no owner or the owner was not found
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
-    private static SolrDocument findOwnerDoc(SolrDocument pageDoc) throws PresentationException, IndexUnreachableException {
+    private static SolrDocument findOwnerDoc(IndexAccess index, SolrDocument pageDoc) throws PresentationException, IndexUnreachableException {
         String query = buildOwnerQuery(pageDoc);
         if (query == null) {
             return null;
         }
-        List<SolrDocument> ownerDocs = DataManager.getInstance().getSearchIndex().search(query, 0, 1, null, null, Arrays.asList(FIELDS)).getResults();
+        List<SolrDocument> ownerDocs = index.search(query, 0, 1, null, null, Arrays.asList(FIELDS)).getResults();
         return ownerDocs.isEmpty() ? null : ownerDocs.get(0);
     }
 
@@ -535,8 +535,8 @@ public final class RSSFeed {
 
         String sortOrder = sortDescending ? "desc" : "asc";
 
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
+        IndexAccess index = IndexAccess.filtered();
+        SolrDocumentList docs = index
                 .search(query, 0, limitItems(rssFeedItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
                         getFieldsWithTranslation(locale), filterQueries, null)
@@ -557,8 +557,7 @@ public final class RSSFeed {
             SolrDocument ownerDoc = null;
             if (child || page) {
                 // Find top level docstruct to extract metadata such as DATECREATED
-                List<SolrDocument> topDocs = DataManager.getInstance()
-                        .getSearchIndex()
+                List<SolrDocument> topDocs = index
                         .search(new StringBuilder(SolrConstants.PI).append(':').append(doc.getFieldValue(SolrConstants.PI_TOPSTRUCT)).toString(), 0,
                                 1, null, null, Arrays.asList(FIELDS))
                         .getResults();
@@ -567,7 +566,7 @@ public final class RSSFeed {
                 }
                 if (page) {
                     // Find page owner docstruct to extract its metadata
-                    ownerDoc = findOwnerDoc(doc);
+                    ownerDoc = findOwnerDoc(index, doc);
                 }
             }
 
@@ -619,8 +618,7 @@ public final class RSSFeed {
                             // For a volume, prepend the anchor (book series) label. Resolve the anchor by its stable
                             // PI (the anchor's IDDOC may have changed since this volume was indexed).
                             // TODO This query is executed O(size of feed) times.
-                            SolrDocumentList hits = DataManager.getInstance()
-                                    .getSearchIndex()
+                            SolrDocumentList hits = index
                                     .search(new StringBuilder(SolrConstants.PI).append(":\"").append(value).append('"').toString(), 1, null,
                                             Collections.singletonList(SolrConstants.LABEL));
                             if (hits != null && hits.getNumFound() > 0) {
@@ -769,7 +767,7 @@ public final class RSSFeed {
     public static Channel createRssResponse(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending) throws ContentLibException {
         try {
-            String q = createQuery(query, null, subtheme, servletRequest, false);
+            String q = createQuery(query, null, subtheme, false);
             if (StringUtils.isNotBlank(q)) {
                 q = SearchHelper.buildFinalQuery(q, false, servletRequest, SearchAggregationType.NO_AGGREGATION);
             }
@@ -864,7 +862,7 @@ public final class RSSFeed {
     public static SyndFeed createRssFeed(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
-        String q = createQuery(query, null, subtheme, servletRequest, false);
+        String q = createQuery(query, null, subtheme, false);
         if (StringUtils.isNotBlank(q)) {
             q = SearchHelper.buildFinalQuery(q, false, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         }
@@ -888,13 +886,12 @@ public final class RSSFeed {
      * @param query optional caller-supplied Solr query; if blank a default query is built
      * @param bookshelfId ID of the bookmark list for a bookshelf RSS feed, or null
      * @param partnerId subtheme/partner identifier used to restrict results
-     * @param servletRequest HTTP servlet request for building access suffixes
-     * @param addSuffixes true to append access condition suffixes to the query
+     * @param addSuffixes true to append the static query and collection blacklist suffixes to the query
      * @return Generated Solr query
      * @throws PresentationException
      * @throws DAOException
      */
-    private static String createQuery(final String query, Long bookshelfId, String partnerId, HttpServletRequest servletRequest, boolean addSuffixes)
+    private static String createQuery(final String query, Long bookshelfId, String partnerId, boolean addSuffixes)
             throws PresentationException, DAOException {
         // Build query, if none given
         String q = query;
@@ -927,7 +924,7 @@ public final class RSSFeed {
 
         if (addSuffixes) {
             sbQuery.append(
-                    SearchHelper.getAllSuffixes(servletRequest, true, true));
+                    SearchHelper.getScopeSuffixes(false, true, true));
         }
 
         return sbQuery.toString();

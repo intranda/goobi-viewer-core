@@ -53,6 +53,8 @@ import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.modules.interfaces.IndexAugmenter;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Utility class for Solr indexer interactions (indexing, deleting, etc.).
@@ -175,8 +177,7 @@ public final class IndexerTools {
         String dataRepository = null;
         String recordType = null;
         try {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
                     .getFirstDoc(SolrConstants.PI + ":" + pi,
                             Arrays.asList(SolrConstants.DATAREPOSITORY, SolrConstants.SOURCEDOCFORMAT));
             if (doc == null) {
@@ -309,7 +310,7 @@ public final class IndexerTools {
             throw new IllegalArgumentException("Illegal page number: " + page);
         }
 
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).findDataRepositoryName(pi);
 
         String query = new StringBuilder().append('+')
                 .append(SolrConstants.PI_TOPSTRUCT)
@@ -324,8 +325,7 @@ public final class IndexerTools {
                 .append(':')
                 .append(DocType.PAGE.name())
                 .toString();
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
                 .getFirstDoc(query,
                         Arrays.asList(SolrConstants.FILENAME_ALTO, SolrConstants.FILENAME_FULLTEXT, SolrConstants.UGCTERMS));
 

@@ -709,7 +709,8 @@ class BrowseElementIT extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertNull(be.getAccessDeniedThumbnailUrl(Locale.ENGLISH));
         // contains, not startsWith: for image files the access check query is wrapped in "(...) OR (group thumbnail clause)"
         Mockito.verify(spy, Mockito.never())
-                .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
+                .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any(),
+                            Mockito.anyList());
     }
 
     /**
@@ -729,7 +730,8 @@ class BrowseElementIT extends AbstractDatabaseAndSolrEnabledTest {
             Assertions.assertNotNull(be.getAccessPermissionThumbnail());
             // contains, not startsWith: for image files the access check query is wrapped in "(...) OR (group thumbnail clause)"
             Mockito.verify(spy, Mockito.atLeastOnce())
-                    .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any());
+                    .search(Mockito.contains("+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_KLEIUNIV), Mockito.eq(2), Mockito.any(), Mockito.any(),
+                            Mockito.anyList());
         } finally {
             // Reload the unmodified license types from the database
             licenseTypeCache.invalidate();

@@ -77,7 +77,8 @@ class RecordPagesResourceIT extends AbstractRestApiTest {
         // Must match the query of AccessConditionUtils.checkAccessPermissionByIdentifierAndPageOrder(String, Integer, ...)
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + PI_ANNOTATIONS + " +" + SolrConstants.ORDER + ":" + PAGENO_ANNOTATIONS + " +"
                 + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
-        Mockito.when(mockedIndex.search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION))).thenReturn(solrDocs);
+        Mockito.when(mockedIndex.search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION), Collections.emptyList()))
+                .thenReturn(solrDocs);
 
         DataManager.getInstance().injectSearchIndex(mockedIndex);
     }

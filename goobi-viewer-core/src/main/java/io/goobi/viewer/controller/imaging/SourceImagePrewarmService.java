@@ -49,6 +49,8 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Asynchronously triggers the ContentServer's source-image cache for the page the user just navigated to, so the OpenSeadragon tile burst that
@@ -216,10 +218,8 @@ public final class SourceImagePrewarmService {
         String query = SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " AND " + SolrConstants.DOCTYPE + ":" + DocType.PAGE
                 + " AND " + SolrConstants.ORDER + ":" + pageOrder;
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
-                .getFirstDoc(query,
-                        Collections.singletonList(SolrConstants.FILENAME));
+        SolrDocument doc =
+                IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).getFirstDoc(query, Collections.singletonList(SolrConstants.FILENAME));
         if (doc == null) {
             return null;
         }
