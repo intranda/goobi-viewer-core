@@ -394,6 +394,7 @@ public class IIIFSearchBuilder {
      * @return The searchTerm list
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should treat query syntax in the words of annotation suggestions as values
      */
     public AutoSuggestResult buildAutoSuggest() throws PresentationException, IndexUnreachableException {
 
@@ -611,13 +612,13 @@ public class IIIFSearchBuilder {
     private SearchTermList autoSuggestAnnotations(String query, String pi, HttpServletRequest request) {
 
         StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
+        queryBuilder.append(" +").append(QueryInput.term(SolrConstants.PI_TOPSTRUCT, pi));
         queryBuilder.append(" +DOCTYPE:UGC");
-        queryBuilder.append(" +UGCTERMS:").append(query).append("*");
+        queryBuilder.append(" +").append(wordsClause(SolrConstants.UGCTERMS, query, "*"));
 
         SearchTermList terms = new SearchTermList();
         try {
-            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(query, request);
+            List<SolrDocument> docList = new OpenAnnotationBuilder(urls).getAnnotationDocuments(queryBuilder.toString(), request);
             for (SolrDocument doc : docList) {
                 terms.addAll(converter.getSearchTerms(AbstractSearchParser.getAutoSuggestRegex(query), doc,
                         Collections.singletonList(SolrConstants.UGCTERMS), getMotivation()));

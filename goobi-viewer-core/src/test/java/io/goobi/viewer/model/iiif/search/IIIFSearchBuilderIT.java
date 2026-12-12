@@ -35,6 +35,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import de.intranda.api.annotation.wa.Motivation;
+import de.intranda.api.iiif.search.AutoSuggestResult;
 import de.intranda.api.iiif.search.SearchResult;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
@@ -127,5 +128,20 @@ class IIIFSearchBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
         } finally {
             configuration.overrideValue(METADATA_FIELDS, originalFields);
         }
+    }
+
+    /**
+     * @see IIIFSearchBuilder#buildAutoSuggest()
+     * @verifies treat query syntax in the words of annotation suggestions as values
+     */
+    @Test
+    void buildAutoSuggest_shouldTreatQuerySyntaxInTheWordsOfAnnotationSuggestionsAsValues() throws Exception {
+        // Sent as a query of its own, the words would make the index read a nested query field
+        String probe = "_query_:Siegel";
+        AutoSuggestResult result = Assertions.assertDoesNotThrow(
+                () -> new IIIFSearchBuilder(urls, probe, IndexTestRecords.OPEN_WORK_RESTRICTED_CHAPTER, null).setMotivation(Motivation.DESCRIBING)
+                        .buildAutoSuggest());
+        Assertions.assertTrue(result.getTerms().stream().noneMatch(term -> String.valueOf(term.getMatch()).contains("Siegel")),
+                String.valueOf(result.getTerms()));
     }
 }
