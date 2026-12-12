@@ -75,6 +75,9 @@ public class SearchQueryItem implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(SearchQueryItem.class);
 
+    /** Date in the yyyyMMdd form of the CALENDAR_DAY field. */
+    private static final String SOLR_DATE_REGEX = "\\d{8}";
+
     private SearchBean searchBean;
     private final String template;
     /** Optional label message key, if different from field. */
@@ -607,7 +610,9 @@ public class SearchQueryItem implements Serializable {
      * @should emit single day match when datepicker value2 is blank
      * @should normalize CALENDAR_DAY range boundary values to yyyyMMdd
      * @should build CALENDAR_DAY range when both values are set even without datepicker config
-     * @should emit nested IDDOC join so page fulltext hits honor the CALENDAR_DAY range
+     * @should emit the calendar day condition without local parameters
+     * @should produce no date condition for a bound that is not a date
+     * @should return empty string if no line produces a condition
      */
     public String generateQuery(Set<String> searchTerms, boolean aggregateHits, boolean allowFuzzySearch) {
         StringBuilder sbItem = new StringBuilder();
@@ -667,6 +672,22 @@ public class SearchQueryItem implements Serializable {
                 phrase = true;
             }
 
+            // Datepicker / YEARMONTHDAY: convert locale-dependent dates to yyyyMMdd and build
+            // a range or single-day query. Triggered when the field is configured as a datepicker
+            // OR when the queried field is CALENDAR_DAY directly (e.g. searchInRecord(piField, piValue,
+            // date1, date2), where the queryItem is built programmatically and may not have the
+            // datepicker/range flags set in the field config — without this, value2 would be silently
+            // dropped and only the start date would reach Solr.
+            String dateClause = null;
+            if ((isDatepicker() || SolrConstants.CALENDAR_DAY.equals(field))
+                    && !line.getValues().isEmpty() && StringUtils.isNotBlank(line.getValues().get(0))) {
+                dateClause = buildDateClause(line);
+                if (dateClause == null) {
+                    // A bound that is not a date produces no date condition
+                    continue;
+                }
+            }
+
             if (count > 0) {
                 sbItem.append(' ');
             }
@@ -682,49 +703,10 @@ public class SearchQueryItem implements Serializable {
             }
             sbItem.append('(');
 
-            // Datepicker / YEARMONTHDAY: convert locale-dependent dates to yyyyMMdd and build
-            // a range or single-day query. Triggered when the field is configured as a datepicker
-            // OR when the queried field is CALENDAR_DAY directly (e.g. searchInRecord(piField, piValue,
-            // date1, date2), where the queryItem is built programmatically and may not have the
-            // datepicker/range flags set in the field config — without this, value2 would be silently
-            // dropped and only the start date would reach Solr.
-            if ((isDatepicker() || SolrConstants.CALENDAR_DAY.equals(field))
-                    && !line.getValues().isEmpty() && StringUtils.isNotBlank(line.getValues().get(0))) {
-                String val1 = convertDatepickerValueToSolrDate(line.getValues().get(0).trim());
-                String dateClause;
-                if (line.getValues().size() > 1 && StringUtils.isNotBlank(line.getValues().get(1))) {
-                    String val2 = convertDatepickerValueToSolrDate(line.getValues().get(1).trim());
-                    logger.debug("generateQuery: CALENDAR_DAY range branch, val1={}, val2={} (field={}, isDatepicker={})",
-                            val1, val2, field, isDatepicker());
-                    dateClause = SolrConstants.CALENDAR_DAY + ":[" + val1 + " TO " + val2 + ']';
-                } else {
-                    logger.debug("generateQuery: CALENDAR_DAY single-day branch, val1={} (field={}, isDatepicker={})",
-                            val1, field, isDatepicker());
-                    dateClause = SolrConstants.CALENDAR_DAY + ':' + val1;
-                }
-                // YEARMONTHDAY is only indexed on the docstruct that actually carries a date
-                // metadata (typically an Issue/volume level doc), never on PAGE docs. Without
-                // help, an inner query like +(FULLTEXT:vaduz) +(YEARMONTHDAY:[...]) can never
-                // match a page — pages have FULLTEXT but no YEARMONTHDAY, so newspaper-style
-                // "word + date range" searches would silently drop every page hit.
-                //
-                // The nested Solr join below makes page docs eligible by linking them to their
-                // parent issue via IDDOC / IDDOC_OWNER: {!join from=IDDOC to=IDDOC_OWNER}
-                // finds the issue docs whose YEARMONTHDAY is in range, grabs each issue IDDOC,
-                // then matches any doc whose IDDOC_OWNER points at that IDDOC — those are the
-                // pages of the matching issues. Combining the two with OR keeps the direct
-                // issue match (so metadata sub-hits at the docstruct level still appear) and
-                // adds the page-level fulltext matches on top. Calendar widget / REST queries
-                // bypass generateQuery() and keep hitting the raw YEARMONTHDAY field, so the
-                // calendar heatmap counts stay on issue level.
-                sbItem.append(dateClause)
-                        .append(" _query_:\"{!join from=")
-                        .append(SolrConstants.IDDOC)
-                        .append(" to=")
-                        .append(SolrConstants.IDDOC_OWNER)
-                        .append('}')
-                        .append(dateClause)
-                        .append('"');
+            if (dateClause != null) {
+                // The join to the pages of the matching issues is added by SearchHelper.buildFinalQuery when the query is executed,
+                // so that search links carry no local parameters
+                sbItem.append(dateClause);
             }
             // Phrase search operator: just the whole value in quotation marks
             else if (phrase || isDisplaySelectItems()) {
@@ -939,6 +921,9 @@ public class SearchQueryItem implements Serializable {
             count++;
         }
 
+        if (count == 0) {
+            return "";
+        }
         if (lines.size() > 1) {
             sbItem.append(')');
         }
@@ -958,6 +943,34 @@ public class SearchQueryItem implements Serializable {
     
     public void setPreselectValue(String preselectValue) {
         this.preselectValue = preselectValue;
+    }
+
+    /**
+     * Builds the CALENDAR_DAY condition for the values of the given line.
+     *
+     * @param line line whose first value is the start date and whose optional second value is the end date
+     * @return range or single-day condition; null if a bound is neither yyyyMMdd (after conversion) nor an open bound
+     */
+    private String buildDateClause(SearchQueryItemLine line) {
+        String val1 = convertDatepickerValueToSolrDate(line.getValues().get(0).trim());
+        if (line.getValues().size() > 1 && StringUtils.isNotBlank(line.getValues().get(1))) {
+            String val2 = convertDatepickerValueToSolrDate(line.getValues().get(1).trim());
+            logger.debug("generateQuery: CALENDAR_DAY range branch, val1={}, val2={} (field={}, isDatepicker={})",
+                    val1, val2, field, isDatepicker());
+            if (!isDateBound(val1) || !isDateBound(val2)) {
+                return null;
+            }
+            return SolrConstants.CALENDAR_DAY + ":[" + val1 + " TO " + val2 + ']';
+        }
+        logger.debug("generateQuery: CALENDAR_DAY single-day branch, val1={} (field={}, isDatepicker={})", val1, field, isDatepicker());
+        if (!val1.matches(SOLR_DATE_REGEX)) {
+            return null;
+        }
+        return SolrConstants.CALENDAR_DAY + ':' + val1;
+    }
+
+    private static boolean isDateBound(String value) {
+        return value.matches(SOLR_DATE_REGEX) || "*".equals(value);
     }
 
     /**

@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.xssf.streaming.SXSSFRow;
 import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
@@ -71,6 +72,7 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
@@ -78,6 +80,9 @@ import io.goobi.viewer.solr.characterization.IndexTestRecords;
 import jakarta.servlet.http.HttpServletRequest;
 
 class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
+
+    private static final String DATE_RANGE = SolrConstants.CALENDAR_DAY + ":[19010301 TO 19010304]";
+    private static final String DAY = SolrConstants.CALENDAR_DAY + ":19010301";
 
     @BeforeAll
     public static void setUpClass() throws Exception {
@@ -1993,6 +1998,208 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldNotAddAccessConditionWithoutAggregation() {
         Assertions.assertEquals("+(_query_:\"+(DEFAULT:*)\") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(IndexAccess.anonymous(), "DEFAULT:*", true, SearchAggregationType.NO_AGGREGATION));
+    }
+
+    /**
+     * @see SearchHelper#buildFinalQuery(IndexAccess, String, boolean, SearchAggregationType)
+     * @verifies remove join prefixes nested into each other without aggregation
+     */
+    @Test
+    void buildFinalQuery_shouldRemoveJoinPrefixesNestedIntoEachOtherWithoutAggregation() {
+        String nested = "{!join from=PI_TOPSTRUCT to=PI{!join from=PI_TOPSTRUCT to=PI}}DEFAULT:*";
+        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                SearchHelper.buildFinalQuery(IndexAccess.anonymous(), nested, false, SearchAggregationType.NO_AGGREGATION));
+    }
+
+    /**
+     * @see SearchHelper#buildFinalQuery(IndexAccess, String, boolean, SearchAggregationType)
+     * @verifies add date item joins with access condition
+     */
+    @Test
+    void buildFinalQuery_shouldAddDateItemJoinsWithAccessCondition() {
+        IndexAccess index = IndexAccess.anonymous();
+        String join = index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, DATE_RANGE);
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(+(" + DATE_RANGE + " " + join + "))" + index.accessFilterQuery()
+                + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
+        // Legacy form is rewritten first, so the result is the same
+        Assertions.assertEquals(SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT),
+                SearchHelper.buildFinalQuery(index, "+" + legacyDateItem(DATE_RANGE), true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
+    }
+
+    /**
+     * @see SearchHelper#addOwnerJoinsToDateItems(String, IndexAccess, boolean)
+     * @verifies add join with access condition to date item
+     */
+    @Test
+    void addOwnerJoinsToDateItems_shouldAddJoinWithAccessConditionToDateItem() {
+        IndexAccess index = IndexAccess.anonymous();
+        Assertions.assertFalse(index.accessFilterQuery().isEmpty());
+        Assertions.assertEquals("+(FULLTEXT:x) +(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}+(" + DATE_RANGE + ")"
+                + IndexAccess.escapeForNestedQuery(index.accessFilterQuery()) + "\")",
+                SearchHelper.addOwnerJoinsToDateItems("+(FULLTEXT:x) +(" + DATE_RANGE + ")", index, false));
+    }
+
+    /**
+     * @see SearchHelper#addOwnerJoinsToDateItems(String, IndexAccess, boolean)
+     * @verifies add join to single day date item
+     */
+    @Test
+    void addOwnerJoinsToDateItems_shouldAddJoinToSingleDayDateItem() {
+        Assertions.assertEquals("-(" + DAY + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}+(" + DAY + ")\")",
+                SearchHelper.addOwnerJoinsToDateItems("-(" + DAY + ")", IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION),
+                        false));
+    }
+
+    /**
+     * @see SearchHelper#addOwnerJoinsToDateItems(String, IndexAccess, boolean)
+     * @verifies escape join inside nested query string
+     */
+    @Test
+    void addOwnerJoinsToDateItems_shouldEscapeJoinInsideNestedQueryString() {
+        IndexAccess index = IndexAccess.anonymous();
+        String join = index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, DATE_RANGE);
+        Assertions.assertEquals("+(" + DATE_RANGE + " " + join.replace("\\", "\\\\").replace("\"", "\\\"") + ")",
+                SearchHelper.addOwnerJoinsToDateItems("+(" + DATE_RANGE + ")", index, true));
+    }
+
+    /**
+     * @see SearchHelper#addOwnerJoinsToDateItems(String, IndexAccess, boolean)
+     * @verifies not expand date item twice
+     */
+    @Test
+    void addOwnerJoinsToDateItems_shouldNotExpandDateItemTwice() {
+        IndexAccess index = IndexAccess.anonymous();
+        for (boolean embedded : new boolean[] { false, true }) {
+            String once = SearchHelper.addOwnerJoinsToDateItems("+(" + DATE_RANGE + ")", index, embedded);
+            Assertions.assertEquals(once, SearchHelper.addOwnerJoinsToDateItems(once, index, embedded));
+        }
+    }
+
+    /**
+     * @see SearchHelper#addOwnerJoinsToDateItems(String, IndexAccess, boolean)
+     * @verifies leave other date conditions unchanged
+     */
+    @Test
+    void addOwnerJoinsToDateItems_shouldLeaveOtherDateConditionsUnchanged() {
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION);
+        for (String query : List.of(DAY, "(" + SolrConstants.CALENDAR_DAY + ":[1901 TO 1902])", "(" + DAY + "1)",
+                "(MD_YEARPUBLISH:[19010301 TO 19010304])", "(" + DATE_RANGE + " OR x)")) {
+            Assertions.assertEquals(query, SearchHelper.addOwnerJoinsToDateItems(query, index, false));
+        }
+    }
+
+    /**
+     * @see SearchHelper#buildFinalQuery(IndexAccess, String, boolean, SearchAggregationType)
+     * @verifies leave date item text inside phrases without join
+     */
+    @Test
+    void buildFinalQuery_shouldLeaveDateItemTextInsidePhrasesWithoutJoin() throws Exception {
+        IndexAccess index = IndexAccess.anonymous();
+        String rawQuery = "+(MD_TITLE:\"x (" + DAY + ") y\") +(" + DATE_RANGE + ")";
+        for (boolean boost : new boolean[] { false, true }) {
+            for (SearchAggregationType aggregationType : SearchAggregationType.values()) {
+                String query = SearchHelper.buildFinalQuery(index, rawQuery, boost, aggregationType);
+                Assertions.assertTrue(query.contains("\\(" + DAY + ")"), query);
+                Assertions.assertEquals(1, StringUtils.countMatches(query, "{!join from=IDDOC to=IDDOC_OWNER}"), query);
+                // Executes without a syntax error
+                Assertions.assertNotNull(index.search(query, 1, null, null), query);
+            }
+        }
+    }
+
+    /**
+     * @see SearchHelper#withDateItemsInPhrasesEscaped(String)
+     * @verifies escape date item inside phrase
+     */
+    @Test
+    void withDateItemsInPhrasesEscaped_shouldEscapeDateItemInsidePhrase() {
+        Assertions.assertEquals("MD_TITLE:\"x \\(" + DAY + ") y\" +(" + DATE_RANGE + ")",
+                SearchHelper.withDateItemsInPhrasesEscaped("MD_TITLE:\"x (" + DAY + ") y\" +(" + DATE_RANGE + ")"));
+        Assertions.assertEquals("MD_TITLE:\"a \\\" \\(" + DAY + ")\"",
+                SearchHelper.withDateItemsInPhrasesEscaped("MD_TITLE:\"a \\\" (" + DAY + ")\""));
+    }
+
+    /**
+     * @see SearchHelper#withDateItemsInPhrasesEscaped(String)
+     * @verifies leave date item outside phrase unchanged
+     */
+    @Test
+    void withDateItemsInPhrasesEscaped_shouldLeaveDateItemOutsidePhraseUnchanged() {
+        for (String query : List.of("+(" + DATE_RANGE + ")", "MD_TITLE:\"x\" +(" + DAY + ") MD_TITLE:\"y\"",
+                "MD_TITLE:x\\\" +(" + DAY + ")")) {
+            Assertions.assertEquals(query, SearchHelper.withDateItemsInPhrasesEscaped(query));
+        }
+    }
+
+    /**
+     * @see SearchHelper#withoutLegacyDateItemJoins(String)
+     * @verifies rewrite legacy date range item
+     */
+    @Test
+    void withoutLegacyDateItemJoins_shouldRewriteLegacyDateRangeItem() {
+        String legacy = "((SUPERFULLTEXT:(hafenbericht) FULLTEXT:(hafenbericht)) +" + legacyDateItem(DATE_RANGE) + ")";
+        String current = "((SUPERFULLTEXT:(hafenbericht) FULLTEXT:(hafenbericht)) +(" + DATE_RANGE + "))";
+        Assertions.assertEquals(current, SearchHelper.withoutLegacyDateItemJoins(legacy));
+        Assertions.assertEquals(current, QueryInput.requireNoLocalParams(SearchHelper.withoutLegacyDateItemJoins(legacy)));
+    }
+
+    /**
+     * @see SearchHelper#withoutLegacyDateItemJoins(String)
+     * @verifies rewrite legacy single day item
+     */
+    @Test
+    void withoutLegacyDateItemJoins_shouldRewriteLegacySingleDayItem() {
+        Assertions.assertEquals("-(" + DAY + ")", SearchHelper.withoutLegacyDateItemJoins("-" + legacyDateItem(DAY)));
+    }
+
+    /**
+     * @see SearchHelper#withoutLegacyDateItemJoins(String)
+     * @verifies rewrite legacy date item with open bound
+     */
+    @Test
+    void withoutLegacyDateItemJoins_shouldRewriteLegacyDateItemWithOpenBound() {
+        String openEnd = SolrConstants.CALENDAR_DAY + ":[19010301 TO *]";
+        String openStart = SolrConstants.CALENDAR_DAY + ":[* TO 19010304]";
+        Assertions.assertEquals("(" + openEnd + ")", SearchHelper.withoutLegacyDateItemJoins(legacyDateItem(openEnd)));
+        Assertions.assertEquals("(" + openStart + ")", SearchHelper.withoutLegacyDateItemJoins(legacyDateItem(openStart)));
+    }
+
+    /**
+     * @see SearchHelper#withoutLegacyDateItemJoins(String)
+     * @verifies leave altered legacy forms unchanged
+     */
+    @Test
+    void withoutLegacyDateItemJoins_shouldLeaveAlteredLegacyFormsUnchanged() {
+        List<String> altered = List.of(
+                // other join target
+                "(" + DATE_RANGE + " _query_:\"{!join from=PI_TOPSTRUCT to=PI}" + DATE_RANGE + "\")",
+                "(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER fromIndex=other}" + DATE_RANGE + "\")",
+                // extra local parameters
+                "(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER v=$q}" + DATE_RANGE + "\")",
+                "(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}{!join from=IDDOC to=IDDOC_OWNER}" + DATE_RANGE + "\")",
+                // non-digit and differing bounds
+                legacyDateItem(SolrConstants.CALENDAR_DAY + ":[1901x301 TO 19010304]"),
+                "(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}" + SolrConstants.CALENDAR_DAY + ":[19010301 TO 19991231]\")",
+                // more inside the nested query
+                "(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}" + DATE_RANGE + " OR PI:*\")",
+                // without the item parentheses
+                DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}" + DATE_RANGE + "\"");
+        for (String query : altered) {
+            String result = SearchHelper.withoutLegacyDateItemJoins(query);
+            Assertions.assertTrue(result.contains("_query_"), query);
+            Assertions.assertThrows(IllegalArgumentException.class, () -> QueryInput.requireNoLocalParams(result), query);
+        }
+    }
+
+    /**
+     * Returns the date item condition as {@code SearchQueryItem.generateQuery} wrote it before the join was added on execution.
+     *
+     * @param dateClause CALENDAR_DAY condition
+     * @return date item condition with nested join
+     */
+    private static String legacyDateItem(String dateClause) {
+        return "(" + dateClause + " _query_:\"{!join from=" + SolrConstants.IDDOC + " to=" + SolrConstants.IDDOC_OWNER + "}" + dateClause + "\")";
     }
 
     /**

@@ -179,6 +179,7 @@ public class IndexResource {
      * @throws PresentationException
      * @throws IllegalRequestException if the query contains non-ASCII characters or has invalid Solr syntax
      * @should count accessible works of collection
+     * @should reject local parameters in query
      */
     @GET
     @Path(INDEX_STATISTICS)
@@ -204,6 +205,7 @@ public class IndexResource {
         if (query != null && !query.matches("[ -~]*")) {
             throw new IllegalRequestException("Query must contain only printable ASCII characters");
         }
+        clientQuery(query);
         String useQuery = query;
         // Treat empty/blank string same as null to avoid Solr syntax error from "+()".
         if (StringUtils.isBlank(useQuery)) {
@@ -552,7 +554,7 @@ public class IndexResource {
      * @param query query sent by a client; may be null
      * @throws IllegalRequestException if the query carries local parameters, the nested query field or control characters
      */
-    static void clientQuery(String query) throws IllegalRequestException {
+    public static void clientQuery(String query) throws IllegalRequestException {
         try {
             QueryInput.requireNoLocalParams(query);
         } catch (IllegalArgumentException e) {

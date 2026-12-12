@@ -510,7 +510,7 @@ public class Search implements Serializable {
         // Extra search for child element facet values
         if (!facets.getConfiguredSubelementFacetFields().isEmpty()) {
             String extraQuery =
-                    new StringBuilder().append(SearchHelper.buildFinalQuery(currentQuery, false, SearchAggregationType.NO_AGGREGATION))
+                    new StringBuilder().append(SearchHelper.buildFinalQuery(index, currentQuery, false, SearchAggregationType.NO_AGGREGATION))
                             .append(subElementQueryFilterSuffix)
                             .toString();
             logger.trace("extra query: {}", extraQuery);
@@ -648,10 +648,11 @@ public class Search implements Serializable {
         String useExpandQuery = "";
         if (StringUtils.isNotEmpty(expandQuery)) {
             // Search for child hits only if initial search query is not empty (empty query means collection listing)
-            useExpandQuery = SearchHelper.buildFinalQuery(expandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
+            useExpandQuery =
+                    SearchHelper.buildFinalQuery(index, expandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
         } else if (!allFilterQueries.isEmpty() && DataManager.getInstance().getConfiguration().isUseFacetsAsExpandQuery()) {
             // If explicitly configured to use facets for expand query to produce child hits
-            useExpandQuery = SearchHelper.buildFinalQuery(SearchHelper.buildExpandQueryFromFacets(allFilterQueries,
+            useExpandQuery = SearchHelper.buildFinalQuery(index, SearchHelper.buildExpandQueryFromFacets(allFilterQueries,
                     DataManager.getInstance().getConfiguration().getAllowedFacetsForExpandQuery()), false, SearchAggregationType.NO_AGGREGATION);
         }
         if (StringUtils.isNotEmpty(useExpandQuery)) {

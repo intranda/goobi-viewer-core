@@ -44,6 +44,7 @@ import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.resourcebuilders.IIIFPresentation2ResourceBuilder;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.api.rest.v1.index.IndexResource;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.JsonTools;
 import io.goobi.viewer.controller.ResultRowLimits;
@@ -116,6 +117,7 @@ public class RecordsListResource {
      * @should filter by subtheme
      * @should not list inaccessible work with open section
      * @should not list hidden work for query without work filter
+     * @should reject local parameters in query
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -140,6 +142,7 @@ public class RecordsListResource {
             throws IndexUnreachableException, DAOException, PresentationException, URISyntaxException, ViewerConfigurationException,
             IllegalRequestException {
 
+        IndexResource.clientQuery(query);
         String finalQuery = createQuery(query, start, end, subtheme);
 
         IIIFPresentation2ResourceBuilder builder = new IIIFPresentation2ResourceBuilder(urls, servletRequest);

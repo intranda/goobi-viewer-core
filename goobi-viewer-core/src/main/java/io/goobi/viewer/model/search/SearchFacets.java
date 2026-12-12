@@ -60,6 +60,7 @@ import io.goobi.viewer.model.cms.collections.DynamicCollection;
 import io.goobi.viewer.model.search.FacetItem.FacetType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -70,6 +71,9 @@ public class SearchFacets implements Serializable {
     private static final long serialVersionUID = -7170821006287251119L;
 
     private static final Logger logger = LogManager.getLogger(SearchFacets.class);
+
+    /** Field part of a facet link that may become part of a filter query. */
+    private static final Pattern PATTERN_FACET_FIELD = Pattern.compile("[A-Za-z0-9_]+");
 
     private final transient Object lock = new Object();
 
@@ -614,6 +618,8 @@ public class SearchFacets implements Serializable {
      * @should preserve encoded plus signs in percent encoded facet values
      * @should preserve escaped plus signs in viewer generated facet links
      * @should decode plus signs as spaces in form encoded facet values
+     * @should skip facet links whose field is not a plain field name
+     * @should skip hierarchical facet links whose value carries local parameters
      */
     static void parseFacetString(final String facetString, final List<IFacetItem> facetItems, final Map<String, String> labelMap) {
         if (facetItems == null) {
@@ -654,6 +660,10 @@ public class SearchFacets implements Serializable {
                 facetLink = new StringBuilder(SolrConstants.DC).append(':').append(facetLink).toString();
             }
             String facetField = facetLink.substring(0, facetLink.indexOf(":"));
+            if (!isAcceptedFacetLink(facetField, facetLink.substring(facetLink.indexOf(":") + 1))) {
+                logger.warn("Facet with query syntax that clients may not send, skipping");
+                continue;
+            }
             if (DataManager.getInstance().getConfiguration().getGeoFacetFields().contains(facetField)) {
                 // geo facets do not support exclusion: the marker is ignored
                 GeoFacetItem item = new GeoFacetItem(facetField);
@@ -679,6 +689,31 @@ public class SearchFacets implements Serializable {
                 facetItems.add(new FacetItem(itemLink, label, isFieldHierarchical(facetField)));
             }
         }
+    }
+
+    /**
+     * Checks whether a facet link from the URL may become part of a filter query.
+     *
+     * <p>The field must be a plain field name other than the nested query fields. Hierarchical facet values go into the filter query
+     * unescaped, so they may not carry local parameters, nested queries or comments either.
+     *
+     * @param field field part of the facet link
+     * @param value value part of the facet link
+     * @return true if the link may be used; false otherwise
+     */
+    private static boolean isAcceptedFacetLink(String field, String value) {
+        if (!PATTERN_FACET_FIELD.matcher(field).matches()) {
+            return false;
+        }
+        try {
+            QueryInput.requireNoLocalParams(field);
+            if (isFieldHierarchical(field)) {
+                QueryInput.requireNoLocalParams(value);
+            }
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        return true;
     }
 
     /**

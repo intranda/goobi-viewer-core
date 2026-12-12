@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.model.search.SearchQueryItem.SearchItemOperator;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
 
@@ -461,11 +462,7 @@ class SearchQueryItemIT extends AbstractSolrEnabledTest {
         // Production regression: YEARMONTHDAY:(11.01.1995) was rejected by Solr as
         // "Invalid Number". The query item must convert DE/EN date strings to yyyyMMdd
         // even when the field is not configured as datepicker (e.g. searchInRecord paths).
-        // Emission also includes the IDDOC→IDDOC_OWNER nested join so that pages of the
-        // matching issue are covered as well.
-        String expectedSingleDay = "+(" + SolrConstants.CALENDAR_DAY + ":19950111"
-                + " _query_:\"{!join from=" + SolrConstants.IDDOC + " to=" + SolrConstants.IDDOC_OWNER
-                + "}" + SolrConstants.CALENDAR_DAY + ":19950111\")";
+        String expectedSingleDay = "+(" + SolrConstants.CALENDAR_DAY + ":19950111)";
 
         SearchQueryItem item = new SearchQueryItem();
         item.setOperator(SearchItemOperator.AND);
@@ -498,11 +495,8 @@ class SearchQueryItemIT extends AbstractSolrEnabledTest {
         // YEARMONTHDAY + value/value2 programmatically. The field config in this scenario
         // typically has neither range nor datepicker set, so the range query must be built
         // from the field name alone — otherwise value2 is silently dropped and the user
-        // gets a single-day match instead of the requested range. The nested IDDOC join is
-        // appended so page-level fulltext hits inside the range are not dropped.
-        String expectedRange = "+(" + SolrConstants.CALENDAR_DAY + ":[19950111 TO 19951231]"
-                + " _query_:\"{!join from=" + SolrConstants.IDDOC + " to=" + SolrConstants.IDDOC_OWNER
-                + "}" + SolrConstants.CALENDAR_DAY + ":[19950111 TO 19951231]\")";
+        // gets a single-day match instead of the requested range.
+        String expectedRange = "+(" + SolrConstants.CALENDAR_DAY + ":[19950111 TO 19951231])";
 
         SearchQueryItem item = new SearchQueryItem();
         item.setOperator(SearchItemOperator.AND);
@@ -522,26 +516,54 @@ class SearchQueryItemIT extends AbstractSolrEnabledTest {
 
     /**
      * @see SearchQueryItem#generateQuery(Set, boolean, boolean)
-     * @verifies emit nested IDDOC join so page fulltext hits honor the CALENDAR_DAY range
+     * @verifies emit the calendar day condition without local parameters
      */
     @Test
-    void generateQuery_shouldEmitNestedIDDOCJoinSoPageFulltextHitsHonorTheCALENDARDAYRange() {
-        // Newspaper data model: YEARMONTHDAY is only on Issue docs, never on PAGE docs.
-        // Without the nested join, a +(FULLTEXT:vaduz) +(YEARMONTHDAY:[X TO Y]) inner query
-        // cannot match any page (pages have FULLTEXT but no YEARMONTHDAY) and fulltext hits
-        // silently vanish. The emission must contain the {!join from=IDDOC to=IDDOC_OWNER}
-        // subquery so that pages of matching issues are included.
+    void generateQuery_shouldEmitTheCalendarDayConditionWithoutLocalParameters() {
         SearchQueryItem item = new SearchQueryItem();
         item.setOperator(SearchItemOperator.AND);
         item.setField(SolrConstants.CALENDAR_DAY);
         item.setValue("11.01.1878");
         item.setValue2("31.12.1878");
         String query = item.generateQuery(new HashSet<>(), true, false);
-        Assertions.assertTrue(query.contains("_query_:\"{!join from=" + SolrConstants.IDDOC
-                + " to=" + SolrConstants.IDDOC_OWNER + "}"),
-                "Expected nested IDDOC→IDDOC_OWNER join in query: " + query);
-        Assertions.assertTrue(query.contains(SolrConstants.CALENDAR_DAY + ":[18780111 TO 18781231]"),
-                "Expected normalized date range in query: " + query);
+        Assertions.assertEquals("+(" + SolrConstants.CALENDAR_DAY + ":[18780111 TO 18781231])", query);
+        Assertions.assertDoesNotThrow(() -> QueryInput.requireNoLocalParams(query));
+    }
+
+    /**
+     * @see SearchQueryItem#generateQuery(Set, boolean, boolean)
+     * @verifies produce no date condition for a bound that is not a date
+     */
+    @Test
+    void generateQuery_shouldProduceNoDateConditionForABoundThatIsNotADate() {
+        SearchQueryItem item = new SearchQueryItem();
+        item.setOperator(SearchItemOperator.AND);
+        item.setField(SolrConstants.CALENDAR_DAY);
+        item.setValue("1901\" OR PI:*");
+        Assertions.assertEquals("", item.generateQuery(new HashSet<>(), true, false));
+
+        item.setValue("19010301");
+        item.setValue2("31.13.1901");
+        Assertions.assertEquals("", item.generateQuery(new HashSet<>(), true, false));
+
+        item.setValue("19010301");
+        item.setValue2("*");
+        Assertions.assertEquals("+(" + SolrConstants.CALENDAR_DAY + ":[19010301 TO *])", item.generateQuery(new HashSet<>(), true, false));
+    }
+
+    /**
+     * @see SearchQueryItem#generateQuery(Set,boolean,boolean)
+     * @verifies return empty string if no line produces a condition
+     */
+    @Test
+    void generateQuery_shouldReturnEmptyStringIfNoLineProducesACondition() {
+        SearchQueryItem item = new SearchQueryItem();
+        item.setOperator(SearchItemOperator.AND);
+        item.setField(SolrConstants.CALENDAR_DAY);
+        item.addNewLine(0);
+        item.getLines().get(0).setValue("1901\" OR PI:*");
+        item.getLines().get(1).setValue("31.13.1901");
+        Assertions.assertEquals("", item.generateQuery(new HashSet<>(), true, false));
     }
 
     /**

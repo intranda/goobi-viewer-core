@@ -79,6 +79,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -134,6 +135,8 @@ public class SearchResultResource {
      * @return a {@link Response} containing the Solr XML
      * @should limit rows to configured maximum
      * @should export accessible works only
+     * @should ignore facet links whose field carries query syntax
+     * @should reject local parameters in query
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_XML)
@@ -151,6 +154,9 @@ public class SearchResultResource {
             @Parameter(description = "Search query string") @QueryParam("query") @DefaultValue("*:*") String query,
             @Parameter(description = "Active facet filter string") @QueryParam("activeFacetString") @DefaultValue("") String activeFacetString,
             @Parameter(description = "Maximum number of results") @QueryParam("rows") @DefaultValue("100") int rows) {
+        if (!isClientQueryAllowed(query)) {
+            return errorResponse(Status.BAD_REQUEST, QueryInput.MESSAGE);
+        }
         int limitedRows = ResultRowLimits.clamp(rows, DEFAULT_EXPORT_ROWS);
         return runWithExportTimeout(() -> {
             SolrDocumentList docs = executeSolrQuery(query, activeFacetString, limitedRows);
@@ -182,6 +188,7 @@ public class SearchResultResource {
      * @should return 403 when matching records are listable but not downloadable
      * @should export only works the user may list and download
      * @should export only header row when no listable record matches
+     * @should reject local parameters in query
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
@@ -220,6 +227,9 @@ public class SearchResultResource {
         ExportFormat exportFormat = match.get();
         if (!exportFormat.isEnabled()) {
             return errorResponse(Status.FORBIDDEN, "Export format is disabled: " + format);
+        }
+        if (!isClientQueryAllowed(query)) {
+            return errorResponse(Status.BAD_REQUEST, QueryInput.MESSAGE);
         }
 
         try {
@@ -379,6 +389,21 @@ public class SearchResultResource {
      * @param message plain-text error message
      * @return the built {@link Response}
      */
+    /**
+     * Checks whether the given client query is free of local parameters, nested queries, comments and control characters.
+     *
+     * @param query query sent by the client
+     * @return true if the query may be executed
+     */
+    private static boolean isClientQueryAllowed(String query) {
+        try {
+            QueryInput.requireNoLocalParams(query);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private static Response errorResponse(Status status, String message) {
         return Response.status(status).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build();
     }

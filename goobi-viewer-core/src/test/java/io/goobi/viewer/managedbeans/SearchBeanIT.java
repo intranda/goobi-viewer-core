@@ -67,6 +67,7 @@ import io.goobi.viewer.model.search.SearchSortingOption;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
 
@@ -569,7 +570,7 @@ class SearchBeanIT extends AbstractDatabaseAndSolrEnabledTest {
         // The inline negation stays in the stored query so the NOT operator round-trips on reload/bookmark
         Assertions.assertTrue(query.contains("-(MD_TITLE:(foo))"), query);
         // The actual work-level exclusion is a separate topstruct-join filter query
-        assertEquals("(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(MD_TITLE:(foo))\")",
+        assertEquals("(*:* -" + IndexAccess.filtered().joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, "(MD_TITLE:(foo))") + ")",
                 searchBean.getAdvancedSearchNegationFilterQuery());
     }
 
@@ -612,7 +613,7 @@ class SearchBeanIT extends AbstractDatabaseAndSolrEnabledTest {
         }
 
         searchBean.generateAdvancedSearchMainQuery();
-        assertEquals("(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(MD_AUTHOR:(bar))\")",
+        assertEquals("(*:* -" + IndexAccess.filtered().joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, "(MD_AUTHOR:(bar))") + ")",
                 searchBean.getAdvancedSearchNegationFilterQuery());
         // The positive AND item must not leak into the exclusion filter query
         Assertions.assertFalse(searchBean.getAdvancedSearchNegationFilterQuery().contains("MD_TITLE"));

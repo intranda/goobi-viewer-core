@@ -34,8 +34,10 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import io.goobi.viewer.api.rest.bindings.CORSBinding;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.api.rest.v1.index.IndexResource;
 import io.goobi.viewer.model.rss.Channel;
 import io.goobi.viewer.model.rss.RSSFeed;
+import io.goobi.viewer.model.search.SearchHelper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -74,6 +76,9 @@ public class RSSResource {
      * @throws ContentLibException if the Solr query is malformed or the index cannot be reached
      * @should contain accessible works only
      * @should not contain inaccessible work with open section
+     * @should reject local parameters in query
+     * @should ignore facet links whose field carries query syntax
+     * @should accept date item form of earlier versions
      */
     @GET
     @Produces({ MediaType.TEXT_XML })
@@ -106,7 +111,9 @@ public class RSSResource {
             @QueryParam("sortDescending") Boolean sortDescending)
             throws ContentLibException {
 
-        return RSSFeed.createRssFeedString(language, maxHits, subtheme, query, facets, servletRequest, sortField, sortDescending == null
+        String useQuery = SearchHelper.withoutLegacyDateItemJoins(query);
+        IndexResource.clientQuery(useQuery);
+        return RSSFeed.createRssFeedString(language, maxHits, subtheme, useQuery, facets, servletRequest, sortField, sortDescending == null
                 || sortDescending);
     }
 
@@ -127,6 +134,7 @@ public class RSSResource {
      * @param sortDescending set to 'false' to sort entries in ascending order. Default is 'true' (optional)
      * @return the RSS feed as a {@link Channel}
      * @throws ContentLibException if the Solr query is malformed or the index cannot be reached
+     * @should reject local parameters in query
      */
     @GET
     @Path(ApiUrls.RECORDS_RSS_JSON)
@@ -158,7 +166,9 @@ public class RSSResource {
             @QueryParam("sortDescending") Boolean sortDescending)
             throws ContentLibException {
 
-        return RSSFeed.createRssResponse(language, maxHits, subtheme, query, facets, servletRequest, sortField,
+        String useQuery = SearchHelper.withoutLegacyDateItemJoins(query);
+        IndexResource.clientQuery(useQuery);
+        return RSSFeed.createRssResponse(language, maxHits, subtheme, useQuery, facets, servletRequest, sortField,
                 sortDescending == null || sortDescending);
     }
 

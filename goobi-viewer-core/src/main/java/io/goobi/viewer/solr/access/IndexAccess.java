@@ -88,6 +88,9 @@ public final class IndexAccess {
     /** Local parameters that join the documents of a record to its top-level document. */
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
 
+    /** Field names a join accepts. */
+    private static final String FIELD_NAME_REGEX = "[A-Za-z0-9_]+";
+
     /** Values Solr reads as true for boolean parameters. */
     private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
 
@@ -215,9 +218,54 @@ public final class IndexAccess {
     }
 
     /**
-     * Removes the aggregation prefix from the given query until none is left.
+     * Returns a nested query that joins the documents matching the given query and the access condition of this instance to the documents
+     * whose field {@code to} holds the value of their field {@code from}.
+     *
+     * <p>The access condition is placed on the inner side, so that only documents the agent may list lead to a joined document. The joined
+     * documents themselves are filtered by the filter queries of the instance that executes the query.
+     *
+     * @param from field of the inner documents
+     * @param to field of the joined documents
+     * @param innerQuery query for the inner documents
+     * @return nested query ({@code _query_:"{!join from=... to=...}..."}) with quotation marks and backslashes of the inner side escaped
+     * @throws IllegalArgumentException if a field name is not a plain identifier, or innerQuery is blank or carries local parameters, nested
+     *             queries or comments
+     * @should put access condition on inner side
+     * @should add no condition for unrestricted instance
+     * @should escape quotation marks and backslashes of inner side
+     * @should reject field names that are not plain identifiers
+     * @should reject inner query with local parameters
      */
-    private static String withoutAggregationPrefix(String query) {
+    public String joinQuery(String from, String to, String innerQuery) {
+        if (from == null || to == null || !from.matches(FIELD_NAME_REGEX) || !to.matches(FIELD_NAME_REGEX)) {
+            throw new IllegalArgumentException("from and to must be plain field names");
+        }
+        if (StringUtils.isBlank(innerQuery)) {
+            throw new IllegalArgumentException("innerQuery may not be blank");
+        }
+        // The access condition on the inner side holds only if the inner query cannot open a query of its own
+        QueryInput.requireNoLocalParams(innerQuery);
+        String inner = "+(" + innerQuery + ")" + accessFilterQuery();
+        return "_query_:\"{!join from=" + from + " to=" + to + "}" + escapeForNestedQuery(inner) + "\"";
+    }
+
+    /**
+     * Escapes backslashes and quotation marks so that the given query can be placed inside a nested query string literal.
+     *
+     * @param query query to escape
+     * @return escaped query
+     */
+    public static String escapeForNestedQuery(String query) {
+        return query.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
+     * Removes the aggregation prefix from the given query until none is left, also one that only forms when another is removed.
+     *
+     * @param query query to clean
+     * @return query without aggregation prefix
+     */
+    public static String withoutAggregationPrefix(String query) {
         String result = query;
         String previous;
         do {

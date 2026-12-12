@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 
 import io.goobi.viewer.controller.StringTools;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -37,11 +38,19 @@ public class FilterQueryParser {
 
     private static final String FILTER_QUERY_REGEX = "[?&]?filterQuery=([^&]+)";
 
+    /**
+     * Returns the decoded value of the {@code filterQuery} parameter of the given request.
+     *
+     * @param request HTTP request; may be null
+     * @return decoded filter query; empty if the request has no such parameter
+     * @throws IllegalArgumentException if the filter query carries local parameters, nested queries, comments or control characters
+     * @should reject local parameters
+     */
     public Optional<String> getFilterQuery(HttpServletRequest request) {
         if (request != null && StringUtils.isNotBlank(request.getQueryString())) {
             Matcher matcher = Pattern.compile(FILTER_QUERY_REGEX).matcher(request.getQueryString());
             if (matcher.find()) {
-                return Optional.of(StringTools.decodeUrl(matcher.group(1)));
+                return Optional.of(QueryInput.requireNoLocalParams(StringTools.decodeUrl(matcher.group(1))));
             }
         }
         return Optional.empty();

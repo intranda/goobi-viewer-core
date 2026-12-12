@@ -280,6 +280,33 @@ class SearchFacetsIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see SearchFacets#parseFacetString(String,List,Map)
+     * @verifies skip facet links whose field is not a plain field name
+     */
+    @Test
+    void parseFacetString_shouldSkipFacetLinksWhoseFieldIsNotAPlainFieldName() {
+        List<IFacetItem> facetItems = new ArrayList<>();
+        SearchFacets.parseFacetString("{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel;;" + FacetItem.EXCLUDE_PREFIX
+                + "{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel;;_query_:\"x\" MD_TITLE:Siegel;;_val_:x;;MD_TITLE:word;;", facetItems, null);
+        Assertions.assertEquals(1, facetItems.size());
+        Assertions.assertEquals("MD_TITLE", facetItems.get(0).getField());
+        Assertions.assertEquals("word", facetItems.get(0).getValue());
+    }
+
+    /**
+     * @see SearchFacets#parseFacetString(String,List,Map)
+     * @verifies skip hierarchical facet links whose value carries local parameters
+     */
+    @Test
+    void parseFacetString_shouldSkipHierarchicalFacetLinksWhoseValueCarriesLocalParameters() {
+        List<IFacetItem> facetItems = new ArrayList<>();
+        SearchFacets.parseFacetString("DC:a OR {!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel;;DC:b OR _query_:\"x\";;DC:a.b;;", facetItems, null);
+        Assertions.assertEquals(1, facetItems.size());
+        Assertions.assertEquals("a.b", facetItems.get(0).getValue());
+        Assertions.assertTrue(facetItems.get(0).isHierarchial());
+    }
+
+    /**
+     * @see SearchFacets#parseFacetString(String,List,Map)
      * @verifies skip facet links with leading semicolon caused by triple separators in URL
      */
     @Test

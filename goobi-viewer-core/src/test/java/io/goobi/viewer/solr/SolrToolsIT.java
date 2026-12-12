@@ -433,12 +433,12 @@ class SolrToolsIT extends AbstractSolrEnabledTest {
 
     /**
      * @see SolrTools#cleanUpQuery(String)
-     * @verifies keep archive node join parameter
+     * @verifies remove archive node join parameter
      */
     @Test
-    void cleanUpQuery_shouldKeepArchiveNodeJoinParameter() {
+    void cleanUpQuery_shouldRemoveArchiveNodeJoinParameter() {
         String query = "{!join from=EAD_NODE_ID to=EAD_NODE_ID}+PI_TOPSTRUCT:\"foo\" +DOCTYPE:ARCHIVE";
-        assertEquals(query, SolrTools.cleanUpQuery(query));
+        assertEquals("+PI_TOPSTRUCT:\"foo\" +DOCTYPE:ARCHIVE", SolrTools.cleanUpQuery(query));
     }
 
     /**

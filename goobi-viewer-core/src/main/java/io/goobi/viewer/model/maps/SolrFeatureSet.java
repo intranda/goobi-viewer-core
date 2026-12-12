@@ -280,25 +280,8 @@ public class SolrFeatureSet extends FeatureSet {
         return solrQuery;
     }
 
-    public String getSolrQueryForSearchEncoded() {
-        return StringTools.encodeUrl(getSolrQueryForSearch().replace("+", "%2B"));
-    }
-
-    public String getSolrQueryForSearch() {
-        return this.getSolrQueryForSearch(isAggregateResults());
-    }
-
     public boolean isAggregateResults() {
         return getSearchScope() != SolrSearchScope.RECORDS;
-    }
-
-    public String getSolrQueryForSearch(boolean aggregateResults) {
-        if (aggregateResults) {
-            return String.format("{!join from=PI_TOPSTRUCT to=PI} +(%s) +WKT_COORDS:\"Intersects(POINT({lng} {lat})) distErrPct=0\"", this.solrQuery);
-        } else {
-            return String.format("+(%s) +WKT_COORDS:\"Intersects(POINT({lng} {lat})) distErrPct=0\"", this.solrQuery);
-
-        }
     }
 
     public String getSolrQueryEncoded() {

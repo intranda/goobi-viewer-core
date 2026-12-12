@@ -193,7 +193,13 @@ public class SearchFunctionality implements Functionality, SearchInterface {
             logger.error(ERROR_SEARCHBEAN_NULL);
             return;
         }
-        getSearchBean().search(getCompleteFilterString(subtheme));
+        String filterString;
+        try {
+            filterString = getCompleteFilterString(subtheme);
+        } catch (IllegalArgumentException e) {
+            throw SearchBean.rejectedQueryException();
+        }
+        getSearchBean().search(filterString);
     }
 
     /**

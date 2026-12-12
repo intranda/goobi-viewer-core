@@ -293,6 +293,62 @@ class IndexAccessTest extends AbstractTest {
     }
 
     /**
+     * @see IndexAccess#joinQuery(String, String, String)
+     * @verifies put access condition on inner side
+     */
+    @Test
+    void joinQuery_shouldPutAccessConditionOnInnerSide() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+
+        assertEquals("_query_:\"{!join from=IDDOC to=IDDOC_OWNER}+(CALENDAR_DAY:[19010301 TO 19010304])" + condition.replace("\"", "\\\"") + "\"",
+                IndexAccess.anonymous().joinQuery("IDDOC", "IDDOC_OWNER", "CALENDAR_DAY:[19010301 TO 19010304]"));
+    }
+
+    /**
+     * @see IndexAccess#joinQuery(String, String, String)
+     * @verifies add no condition for unrestricted instance
+     */
+    @Test
+    void joinQuery_shouldAddNoConditionForUnrestrictedInstance() {
+        assertEquals("_query_:\"{!join from=PI_TOPSTRUCT to=PI}+(" + QUERY + ")\"",
+                IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).joinQuery("PI_TOPSTRUCT", "PI", QUERY));
+    }
+
+    /**
+     * @see IndexAccess#joinQuery(String, String, String)
+     * @verifies escape quotation marks and backslashes of inner side
+     */
+    @Test
+    void joinQuery_shouldEscapeQuotationMarksAndBackslashesOfInnerSide() {
+        assertEquals("_query_:\"{!join from=PI_TOPSTRUCT to=PI}+(MD_TITLE:\\\"a \\\\\\\"b\\\\\\\" c\\\")\"",
+                IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).joinQuery("PI_TOPSTRUCT", "PI", "MD_TITLE:\"a \\\"b\\\" c\""));
+    }
+
+    /**
+     * @see IndexAccess#joinQuery(String, String, String)
+     * @verifies reject field names that are not plain identifiers
+     */
+    @Test
+    void joinQuery_shouldRejectFieldNamesThatAreNotPlainIdentifiers() {
+        IndexAccess access = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION);
+        assertThrows(IllegalArgumentException.class, () -> access.joinQuery("IDDOC v=$x", "IDDOC_OWNER", QUERY));
+        assertThrows(IllegalArgumentException.class, () -> access.joinQuery("IDDOC", "IDDOC_OWNER}", QUERY));
+        assertThrows(IllegalArgumentException.class, () -> access.joinQuery("IDDOC", "IDDOC_OWNER", " "));
+    }
+
+    /**
+     * @see IndexAccess#joinQuery(String, String, String)
+     * @verifies reject inner query with local parameters
+     */
+    @Test
+    void joinQuery_shouldRejectInnerQueryWithLocalParameters() {
+        IndexAccess access = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION);
+        assertThrows(IllegalArgumentException.class, () -> access.joinQuery("IDDOC", "IDDOC_OWNER", "{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:x"));
+        assertThrows(IllegalArgumentException.class, () -> access.joinQuery("IDDOC", "IDDOC_OWNER", "MD_TITLE:x _query_:\"y\""));
+        assertThrows(IllegalArgumentException.class, () -> access.joinQuery("IDDOC", "IDDOC_OWNER", "MD_TITLE:x /* y */"));
+    }
+
+    /**
      * @see IndexAccess#aggregatedQuery(String, boolean)
      * @verifies put access condition inside embedded join if boosting
      */

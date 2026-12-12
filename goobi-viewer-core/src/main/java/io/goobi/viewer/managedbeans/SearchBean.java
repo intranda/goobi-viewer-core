@@ -62,6 +62,7 @@ import io.goobi.viewer.controller.PrettyUrlTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IllegalUrlParameterException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
@@ -106,6 +107,7 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.ServerQuerySignature;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
@@ -155,6 +157,7 @@ public class SearchBean implements SearchInterface, Serializable {
     public static final String URL_ENCODING = "UTF8";
 
     private static final String PREFIX_KEY = "KEY::";
+    private static final String SEARCH_STRING_REJECTED_ATTRIBUTE = SearchBean.class.getName() + ".searchStringRejected";
     private static final String FINAL_SOLR_QUERY_ATTRIBUTE = SearchBean.class.getName() + ".finalSolrQuery|";
 
     private static final boolean FUZZY_SEARCH_ENABLED_INITIAL = false;
@@ -215,10 +218,10 @@ public class SearchBean implements SearchInterface, Serializable {
     /** Human-readable representation of the advanced search query for displaying. */
     private String advancedSearchQueryInfo;
     /**
-     * Filter query that excludes records matched by non-hierarchical NOT items at the topstruct level. Built by
-     * {@link #generateAdvancedSearchMainQuery()} and applied as part of the custom filter query; null if there are no such items.
+     * Positive queries of the non-hierarchical NOT items, collected by {@link #generateAdvancedSearchMainQuery()}. Each one excludes the
+     * records it matches at the topstruct level through a filter query built when the search is executed.
      */
-    private String advancedSearchNegationFilterQuery;
+    private List<String> advancedSearchNegationQueries = new ArrayList<>();
     /** Current search object. Contains the results and can be used to persist search parameters in the DB. */
     private Search currentSearch;
     /** If >0, proximity search will be applied to phrase searches. */
@@ -302,9 +305,28 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException
      * @throws io.goobi.viewer.exceptions.DAOException
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
+     * @should reject filter query parameter with local parameters
+     * @should ignore facet links whose field carries query syntax
      */
     public String search() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
-        return search(getEffectiveFilterQuery());
+        String effectiveFilterQuery;
+        try {
+            effectiveFilterQuery = getEffectiveFilterQuery();
+        } catch (IllegalArgumentException e) {
+            throw rejectedQueryException();
+        }
+        return search(effectiveFilterQuery);
+    }
+
+    /**
+     * Returns the exception with which a search rejects a search string or filter query that carries query syntax clients may not send.
+     *
+     * <p>The exception handler shows the same neutral error page as for other invalid URL parameters, without the rejected input.
+     *
+     * @return exception to throw
+     */
+    public static PresentationException rejectedQueryException() {
+        return new PresentationException(QueryInput.MESSAGE, new IllegalUrlParameterException(QueryInput.MESSAGE));
     }
 
     public String getEffectiveFilterQuery() {
@@ -546,6 +568,7 @@ public class SearchBean implements SearchInterface, Serializable {
             facets.resetSliderRange();
         }
         searchStringInternal = generateAdvancedSearchMainQuery();
+        setSearchStringRejected(false);
 
         return redirectToSearchUrl(StringConstants.PRETTY_SEARCHADVANCED5);
 
@@ -618,6 +641,7 @@ public class SearchBean implements SearchInterface, Serializable {
         generateSimpleSearchString(searchString);
 
         searchStringInternal = SolrConstants.MONTHDAY + ":" + DateTools.FORMATTERMONTHDAYONLY.format(DateTools.now());
+        setSearchStringRejected(false);
 
         return StringConstants.PRETTY_NEWSEARCH5;
     }
@@ -847,9 +871,7 @@ public class SearchBean implements SearchInterface, Serializable {
         StringBuilder sbInfo = new StringBuilder();
         searchTerms.clear();
         StringBuilder sbCurrentCollection = new StringBuilder();
-        // Collects topstruct-level exclusion clauses for non-hierarchical NOT items (see below).
-        StringBuilder sbNegation = new StringBuilder();
-        this.advancedSearchNegationFilterQuery = null;
+        this.advancedSearchNegationQueries = new ArrayList<>();
         Set<String> usedHierarchicalFields = new HashSet<>();
         Set<String> usedFieldValuePairs = new HashSet<>();
         this.proximitySearchDistance = 0;
@@ -1016,19 +1038,11 @@ public class SearchBean implements SearchInterface, Serializable {
 
                 // A NOT operator on a non-hierarchical field must exclude at the topstruct (work) level. The inline
                 // "-(body)" appended above is evaluated inside the aggregation join {!join from=PI_TOPSTRUCT to=PI}+(...),
-                // so a value carried by a sub-element doc would not exclude the parent work. Additionally build a
-                // top-level exclusion filter query that removes any work having the value on ANY of its docs, reusing the
-                // same _query_:"{!join ...}" idiom as the YEARMONTHDAY handling in SearchQueryItem.generateQuery.
+                // so a value carried by a sub-element doc would not exclude the parent work. The positive body is kept for a
+                // top-level exclusion filter query that removes any work having the value on one of its docs the agent may list.
                 if (SearchItemOperator.NOT == line.getOperator() && itemQuery.startsWith("-")) {
                     // Strip the leading '-' to get the positive "(body)"; reuses generateQuery's field/phrase/escape logic.
-                    String positiveBody = itemQuery.substring(1);
-                    // Escape for embedding inside a _query_:"..." string literal: backslashes first, then double quotes.
-                    String escapedBody = positiveBody.replace("\\", "\\\\").replace("\"", "\\\"");
-                    if (sbNegation.length() == 0) {
-                        // Positive base so the resulting filter query is not purely negative (which would match nothing).
-                        sbNegation.append("*:*");
-                    }
-                    sbNegation.append(" -_query_:\"").append(SearchHelper.AGGREGATION_QUERY_PREFIX).append(escapedBody).append('"');
+                    advancedSearchNegationQueries.add(itemQuery.substring(1));
                 }
             }
         }
@@ -1058,10 +1072,6 @@ public class SearchBean implements SearchInterface, Serializable {
             facets.setActiveFacetString(facets.getActiveFacetStringPrefix() + sbCurrentCollection.toString());
         } else {
             facets.setActiveFacetString(facets.getActiveFacetString());
-        }
-
-        if (sbNegation.length() > 0) {
-            advancedSearchNegationFilterQuery = "(" + sbNegation.toString().trim() + ")";
         }
 
         advancedSearchQueryInfo = sbInfo.toString();
@@ -1100,6 +1110,8 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      * @should set advancedSearchOrigin from cms page when current page is a cms page
      * @should not set advancedSearchOrigin when cms page id is null
+     * @should not exclude a work for a NOT item that only matches a section the agent may not list
+     * @should reject only the search of the request with the rejected search string
      */
     public void executeSearch() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         executeSearch("");
@@ -1117,6 +1129,10 @@ public class SearchBean implements SearchInterface, Serializable {
     public void executeSearch(String filterQuery)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         logger.debug("executeSearch; searchString: {}", searchStringInternal);
+        if (isSearchStringRejected()) {
+            setSearchStringRejected(false);
+            throw rejectedQueryException();
+        }
         mirrorAdvancedSearchCurrentHierarchicalFacets();
         mirrorActiveFacetsToQuickFilterDropdowns();
 
@@ -1193,9 +1209,15 @@ public class SearchBean implements SearchInterface, Serializable {
 
         // Topstruct-level exclusion for non-hierarchical NOT items (see generateAdvancedSearchMainQuery); applied as fq
         // so it excludes at the work level after the aggregation join, without altering the stored/bookmarkable query.
-        if (StringUtils.isNotEmpty(advancedSearchNegationFilterQuery)) {
-            sbFilterQuery.append(" +").append(advancedSearchNegationFilterQuery);
-            logger.debug("Applied negation filter query: {}", advancedSearchNegationFilterQuery);
+        String negationFilterQuery;
+        try {
+            negationFilterQuery = getAdvancedSearchNegationFilterQuery();
+        } catch (IllegalArgumentException e) {
+            throw rejectedQueryException();
+        }
+        if (negationFilterQuery != null) {
+            sbFilterQuery.append(" +").append(negationFilterQuery);
+            logger.debug("Applied negation filter query: {}", negationFilterQuery);
         }
 
         newSearch.setCustomFilterQuery(sbFilterQuery.toString().trim());
@@ -1546,6 +1568,7 @@ public class SearchBean implements SearchInterface, Serializable {
 
         searchString = result.getDisplaySearchString();
         searchStringInternal = result.getInternalQuery();
+        setSearchStringRejected(false);
         proximitySearchDistance = result.getProximityDistance();
         this.searchTerms = result.getSearchTerms();
 
@@ -1587,8 +1610,14 @@ public class SearchBean implements SearchInterface, Serializable {
      * Sets the current <code>searchStringInternal</code> to the given query, without parsing it like the regular setSearchString() method. This
      * method performs URL-unescaping, so using it directly with unescaped queries containing '+' etc. will change the logic.
      *
+     * <p>Date item conditions in the form of earlier versions are rewritten into the current form. A search string that still carries local
+     * parameters, nested queries or comments is not taken over; the next search execution is rejected instead.
+     *
      * @param inSearchString URL-encoded Solr query string from the Pretty URL
      * @should perform double unescaping if necessary
+     * @should reject local parameters in search string
+     * @should find same hits for legacy date item link as for current form
+     * @should reject altered legacy date item forms
      */
     public void setExactSearchString(final String inSearchString) {
         logger.debug("setExactSearchString: {}", inSearchString);
@@ -1616,6 +1645,17 @@ public class SearchBean implements SearchInterface, Serializable {
         }
         // Then unescape custom sequences
         searchStringInternal = StringTools.unescapeCriticalUrlChracters(searchStringInternal);
+        searchStringInternal = SearchHelper.withoutLegacyDateItemJoins(searchStringInternal);
+        try {
+            QueryInput.requireNoLocalParams(searchStringInternal);
+            setSearchStringRejected(false);
+        } catch (IllegalArgumentException e) {
+            logger.debug("Search string rejected: {}", e.getMessage());
+            setSearchStringRejected(true);
+            searchStringInternal = "";
+            searchTerms = new HashMap<>();
+            return;
+        }
 
         // Parse search terms from the query (unescape spaces first)
         String discriminatorValue = null;
@@ -1652,6 +1692,7 @@ public class SearchBean implements SearchInterface, Serializable {
      */
     void setSearchStringInternal(String searchStringInternal) {
         this.searchStringInternal = searchStringInternal;
+        setSearchStringRejected(false);
     }
 
     /**
@@ -2851,7 +2892,15 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return topstruct-level exclusion filter query built from non-hierarchical NOT items, or null if none. Package-private for tests.
      */
     String getAdvancedSearchNegationFilterQuery() {
-        return advancedSearchNegationFilterQuery;
+        if (advancedSearchNegationQueries.isEmpty()) {
+            return null;
+        }
+        IndexAccess index = IndexAccess.filtered();
+        StringBuilder sb = new StringBuilder("(*:*");
+        for (String query : advancedSearchNegationQueries) {
+            sb.append(" -").append(index.joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, query));
+        }
+        return sb.append(')').toString();
     }
 
     /** {@inheritDoc} */
@@ -3530,6 +3579,27 @@ public class SearchBean implements SearchInterface, Serializable {
      */
     public String getFinalSolrQuerySignature(SearchAggregationType type) {
         return ServerQuerySignature.sign(getFinalSolrQueryOfRequest(type));
+    }
+
+    /**
+     * Records whether the search string of the current request was rejected. The mark belongs to the request that set the search string: in a
+     * session-scoped bean it would reach requests of other tabs.
+     */
+    private static void setSearchStringRejected(boolean rejected) {
+        HttpServletRequest req = BeanUtils.getRequest();
+        if (req == null) {
+            return;
+        }
+        if (rejected) {
+            req.setAttribute(SEARCH_STRING_REJECTED_ATTRIBUTE, Boolean.TRUE);
+        } else {
+            req.removeAttribute(SEARCH_STRING_REJECTED_ATTRIBUTE);
+        }
+    }
+
+    private static boolean isSearchStringRejected() {
+        HttpServletRequest req = BeanUtils.getRequest();
+        return req != null && Boolean.TRUE.equals(req.getAttribute(SEARCH_STRING_REJECTED_ATTRIBUTE));
     }
 
     /**

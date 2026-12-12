@@ -148,6 +148,22 @@ public final class SearchHelper {
     /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
     public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
+    /** CALENDAR_DAY value written by an advanced search date item: a range of yyyyMMdd dates or open bounds, or a single yyyyMMdd date. */
+    private static final String DATE_ITEM_VALUE = "(\\[(?:\\d{8}|\\*) TO (?:\\d{8}|\\*)\\]|\\d{8})";
+    /**
+     * Date item condition in a search query. Not preceded by <code>}+</code>, so the inner side of a join added by
+     * {@link #addOwnerJoinsToDateItems(String, IndexAccess, boolean)} is not expanded again, and not preceded by a backslash, so that text
+     * inside a phrase protected by {@link #withDateItemsInPhrasesEscaped(String)} is not expanded.
+     */
+    private static final Pattern PATTERN_DATE_ITEM =
+            Pattern.compile("(?<!\\}\\+)(?<!\\\\)\\(" + SolrConstants.CALENDAR_DAY + ":" + DATE_ITEM_VALUE + "\\)");
+    /**
+     * Accepts one fixed form that earlier versions wrote into search links and saved searches: a date item condition followed by a nested join
+     * from the issues to the documents they own, with the same date condition on the inner side. Nothing else of the nested query may vary.
+     */
+    private static final Pattern PATTERN_LEGACY_DATE_ITEM =
+            Pattern.compile("\\(" + SolrConstants.CALENDAR_DAY + ":" + DATE_ITEM_VALUE + " _query_:\"\\{!join from=IDDOC to=IDDOC_OWNER\\}"
+                    + SolrConstants.CALENDAR_DAY + ":\\1\"\\)");
     /** Standard Solr query for all records and anchors. */
     public static final String ALL_RECORDS_QUERY = "+(ISWORK:true ISANCHOR:true)";
     /**
@@ -3620,10 +3636,9 @@ public final class SearchHelper {
             }
             // logger.trace("item field: {}", item.getField()); //NOSONAR Debug
             // Skip fields that exist in all child docs (e.g. PI_TOPSTRUCT) so that searches within a record don't return every single doc.
-            // CALENDAR_DAY (YEARMONTHDAY) is also skipped: the date filter is already enforced on the parent-level search,
-            // and its generateQuery() emits an {!join from=IDDOC to=IDDOC_OWNER} sub-query that — in the OR-mode expand context
-            // used for search-in-record — matches every page of every date-matching issue, producing spurious sub-hits for
-            // pages that don't contain the actual search term.
+            // CALENDAR_DAY is also skipped: the date filter is already enforced on the parent-level search, and the date join that
+            // buildFinalQuery adds when the query is executed would, in the OR-mode expand context used for search-in-record, match every
+            // page of a matching issue, producing sub-hits for pages that don't contain the actual search term.
             switch (item.getField()) {
                 case SolrConstants.PI_TOPSTRUCT:
                 case SolrConstants.PI_ANCHOR:
@@ -3914,7 +3929,8 @@ public final class SearchHelper {
         if (rawQuery == null) {
             throw new IllegalArgumentException("rawQuery may not be null");
         }
-        IndexAccess index = SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType) ? IndexAccess.filtered(request) : null;
+        IndexAccess index = SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)
+                || PATTERN_DATE_ITEM.matcher(withoutLegacyDateItemJoins(rawQuery)).find() ? IndexAccess.filtered(request) : null;
         return buildFinalQuery(index, rawQuery, boostTopLevelDocstructs, aggregationType);
     }
 
@@ -3923,23 +3939,33 @@ public final class SearchHelper {
      *
      * <p>An aggregation join is built by {@link IndexAccess#aggregatedQuery(String, boolean)} of the given index access, which places its access
      * condition inside the join; the query must be executed through the same index access, which filters the returned documents. The scope
-     * suffixes (static query suffix, collection blacklist) are appended; the access condition is never part of a query that is not aggregated.
-     * Callers that execute an aggregated query also pass {@link #getAggregationScopeFilterQueries(SearchAggregationType)} as filter queries.
+     * suffixes (static query suffix, collection blacklist) are appended. Callers that execute an aggregated query also pass
+     * {@link #getAggregationScopeFilterQueries(SearchAggregationType)} as filter queries.
      *
-     * @param index index access whose access condition applies to the aggregated documents; only used for aggregated queries
-     * @param rawQuery raw search query string before suffixes are applied
+     * <p>Date item conditions get a join to the documents owned by the matching documents, with the access condition on the inner side (see
+     * {@link #addOwnerJoinsToDateItems(String, IndexAccess, boolean)}); date item conditions in the form of earlier versions are rewritten
+     * first (see {@link #withoutLegacyDateItemJoins(String)}). A date condition in the form of a date item gets the join also when it is
+     * written by hand in a search string. Apart from these joins, the access condition is never part of a query that is not aggregated.
+     *
+     * @param index index access whose access condition applies to the aggregated documents and to the inner side of date item joins; if null
+     *            for a query that is not aggregated, the index access of the current request is used for date item joins
+     * @param inRawQuery raw search query string before suffixes are applied
      * @param boostTopLevelDocstructs If true, query elements for boosting will be added
      * @param aggregationType {@link SearchAggregationType}
      * @return complete Solr query string with all suffixes
      * @throws IllegalArgumentException if rawQuery is null, or index is null for an aggregated query
      * @should put access condition of given index access inside join
      * @should not add access condition without aggregation
+     * @should remove join prefixes nested into each other without aggregation
+     * @should add date item joins with access condition
+     * @should leave date item text inside phrases without join
      */
-    public static String buildFinalQuery(IndexAccess index, final String rawQuery, boolean boostTopLevelDocstructs,
+    public static String buildFinalQuery(IndexAccess index, final String inRawQuery, boolean boostTopLevelDocstructs,
             SearchAggregationType aggregationType) {
-        if (rawQuery == null) {
+        if (inRawQuery == null) {
             throw new IllegalArgumentException("rawQuery may not be null");
         }
+        String rawQuery = withDateItemsInPhrasesEscaped(withoutLegacyDateItemJoins(inRawQuery));
 
         // logger.trace("rawQuery: {}", rawQuery); //NOSONAR Debug
         StringBuilder sbQuery = new StringBuilder();
@@ -3950,16 +3976,110 @@ public final class SearchHelper {
             sbQuery.append(index.aggregatedQuery(rawQuery, boostTopLevelDocstructs));
         } else {
             if (StringUtils.isNotBlank(rawQuery)) {
-                sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(")");
+                sbQuery.append("+(").append(IndexAccess.withoutAggregationPrefix(rawQuery)).append(")");
             }
             if (boostTopLevelDocstructs) {
                 sbQuery = new StringBuilder("+(" + IndexAccess.embeddedQuery(sbQuery.toString()) + ")");
             }
         }
 
-        sbQuery.append(getScopeSuffixes(false, true, true));
+        String query = sbQuery.toString();
+        if (PATTERN_DATE_ITEM.matcher(query).find()) {
+            // Both branches embed the query into a nested query string if boosting, so the joins are added one level deeper then
+            query = addOwnerJoinsToDateItems(query, index != null ? index : IndexAccess.filtered(), boostTopLevelDocstructs);
+        }
 
-        return sbQuery.toString();
+        return query + getScopeSuffixes(false, true, true);
+    }
+
+    /**
+     * Adds to every date item condition in the given query a join to the documents owned by the matching documents, so that the pages of an
+     * issue in the date range match as well.
+     *
+     * <p>The joins are built by {@link IndexAccess#joinQuery(String, String, String)} of the given index access, which places its access
+     * condition on the inner side. A condition that already carries such a join is left as it is.
+     *
+     * @param query query containing date item conditions such as <code>(YEARMONTHDAY:[19010301 TO 19010304])</code>
+     * @param index index access whose access condition applies to the inner side of the joins
+     * @param embedded true if the date item conditions are inside a nested query string, so that the joins are escaped once more
+     * @return query with joins
+     * @should add join with access condition to date item
+     * @should add join to single day date item
+     * @should escape join inside nested query string
+     * @should not expand date item twice
+     * @should leave other date conditions unchanged
+     */
+    static String addOwnerJoinsToDateItems(String query, IndexAccess index, boolean embedded) {
+        Matcher m = PATTERN_DATE_ITEM.matcher(query);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String condition = SolrConstants.CALENDAR_DAY + ":" + m.group(1);
+            String join = index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, condition);
+            if (embedded) {
+                join = IndexAccess.escapeForNestedQuery(join);
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement("(" + condition + " " + join + ")"));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * Escapes the opening parenthesis of date item text inside quoted phrases, so that no join is added to it.
+     *
+     * <p>Inside a phrase the escaped parenthesis is the same text for Solr, so the phrase keeps its meaning.
+     *
+     * @param query raw search query
+     * @return query with date item text inside phrases escaped
+     * @should escape date item inside phrase
+     * @should leave date item outside phrase unchanged
+     */
+    static String withDateItemsInPhrasesEscaped(String query) {
+        if (query.indexOf('"') == -1) {
+            return query;
+        }
+        Matcher m = PATTERN_DATE_ITEM.matcher(query);
+        StringBuilder sb = new StringBuilder();
+        int pos = 0;
+        boolean inPhrase = false;
+        while (m.find()) {
+            while (pos < m.start()) {
+                char c = query.charAt(pos);
+                if (c == '\\') {
+                    pos++;
+                } else if (c == '"') {
+                    inPhrase = !inPhrase;
+                }
+                pos++;
+            }
+            if (inPhrase) {
+                m.appendReplacement(sb, Matcher.quoteReplacement("\\" + m.group()));
+            }
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * Rewrites date item conditions that earlier versions wrote with a nested join into the current form without local parameters.
+     *
+     * <p>Search links and saved searches of earlier versions carry the join; the current form gets its join from
+     * {@link #buildFinalQuery(IndexAccess, String, boolean, SearchAggregationType)} when the query is executed. Only the exact form written by
+     * earlier versions is rewritten; any other local parameter stays and is rejected by the caller's input check.
+     *
+     * @param query query from a search link or saved search; may be null
+     * @return query with legacy date item conditions rewritten; null if query is null
+     * @should rewrite legacy date range item
+     * @should rewrite legacy single day item
+     * @should rewrite legacy date item with open bound
+     * @should leave altered legacy forms unchanged
+     */
+    public static String withoutLegacyDateItemJoins(String query) {
+        if (query == null) {
+            return null;
+        }
+        return PATTERN_LEGACY_DATE_ITEM.matcher(query)
+                .replaceAll(m -> Matcher.quoteReplacement("(" + SolrConstants.CALENDAR_DAY + ":" + m.group(1) + ")"));
     }
 
     /**

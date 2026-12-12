@@ -1,9 +1,12 @@
 package io.goobi.viewer.model.search;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import io.goobi.viewer.controller.StringTools;
 import jakarta.servlet.http.HttpServletRequest;
 
 class FilterQueryParserTest {
@@ -60,6 +63,21 @@ class FilterQueryParserTest {
         Assertions.assertEquals("WKT_COORDS:\"Intersects(POINT(11.24626 43.77925)) distErrPct=0\"",
                 parser.getFilterQuery(request).orElse(""));
 
+    }
+
+    /**
+     * @see FilterQueryParser#getFilterQuery(HttpServletRequest)
+     * @verifies reject local parameters
+     */
+    @Test
+    void getFilterQuery_shouldRejectLocalParameters() {
+        FilterQueryParser parser = new FilterQueryParser();
+        for (String filterQuery : List.of("{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel",
+                "_query_:\"{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel\"")) {
+            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+            Mockito.when(request.getQueryString()).thenReturn("filterQuery=" + StringTools.encodeUrl(filterQuery));
+            Assertions.assertThrows(IllegalArgumentException.class, () -> parser.getFilterQuery(request), filterQuery);
+        }
     }
 
 }
