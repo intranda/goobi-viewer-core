@@ -32,6 +32,7 @@ import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
+import io.goobi.viewer.solr.access.AccessFilter;
 import io.goobi.viewer.controller.DateTools;
 
 /**
@@ -128,6 +129,7 @@ public class ClientApplicationManager {
      * @param client the client to register
      * @param session the session to store the client
      * @return true if the client is granted access rights, else false
+     * @should drop cached access conditions when the client of the session changes
      */
     public boolean registerClientInSession(ClientApplication client, HttpSession session) {
         if (getClientFromSession(session).isEmpty()) {
@@ -139,7 +141,12 @@ public class ClientApplicationManager {
             }
         }
         if (session != null) {
+            Object previous = session.getAttribute(CLIENT_SESSION_ATTRIBUTE);
             session.setAttribute(CLIENT_SESSION_ATTRIBUTE, client);
+            if (!client.equals(previous)) {
+                // The cached access conditions of the session were computed without this client
+                AccessFilter.invalidate(session);
+            }
         }
         return !client.isRegistrationPendingOrDenied();
     }

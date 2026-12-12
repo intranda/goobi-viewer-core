@@ -17,6 +17,7 @@ package io.goobi.viewer.model.security.clients;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,6 +36,7 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.goobi.viewer.dao.IDAO;
+import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -299,5 +301,24 @@ class ClientApplicationManagerTest {
 
         request.setRemoteAddr("192.168.1.11");
         assertTrue(manager.persistNewClient("544e5273574c37fc", request).isPresent());
+    }
+
+    /**
+     * @see ClientApplicationManager#registerClientInSession(ClientApplication, HttpSession)
+     * @verifies drop cached access conditions when the client of the session changes
+     */
+    @Test
+    void registerClientInSession_shouldDropCachedAccessConditionsWhenTheClientOfTheSessionChanges() throws Exception {
+        ClientApplicationManager manager = new ClientApplicationManager(Mockito.mock(IDAO.class));
+        HttpSession session = new MockHttpServletRequest().getSession(true);
+        session.setAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX, "cached");
+
+        manager.registerClientInSession(new ClientApplication("544e5273574c37fc"), session);
+        assertNull(session.getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX));
+
+        // The same client on the next request keeps the conditions cached for it
+        session.setAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX, "cached");
+        manager.registerClientInSession(new ClientApplication("544e5273574c37fc"), session);
+        assertEquals("cached", session.getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX));
     }
 }
