@@ -83,4 +83,14 @@ class SolrSearchToolsIT extends AbstractConnectorDatabaseIT {
         assertEquals(" -ORDER:1", SolrSearchTools.getAccessSuffix(" -ORDER:1"));
         assertEquals("", SolrSearchTools.getAccessSuffix(null));
     }
+
+    /**
+     * @see SolrSearchTools#buildQueryString(String,String,String,String,boolean,String)
+     * @verifies match the value of an all values set literally
+     */
+    @Test
+    void buildQueryString_shouldMatchTheValueOfAnAllValuesSetLiterally() {
+        String query = SolrSearchTools.buildQueryString(null, null, "MD_WISSENSGEBIET:a OR PI:*", "oai_dc", false, null);
+        assertTrue(query.endsWith(" +MD_WISSENSGEBIET:a\\ OR\\ PI\\:\\*"), query);
+    }
 }

@@ -171,4 +171,16 @@ class SolrSearchToolsTest {
         String query = SolrSearchTools.buildQueryString("2022-10-27T16:00:00Z", "2022-10-27T16:15:00Z", "goobi", "oai_dc", false, null);
         Assertions.assertTrue(query.contains(" +DATEUPDATED:[1666886400000 TO 1666887300999]"));
     }
+
+    /**
+     * @see SolrSearchTools#buildQueryString(String,String,String,String,boolean,String)
+     * @verifies match the set value literally
+     */
+    @Test
+    void buildQueryString_shouldMatchTheSetValueLiterally() {
+        String setSpec = "x OR (+_query_:\"{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel\")";
+        String query = SolrSearchTools.buildQueryString(null, null, setSpec, "oai_dc", false, null);
+        Assertions.assertTrue(query.endsWith(" +DC:x\\ OR\\ \\(\\+_query_\\:\\\"\\{\\!join\\ from=PI_TOPSTRUCT\\ to=PI\\}MD_TITLE\\:Siegel\\\"\\)"),
+                query);
+    }
 }

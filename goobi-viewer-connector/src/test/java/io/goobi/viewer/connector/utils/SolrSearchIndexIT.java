@@ -201,4 +201,19 @@ class SolrSearchIndexIT extends AbstractSolrEnabledTest {
             coreConfig.overrideValue("search.staticQuerySuffix", originalStaticQuerySuffix);
         }
     }
+
+    /**
+     * @see SolrSearchIndex#getListRecord(String,List,String)
+     * @verifies match the identifier literally
+     */
+    @Test
+    void getListRecord_shouldMatchTheIdentifierLiterally() throws Exception {
+        String openAccess = " +(" + SolrConstants.ACCESSCONDITION + ":\"" + SolrConstants.OPEN_ACCESS_VALUE + "\")";
+        String probe = "x\" (+_query_:\"{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:%s\" +PI:idxtest_offen_gesperrte_kinder) \"y";
+        SolrSearchIndex index = DataManager.getInstance().getSearchIndex();
+        Assertions.assertNull(index.getListRecord(probe.formatted("Siegel"), null, openAccess));
+        Assertions.assertNull(index.getListRecord(probe.formatted("Quatschwortxyz"), null, openAccess));
+        Assertions.assertNotNull(index.getListRecord("idxtest_offen_gesperrte_kinder", null, openAccess));
+        Assertions.assertNull(index.getListRecord("a\\\" OR PI:*", null, openAccess));
+    }
 }

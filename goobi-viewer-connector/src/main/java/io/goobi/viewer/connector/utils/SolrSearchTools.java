@@ -37,6 +37,7 @@ import io.goobi.viewer.connector.oai.model.Set;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.access.AccessFilter;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.SolrConstants;
 
 /**
@@ -67,6 +68,8 @@ public final class SolrSearchTools {
      * @param additionalQuery
      * @return Generated query
      * @should add from until to setSpec queries
+     * @should match the set value literally
+     * @should match the value of an all values set literally
      */
     static String buildQueryString(String from, String until, String setSpec, String metadataPrefix, boolean excludeAnchor, String additionalQuery) {
         StringBuilder sbQuery = new StringBuilder();
@@ -84,7 +87,7 @@ public final class SolrSearchTools {
         if (setSpec != null) {
             boolean defaultSet = true;
             // Use DC as the set field by default 
-            String setQuery = SolrConstants.DC + ":" + setSpec;
+            String setQuery = QueryInput.term(SolrConstants.DC, setSpec);
 
             // Check whether this is an additional set and if so, use its custom query
 
@@ -103,7 +106,7 @@ public final class SolrSearchTools {
                 List<Set> allValuesSetList = DataManager.getInstance().getConfiguration().getAllValuesSets();
                 for (Set s : allValuesSetList) {
                     if (s.getSetName().equals(setSpec.substring(0, setSpec.indexOf(":")))) {
-                        setQuery = setSpec;
+                        setQuery = QueryInput.term(s.getSetName(), setSpec.substring(setSpec.indexOf(":") + 1));
                         break;
                     }
                 }

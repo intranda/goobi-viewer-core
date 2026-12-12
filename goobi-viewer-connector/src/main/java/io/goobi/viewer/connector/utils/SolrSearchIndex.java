@@ -48,6 +48,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * <p>
@@ -392,6 +393,7 @@ public class SolrSearchIndex implements Closeable {
      * @throws IOException
      * @throws SolrServerException
      * @throws IndexUnreachableException
+     * @should match the identifier literally
      */
     public SolrDocument getListRecord(final String identifier, List<String> fieldList, String filterQuerySuffix)
             throws IOException, SolrServerException {
@@ -454,23 +456,19 @@ public class SolrSearchIndex implements Closeable {
 
     private SolrDocumentList queryForIdentifier(final String identifier, int rows, List<String> fieldList, String filterQuerySuffix)
             throws SolrServerException, IOException {
-        // String useIdentifier = ClientUtils.escapeQueryChars(identifier);
         String useIdentifier = stripRepositoryIdentifier(identifier);
+        if (useIdentifier == null) {
+            return new SolrDocumentList();
+        }
 
         StringBuilder sb = new StringBuilder();
         sb.append("+(")
-                .append(SolrConstants.PI)
-                .append(":\"")
-                .append(useIdentifier)
-                .append("\" ")
-                .append(SolrConstants.URN)
-                .append(":\"")
-                .append(useIdentifier)
-                .append("\" ")
-                .append(SolrConstants.IMAGEURN)
-                .append(":\"")
-                .append(useIdentifier)
-                .append("\")")
+                .append(QueryInput.phrase(SolrConstants.PI, useIdentifier))
+                .append(' ')
+                .append(QueryInput.phrase(SolrConstants.URN, useIdentifier))
+                .append(' ')
+                .append(QueryInput.phrase(SolrConstants.IMAGEURN, useIdentifier))
+                .append(')')
                 .append(filterQuerySuffix);
         logger.debug(sb);
         SolrQuery solrQuery = new SolrQuery(sb.toString());
