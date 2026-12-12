@@ -31,12 +31,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.JDOMException;
@@ -68,6 +70,7 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -321,6 +324,7 @@ public class IIIFSearchBuilder {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should not return hits outside annotation blocks in annotation scope
+     * @should not find metadata through query syntax in the words
      */
     public SearchResult build() throws PresentationException, IndexUnreachableException {
 
@@ -478,12 +482,12 @@ public class IIIFSearchBuilder {
         }
 
         StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
+        queryBuilder.append(" +").append(QueryInput.term(SolrConstants.PI_TOPSTRUCT, pi));
         queryBuilder.append(" +DOCTYPE:DOCSTRCT");
         queryBuilder.append(" +( ");
         for (String field : searchFields) {
             if (StringUtils.isNotBlank(field)) {
-                queryBuilder.append(field).append(":").append(query).append(" ");
+                queryBuilder.append(wordsClause(field, query, "")).append(" ");
             }
         }
         queryBuilder.append(")");
@@ -530,12 +534,12 @@ public class IIIFSearchBuilder {
         }
 
         StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
+        queryBuilder.append(" +").append(QueryInput.term(SolrConstants.PI_TOPSTRUCT, pi));
         queryBuilder.append(" +DOCTYPE:DOCSTRCT");
         queryBuilder.append(" +( ");
         for (String field : searchFields) {
             if (StringUtils.isNotBlank(field)) {
-                queryBuilder.append(field).append(":").append(query).append("* ");
+                queryBuilder.append(wordsClause(field, query, "*")).append(" ");
             }
         }
         queryBuilder.append(")");
@@ -670,10 +674,10 @@ public class IIIFSearchBuilder {
         String queryRegex = AbstractSearchParser.getQueryRegex(query);
 
         StringBuilder queryBuilder = new StringBuilder();
-        queryBuilder.append(" +PI_TOPSTRUCT:").append(pi);
+        queryBuilder.append(" +").append(QueryInput.term(SolrConstants.PI_TOPSTRUCT, pi));
         queryBuilder.append(" +DOCTYPE:PAGE");
         queryBuilder.append(" +FULLTEXTAVAILABLE:true");
-        queryBuilder.append(" +FULLTEXT:").append(query);
+        queryBuilder.append(" +").append(wordsClause(SolrConstants.FULLTEXT, query, ""));
 
         SolrDocumentList docList = IndexAccess.filtered(request)
                 .search(queryBuilder.toString(), IndexAccess.MAX_HITS, getPageSortFields(), FULLTEXTFIELDLIST);
@@ -740,6 +744,27 @@ public class IIIFSearchBuilder {
         pairs.add(sortField2);
         pairs.add(sortField3);
         return pairs;
+    }
+
+    /**
+     * Returns a clause that matches the words of the given query in the given field.
+     *
+     * <p>Each word is escaped, so that it is matched as a value; only the wildcard {@code *} keeps its meaning.
+     *
+     * @param field Solr field name
+     * @param query words separated by whitespace
+     * @param wordSuffix text appended to every escaped word, e.g. a wildcard
+     * @return field:(word1 word2 ...)
+     * @should escape query syntax except wildcards
+     */
+    static String wordsClause(String field, String query, String wordSuffix) {
+        StringJoiner words = new StringJoiner(" ", field + ":(", ")");
+        for (String word : query.trim().split("\\s+")) {
+            if (!word.isEmpty()) {
+                words.add(ClientUtils.escapeQueryChars(word).replace("\\*", "*") + wordSuffix);
+            }
+        }
+        return words.toString();
     }
 
     private static List<String> getSearchFields() {

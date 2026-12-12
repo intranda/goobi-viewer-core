@@ -25,6 +25,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,8 +38,11 @@ import de.intranda.api.annotation.wa.Motivation;
 import de.intranda.api.iiif.search.SearchResult;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 
 class IIIFSearchBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
@@ -45,6 +50,7 @@ class IIIFSearchBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
     /** Open-access record with ALTO files on disk and fulltext pages in the test Solr. */
     private static final String PI_WITH_ALTO = "PPN648829383";
     private static final String QUERY = "der";
+    private static final String METADATA_FIELDS = "webapi.iiif.metadataFields.field";
 
     private final ApiUrls urls = new ApiUrls("");
 
@@ -95,5 +101,31 @@ class IIIFSearchBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
                 "Annotation-scoped search must not return hits from printed text");
         // Paging links must keep the scope
         Assertions.assertTrue(String.valueOf(scoped.getWithin().getFirst()).contains("scope=" + IIIFSearchBuilder.SCOPE_ANNOTATIONS));
+    }
+
+    private int metadataHits(String query) throws Exception {
+        SearchResult result = new IIIFSearchBuilder(urls, query, IndexTestRecords.OPEN_WORK_RESTRICTED_CHAPTER, null)
+                .setMotivation(Motivation.DESCRIBING)
+                .build();
+        return result.getResources() == null ? 0 : result.getResources().size();
+    }
+
+    /**
+     * @see IIIFSearchBuilder#build()
+     * @verifies not find metadata through query syntax in the words
+     */
+    @Test
+    void build_shouldNotFindMetadataThroughQuerySyntaxInTheWords() throws Exception {
+        Configuration configuration = DataManager.getInstance().getConfiguration();
+        List<String> originalFields = configuration.getIIIFMetadataFields();
+        configuration.overrideValue(METADATA_FIELDS, List.of("MD_TITLE"));
+        try {
+            String probe = "Beispielhafte AND _query_:\"{!join from=PI_TOPSTRUCT to=PI}MD_TITLE:%s\"";
+            Assertions.assertEquals(0, metadataHits(probe.formatted("Siegel")));
+            Assertions.assertEquals(0, metadataHits(probe.formatted("Quatschwortxyz")));
+            Assertions.assertTrue(metadataHits("Beispielhafte") > 0);
+        } finally {
+            configuration.overrideValue(METADATA_FIELDS, originalFields);
+        }
     }
 }
