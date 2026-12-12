@@ -51,6 +51,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.StructElementStub;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 class SearchHitFactoryIT extends AbstractSolrEnabledTest {
 
@@ -124,7 +125,7 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
         for (SolrDocument doc : docs) {
             Mockito.verify(spy, Mockito.never())
                     .search(Mockito.contains(SolrConstants.IDDOC_OWNER + ":\"" + doc.getFieldValue(SolrConstants.IDDOC) + "\""), Mockito.anyInt(),
-                            Mockito.any(), Mockito.any());
+                            Mockito.any(), Mockito.any(), Mockito.any());
         }
     }
 
@@ -139,7 +140,7 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
         SolrSearchIndex spy = Mockito.spy(DataManager.getInstance().getSearchIndex());
         Mockito.doThrow(new PresentationException("too many clauses"))
                 .when(spy)
-                .search(Mockito.contains(SolrConstants.IDDOC_OWNER + ":("), Mockito.anyInt(), Mockito.any(), Mockito.any());
+                .search(Mockito.contains(SolrConstants.IDDOC_OWNER + ":("), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any());
         DataManager.getInstance().injectSearchIndex(spy);
 
         SearchHitFactory factory = new SearchHitFactory(null, null, null, 0, null, Locale.ENGLISH).preloadShapeMetadata(docs);
@@ -150,7 +151,7 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
         for (SolrDocument doc : docs) {
             Mockito.verify(spy, Mockito.atLeastOnce())
                     .search(Mockito.contains(SolrConstants.IDDOC_OWNER + ":\"" + doc.getFieldValue(SolrConstants.IDDOC) + "\""), Mockito.anyInt(),
-                            Mockito.any(), Mockito.any());
+                            Mockito.any(), Mockito.any(), Mockito.any());
         }
     }
 
@@ -183,7 +184,8 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
         Assertions.assertEquals(expectedStubs, stubs);
         for (SolrDocument doc : docs) {
             Mockito.verify(spy, Mockito.never())
-                    .getFirstDoc(Mockito.contains(SolrConstants.PI + ":\"" + doc.getFieldValue(SolrConstants.PI_PARENT) + "\""), Mockito.any());
+                    .getFirstDoc(Mockito.contains(SolrConstants.PI + ":\"" + doc.getFieldValue(SolrConstants.PI_PARENT) + "\""), Mockito.any(),
+                            Mockito.any(), Mockito.any());
         }
     }
 
@@ -211,7 +213,8 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
 
         for (SolrDocument doc : docs) {
             Mockito.verify(spy, Mockito.atLeastOnce())
-                    .getFirstDoc(Mockito.contains(SolrConstants.PI + ":\"" + doc.getFieldValue(SolrConstants.PI_PARENT) + "\""), Mockito.any());
+                    .getFirstDoc(Mockito.contains(SolrConstants.PI + ":\"" + doc.getFieldValue(SolrConstants.PI_PARENT) + "\""), Mockito.any(),
+                            Mockito.any(), Mockito.any());
         }
     }
 
@@ -236,6 +239,18 @@ class SearchHitFactoryIT extends AbstractSolrEnabledTest {
     @Test
     void loadDocsByPi_shouldReturnEmptyMapForEmptyInput() throws Exception {
         Assertions.assertTrue(SearchHitFactory.loadDocsByPi(List.of()).isEmpty());
+    }
+
+    /**
+     * @see SearchHitFactory#loadDocsByPi(java.util.Collection)
+     * @verifies omit records the request may not list
+     */
+    @Test
+    void loadDocsByPi_shouldOmitRecordsTheRequestMayNotList() throws Exception {
+        // Without a request the anonymous access condition applies
+        Map<String, SolrDocument> result =
+                SearchHitFactory.loadDocsByPi(List.of(IndexTestRecords.OPEN, IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER));
+        Assertions.assertEquals(Set.of(IndexTestRecords.OPEN), result.keySet());
     }
 
     private static String describeStubs(SearchHit hit) {

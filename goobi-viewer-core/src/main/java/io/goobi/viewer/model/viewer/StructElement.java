@@ -452,6 +452,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @should use preloaded anchor document without querying Solr
      * @should return null if preloaded anchor document is null
      * @should return null if parent IDDOC does not exist
+     * @should return null if anchor may not be listed
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public StructElement getParent() throws IndexUnreachableException {
@@ -462,9 +463,9 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             // since this volume was indexed, so IDDOC_PARENT cannot be relied on for the cross-record link).
             String parentPi = getMetadataValue(SolrConstants.PI_PARENT);
             if (parentPi != null) {
-                // Display context of this element (anchor label and link), like the anchor fields of a search hit
+                // The anchor is a different record, so it is returned only if the request may list it
                 SolrDocument anchorDoc = anchorDocPreloaded ? preloadedAnchorDoc
-                        : IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                        : IndexAccess.filtered()
                                 .getFirstDoc(new StringBuilder(SolrConstants.PI).append(":\"").append(parentPi).append('"').toString(), null);
                 if (anchorDoc != null) {
                     // Shape regions are only displayed for sub-elements, never for anchors, so the SHAPE query is skipped
@@ -591,7 +592,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
 
         if (groupLabels.get(groupIdentifier) == null) {
             try {
-                // Display context of a group membership, like the anchor label
+                // Only the label of the group is shown
                 SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getFirstDoc(SolrConstants.PI + ":" + groupIdentifier, Collections.singletonList(SolrConstants.LABEL));
                 if (doc != null) {
@@ -629,7 +630,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
         }
 
         try {
-            // Display context of a group membership, like the anchor label
+            // Only the docstruct type of the group is used
             SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getFirstDoc(SolrConstants.PI + ":\"" + groupIdentifier + "\"", Collections.singletonList(SolrConstants.DOCSTRCT));
             if (doc != null) {

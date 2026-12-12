@@ -61,7 +61,6 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
-import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Factory class that constructs {@link SearchHit} objects from Solr documents, enriching them with metadata,
@@ -347,8 +346,8 @@ public class SearchHitFactory {
     }
 
     /**
-     * Loads the documents with the given PI values with all fields and without access condition filter, like
-     * {@link StructElement#getParent()} does for a single anchor.
+     * Loads the documents with the given PI values that the request may list, with all fields, like {@link StructElement#getParent()} does for
+     * a single anchor.
      *
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
@@ -356,6 +355,7 @@ public class SearchHitFactory {
      * @throws IndexUnreachableException
      * @should map documents to their PI
      * @should return empty map for empty input
+     * @should omit records the request may not list
      */
     static Map<String, SolrDocument> loadDocsByPi(Collection<String> pis) throws PresentationException, IndexUnreachableException {
         Map<String, SolrDocument> ret = new HashMap<>();
@@ -371,8 +371,7 @@ public class SearchHitFactory {
                             .map(pi -> '"' + pi.replace("\\", "\\\\").replace("\"", "\\\"") + '"')
                             .collect(Collectors.joining(" OR "))
                     + ')';
-            // Parent records of hits that passed the access filter, used for display only
-            for (SolrDocument doc : IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, IndexAccess.MAX_HITS, null, null)) {
+            for (SolrDocument doc : IndexAccess.filtered().search(query, IndexAccess.MAX_HITS, null, null)) {
                 String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
                 if (pi != null) {
                     ret.putIfAbsent(pi, doc);

@@ -3558,6 +3558,7 @@ public class ViewManager implements Serializable {
             // concurrently writing into the same non-thread-safe ArrayList when versionHistory
             // was assigned before population was complete.
             List<String> result = new ArrayList<>();
+            IndexAccess versionAccess = IndexAccess.filtered();
 
             String versionLabelField = DataManager.getInstance().getConfiguration().getVersionLabelField();
 
@@ -3566,7 +3567,7 @@ public class ViewManager implements Serializable {
                 List<String> next = new ArrayList<>();
                 String identifier = topStructElement.getMetadataValue(nextVersionIdentifierField);
                 while (identifier != null) {
-                    SolrDocument doc = IndexAccess.filtered().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
+                    SolrDocument doc = versionAccess.getFirstDoc(SolrConstants.PI + ":" + identifier, null);
                     if (doc != null) {
                         JSONObject jsonObj = new JSONObject();
                         String versionLabel =
@@ -3610,7 +3611,7 @@ public class ViewManager implements Serializable {
                 List<String> previous = new ArrayList<>();
                 String identifier = topStructElement.getMetadataValue(prevVersionIdentifierField);
                 while (identifier != null) {
-                    SolrDocument doc = IndexAccess.filtered().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
+                    SolrDocument doc = versionAccess.getFirstDoc(SolrConstants.PI + ":" + identifier, null);
                     if (doc != null) {
                         jsonObj = new JSONObject();
                         versionLabel =

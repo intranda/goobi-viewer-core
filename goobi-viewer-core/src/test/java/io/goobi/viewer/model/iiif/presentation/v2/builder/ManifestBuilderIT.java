@@ -59,6 +59,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 /**
  * @author Florian
@@ -154,4 +155,28 @@ class ManifestBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals("https://viewer.goobi.io/metadata/" + PI + "/1/LOG_0003/", viewerRendering.getId().toString());
     }
 
+
+    /**
+     * @see ManifestBuilder#addAnchor(Manifest2,String)
+     * @verifies add anchor if it may be listed
+     */
+    @Test
+    void addAnchor_shouldAddAnchorIfItMayBeListed() throws Exception {
+        Manifest2 manifest = new Manifest2(URI.create("https://viewer.goobi.io/rest/records/volume/manifest/"));
+        new ManifestBuilder(new ApiUrls("https://viewer.goobi.io/rest/")).addAnchor(manifest, IndexTestRecords.OPEN);
+        Assertions.assertNotNull(manifest.getWithin());
+        Assertions.assertEquals(1, manifest.getWithin().size());
+    }
+
+    /**
+     * @see ManifestBuilder#addAnchor(Manifest2,String)
+     * @verifies omit anchor if it may not be listed
+     */
+    @Test
+    void addAnchor_shouldOmitAnchorIfItMayNotBeListed() throws Exception {
+        Manifest2 manifest = new Manifest2(URI.create("https://viewer.goobi.io/rest/records/volume/manifest/"));
+        // Without a request the anonymous access condition applies
+        new ManifestBuilder(new ApiUrls("https://viewer.goobi.io/rest/")).addAnchor(manifest, IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
+        Assertions.assertTrue(manifest.getWithin() == null || manifest.getWithin().isEmpty());
+    }
 }

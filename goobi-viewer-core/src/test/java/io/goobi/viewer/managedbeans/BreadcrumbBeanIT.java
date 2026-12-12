@@ -23,9 +23,15 @@ package io.goobi.viewer.managedbeans;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
+import com.ocpsoft.pretty.faces.url.URL;
+
+import de.intranda.metadata.multilanguage.SimpleMetadataValue;
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.model.viewer.LabeledLink;
+import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.model.viewer.ViewManager;
 
 class BreadcrumbBeanIT extends AbstractDatabaseEnabledTest {
 
@@ -74,5 +80,26 @@ class BreadcrumbBeanIT extends AbstractDatabaseEnabledTest {
         bb.updateBreadcrumbs(new LabeledLink("one", "https://example.com/one", 1));
         Assertions.assertEquals(2, bb.getBreadcrumbs().size());
         Assertions.assertEquals("one", bb.getBreadcrumbs().get(1).getName());
+    }
+
+    /**
+     * @see BreadcrumbBean#addRecordBreadcrumbs(ViewManager,de.intranda.metadata.multilanguage.IMetadataValue,URL)
+     * @verifies skip anchor if parent may not be listed
+     */
+    @Test
+    void addRecordBreadcrumbs_shouldSkipAnchorIfParentMayNotBeListed() throws Exception {
+        StructElement volume = Mockito.mock(StructElement.class);
+        Mockito.when(volume.isVolume()).thenReturn(true);
+        Mockito.when(volume.getParent()).thenReturn(null);
+        ViewManager viewManager = Mockito.mock(ViewManager.class);
+        Mockito.when(viewManager.getTopStructElement()).thenReturn(volume);
+        Mockito.when(viewManager.getAnchorPi()).thenReturn("PPN_ANCHOR");
+
+        BreadcrumbBean bb = new BreadcrumbBean();
+        bb.addRecordBreadcrumbs(viewManager, new SimpleMetadataValue("Volume 1"), new URL("/object/PPN_VOLUME/1/"));
+
+        LabeledLink last = bb.getBreadcrumbs().get(bb.getBreadcrumbs().size() - 1);
+        Assertions.assertEquals("Volume 1", last.getName());
+        Assertions.assertTrue(bb.getBreadcrumbs().stream().noneMatch(link -> link.getUrl().contains("PPN_ANCHOR")));
     }
 }

@@ -30,6 +30,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -77,5 +78,14 @@ class CalendarViewAccessIT extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(List.of("1901", "1902"), volumeYears(AccessScenario.SUPERUSER));
 
         assertEquals(List.of("1901"), volumeYears(scenario), "volume years for " + scenario);
+    }
+
+    /**
+     * @see CalendarView#getVolumeYears()
+     * @verifies list years of licensed issues for licensed user
+     */
+    @Test
+    void getVolumeYears_shouldListYearsOfLicensedIssuesForLicensedUser() throws Exception {
+        assertEquals(List.of("1901", "1902"), volumeYears(AccessScenario.USER_LICENSED));
     }
 }

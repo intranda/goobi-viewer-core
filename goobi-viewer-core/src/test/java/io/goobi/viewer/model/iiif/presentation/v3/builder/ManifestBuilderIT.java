@@ -21,14 +21,18 @@
  */
 package io.goobi.viewer.model.iiif.presentation.v3.builder;
 
+import java.net.URI;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import de.intranda.api.iiif.presentation.v3.Manifest3;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.v2.ApiUrls;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
-class ManifestBuilderIT extends AbstractSolrEnabledTest {
+class ManifestBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see ManifestBuilder#build(String)
@@ -38,5 +42,29 @@ class ManifestBuilderIT extends AbstractSolrEnabledTest {
     void build_shouldThrowContentNotFoundExceptionIfNoDocumentFound() {
         ManifestBuilder builder = new ManifestBuilder(new ApiUrls(""), null);
         Assertions.assertThrows(ContentNotFoundException.class, () -> builder.build("idxtest_unbekannt"));
+    }
+
+    /**
+     * @see ManifestBuilder#addAnchor(Manifest3,String)
+     * @verifies add anchor if it may be listed
+     */
+    @Test
+    void addAnchor_shouldAddAnchorIfItMayBeListed() throws Exception {
+        Manifest3 manifest = new Manifest3(URI.create("https://viewer.goobi.io/api/v2/records/volume/manifest/"));
+        new ManifestBuilder(new ApiUrls(""), null).addAnchor(manifest, IndexTestRecords.OPEN);
+        Assertions.assertNotNull(manifest.getWithin());
+        Assertions.assertEquals(1, manifest.getWithin().size());
+    }
+
+    /**
+     * @see ManifestBuilder#addAnchor(Manifest3,String)
+     * @verifies omit anchor if it may not be listed
+     */
+    @Test
+    void addAnchor_shouldOmitAnchorIfItMayNotBeListed() throws Exception {
+        Manifest3 manifest = new Manifest3(URI.create("https://viewer.goobi.io/api/v2/records/volume/manifest/"));
+        // Without a request the anonymous access condition applies
+        new ManifestBuilder(new ApiUrls(""), null).addAnchor(manifest, IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
+        Assertions.assertTrue(manifest.getWithin() == null || manifest.getWithin().isEmpty());
     }
 }

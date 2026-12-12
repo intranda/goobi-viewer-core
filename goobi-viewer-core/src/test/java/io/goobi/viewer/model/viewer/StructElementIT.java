@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.model.viewer;
 
+import java.util.Collections;
 import java.util.Map;
 
 import jakarta.faces.component.UIViewRoot;
@@ -35,15 +36,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.managedbeans.ContextMocker;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
-class StructElementIT extends AbstractSolrEnabledTest {
+class StructElementIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(StructElementIT.class);
@@ -142,6 +144,35 @@ class StructElementIT extends AbstractSolrEnabledTest {
         se.setPreloadedAnchorDoc(null);
 
         Assertions.assertNull(se.getParent());
+    }
+
+    /**
+     * @see StructElement#getParent()
+     * @verifies return null if anchor may not be listed
+     */
+    @Test
+    void getParent_shouldReturnNullIfAnchorMayNotBeListed() throws Exception {
+        // Without a request the anonymous access condition applies
+        Assertions.assertNull(volumeWithParent(IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER).getParent());
+
+        StructElement parent = volumeWithParent(IndexTestRecords.OPEN).getParent();
+        Assertions.assertNotNull(parent);
+        Assertions.assertEquals(IndexTestRecords.OPEN, parent.getPi());
+    }
+
+    /**
+     * Creates a volume whose PI_PARENT points to the given record.
+     */
+    static StructElement volumeWithParent(String parentPi) throws Exception {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.IDDOC, "volume-of-" + parentPi);
+        doc.setField(SolrConstants.PI, "volume_of_" + parentPi);
+        doc.setField(SolrConstants.PI_TOPSTRUCT, "volume_of_" + parentPi);
+        doc.setField(SolrConstants.DOCTYPE, DocType.DOCSTRCT.name());
+        doc.setField(SolrConstants.DOCSTRCT, "volume");
+        doc.setField(SolrConstants.ISWORK, true);
+        doc.setField(SolrConstants.PI_PARENT, parentPi);
+        return new StructElement("volume-of-" + parentPi, doc, Collections.emptyList());
     }
 
     /**
