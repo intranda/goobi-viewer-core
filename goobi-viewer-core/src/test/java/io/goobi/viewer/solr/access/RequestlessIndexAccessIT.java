@@ -51,6 +51,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.search.Search;
 import io.goobi.viewer.model.search.SearchHit;
 import io.goobi.viewer.model.search.SearchHitsNotifier;
@@ -60,13 +61,14 @@ import io.goobi.viewer.solr.characterization.AccessScenarios;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 /**
- * Checks that index access without an HTTP request (background jobs, sitemap) applies the anonymous access filter.
+ * Checks that index access without an HTTP request (background jobs, sitemap, campaigns) applies the anonymous access filter.
  */
 @ResourceLock("DataManager")
 class RequestlessIndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
 
     private static final String ROOT_URL = "https://viewer.example.org/viewer/";
     private static final String CONFIG_RESULT_GROUPS_ENABLED = "search.resultGroups[@enabled]";
+    private static final String NEWSPAPER_QUERY = "+DC:" + IndexTestRecords.COLLECTION + ".zeitung";
 
     private static boolean originalResultGroupsEnabled;
 
@@ -138,6 +140,26 @@ class RequestlessIndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
         assertTrue(sitemap.contains("/" + OPEN + "/"), "Sitemap does not contain " + OPEN);
         Set<String> listed = inaccessible().stream().filter(pi -> sitemap.contains("/" + pi + "/")).collect(Collectors.toSet());
         assertEquals(Set.of(), listed, "Inaccessible works in the sitemap");
+    }
+
+    /**
+     * @see Campaign#getNumRecords()
+     * @verifies count only accessible records
+     */
+    @Test
+    void getNumRecords_shouldCountOnlyAccessibleRecords() throws Exception {
+        Set<String> accessibleIssues = IndexTestRecords.ANONYMOUS_WORKS
+                .stream()
+                .filter(pi -> pi.startsWith(IndexTestRecords.NEWSPAPER_GROUP + "_"))
+                .collect(Collectors.toSet());
+        assertEquals(Set.of(ISSUE_1901_03_01, IndexTestRecords.ISSUE_1901_03_04, IndexTestRecords.ISSUE_1901_04_01), accessibleIssues);
+        Campaign campaign = new Campaign();
+        campaign.setSolrQuery(NEWSPAPER_QUERY);
+
+        long count = campaign.getNumRecords();
+
+        assertTrue(count > 0, "Campaign counts no records");
+        assertEquals(accessibleIssues.size(), count);
     }
 
     private static String read(File file) throws IOException {

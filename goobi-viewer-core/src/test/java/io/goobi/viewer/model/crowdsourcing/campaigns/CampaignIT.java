@@ -30,7 +30,10 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
+import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -43,6 +46,8 @@ import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.security.Role;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.controller.DateTools;
 
 class CampaignIT extends AbstractDatabaseEnabledTest {
@@ -427,7 +432,7 @@ class CampaignIT extends AbstractDatabaseEnabledTest {
      */
     @Test
     void getNumRecordsForStatus_shouldDoRecordBasedCountCorrectly() throws Exception {
-        Campaign campaign = new Campaign();
+        Campaign campaign = withListable(new Campaign(), 0, "PI1", "PI2", "PI3");
         {
             CampaignRecordStatistic statistic = new CampaignRecordStatistic();
             statistic.setStatus(CrowdsourcingStatus.FINISHED);
@@ -452,7 +457,7 @@ class CampaignIT extends AbstractDatabaseEnabledTest {
      */
     @Test
     void getNumRecordsForStatus_shouldDoPageBasedCountCorrectly() throws Exception {
-        Campaign campaign = new Campaign();
+        Campaign campaign = withListable(new Campaign(), 0, "PI1", "PI2", "PI3");
         campaign.setStatisticMode(StatisticMode.PAGE);
         {
             CampaignRecordStatistic statistic = new CampaignRecordStatistic();
@@ -559,5 +564,122 @@ class CampaignIT extends AbstractDatabaseEnabledTest {
         assertFalse(campaign.isRecordStatus("PI1", CrowdsourcingStatus.ANNOTATE));
         assertTrue(campaign.isRecordStatus("PI1", CrowdsourcingStatus.REVIEW));
 
+    }
+
+    /**
+     * Returns a spy of the given campaign whose listable records are the given ones.
+     */
+    private static Campaign withListable(Campaign campaign, long pageCount, String... pis) throws Exception {
+        Campaign spy = Mockito.spy(campaign);
+        Mockito.doReturn(new Campaign.ListableTargets(Set.of(pis), pageCount)).when(spy).getListableTargets();
+        return spy;
+    }
+
+    private static CampaignRecordStatistic recordStatistic(CrowdsourcingStatus status) {
+        CampaignRecordStatistic statistic = new CampaignRecordStatistic();
+        statistic.setStatus(status);
+        return statistic;
+    }
+
+    private static CampaignRecordStatistic pageStatistic(String pi, CrowdsourcingStatus status, int pages) {
+        CampaignRecordStatistic statistic = new CampaignRecordStatistic();
+        for (int page = 1; page <= pages; page++) {
+            CampaignRecordPageStatistic pageStatistic = new CampaignRecordPageStatistic();
+            pageStatistic.setPage(page);
+            pageStatistic.setStatus(status);
+            statistic.getPageStatistics().put(pi + "_" + page, pageStatistic);
+        }
+        return statistic;
+    }
+
+    /**
+     * Returns an index access mock with the given access condition that finds the given records with the given page counts.
+     */
+    private static IndexAccess stubIndex(String accessCondition, Map<String, Integer> pagesByPi) throws Exception {
+        SolrDocumentList docs = new SolrDocumentList();
+        for (Map.Entry<String, Integer> entry : pagesByPi.entrySet()) {
+            SolrDocument doc = new SolrDocument();
+            doc.setField(SolrConstants.PI, entry.getKey());
+            doc.setField(SolrConstants.NUMPAGES, entry.getValue());
+            docs.add(doc);
+        }
+        IndexAccess index = Mockito.mock(IndexAccess.class);
+        Mockito.when(index.accessFilterQuery()).thenReturn(accessCondition);
+        Mockito.when(index.search(Mockito.anyString(), Mockito.anyList())).thenReturn(docs);
+        return index;
+    }
+
+    /**
+     * @see Campaign#getProgress()
+     * @verifies not exceed 100 percent if a finished record is not listable
+     */
+    @Test
+    void getProgress_shouldNotExceed100PercentIfAFinishedRecordIsNotListable() throws Exception {
+        Campaign campaign = withListable(new Campaign(), 0, "PI1", "PI4");
+        campaign.getStatistics().put("PI1", recordStatistic(CrowdsourcingStatus.FINISHED));
+        campaign.getStatistics().put("PI2", recordStatistic(CrowdsourcingStatus.FINISHED));
+        campaign.getStatistics().put("PI3", recordStatistic(CrowdsourcingStatus.FINISHED));
+
+        long total = campaign.getNumRecords();
+        long finished = campaign.getNumRecordsForStatus(CrowdsourcingStatus.FINISHED.name());
+
+        Assertions.assertEquals(2, total);
+        Assertions.assertEquals(1, finished);
+        Assertions.assertEquals(50, campaign.getProgress());
+        assertTrue(finished <= total);
+    }
+
+    /**
+     * @see Campaign#getNumRecordsToAnnotate()
+     * @verifies not count records the request may not list
+     */
+    @Test
+    void getNumRecordsToAnnotate_shouldNotCountRecordsTheRequestMayNotList() throws Exception {
+        Campaign campaign = withListable(new Campaign(), 0, "PI1", "PI4");
+        campaign.getStatistics().put("PI1", recordStatistic(CrowdsourcingStatus.FINISHED));
+        campaign.getStatistics().put("PI2", recordStatistic(CrowdsourcingStatus.REVIEW));
+        campaign.getStatistics().put("PI3", recordStatistic(CrowdsourcingStatus.FINISHED));
+
+        Assertions.assertEquals(1, campaign.getNumRecordsToAnnotate());
+    }
+
+    /**
+     * @see Campaign#getNumRecords()
+     * @verifies count pages only of listable records in page mode
+     */
+    @Test
+    void getNumRecords_shouldCountPagesOnlyOfListableRecordsInPageMode() throws Exception {
+        Campaign campaign = Mockito.spy(new Campaign());
+        campaign.setStatisticMode(StatisticMode.PAGE);
+        Campaign.ListableTargets targets = campaign.getListableTargets(stubIndex("+ACCESS:anonymous", Map.of("PI1", 3)));
+        Mockito.doReturn(targets).when(campaign).getListableTargets();
+        campaign.getStatistics().put("PI1", pageStatistic("PI1", CrowdsourcingStatus.FINISHED, 2));
+        campaign.getStatistics().put("PI2", pageStatistic("PI2", CrowdsourcingStatus.FINISHED, 4));
+
+        Assertions.assertEquals(3, campaign.getNumRecords());
+        Assertions.assertEquals(2, campaign.getNumRecordsForStatus(CrowdsourcingStatus.FINISHED.name()));
+        assertTrue(campaign.getProgress() <= 100);
+    }
+
+    /**
+     * @see Campaign#getListableTargets(IndexAccess)
+     * @verifies query the index once for repeated calls with the same access condition
+     */
+    @Test
+    void getListableTargets_shouldQueryTheIndexOnceForRepeatedCallsWithTheSameAccessCondition() throws Exception {
+        Campaign campaign = new Campaign();
+        IndexAccess anonymous = stubIndex("+ACCESS:anonymous", Map.of("PI1", 3));
+        IndexAccess superuser = stubIndex("", Map.of("PI1", 3, "PI2", 5));
+
+        campaign.getListableTargets(anonymous);
+        Campaign.ListableTargets anonymousTargets = campaign.getListableTargets(anonymous);
+        Campaign.ListableTargets superuserTargets = campaign.getListableTargets(superuser);
+        campaign.getListableTargets(superuser);
+
+        Mockito.verify(anonymous, Mockito.times(1)).search(Mockito.anyString(), Mockito.anyList());
+        Mockito.verify(superuser, Mockito.times(1)).search(Mockito.anyString(), Mockito.anyList());
+        Assertions.assertEquals(Set.of("PI1"), anonymousTargets.pis());
+        Assertions.assertEquals(Set.of("PI1", "PI2"), superuserTargets.pis());
+        Assertions.assertEquals(8, superuserTargets.pageCount());
     }
 }
