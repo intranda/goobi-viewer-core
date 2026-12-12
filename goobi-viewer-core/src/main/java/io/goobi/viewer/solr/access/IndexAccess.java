@@ -77,7 +77,8 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * <p>Filter queries reach only the documents a query returns. Queries that aggregate child documents to their top-level work therefore take the
  * access condition inside the join as well ({@link #aggregatedQuery(String, boolean)}), and expanded child documents are filtered by the access
- * condition through {@code expand.fq}, so that a work is neither found through nor shown with a child the agent may not list.
+ * condition through {@code expand.fq}, so that the join neither finds a work through a child document the agent may not list nor shows such a
+ * child with it.
  */
 public final class IndexAccess {
 
@@ -201,9 +202,9 @@ public final class IndexAccess {
     /**
      * Returns the query that finds the top-level works of all documents matching the given query and the access condition of this instance.
      *
-     * <p>The access condition is placed inside the join, so that only child documents the agent may list lead to a work; the works themselves
-     * are filtered by the filter queries of this instance. The query must therefore be executed through an instance with the same access
-     * condition. Callers that execute it also pass {@code SearchHelper.getAggregationScopeFilterQueries} as filter queries, which restrict
+     * <p>The access condition is placed inside the join, so that the join leads to a work only from child documents the agent may list; the works
+     * themselves are filtered by the filter queries of this instance. The query must therefore be executed through an instance with the same
+     * access condition. Callers that execute it also pass {@code SearchHelper.getAggregationScopeFilterQueries} as filter queries, which restrict
      * the works to the configured scope.
      *
      * @param rawQuery query for the documents to aggregate; every aggregation prefix it contains is removed, also one that only forms when
@@ -238,7 +239,7 @@ public final class IndexAccess {
      * Returns a nested query that joins the documents matching the given query and the access condition of this instance to the documents
      * whose field {@code to} holds the value of their field {@code from}.
      *
-     * <p>The access condition is placed on the inner side, so that only documents the agent may list lead to a joined document. The joined
+     * <p>The access condition is placed on the inner side, so that the join leads to a document only from documents the agent may list. The joined
      * documents themselves are filtered by the filter queries of the instance that executes the query.
      *
      * @param from field of the inner documents
