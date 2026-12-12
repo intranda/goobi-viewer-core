@@ -99,6 +99,14 @@ public final class IndexAccess {
     /** Parameters that carry a sort; the index access sends them only as {@code <field> <asc|desc>} lists. */
     private static final List<String> SORT_PARAMS = List.of(CommonParams.SORT, ExpandParams.EXPAND_SORT, GroupParams.GROUP_SORT);
 
+    /**
+     * Names of the parameters the application forwards besides query, filters, rows and field list; the index access rejects any other name, so
+     * that a new parameter is only sent once its values are checked or known to be harmless.
+     */
+    private static final Set<String> FORWARDED_PARAM_NAMES = Set.of(CommonParams.FQ, "defType", "uf", "bq", "facet.prefix", "facet.limit",
+            "json.facet", ExpandParams.EXPAND, ExpandParams.EXPAND_Q, ExpandParams.EXPAND_FIELD, ExpandParams.EXPAND_ROWS, ExpandParams.EXPAND_SORT,
+            ExpandParams.EXPAND_FQ);
+
     /** Values Solr reads as true for boolean parameters. */
     private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
 
@@ -351,8 +359,11 @@ public final class IndexAccess {
         if (params == null) {
             return null;
         }
-        for (String value : params.values()) {
-            QueryForms.checkNoMacro(value);
+        for (Map.Entry<String, String> param : params.entrySet()) {
+            if (!FORWARDED_PARAM_NAMES.contains(param.getKey())) {
+                throw new RejectedQueryException();
+            }
+            QueryForms.checkNoMacro(param.getValue());
         }
         for (String name : QUERY_PARAMS) {
             // The search index sends these parameters unchanged, without SolrTools.cleanUpQuery, so they are checked as they are
@@ -440,6 +451,7 @@ public final class IndexAccess {
      * @should not change expand filter for superuser
      * @should reject sort fields that are not plain field names
      * @should reject forwarded sort parameters other than field and direction lists
+     * @should reject forwarded parameters the application does not send
      * @should reject macros in forwarded parameters
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, String facetSort,

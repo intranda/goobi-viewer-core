@@ -209,7 +209,7 @@ class IndexAccessTest extends AbstractTest {
     void search_shouldKeepAccessFilterIfParamsContainFilterQuery() throws Exception {
         Map<String, String> params = new HashMap<>();
         params.put(CommonParams.FQ, "+DOCTYPE:DOCSTRCT");
-        params.put("rq", "x");
+        params.put("facet.limit", "5");
 
         IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, params);
 
@@ -222,7 +222,7 @@ class IndexAccessTest extends AbstractTest {
                         ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), filterCaptor.capture(),
                         paramsCaptor.capture());
         assertEquals(List.of(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST), "+DOCTYPE:DOCSTRCT"), filterCaptor.getValue());
-        assertEquals(Map.of("rq", "x"), paramsCaptor.getValue());
+        assertEquals(Map.of("facet.limit", "5"), paramsCaptor.getValue());
         assertEquals("+DOCTYPE:DOCSTRCT", params.get(CommonParams.FQ));
     }
 
@@ -285,6 +285,30 @@ class IndexAccessTest extends AbstractTest {
         params.put(ExpandParams.EXPAND_SORT, "ORDER asc");
         access.search(QUERY, 0, 10, null, null, null, null, null, params);
         assertEquals("ORDER asc", captureSearchParams().get(ExpandParams.EXPAND_SORT));
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies reject forwarded parameters the application does not send
+     */
+    @Test
+    void search_shouldRejectForwardedParametersTheApplicationDoesNotSend() throws Exception {
+        IndexAccess access = IndexAccess.filtered(null);
+        for (String name : List.of("rq", "qf", "q", "sort", "hl.q", "facet.query", "expand.nullGroup", "group.query", "json")) {
+            Map<String, String> params = Map.of(name, "MD_TITLE:x");
+            assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 0, 10, null, null, null, null, null, params), name);
+        }
+        // The search index is looked up before the arguments are checked, which only checks whether it needs a reload
+        Mockito.verify(searchIndex, Mockito.atLeastOnce()).checkReloadNeeded();
+        Mockito.verifyNoMoreInteractions(searchIndex);
+
+        Map<String, String> params = new HashMap<>();
+        params.put("defType", "edismax");
+        params.put("uf", "* _query_");
+        params.put("facet.prefix", "A");
+        params.putAll(expandParams(""));
+        access.search(QUERY, 0, 10, null, null, null, null, null, params);
+        assertEquals("A", captureSearchParams().get("facet.prefix"));
     }
 
     /**
@@ -602,7 +626,7 @@ class IndexAccessTest extends AbstractTest {
         String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
         List<String> fields = List.of("PI");
         List<String> fqs = List.of("+DOCTYPE:DOCSTRCT");
-        Map<String, String> params = Map.of("rq", "x");
+        Map<String, String> params = Map.of("facet.limit", "5");
         Map<String, QueryCall> calls = new LinkedHashMap<>();
         calls.put("search(9)", a -> a.search(QUERY, 0, 1, null, null, "count", fields, fqs, params));
         calls.put("search(10)", a -> a.search(QUERY, 0, 1, null, null, null, "count", fields, fqs, params));
