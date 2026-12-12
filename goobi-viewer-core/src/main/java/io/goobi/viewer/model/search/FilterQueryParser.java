@@ -36,7 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 public class FilterQueryParser {
 
-    private static final String FILTER_QUERY_REGEX = "[?&]?filterQuery=([^&]+)";
+    private static final Pattern FILTER_QUERY_PATTERN = Pattern.compile("[?&]?filterQuery=([^&]+)");
 
     /**
      * Returns the decoded value of the {@code filterQuery} parameter of the given request.
@@ -48,7 +48,7 @@ public class FilterQueryParser {
      */
     public Optional<String> getFilterQuery(HttpServletRequest request) {
         if (request != null && StringUtils.isNotBlank(request.getQueryString())) {
-            Matcher matcher = Pattern.compile(FILTER_QUERY_REGEX).matcher(request.getQueryString());
+            Matcher matcher = FILTER_QUERY_PATTERN.matcher(request.getQueryString());
             if (matcher.find()) {
                 return Optional.of(QueryInput.requireNoLocalParams(StringTools.decodeUrl(matcher.group(1))));
             }
