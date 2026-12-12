@@ -149,6 +149,33 @@ class IndexStatisticsServiceTest extends AbstractTest {
 
     /**
      * @see IndexStatisticsService#getPublicationTypes(java.util.Locale, String)
+     * @verifies evict oldest entry when cache is full
+     */
+    @Test
+    void getPublicationTypes_shouldEvictOldestEntryWhenCacheIsFull() throws Exception {
+        IndexAccess index = mock(IndexAccess.class);
+        QueryResponse resp = mock(QueryResponse.class);
+        FacetField field = mock(FacetField.class);
+        when(field.getValues()).thenReturn(Collections.emptyList());
+        when(resp.getFacetField("DOCSTRCT")).thenReturn(field);
+        when(index.search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any())).thenReturn(resp);
+
+        IndexStatisticsService svc = new IndexStatisticsService(() -> index);
+        for (int i = 0; i <= IndexStatisticsService.MAX_CACHED_ENTRIES; i++) {
+            svc.getPublicationTypes(null, "DC:f" + i);
+        }
+        int filled = IndexStatisticsService.MAX_CACHED_ENTRIES + 1;
+        verify(index, times(filled)).search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any());
+
+        // The newest entry is still cached, the oldest one was evicted
+        svc.getPublicationTypes(null, "DC:f" + IndexStatisticsService.MAX_CACHED_ENTRIES);
+        verify(index, times(filled)).search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any());
+        svc.getPublicationTypes(null, "DC:f0");
+        verify(index, times(filled + 1)).search(any(), eq(0), eq(0), any(), any(), any(), any(), any(), any());
+    }
+
+    /**
+     * @see IndexStatisticsService#getPublicationTypes(java.util.Locale, String)
      * @verifies throw StatisticsUnavailableException on solr error if no cache
      */
     @Test

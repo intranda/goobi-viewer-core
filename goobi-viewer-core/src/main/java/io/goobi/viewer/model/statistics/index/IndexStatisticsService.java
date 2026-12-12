@@ -29,7 +29,6 @@ import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
@@ -43,6 +42,7 @@ import io.goobi.viewer.api.rest.model.statistics.index.ImportTrendBucket;
 import io.goobi.viewer.api.rest.model.statistics.index.LanguageStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationCenturyStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationTypeStatistic;
+import io.goobi.viewer.controller.model.CachingMap;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -68,20 +68,23 @@ public class IndexStatisticsService {
 
     private static final long CACHE_TTL_MS = 24L * 60L * 60L * 1000L;
 
+    /** Maximum number of entries of each cache; the oldest entry is evicted first. */
+    static final int MAX_CACHED_ENTRIES = 256;
+
     private final Supplier<IndexAccess> indexAccess;
 
     // Each method caches per access condition and filter (and additionally per locale or per (days, dataPoints) configuration).
     // The access condition comes first with its length (see accessKey), so it cannot run into the other components. Separator
     // between the other key components is a literal space because BCP-47 language tags never contain whitespace, so the
     // composition is unambiguous and stays human-readable in log output.
-    private final Map<String, CachedSnapshot<List<PublicationTypeStatistic>>> publicationTypesCachePerLocale = new ConcurrentHashMap<>();
-    private final Map<String, CachedTrend> importTrendCache = new ConcurrentHashMap<>();
-    private final Map<String, CachedSnapshot<ImportSummary>> importSummaryCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedSnapshot<List<PublicationTypeStatistic>>> publicationTypesCachePerLocale = new CachingMap<>(MAX_CACHED_ENTRIES);
+    private final Map<String, CachedTrend> importTrendCache = new CachingMap<>(MAX_CACHED_ENTRIES);
+    private final Map<String, CachedSnapshot<ImportSummary>> importSummaryCache = new CachingMap<>(MAX_CACHED_ENTRIES);
     // Centuries: keyed by filter only (no locale-specific labels — the JS renderer formats the X-axis tick).
-    private final Map<String, CachedSnapshot<List<PublicationCenturyStatistic>>> publicationCenturiesCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedSnapshot<List<PublicationCenturyStatistic>>> publicationCenturiesCache = new CachingMap<>(MAX_CACHED_ENTRIES);
     // Languages and top-collections both translate labels server-side, so the cache key includes the locale tag.
-    private final Map<String, CachedSnapshot<List<LanguageStatistic>>> languagesCache = new ConcurrentHashMap<>();
-    private final Map<String, CachedSnapshot<List<CollectionStatistic>>> topCollectionsCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedSnapshot<List<LanguageStatistic>>> languagesCache = new CachingMap<>(MAX_CACHED_ENTRIES);
+    private final Map<String, CachedSnapshot<List<CollectionStatistic>>> topCollectionsCache = new CachingMap<>(MAX_CACHED_ENTRIES);
 
     public IndexStatisticsService() {
         this(IndexAccess::filtered);
@@ -136,6 +139,7 @@ public class IndexStatisticsService {
      * @should issue exact docstruct facet query and map facet values to dtos
      * @should append filter to solr query when non-blank
      * @should treat null and empty filter as same cache slot
+     * @should evict oldest entry when cache is full
      * @should return cached snapshot on solr error if cache available
      * @should throw StatisticsUnavailableException on solr error if no cache
      * @should count accessible works
