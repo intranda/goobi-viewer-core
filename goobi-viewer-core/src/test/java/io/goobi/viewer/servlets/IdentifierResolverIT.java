@@ -76,10 +76,11 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @verifies return 400 if record field name bad
+     * @see IdentifierResolver#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 404 if record field name unknown
      */
     @Test
-    void doGet_shouldReturn400IfRecordFieldNameBad() throws Exception {
+    void doGet_shouldReturn404IfRecordFieldNameUnknown() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("field", "NOSUCHFIELD");
         request.setParameter("identifier", "PPN123");
@@ -87,8 +88,26 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
 
         IdentifierResolver resolver = new IdentifierResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
-        Assertions.assertEquals("Undefined field name: NOSUCHFIELD", response.getErrorMessage());
+        Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
+        Assertions.assertNull(response.getErrorMessage());
+    }
+
+    /**
+     * @see IdentifierResolver#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies return 404 if additional field name unknown
+     */
+    @Test
+    void doGet_shouldReturn404IfAdditionalFieldNameUnknown() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("field", SolrConstants.PI);
+        request.setParameter("identifier", PI_KLEIUNIV);
+        request.setParameter("field1", "NOSUCHFIELD");
+        request.setParameter("value1", "x");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        IdentifierResolver resolver = new IdentifierResolver();
+        resolver.doGet(request, response);
+        Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
     }
 
     /**

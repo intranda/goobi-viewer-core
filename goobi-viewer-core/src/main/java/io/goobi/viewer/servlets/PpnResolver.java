@@ -47,6 +47,7 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * This Servlet maps a given lucene field value to a url and then either redirects there or forwards there, depending on the config.
@@ -120,7 +121,7 @@ public class PpnResolver extends HttpServlet implements Serializable {
 
         // 3. evaluate the search
         try {
-            String query = "+" + SolrConstants.PI + ":\"" + identifier + "\"";
+            String query = "+" + QueryInput.phrase(SolrConstants.PI, identifier);
             SolrDocumentList hits = IndexAccess.filtered(request).search(query);
             // logger.trace("Resolver query: {}", query); //NOSONAR Debug
             if (hits.getNumFound() == 0) {

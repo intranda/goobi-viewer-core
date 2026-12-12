@@ -31,7 +31,6 @@ import java.util.Map.Entry;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
@@ -55,6 +54,7 @@ import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -127,7 +127,10 @@ public class IdentifierResolver extends HttpServlet {
      * 
      * @should return 400 if record identifier missing
      * @should return 404 if record not found
-     * @should return 400 if record field name bad
+     * @should return 404 if record field name unknown
+     * @should return 404 if additional field name unknown
+     * @should not evaluate local parameters in resolver fields
+     * @should not evaluate query syntax in resolver fields
      * @should return 400 if record field value bad
      * @should redirect to open record
      * @should resolve docstruct field pair
@@ -469,35 +472,40 @@ public class IdentifierResolver extends HttpServlet {
     }
 
     /**
+     * Searches for documents matching the given field value and the additional field/value pairs.
+     *
+     * <p>All values are matched literally: the main value as a phrase, additional values as terms. If a field name is not a field of the index,
+     * the result is empty, so the caller answers as for an unknown identifier.
      *
      * @param fieldName Solr field name to search in
      * @param fieldValue value to match in the given field
      * @param moreFields additional field names indexed by position number
      * @param moreValues additional field values indexed by position number
      * @param request current HTTP request whose access condition filters the result
-     * @return {@link SolrDocumentList}
+     * @return {@link SolrDocumentList}; empty if a field name is unknown
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
     private static SolrDocumentList query(String fieldName, String fieldValue, Map<Integer, String> moreFields, Map<Integer, String> moreValues,
             HttpServletRequest request) throws PresentationException, IndexUnreachableException {
         logger.trace("Querying field: {}", fieldName);
+        String mainField = fieldName.toUpperCase();
+        if (!QueryInput.isKnownField(mainField)) {
+            return new SolrDocumentList();
+        }
         StringBuilder sbQuery = new StringBuilder()
                 .append('+')
-                .append(ClientUtils.escapeQueryChars(fieldName.toUpperCase()))
-                .append(':')
-                .append('"')
-                .append(ClientUtils.escapeQueryChars(fieldValue))
-                .append('"');
+                .append(QueryInput.phrase(mainField, fieldValue));
 
         // Add additional field/value pairs to the query
         if (moreFields != null && moreValues != null) {
             for (Entry<Integer, String> entry : moreFields.entrySet()) {
-                if (moreValues.get(entry.getKey()) != null) {
-                    sbQuery.append(" +")
-                            .append(entry.getValue())
-                            .append(':')
-                            .append(moreValues.get(entry.getKey()));
+                String value = moreValues.get(entry.getKey());
+                if (value != null) {
+                    if (!QueryInput.isKnownField(entry.getValue())) {
+                        return new SolrDocumentList();
+                    }
+                    sbQuery.append(" +").append(QueryInput.term(entry.getValue(), value));
                 }
             }
         }
