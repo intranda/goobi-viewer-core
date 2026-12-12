@@ -38,6 +38,8 @@ import java.util.List;
 
 import org.apache.solr.client.solrj.response.FacetField;
 import org.apache.solr.client.solrj.response.QueryResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractTest;
@@ -47,12 +49,31 @@ import io.goobi.viewer.api.rest.model.statistics.index.ImportTrendBucket;
 import io.goobi.viewer.api.rest.model.statistics.index.LanguageStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationCenturyStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationTypeStatistic;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.solr.SolrSearchIndex;
 
 // Extends AbstractTest because the production code calls ViewerResourceBundle.getTranslation(...),
 // which requires the DataManager configuration to be initialised before resource bundles can load.
 class IndexStatisticsServiceTest extends AbstractTest {
+
+    /**
+     * Provides an empty license type list, so that the access condition of requestless queries is computed without a database.
+     */
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        DataManager.getInstance().injectDao(mock(IDAO.class));
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
+    }
 
     /**
      * @see IndexStatisticsService#getPublicationTypes(java.util.Locale, String)

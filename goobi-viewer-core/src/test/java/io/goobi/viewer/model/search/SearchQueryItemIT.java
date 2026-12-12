@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.model.search.SearchQueryItem.SearchItemOperator;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
 
 class SearchQueryItemIT extends AbstractSolrEnabledTest {
 
@@ -328,11 +330,16 @@ class SearchQueryItemIT extends AbstractSolrEnabledTest {
      * @verifies set displaySelectItems true if value count below threshold
      */
     @Test
-    void toggleDisplaySelectItems_shouldSetDisplaySelectItemsTrueIfValueCountBelowThreshold() {
-        SearchQueryItem item = new SearchQueryItem();
-        item.setField(SolrConstants.EVENTTYPE);
-        item.toggleDisplaySelectItems();
-        Assertions.assertTrue(item.isDisplaySelectItems());
+    void toggleDisplaySelectItems_shouldSetDisplaySelectItemsTrueIfValueCountBelowThreshold() throws Exception {
+        AccessScenarios.bindFacesContext(AccessScenario.SUPERUSER);
+        try {
+            SearchQueryItem item = new SearchQueryItem();
+            item.setField(SolrConstants.EVENTTYPE);
+            item.toggleDisplaySelectItems();
+            Assertions.assertTrue(item.isDisplaySelectItems());
+        } finally {
+            AccessScenarios.reset();
+        }
     }
 
     /**

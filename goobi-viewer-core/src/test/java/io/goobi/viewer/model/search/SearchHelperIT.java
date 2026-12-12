@@ -69,6 +69,8 @@ import io.goobi.viewer.model.termbrowsing.BrowsingMenuFieldConfig;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
 import jakarta.servlet.http.HttpServletRequest;
 
 class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
@@ -132,8 +134,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void findAllCollectionsFromField_shouldGroupCollectionsByDCFieldAndAggregateTheirDocstructFacetValues() throws Exception {
         // First, make sure the collection blacklist always comes from the same config file;
-        Map<String, CollectionResult> collections =
-                SearchHelper.findAllCollectionsFromField(SolrConstants.DC, SolrConstants.DOCSTRCT, null, true, true, ".");
+        Map<String, CollectionResult> collections = findAllCollectionsFromFieldAsSuperuser();
         //        for (String collection : collections.keySet()) {
         //            System.out.println("collection " + collection + " with facets " + collections.get(collection).getFacetValues().stream().collect(Collectors.joining(", ")));
         //        }
@@ -156,12 +157,23 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
         Mockito.doReturn(Collections.singletonList("dcauthoritydata")).when(config).getCollectionBlacklist(SolrConstants.DC);
         DataManager.getInstance().injectConfiguration(config);
 
-        Map<String, CollectionResult> collections =
-                SearchHelper.findAllCollectionsFromField(SolrConstants.DC, SolrConstants.DOCSTRCT, null, true, true, ".");
+        Map<String, CollectionResult> collections = findAllCollectionsFromFieldAsSuperuser();
         Assertions.assertFalse(collections.containsKey("dcauthoritydata"));
         Assertions.assertFalse(collections.containsKey("dcauthoritydata.provenance"));
         assertTrue(collections.get("dcmultimedia").getFacetValues().containsAll(Arrays.asList("video", "Audio")));
         assertTrue(collections.get("dcimage.many").getFacetValues().containsAll(Arrays.asList("volume")));
+    }
+
+    /**
+     * Groups the DC collections by docstruct as an unrestricted caller, so that the result does not depend on access conditions.
+     */
+    private static Map<String, CollectionResult> findAllCollectionsFromFieldAsSuperuser() throws Exception {
+        AccessScenarios.bindFacesContext(AccessScenario.SUPERUSER);
+        try {
+            return SearchHelper.findAllCollectionsFromField(SolrConstants.DC, SolrConstants.DOCSTRCT, null, true, true, ".");
+        } finally {
+            AccessScenarios.reset();
+        }
     }
 
     /**
@@ -1850,7 +1862,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldAddJoinStatementIfAggregateHitsTrue() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2"
+                + anonymousCondition(), finalQuery);
     }
 
     /**
@@ -1860,7 +1873,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldNotAddJoinStatementIfAggregateHitsFalse() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.NO_AGGREGATION);
-        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2"
+                + anonymousCondition(), finalQuery);
     }
 
     /**
@@ -1871,7 +1885,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldRemoveExistingJoinStatement() {
         String finalQuery = SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:*", false, null,
                 SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2"
+                + anonymousCondition(), finalQuery);
     }
 
     /**
@@ -1885,7 +1900,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
                 + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(foo bar))")
-                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2" + anonymousCondition(),
                 finalQuery);
     }
 
@@ -1900,7 +1915,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
                 + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\"))")
-                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2" + anonymousCondition(),
                 finalQuery);
     }
 
@@ -2740,5 +2755,12 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
         Assertions.assertFalse(SearchHelper.isValidSortString("!"));
         Assertions.assertFalse(SearchHelper.isValidSortString("SORT_A;;SORT_B"));
         Assertions.assertFalse(SearchHelper.isValidSortString(";SORT_A"));
+    }
+
+    /**
+     * Returns the access condition that applies to a query built without a request.
+     */
+    private static String anonymousCondition() {
+        return SearchHelper.getFilterQuerySuffix(null, IPrivilegeHolder.PRIV_LIST);
     }
 }

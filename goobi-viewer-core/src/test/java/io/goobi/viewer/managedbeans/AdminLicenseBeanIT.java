@@ -34,6 +34,8 @@ import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
 
 class AdminLicenseBeanIT extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -58,16 +60,21 @@ class AdminLicenseBeanIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getNumRecordsWithAccessCondition_shouldCountAggregatedRecordsRatherThanRawDocuments() throws Exception {
-        AdminLicenseBean bean = new AdminLicenseBean();
-        // Access condition "fulltext_locked" is carried by several Solr documents that belong to fewer top-level records.
-        // The count must reflect records (as the search link does), not the raw number of matching documents.
-        long recordCount = bean.getNumRecordsWithAccessCondition("fulltext_locked");
-        long rawDocumentCount = DataManager.getInstance()
-                .getSearchIndex()
-                .getHitCount(SearchHelper.getQueryForAccessCondition("fulltext_locked", false));
-        Assertions.assertTrue(recordCount >= 1, "Expected at least one record, but was " + recordCount);
-        Assertions.assertTrue(recordCount < rawDocumentCount,
-                "Expected aggregated record count (" + recordCount + ") to be smaller than raw document count (" + rawDocumentCount + ")");
+        AccessScenarios.bindFacesContext(AccessScenario.SUPERUSER);
+        try {
+            AdminLicenseBean bean = new AdminLicenseBean();
+            // Access condition "fulltext_locked" is carried by several Solr documents that belong to fewer top-level records.
+            // The count must reflect records (as the search link does), not the raw number of matching documents.
+            long recordCount = bean.getNumRecordsWithAccessCondition("fulltext_locked");
+            long rawDocumentCount = DataManager.getInstance()
+                    .getSearchIndex()
+                    .getHitCount(SearchHelper.getQueryForAccessCondition("fulltext_locked", false));
+            Assertions.assertTrue(recordCount >= 1, "Expected at least one record, but was " + recordCount);
+            Assertions.assertTrue(recordCount < rawDocumentCount,
+                    "Expected aggregated record count (" + recordCount + ") to be smaller than raw document count (" + rawDocumentCount + ")");
+        } finally {
+            AccessScenarios.reset();
+        }
     }
 
     /**
@@ -76,10 +83,15 @@ class AdminLicenseBeanIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getNumRecordsWithAccessCondition_shouldStillCountRecordsWithMetadataOnlyAccessCondition() throws Exception {
-        AdminLicenseBean bean = new AdminLicenseBean();
-        // "RESTRICTED" is carried by grouped metadata (and event) documents; the aggregation join must still resolve
-        // these to their top-level record via PI_TOPSTRUCT, otherwise metadata-only records would drop out (see #26795).
-        Assertions.assertTrue(bean.getNumRecordsWithAccessCondition("RESTRICTED") >= 1);
+        AccessScenarios.bindFacesContext(AccessScenario.SUPERUSER);
+        try {
+            AdminLicenseBean bean = new AdminLicenseBean();
+            // "RESTRICTED" is carried by grouped metadata (and event) documents; the aggregation join must still resolve
+            // these to their top-level record via PI_TOPSTRUCT, otherwise records whose access condition is only on grouped metadata would drop out.
+            Assertions.assertTrue(bean.getNumRecordsWithAccessCondition("RESTRICTED") >= 1);
+        } finally {
+            AccessScenarios.reset();
+        }
     }
 
     /**

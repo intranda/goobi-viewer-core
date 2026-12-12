@@ -96,7 +96,6 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.clients.ClientApplication;
-import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.termbrowsing.BrowseTerm;
 import io.goobi.viewer.model.termbrowsing.BrowseTermComparator;
@@ -109,8 +108,8 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.AccessFilter;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * Search utility class. Static methods only.
@@ -1400,37 +1399,26 @@ public final class SearchHelper {
     }
 
     /**
-     * Updates the calling agent's session with a personalized filter sub-query.
+     * Drops the access conditions cached in the calling agent's session and computes the condition for the given privilege anew.
+     *
+     * <p>Failures are not propagated; the condition then admits open access records only and is computed again on next use.
      *
      * @param request current HTTP servlet request whose session is updated
      * @param privilege Privilege to check (Connector checks a different privilege)
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should recompute cached conditions of all privileges after user change
      */
     public static void updateFilterQuerySuffix(HttpServletRequest request, String privilege)
             throws IndexUnreachableException, PresentationException, DAOException {
-        String filterQuerySuffix =
-                // Route through cache to avoid repeated DAO round-trips per request
-                getPersonalFilterQuerySuffix(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
-                        (User) Optional.ofNullable(request)
-                                .map(HttpServletRequest::getSession)
-                                .map(session -> session.getAttribute("user"))
-                                .orElse(null),
-                        NetTools.getIpAddress(request),
-                        ClientApplicationManager.getClientFromRequest(request), privilege);
-        logger.trace("New filter query suffix: {}", filterQuerySuffix);
-        if (request != null && request.getSession(false) != null) {
-            request.getSession(false).setAttribute(PARAM_NAME_FILTER_QUERY_SUFFIX, filterQuerySuffix);
-        } else {
-            logger.warn("No HttpServletRequest found, cannot set filter query.");
-        }
+        AccessFilter.invalidate(request != null ? request.getSession(false) : null);
+        AccessFilter.condition(request, privilege);
     }
 
     /**
      * Computes the personal access-filter suffix for the given privilege and request <b>freshly</b>, i.e. without reading or writing the
-     * session-cached suffix (which only ever holds the {@link IPrivilegeHolder#PRIV_LIST} suffix). Use this to constrain a query by an additional
-     * privilege such as {@link IPrivilegeHolder#PRIV_DOWNLOAD_METADATA} on top of the standard listing filter.
+     * session cache.
      *
      * @param request current HTTP servlet request (may be null)
      * @param privilege privilege to check
@@ -1442,12 +1430,7 @@ public final class SearchHelper {
      */
     public static String getPersonalFilterQuerySuffixForPrivilege(HttpServletRequest request, String privilege)
             throws IndexUnreachableException, PresentationException, DAOException {
-        User user = (User) Optional.ofNullable(request)
-                .map(HttpServletRequest::getSession)
-                .map(session -> session.getAttribute("user"))
-                .orElse(null);
-        return getPersonalFilterQuerySuffix(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
-                user, NetTools.getIpAddress(request), ClientApplicationManager.getClientFromRequest(request), privilege);
+        return AccessFilter.compute(request, privilege);
     }
 
     /**
@@ -3820,67 +3803,16 @@ public final class SearchHelper {
     }
 
     /**
-     * @param request HTTP servlet request whose session holds the filter query suffix
+     * Returns the access condition of the calling agent for the given privilege.
+     *
+     * @param request HTTP servlet request whose session holds the cached condition; if null, the request of the current thread is used
      * @param privilege Privilege to check (Connector checks a different privilege)
-     * @return Filter query suffix string from the HTTP session
-     * @should use BeanUtils request fallback when initiating suffix update
+     * @return Filter query suffix; empty if the caller is unrestricted
+     * @see AccessFilter#condition(HttpServletRequest, String)
      * @should compute personal filter suffix on the fly when no session is available
-     * @should fail closed with OPENACCESS-only suffix when sessionless computation fails
      */
     static String getFilterQuerySuffix(final HttpServletRequest request, String privilege) {
-        HttpServletRequest req = request;
-        if (req == null) {
-            req = BeanUtils.getRequest();
-        }
-        if (req == null) {
-            return "";
-        }
-        HttpSession session = req.getSession(false);
-        if (session == null) {
-            // The personal filter suffix carries the AccessCondition restrictions that prevent
-            // protected records from being returned. Without a session there is no place to
-            // cache it, but it must still be computed and applied — otherwise sessionless
-            // callers (e.g. REST clients without a JSESSIONID cookie) would see records they
-            // are not allowed to see. The result is computed on the fly and not cached.
-            // If the computation throws, fall back to an OPENACCESS-only suffix so protected
-            // records remain hidden even when the DB or Solr is temporarily unreachable.
-            try {
-                // No session means no client cookie either. Calling
-                // ClientApplicationManager.getClientFromRequest here would invoke
-                // req.getSession() (without 'false') and thereby force-create a session,
-                // which contradicts the whole sessionless path.
-                return getPersonalFilterQuerySuffix(
-                        DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
-                        null,
-                        NetTools.getIpAddress(req),
-                        Optional.empty(),
-                        privilege);
-            } catch (IndexUnreachableException | DAOException e) {
-                logger.error("Failed to compute sessionless filter query suffix, falling back to OPENACCESS-only", e);
-            } catch (PresentationException e) {
-                logger.error("Failed to compute sessionless filter query suffix, falling back to OPENACCESS-only: {}", e.getMessage());
-            }
-            return " +(" + SolrConstants.ACCESSCONDITION + ":\"" + SolrConstants.OPEN_ACCESS_VALUE + "\")";
-        }
-
-        String ret = (String) session.getAttribute(PARAM_NAME_FILTER_QUERY_SUFFIX);
-        // If not suffix generated yet, initiate update
-        if (ret == null) {
-            try {
-                // Use the resolved 'req' (which may have been obtained via BeanUtils fallback)
-                // instead of the original 'request' parameter. Previously the original null was
-                // propagated, causing the warning "No HttpServletRequest found, cannot set
-                // filter query." and leaving the personal access filter unset for the session.
-                updateFilterQuerySuffix(req, privilege);
-                ret = (String) session.getAttribute(PARAM_NAME_FILTER_QUERY_SUFFIX);
-            } catch (IndexUnreachableException | DAOException e) {
-                logger.error(e.getMessage(), e);
-            } catch (PresentationException e) {
-                logger.error(e.getMessage());
-            }
-        }
-
-        return ret;
+        return AccessFilter.condition(request, privilege);
     }
 
     /**
