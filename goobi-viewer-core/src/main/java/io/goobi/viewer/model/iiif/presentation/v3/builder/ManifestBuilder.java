@@ -127,11 +127,15 @@ public class ManifestBuilder extends AbstractBuilder {
      * @throws URISyntaxException
      * @throws DAOException
      * @throws ViewerConfigurationException
+     * @should throw ContentNotFoundException if no document found
      */
     public IPresentationModelElement3 build(String pi)
             throws PresentationException, IndexUnreachableException, ContentLibException, URISyntaxException, DAOException {
 
         List<StructElement> documents = this.dataRetriever.getDocumentWithChildren(pi);
+        if (documents.isEmpty()) {
+            throw new ContentNotFoundException("No document found for pi " + pi);
+        }
 
         StructElement mainDocument = documents.get(0);
         List<StructElement> childDocuments = documents.subList(1, documents.size());

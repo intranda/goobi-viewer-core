@@ -23,19 +23,30 @@ package io.goobi.viewer.managedbeans;
 
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.ArchiveException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.archives.ArchiveEntry;
 import io.goobi.viewer.model.archives.ArchiveManager;
 import io.goobi.viewer.model.archives.ArchiveResource;
 import io.goobi.viewer.model.archives.ArchiveTree;
 import io.goobi.viewer.model.cms.CMSArchiveConfig;
+import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
+import jakarta.faces.context.FacesContext;
+import jakarta.servlet.http.HttpServletRequest;
 
 class ArchiveBeanIT extends AbstractSolrEnabledTest {
 
@@ -119,4 +130,68 @@ class ArchiveBeanIT extends AbstractSolrEnabledTest {
         Assertions.assertNotNull(bean.getArchiveTree());
     }
 
+    /**
+     * @see ArchiveBean#getListableRecordPi(ArchiveEntry, List)
+     * @verifies return identifier of listable record
+     */
+    @Test
+    void getListableRecordPi_shouldReturnIdentifierOfListableRecord() {
+        ArchiveEntry open = entryLinkedTo(IndexTestRecords.OPEN);
+        ArchiveEntry restricted = entryLinkedTo(IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
+
+        Assertions.assertEquals(IndexTestRecords.OPEN, new ArchiveBean().getListableRecordPi(open, List.of(open, restricted)));
+    }
+
+    /**
+     * @see ArchiveBean#getListableRecordPi(ArchiveEntry, List)
+     * @verifies return empty string for record that may not be listed
+     */
+    @Test
+    void getListableRecordPi_shouldReturnEmptyStringForRecordThatMayNotBeListed() {
+        ArchiveEntry open = entryLinkedTo(IndexTestRecords.OPEN);
+        ArchiveEntry restricted = entryLinkedTo(IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
+
+        Assertions.assertEquals("", new ArchiveBean().getListableRecordPi(restricted, List.of(open, restricted)));
+        Assertions.assertEquals("", new ArchiveBean().getListableRecordPi(restricted, null));
+    }
+
+    /**
+     * @see ArchiveBean#getListableRecordPi(ArchiveEntry, List)
+     * @verifies keep failed check for the request
+     */
+    @Test
+    void getListableRecordPi_shouldKeepFailedCheckForTheRequest() throws Exception {
+        Map<String, Object> attributes = new HashMap<>();
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("203.0.113.7");
+        Mockito.when(request.getAttribute(Mockito.anyString())).thenAnswer(inv -> attributes.get(inv.<String> getArgument(0)));
+        Mockito.doAnswer(inv -> attributes.put(inv.getArgument(0), inv.getArgument(1)))
+                .when(request)
+                .setAttribute(Mockito.anyString(), Mockito.any());
+        FacesContext facesContext = TestUtils.mockFacesContext();
+        Mockito.when(facesContext.getExternalContext().getRequest()).thenReturn(request);
+        ArchiveBean bean = new ArchiveBean();
+        SolrSearchIndex original = DataManager.getInstance().getSearchIndex();
+        SolrSearchIndex failing = Mockito.mock(SolrSearchIndex.class);
+        Mockito.when(failing.search(Mockito.anyString(), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any()))
+                .thenThrow(new IndexUnreachableException("unreachable"));
+        DataManager.getInstance().injectSearchIndex(failing);
+        try {
+            ArchiveEntry open = entryLinkedTo(IndexTestRecords.OPEN);
+            ArchiveEntry restricted = entryLinkedTo(IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
+
+            Assertions.assertEquals("", bean.getListableRecordPi(open, List.of(open, restricted)));
+            Assertions.assertEquals("", bean.getListableRecordPi(restricted, List.of(open, restricted)));
+            Mockito.verify(failing, Mockito.times(1)).search(Mockito.anyString(), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any());
+        } finally {
+            DataManager.getInstance().injectSearchIndex(original);
+            facesContext.release();
+        }
+    }
+
+    private static ArchiveEntry entryLinkedTo(String pi) {
+        ArchiveEntry entry = new ArchiveEntry(0, 1, new SolrDocument());
+        entry.setAssociatedRecordPi(pi);
+        return entry;
+    }
 }

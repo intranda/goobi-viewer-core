@@ -42,7 +42,7 @@ class RecordsListResourceIT extends AbstractTest {
     @Test
     void createQuery_shouldEscapeSolrSpecialCharsInSubthemeValue() throws Exception {
         RecordsListResource resource = new RecordsListResource();
-        // Inject a mock servlet request via reflection so getAllSuffixes() does not NPE.
+        // Inject a mock servlet request via reflection, as the container would.
         Field requestField = RecordsListResource.class.getDeclaredField("servletRequest");
         requestField.setAccessible(true);
         requestField.set(resource, Mockito.mock(HttpServletRequest.class));

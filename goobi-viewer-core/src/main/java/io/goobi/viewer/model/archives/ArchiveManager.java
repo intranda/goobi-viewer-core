@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -71,6 +72,8 @@ public class ArchiveManager implements Serializable {
     private static final int NEIGHBOR_SCAN_PAGE_SIZE = 100;
     /** Maximum number of linked record pages checked when looking for the neighbors of an archive node. */
     private static final int NEIGHBOR_SCAN_MAX_PAGES = 10;
+    /** Maximum number of record identifiers per query when checking linked records; stays below the Solr boolean clause limit. */
+    static final int LISTABLE_RECORDS_PER_QUERY = 500;
 
     private final ArchiveParser eadParser;
 
@@ -402,6 +405,35 @@ public class ArchiveManager implements Serializable {
                 NEIGHBOR_SCAN_MAX_PAGES * NEIGHBOR_SCAN_PAGE_SIZE);
 
         return null;
+    }
+
+    /**
+     * Returns those of the given record identifiers whose records the given index access returns, i.e. that its caller may list. The identifiers
+     * are queried in batches of {@link #LISTABLE_RECORDS_PER_QUERY}, so a typical page of archive entries needs a single query.
+     *
+     * @param pis record identifiers; blank values are ignored
+     * @param indexAccess index access of the caller
+     * @return listable record identifiers
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @should return only listable record identifiers
+     * @should query identifiers in batches
+     */
+    public static Set<String> findListableRecordPis(Collection<String> pis, IndexAccess indexAccess)
+            throws PresentationException, IndexUnreachableException {
+        List<String> distinctPis = pis.stream().filter(StringUtils::isNotBlank).distinct().toList();
+        Set<String> ret = new HashSet<>();
+        for (int start = 0; start < distinctPis.size(); start += LISTABLE_RECORDS_PER_QUERY) {
+            List<String> batch = distinctPis.subList(start, Math.min(start + LISTABLE_RECORDS_PER_QUERY, distinctPis.size()));
+            String query = "+" + SolrConstants.PI + ":(" + batch.stream().map(ArchiveManager::quote).collect(Collectors.joining(" ")) + ")";
+            for (SolrDocument doc : indexAccess.search(query, batch.size(), null, Collections.singletonList(SolrConstants.PI))) {
+                String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
+                if (pi != null) {
+                    ret.add(pi);
+                }
+            }
+        }
+        return ret;
     }
 
     /**

@@ -327,6 +327,42 @@ class CardCatalogManagerTest {
         assertTrue(entry.isHasImage());
     }
 
+    /**
+     * @see CardCatalogManager#getEntryRange(CardCatalogDrawer, int, int)
+     * @verifies query linked records through the record index
+     */
+    @Test
+    void getEntryRange_shouldQueryLinkedRecordsThroughTheRecordIndex() throws Exception {
+        IndexAccess nodeIndex = Mockito.mock(IndexAccess.class);
+        IndexAccess recordIndex = Mockito.mock(IndexAccess.class);
+        QueryResponse cardResponse = cardPage(List.of("unique"), 1, 0);
+        Mockito.when(nodeIndex.search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList())).thenReturn(cardResponse);
+        SolrDocument record = new SolrDocument();
+        record.setField(SolrConstants.EAD_NODE_ID, "unique");
+        record.setField(SolrConstants.PI, "record");
+        SolrDocumentList records = new SolrDocumentList();
+        records.add(record);
+        records.setNumFound(1);
+        QueryResponse recordResponse = Mockito.mock(QueryResponse.class);
+        Mockito.when(recordResponse.getResults()).thenReturn(records);
+        Mockito.when(recordIndex.search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList())).thenReturn(recordResponse);
+        FacetField facet = new FacetField(SolrConstants.EAD_NODE_ID);
+        facet.add("unique", 1);
+        QueryResponse facetResponse = Mockito.mock(QueryResponse.class);
+        Mockito.when(facetResponse.getFacetField(SolrConstants.EAD_NODE_ID)).thenReturn(facet);
+        Mockito.when(recordIndex.searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false))).thenReturn(facetResponse);
+        CardCatalogManager manager = Mockito.spy(new CardCatalogManager());
+        Mockito.doReturn(nodeIndex).when(manager).nodeIndex();
+        Mockito.doReturn(recordIndex).when(manager).recordIndex();
+
+        CardCatalogEntry entry = manager.getEntryRange(new CardCatalogDrawer("drawer", "iddoc", "A", 1), 1, 1).get(0);
+        assertEquals("record", entry.getRecordPi());
+        Mockito.verify(recordIndex).searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false));
+        Mockito.verify(recordIndex).search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList());
+        Mockito.verify(nodeIndex, Mockito.never()).searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false));
+        Mockito.verify(nodeIndex, Mockito.times(1)).search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList());
+    }
+
     @Test
     void findEntryPosition_shouldUseVerifiedIndexedSiblingOrder() throws Exception {
         IndexAccess searchIndex = Mockito.mock(IndexAccess.class);

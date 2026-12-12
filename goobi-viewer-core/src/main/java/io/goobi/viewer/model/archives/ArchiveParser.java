@@ -85,8 +85,8 @@ public abstract class ArchiveParser implements Serializable {
     }
 
     /**
-     * Returns the index access for the map of linked records, which is shared by all users; each record link is checked for access when it is
-     * displayed.
+     * Returns the index access for the map of linked records, which is shared by all users and holds every link; archive views show a link only
+     * if the requester may list the record ({@link ArchiveManager#findListableRecordPis}).
      */
     private static IndexAccess associatedRecordIndex() {
         return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);

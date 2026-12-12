@@ -195,6 +195,8 @@ public class CardCatalogManager {
      * Reads a bounded, 1-based inclusive range of cards in catalog order. The caller may request
      * at most {@link #MAX_ENTRIES_PER_REQUEST} cards; larger ranges are rejected rather than
      * silently truncated.
+     *
+     * @should query linked records through the record index
      */
     public List<CardCatalogEntry> getEntryRange(CardCatalogDrawer drawer, int from, int to)
             throws PresentationException, IndexUnreachableException {

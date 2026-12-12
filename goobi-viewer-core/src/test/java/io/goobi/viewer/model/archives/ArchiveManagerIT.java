@@ -29,12 +29,15 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,9 @@ import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.characterization.IndexTestRecords;
 
 class ArchiveManagerIT extends AbstractSolrEnabledTest {
 
@@ -368,5 +374,36 @@ class ArchiveManagerIT extends AbstractSolrEnabledTest {
         assertEquals("A91x36057394742965620181205135958381", result.getRight().get());
         // Predecessor of the second node points to the first node's PI
         assertEquals("A91x28075361251831020181205135958451", result2.getLeft().get());
+    }
+
+    /**
+     * @see ArchiveManager#findListableRecordPis(Collection, IndexAccess)
+     * @verifies return only listable record identifiers
+     */
+    @Test
+    void findListableRecordPis_shouldReturnOnlyListableRecordIdentifiers() throws Exception {
+        Set<String> result = ArchiveManager.findListableRecordPis(
+                List.of(IndexTestRecords.OPEN, IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER, "", "idxtest_unbekannt"), IndexAccess.anonymous());
+        assertEquals(Set.of(IndexTestRecords.OPEN), result);
+    }
+
+    /**
+     * @see ArchiveManager#findListableRecordPis(Collection, IndexAccess)
+     * @verifies query identifiers in batches
+     */
+    @Test
+    void findListableRecordPis_shouldQueryIdentifiersInBatches() throws Exception {
+        List<String> pis = new ArrayList<>();
+        for (int i = 0; i <= ArchiveManager.LISTABLE_RECORDS_PER_QUERY; i++) {
+            pis.add("PPN" + i);
+        }
+        IndexAccess indexAccess = Mockito.mock(IndexAccess.class);
+        Mockito.when(indexAccess.search(Mockito.anyString(), Mockito.anyInt(), Mockito.isNull(), Mockito.anyList()))
+                .thenReturn(new SolrDocumentList());
+
+        ArchiveManager.findListableRecordPis(pis, indexAccess);
+        Mockito.verify(indexAccess).search(Mockito.anyString(), Mockito.eq(ArchiveManager.LISTABLE_RECORDS_PER_QUERY), Mockito.isNull(),
+                Mockito.eq(List.of(SolrConstants.PI)));
+        Mockito.verify(indexAccess).search(Mockito.anyString(), Mockito.eq(1), Mockito.isNull(), Mockito.eq(List.of(SolrConstants.PI)));
     }
 }
