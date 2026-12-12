@@ -2,31 +2,4 @@
 # New code uses io.goobi.viewer.solr.access.IndexAccess instead. The test must find exactly these files, so remove an entry
 # as soon as its file is migrated. This list may only shrink.
 io/goobi/viewer/api/rest/v1/records/ChangeDiscoveryResource.java
-io/goobi/viewer/managedbeans/AdminLicenseBean.java
-io/goobi/viewer/managedbeans/CmsBean.java
-io/goobi/viewer/managedbeans/CmsCollectionsBean.java
-io/goobi/viewer/managedbeans/CmsPageEditBean.java
-io/goobi/viewer/managedbeans/CmsRecordNoteEditBean.java
-io/goobi/viewer/managedbeans/CmsRecordNotesBean.java
-io/goobi/viewer/managedbeans/ConfigurationBean.java
-io/goobi/viewer/managedbeans/ContentBean.java
-io/goobi/viewer/managedbeans/CrowdsourcingBean.java
-io/goobi/viewer/managedbeans/DynamicCollectionsBean.java
-io/goobi/viewer/managedbeans/NavigationHelper.java
-io/goobi/viewer/managedbeans/StatisticsBean.java
-io/goobi/viewer/managedbeans/TermBrowseBean.java
-io/goobi/viewer/model/annotation/comments/Comment.java
-io/goobi/viewer/model/annotation/serialization/SolrAnnotationDeleter.java
-io/goobi/viewer/model/bookmark/Bookmark.java
-io/goobi/viewer/model/bookmark/BookmarkList.java
-io/goobi/viewer/model/citation/CitationTools.java
-io/goobi/viewer/model/crowdsourcing/campaigns/Campaign.java
-io/goobi/viewer/model/crowdsourcing/campaigns/CampaignRecordStatistic.java
-io/goobi/viewer/model/crowdsourcing/questions/Question.java
 io/goobi/viewer/model/iiif/discovery/ActivityCollectionBuilder.java
-io/goobi/viewer/model/maps/GlobalFeatureDataProvider.java
-io/goobi/viewer/model/maps/features/AbstractFeatureDataProvider.java
-io/goobi/viewer/model/maps/features/DocStructDataProvider.java
-io/goobi/viewer/model/maps/features/MetadataDataProvider.java
-io/goobi/viewer/model/maps/features/RecordDataProvider.java
-io/goobi/viewer/model/maps/features/RelationshipDataProvider.java

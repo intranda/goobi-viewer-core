@@ -23,12 +23,13 @@ package io.goobi.viewer.model.annotation.serialization;
 
 import java.io.IOException;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.IndexerTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * @author Florian Alpers
@@ -36,8 +37,9 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
 public class SolrAnnotationDeleter implements AnnotationDeleter {
 
     public SolrAnnotationDeleter() throws IndexUnreachableException, DAOException {
-        if (!DataManager.getInstance().getSearchIndex().isSolrIndexOnline()) {
-            throw new IndexUnreachableException("Solr index at " + DataManager.getInstance().getSearchIndex().getSolrServerUrl() + " not reachable");
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA);
+        if (!index.isSolrIndexOnline()) {
+            throw new IndexUnreachableException("Solr index at " + index.getSolrServerUrl() + " not reachable");
         }
     }
 

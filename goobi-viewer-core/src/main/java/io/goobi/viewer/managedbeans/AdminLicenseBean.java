@@ -477,8 +477,7 @@ public class AdminLicenseBean implements Serializable {
      * @throws PresentationException
      */
     public long getConcurrentViewsLimitRecordCountForLicenseType(String licenseTypeName) throws IndexUnreachableException, PresentationException {
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
                 .getHitCount("+" + SolrConstants.ACCESSCONDITION + ":\"" + licenseTypeName
                         + "\" +" + SolrConstants.ISWORK + ":true +" + SolrConstants.ACCESSCONDITION_CONCURRENTUSE + ":*");
     }
@@ -491,8 +490,7 @@ public class AdminLicenseBean implements Serializable {
      * @throws PresentationException
      */
     public long getPdfQuotaRecordCountForLicenseType(String licenseTypeName) throws IndexUnreachableException, PresentationException {
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
                 .getHitCount("+" + SolrConstants.ACCESSCONDITION + ":\"" + licenseTypeName
                         + "\" +" + SolrConstants.ISWORK + ":true +" + SolrConstants.ACCESSCONDITION_PDF_PERCENTAGE_QUOTA + ":*");
     }
@@ -1104,7 +1102,7 @@ public class AdminLicenseBean implements Serializable {
      */
     private static long countRecordsForAccessConditionQuery(String query) throws IndexUnreachableException, PresentationException {
         String finalQuery = SearchHelper.buildFinalQuery(query, false, BeanUtils.getRequest(), SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        return DataManager.getInstance().getSearchIndex().getHitCount(finalQuery);
+        return IndexAccess.filtered().getHitCount(finalQuery);
     }
 
     /**

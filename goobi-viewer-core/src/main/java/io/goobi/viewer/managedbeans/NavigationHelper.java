@@ -87,6 +87,8 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
@@ -2070,7 +2072,7 @@ public class NavigationHelper implements Serializable {
     }
 
     public boolean isSolrIndexOnline() {
-        return DataManager.getInstance().getSearchIndex().isSolrIndexOnline();
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).isSolrIndexOnline();
     }
 
     /**

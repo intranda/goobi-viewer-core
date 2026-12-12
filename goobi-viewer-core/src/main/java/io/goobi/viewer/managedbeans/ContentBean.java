@@ -57,6 +57,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Supplies additional content for records (such contents produced by the crowdsourcing module).
@@ -158,7 +160,7 @@ public class ContentBean implements Serializable {
             throws PresentationException, IndexUnreachableException, DAOException {
         logger.trace("loadUserGeneratedContentsForDisplay");
         // Strengthened from null-only check to isEmpty so blank/whitespace PIs also short-circuit
-        // and do not trigger the downstream SolrSearchIndex warning.
+        // and do not trigger the downstream search index warning.
         // Demoted from DEBUG to TRACE: empty PI here is the normal state for any view without a loaded
         // record (home, search, CMS pages), so this was firing per-render and adding noise in debug logs.
         if (StringUtils.isEmpty(pi)) {
@@ -173,8 +175,7 @@ public class ContentBean implements Serializable {
                 .map(DisplayUserGeneratedContent::new)
                 .collect(Collectors.toList());
 
-        List<DisplayUserGeneratedContent> moduleContent = DataManager.getInstance()
-                .getSearchIndex()
+        List<DisplayUserGeneratedContent> moduleContent = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getDisplayUserGeneratedContentsForRecord(pi)
                 .stream()
                 .filter(ugc -> ugc.isCrowdsourcingModuleContent()).toList();

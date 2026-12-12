@@ -68,6 +68,8 @@ import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.normdata.NormdataAuthority;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.translations.TranslatedText;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * An annotation generator to create a specific type of annotation for a specific question. One or more of these may be contained within a
@@ -336,8 +338,7 @@ public class Question implements Serializable {
     @JsonIgnore
     public List<String> getAvailableMetadataFields() throws IndexUnreachableException {
         Locale locale = BeanUtils.getLocale();
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA)
                 .getAllFieldNames()
                 .stream()
                 .filter(field -> field.startsWith("MD_"))

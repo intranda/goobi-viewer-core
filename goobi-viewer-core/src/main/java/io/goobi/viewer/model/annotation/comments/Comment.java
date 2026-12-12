@@ -37,6 +37,8 @@ import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
@@ -101,7 +103,7 @@ public class Comment extends PersistentAnnotation implements Comparable<Comment>
             return false;
         }
 
-        return DataManager.getInstance().getSearchIndex().getHitCount(SolrConstants.PI + ":" + getTargetPI()) > 0;
+        return IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getHitCount(SolrConstants.PI + ":" + getTargetPI()) > 0;
     }
 
     /**

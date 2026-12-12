@@ -683,7 +683,8 @@ public class IndexResource {
         try {
             IFeatureDataProvider queryGenerator =
                     AbstractFeatureDataProvider.getDataProvider(scope,
-                            ListUtils.union(coordinateFields, ListUtils.union(markerLabels.getFieldsToQuery(), itemLabels.getFieldsToQuery())));
+                            ListUtils.union(coordinateFields, ListUtils.union(markerLabels.getFieldsToQuery(), itemLabels.getFieldsToQuery())),
+                            IndexAccess.filtered(servletRequest));
             hits = queryGenerator.getResults(finalQuery, MAX_RECORD_HITS);
         } catch (SolrException e) {
             throw new IndexUnreachableException("SOLR communication failed:" + e.toString());

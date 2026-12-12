@@ -45,6 +45,8 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Utility class providing static helper methods for building and resolving citation links from
@@ -118,7 +120,9 @@ public final class CitationTools {
             default:
                 break;
         }
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, new ArrayList<>(indexFields));
+        // Citation links of the record in view, whose view privilege the record page checks.
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+        SolrDocument doc = index.getFirstDoc(query, new ArrayList<>(indexFields));
         SolrDocument topDoc = null;
         if (doc == null) {
             logger.warn("Solr doc not found: {}", query);
@@ -138,7 +142,7 @@ public final class CitationTools {
                 value = SolrTools.getAsString(doc.get(link.getField()));
             } else if (link.isTopstructValueFallback() && !CitationLinkLevel.RECORD.equals(level)) {
                 query = SolrConstants.PI + ":" + viewManager.getPi();
-                topDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, Collections.singletonList(link.getField()));
+                topDoc = index.getFirstDoc(query, Collections.singletonList(link.getField()));
                 if (topDoc != null && topDoc.get(link.getField()) != null) {
                     value = SolrTools.getAsString(topDoc.get(link.getField()));
                 }

@@ -29,12 +29,11 @@ import org.apache.commons.collections4.ListUtils;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.maps.GlobalFeatureDataProvider;
 import io.goobi.viewer.model.maps.SolrSearchScope;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Abstract base class for geo map feature data providers that execute Solr queries and convert
@@ -42,18 +41,18 @@ import io.goobi.viewer.solr.SolrSearchIndex;
  */
 public abstract class AbstractFeatureDataProvider implements IFeatureDataProvider {
 
-    private final SolrSearchIndex searchIndex;
+    private final IndexAccess indexAccess;
     private final List<String> requiredFields;
 
-    public AbstractFeatureDataProvider(SolrSearchIndex searchIndex, List<String> requiredFields) {
-        this.searchIndex = searchIndex;
+    public AbstractFeatureDataProvider(IndexAccess indexAccess, List<String> requiredFields) {
+        this.indexAccess = indexAccess;
         this.requiredFields = requiredFields;
     }
 
     List<MetadataDocument> search(int maxResults, String finalQuery, List<String> facetFilterQueries, Map<String, String> paramMap)
             throws PresentationException, IndexUnreachableException {
         QueryResponse response =
-                searchIndex
+                indexAccess
                         .search(finalQuery, 0, maxResults, Collections.emptyList(), Collections.emptyList(), getFieldList(),
                                 facetFilterQueries, paramMap);
         return response.getResults().stream().map(doc -> getMetadataDocument(response, doc)).toList();
@@ -65,27 +64,46 @@ public abstract class AbstractFeatureDataProvider implements IFeatureDataProvide
         return fieldList;
     }
 
-    public SolrSearchIndex getSearchIndex() {
-        return searchIndex;
+    public IndexAccess getIndexAccess() {
+        return indexAccess;
     }
 
     public List<String> getRequiredFields() {
         return requiredFields;
     }
 
+    /**
+     * Returns the feature data provider for the given scope, filtered by the listing access condition of the current request.
+     *
+     * @param scope search scope of the features
+     * @param requiredFields fields to return
+     * @return {@link IFeatureDataProvider}
+     */
     public static IFeatureDataProvider getDataProvider(SolrSearchScope scope, List<String> requiredFields) {
+        return getDataProvider(scope, requiredFields, IndexAccess.filtered());
+    }
+
+    /**
+     * Returns the feature data provider for the given scope that queries through the given index access.
+     *
+     * @param scope search scope of the features
+     * @param requiredFields fields to return
+     * @param indexAccess index access of the requester
+     * @return {@link IFeatureDataProvider}
+     */
+    public static IFeatureDataProvider getDataProvider(SolrSearchScope scope, List<String> requiredFields, IndexAccess indexAccess) {
         switch (scope) {
             case RECORDS:
-                return new RecordDataProvider(DataManager.getInstance().getSearchIndex(), requiredFields, false);
+                return new RecordDataProvider(indexAccess, requiredFields, false);
             case DOCSTRUCTS:
-                return new DocStructDataProvider(DataManager.getInstance().getSearchIndex(), requiredFields);
+                return new DocStructDataProvider(indexAccess, requiredFields);
             case METADATA:
-                return new MetadataDataProvider(DataManager.getInstance().getSearchIndex(), requiredFields);
+                return new MetadataDataProvider(indexAccess, requiredFields);
             case RELATIONSHIPS:
-                return new RelationshipDataProvider(DataManager.getInstance().getSearchIndex(), requiredFields);
+                return new RelationshipDataProvider(indexAccess, requiredFields);
             case ALL:
             default:
-                return new GlobalFeatureDataProvider(DataManager.getInstance().getSearchIndex(), requiredFields);
+                return new GlobalFeatureDataProvider(indexAccess, requiredFields);
         }
     }
 

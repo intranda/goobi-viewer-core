@@ -75,6 +75,8 @@ import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
@@ -943,8 +945,7 @@ public class CrowdsourcingBean implements Serializable {
                 continue;
             }
 
-            QueryResponse qr = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse qr = IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS)
                     .searchFacetsAndStatistics(campaign.getSolrQuery(), null, Collections.singletonList(SolrConstants.PI_TOPSTRUCT), 1, false);
             if (qr.getFacetField(SolrConstants.PI_TOPSTRUCT) != null) {
                 for (Count count : qr.getFacetField(SolrConstants.PI_TOPSTRUCT).getValues()) {

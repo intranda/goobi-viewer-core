@@ -35,7 +35,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.search.SearchAggregationType;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Feature data provider that retrieves structural document elements (DOCTYPE:DOCSTRCT) from Solr
@@ -45,8 +45,8 @@ public class DocStructDataProvider extends AbstractFeatureDataProvider {
 
     private static final int MAX_DOCSTRUCTS_PER_RECORD = 5000;
 
-    public DocStructDataProvider(SolrSearchIndex searchIndex, List<String> requiredFields) {
-        super(searchIndex, requiredFields);
+    public DocStructDataProvider(IndexAccess indexAccess, List<String> requiredFields) {
+        super(indexAccess, requiredFields);
     }
 
     public List<MetadataDocument> getResults(String query, List<String> facetFilterQueries, int maxResults)

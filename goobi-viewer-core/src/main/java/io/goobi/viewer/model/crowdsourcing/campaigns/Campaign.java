@@ -78,6 +78,8 @@ import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.translations.Translation;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -410,8 +412,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
             // Validate campaign query before adding it
             try {
                 query += " +(" + solrQuery + ")";
-                int pages = DataManager.getInstance()
-                        .getSearchIndex()
+                int pages = IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS)
                         .search(query, Collections.singletonList(SolrConstants.NUMPAGES))
                         .stream()
                         .filter(doc -> doc.getFieldValue(SolrConstants.NUMPAGES) != null)
@@ -1310,8 +1311,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
             } catch (IOException | RemoteSolrException | SolrServerException e) {
                 logger.error(e.getMessage());
             }
-            this.solrQueryResults = DataManager.getInstance()
-                    .getSearchIndex()
+            this.solrQueryResults = IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS)
                     .search(query, Collections.singletonList(SolrConstants.PI))
                     .stream()
                     .map(doc -> doc.getFieldValue(SolrConstants.PI).toString())
