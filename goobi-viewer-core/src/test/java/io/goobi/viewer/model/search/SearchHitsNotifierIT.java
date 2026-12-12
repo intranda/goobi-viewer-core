@@ -23,6 +23,7 @@ package io.goobi.viewer.model.search;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -87,4 +88,42 @@ class SearchHitsNotifierIT extends AbstractDatabaseAndSolrEnabledTest {
         assertEquals(Math.min(search.getLastHitsCount() - lastHitsCount, 100), newHits.size());
     }
 
+    /**
+     * @see SearchHitsNotifier#getNewHits(Search)
+     * @verifies skip search whose stored query carries local parameters
+     */
+    @Test
+    void getNewHits_shouldSkipSearchWhoseStoredQueryCarriesLocalParameters()
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        TestUtils.mockFacesContext();
+
+        DataManager.getInstance().getConfiguration().overrideValue("search.resultGroups[@enabled]", false);
+        Search search = new Search();
+        search.setQuery("_query_:\"{!join from=PI_TOPSTRUCT to=PI}ISWORK:*\"");
+        search.setLastHitsCount(0);
+        search.setPage(1);
+        List<SearchHit> newHits = new SearchHitsNotifier().getNewHits(search);
+        assertTrue(newHits.isEmpty());
+        assertEquals(0, search.getLastHitsCount());
+    }
+
+    /**
+     * @see SearchHitsNotifier#getNewHits(Search)
+     * @verifies accept stored query with legacy date item join
+     */
+    @Test
+    void getNewHits_shouldAcceptStoredQueryWithLegacyDateItemJoin()
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        TestUtils.mockFacesContext();
+
+        DataManager.getInstance().getConfiguration().overrideValue("search.resultGroups[@enabled]", false);
+        Search search = new Search();
+        String range = "[10000101 TO 29991231]";
+        search.setQuery("ISWORK:true (YEARMONTHDAY:" + range + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}YEARMONTHDAY:" + range + "\")");
+        search.setLastHitsCount(0);
+        search.setPage(1);
+        List<SearchHit> newHits = new SearchHitsNotifier().getNewHits(search);
+        assertFalse(newHits.isEmpty());
+        assertTrue(search.getLastHitsCount() > 0);
+    }
 }

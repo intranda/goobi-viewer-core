@@ -41,6 +41,7 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.mail.MessagingException;
 
 /**
@@ -115,6 +116,10 @@ public class SearchHitsNotifier {
      * the {@link Search#getHitsCount()} is larger than {@link Search#getLastHitsCount()} the newest (hitsCount - lastHitsCount) hits are returned and
      * the lastHitsCount of the search is updated
      *
+     * <p>A search whose stored query carries syntax that clients may no longer send (see {@link QueryInput#requireNoLocalParams(String)}) is
+     * skipped: it yields no hits and its last hit count stays unchanged. Date item conditions in the form of earlier versions are rewritten
+     * before the check.
+     *
      * @param search the saved search to execute and compare against last hit count
      * @return A list of new hits (based on {@link Search#getLastHitsCount()}
      * @throws PresentationException
@@ -124,9 +129,17 @@ public class SearchHitsNotifier {
      * @should return new hits when count exceeds last hits count
      * @should report open work among new hits of saved search with empty hit list
      * @should not report inaccessible work
+     * @should skip search whose stored query carries local parameters
+     * @should accept stored query with legacy date item join
      */
     public List<SearchHit> getNewHits(Search search)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        try {
+            QueryInput.requireNoLocalParams(SearchHelper.withoutLegacyDateItemJoins(search.getQuery()));
+        } catch (IllegalArgumentException e) {
+            logger.warn("Saved search {} skipped: its query uses syntax that is no longer accepted.", search.getId());
+            return new ArrayList<>();
+        }
         //clone the search so any alterations are discarded later
         Search tempSearch = new Search(search);
         //Set owner to null so no access condition check is performed for thumbnail display. This is not needed here and saves time
