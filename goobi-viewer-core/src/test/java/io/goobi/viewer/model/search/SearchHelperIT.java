@@ -50,6 +50,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import com.fasterxml.jackson.databind.MappingIterator;
+import com.fasterxml.jackson.dataformat.csv.CsvMapper;
+import com.fasterxml.jackson.dataformat.csv.CsvParser;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
+
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.Configuration;
@@ -2236,6 +2241,63 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
             Mockito.verify(index, Mockito.atLeastOnce())
                     .search(Mockito.eq(finalQuery), Mockito.anyInt(), Mockito.anyInt(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
                             Mockito.any());
+        } finally {
+            AccessScenarios.reset();
+        }
+    }
+
+    /**
+     * @see SearchHelper#exportSearchAsCsv(IndexAccess, java.io.Writer, String, String, List, List, Map, Map, Locale, int, long)
+     * @verifies write at most max rows
+     */
+    @Test
+    void exportSearchAsCsv_shouldWriteAtMostMaxRows() throws Exception {
+        AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+        AccessScenarios.bindFacesContext(AccessScenario.ANONYMOUS_EXTERNAL);
+        try {
+            IndexAccess index = IndexAccess.filtered(AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL));
+            String finalQuery = SearchHelper.buildFinalQuery(index, SearchHelper.prepareQuery("DC:" + IndexTestRecords.COLLECTION), true,
+                    SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            Assertions.assertTrue(IndexTestRecords.ANONYMOUS_WORKS.size() > 2);
+            StringWriter writer = new StringWriter();
+
+            SearchHelper.exportSearchAsCsv(index, writer, finalQuery, "DC:" + IndexTestRecords.COLLECTION, List.of(), List.of(), null, null,
+                    Locale.ENGLISH, 0, 2);
+
+            List<List<String>> rows = new ArrayList<>();
+            CsvMapper mapper = new CsvMapper();
+            mapper.enable(CsvParser.Feature.WRAP_AS_ARRAY);
+            try (MappingIterator<List<String>> it = mapper.readerFor(List.class).with(CsvSchema.emptySchema()).readValues(writer.toString())) {
+                while (it.hasNext()) {
+                    rows.add(it.next());
+                }
+            }
+            // Header row and two result rows
+            Assertions.assertEquals(3, rows.size(), writer.toString());
+        } finally {
+            AccessScenarios.reset();
+        }
+    }
+
+    /**
+     * @see SearchHelper#exportSearchAsExcel(IndexAccess, SXSSFWorkbook, String, String, List, List, Map, Map, Locale, int, long)
+     * @verifies write at most max rows
+     */
+    @Test
+    void exportSearchAsExcel_shouldWriteAtMostMaxRows() throws Exception {
+        AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+        AccessScenarios.bindFacesContext(AccessScenario.ANONYMOUS_EXTERNAL);
+        try (SXSSFWorkbook wb = new SXSSFWorkbook(100)) {
+            IndexAccess index = IndexAccess.filtered(AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL));
+            String finalQuery = SearchHelper.buildFinalQuery(index, SearchHelper.prepareQuery("DC:" + IndexTestRecords.COLLECTION), true,
+                    SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            Assertions.assertTrue(IndexTestRecords.ANONYMOUS_WORKS.size() > 2);
+
+            SearchHelper.exportSearchAsExcel(index, wb, finalQuery, "DC:" + IndexTestRecords.COLLECTION, List.of(), List.of(), null, null,
+                    Locale.ENGLISH, 0, 2);
+
+            // Query row, title row and two result rows
+            Assertions.assertEquals(4, wb.getSheetAt(0).getPhysicalNumberOfRows());
         } finally {
             AccessScenarios.reset();
         }

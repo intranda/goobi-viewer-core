@@ -4152,6 +4152,34 @@ public final class SearchHelper {
     public static void exportSearchAsExcel(IndexAccess index, SXSSFWorkbook wb, String finalQuery, String exportQuery,
             List<StringPair> sortFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
             int proximitySearchDistance) throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException {
+        exportSearchAsExcel(index, wb, finalQuery, exportQuery, sortFields, filterQueries, params, searchTerms, locale, proximitySearchDistance,
+                Long.MAX_VALUE);
+    }
+
+    /**
+     * Exports at most the given number of search results as an Excel workbook, querying the index through the given index access.
+     *
+     * @param index index access used for the queries; must carry the access filter of the requester
+     * @param wb {@link SXSSFWorkbook} to populate
+     * @param finalQuery Complete query with suffixes.
+     * @param exportQuery Query constructed from the user's input, without any secret suffixes.
+     * @param sortFields list of sort field/direction pairs
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param locale language locale for column header translation
+     * @param proximitySearchDistance word distance for proximity search
+     * @param maxRows maximum number of result rows to write
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @should write at most max rows
+     */
+    public static void exportSearchAsExcel(IndexAccess index, SXSSFWorkbook wb, String finalQuery, String exportQuery,
+            List<StringPair> sortFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
+            int proximitySearchDistance, long maxRows)
+            throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException {
         if (wb == null) {
             throw new IllegalArgumentException("wb may not be null");
         }
@@ -4188,13 +4216,13 @@ public final class SearchHelper {
         for (ExportFieldConfiguration field : exportFields) {
             exportFieldNames.add(field.getField());
         }
-        long totalHits = index.getHitCount(finalQuery, filterQueries);
+        long totalHits = Math.min(index.getHitCount(finalQuery, filterQueries), maxRows);
         int batchSize = 100;
         int totalBatches = (int) Math.ceil((double) totalHits / batchSize);
         for (int i = 0; i < totalBatches; ++i) {
             int first = i * batchSize;
             int max = first + batchSize - 1;
-            if (max > totalHits) {
+            if (max >= totalHits) {
                 max = (int) (totalHits - 1);
                 batchSize = (int) (totalHits - first);
             }
@@ -4270,6 +4298,35 @@ public final class SearchHelper {
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
             int proximitySearchDistance)
             throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException, IOException {
+        exportSearchAsCsv(index, writer, finalQuery, exportQuery, sortFields, filterQueries, params, searchTerms, locale, proximitySearchDistance,
+                Long.MAX_VALUE);
+    }
+
+    /**
+     * Exports at most the given number of search results as CSV, querying the index through the given index access.
+     *
+     * @param index index access used for the queries; must carry the access filter of the requester
+     * @param writer output writer to receive the CSV
+     * @param finalQuery Complete query with suffixes.
+     * @param exportQuery Query constructed from the user's input, without any secret suffixes.
+     * @param sortFields list of sort field/direction pairs
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param locale language locale for column header translation
+     * @param proximitySearchDistance word distance for proximity search
+     * @param maxRows maximum number of result rows to write
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @throws java.io.IOException if writing the CSV fails
+     * @should write at most max rows
+     */
+    public static void exportSearchAsCsv(IndexAccess index, Writer writer, String finalQuery, String exportQuery, List<StringPair> sortFields,
+            List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
+            int proximitySearchDistance, long maxRows)
+            throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException, IOException {
         if (writer == null) {
             throw new IllegalArgumentException("writer may not be null");
         }
@@ -4286,13 +4343,14 @@ public final class SearchHelper {
 
         CsvMapper mapper = new CsvMapper();
         try (SequenceWriter sequenceWriter = mapper.writer(schema).writeValues(writer)) {
-            long totalHits = index.getHitCount(finalQuery, filterQueries);
+            long totalHits = Math.min(index.getHitCount(finalQuery, filterQueries), maxRows);
             int batchSize = 100;
             for (long first = 0; first < totalHits; first += batchSize) {
                 logger.trace("Fetching search hits {}-{} out of {}", first, first + batchSize - 1, totalHits);
                 List<SearchHit> batch =
-                        searchWithAggregation(index, finalQuery, (int) first, batchSize, sortFields, null, filterQueries, params, searchTerms,
-                                exportFieldNames, Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance, null);
+                        searchWithAggregation(index, finalQuery, (int) first, (int) Math.min(batchSize, totalHits - first), sortFields, null,
+                                filterQueries, params, searchTerms, exportFieldNames, Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false,
+                                proximitySearchDistance, null);
                 for (SearchHit hit : batch) {
                     List<String> csvRow = new ArrayList<>(exportFields.size());
                     for (ExportFieldConfiguration field : exportFields) {

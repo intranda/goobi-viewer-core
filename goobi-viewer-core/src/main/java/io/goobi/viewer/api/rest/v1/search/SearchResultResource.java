@@ -180,7 +180,7 @@ public class SearchResultResource {
      * @param activeFacetString the active facet filter string
      * @param proximitySearchDistance maximum word distance for proximity search (used by field-mapped formats)
      * @param rows maximum number of results for XSLT formats (default 100, limited to the configured maximum result rows; field-mapped
-     *            formats always export all hits)
+     *            formats export all hits up to the configured maximum result rows)
      * @return a {@link Response} with the export content
      * @should return text plain 404 for unknown format
      * @should not echo unknown format name
@@ -191,13 +191,15 @@ public class SearchResultResource {
      * @should export only header row when no listable record matches
      * @should reject local parameters in query
      * @should reject function sort
+     * @should limit field mapped export to configured maximum rows
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
     @Operation(tags = { "search" }, summary = "Export search results in a configured format (e.g. excel, csv, endnote, bibtex, ris)",
             description = "The format name is looked up among the formats configured in config_viewer.xml; an unconfigured name"
                     + " yields 404 and a configured but disabled one yields 403. Generation runs on a background thread bounded by"
-                    + " the shared export timeout, and results are restricted to records the caller may download as metadata.")
+                    + " the shared export timeout, and results are restricted to records the caller may download as metadata. Every format"
+                    + " exports at most the configured maximum result rows (webapi.maxResultRows).")
     @ApiResponse(responseCode = "200", description = "Export in the requested format",
             content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "Invalid search query or parameters")
@@ -344,8 +346,9 @@ public class SearchResultResource {
     }
 
     /**
-     * Builds a Java field-mapped export (excel/csv) over all matching hits. The full export is materialised in the worker thread so that it
-     * is covered by the request timeout and any failure can be reported as an HTTP status before the response is committed.
+     * Builds a Java field-mapped export (excel/csv) over the matching hits, at most the configured maximum result rows. The full export is
+     * materialised in the worker thread so that it is covered by the request timeout and any failure can be reported as an HTTP status before
+     * the response is committed.
      *
      * @param exportFormat the configured field-mapped format ("excel" or "csv")
      * @param query the Solr search query string
@@ -368,17 +371,18 @@ public class SearchResultResource {
         List<String> filterQueries = exportFilterQueries(activeFacetString);
         // The export runs in a worker thread without a bound request, so the access filter is taken from the servlet request
         IndexAccess index = IndexAccess.filtered(servletRequest);
+        int maxRows = ResultRowLimits.getMaxRows();
 
         byte[] content;
         if ("csv".equals(exportFormat.getName())) {
             StringWriter writer = new StringWriter();
             SearchHelper.exportSearchAsCsv(index, writer, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
-                    proximitySearchDistance);
+                    proximitySearchDistance, maxRows);
             content = writer.toString().getBytes(StandardCharsets.UTF_8);
         } else if ("excel".equals(exportFormat.getName())) {
             try (SXSSFWorkbook wb = new SXSSFWorkbook(25); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                 SearchHelper.exportSearchAsExcel(index, wb, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
-                        proximitySearchDistance);
+                        proximitySearchDistance, maxRows);
                 wb.write(baos);
                 content = baos.toByteArray();
             }
