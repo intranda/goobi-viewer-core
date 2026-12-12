@@ -21,8 +21,11 @@
  */
 package io.goobi.viewer.model.toc;
 
+import static io.goobi.viewer.solr.characterization.IndexTestRecords.ISSUE_1902_01_02;
+import static io.goobi.viewer.solr.characterization.IndexTestRecords.NEWSPAPER_GROUP;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN_CHAPTER_LOGID;
 import static io.goobi.viewer.solr.characterization.IndexTestRecords.OPEN_WORK_RESTRICTED_CHAPTER;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,7 +60,7 @@ class TocMakerAccessIT extends AbstractDatabaseAndSolrEnabledTest {
 
     @BeforeAll
     static void assertRecordsPresent() throws Exception {
-        IndexTestRecords.assertAllPresent(List.of(OPEN_WORK_RESTRICTED_CHAPTER));
+        IndexTestRecords.assertAllPresent(List.of(OPEN_WORK_RESTRICTED_CHAPTER, NEWSPAPER_GROUP, ISSUE_1902_01_02));
     }
 
     @AfterEach
@@ -86,6 +89,15 @@ class TocMakerAccessIT extends AbstractDatabaseAndSolrEnabledTest {
         return logIds;
     }
 
+    private static List<String> groupMemberPis(AccessScenario scenario)
+            throws PresentationException, IndexUnreachableException, DAOException {
+        List<String> pis = new ArrayList<>();
+        for (TOCElement element : toc(scenario, NEWSPAPER_GROUP)) {
+            pis.add(element.getTopStructPi());
+        }
+        return pis;
+    }
+
     /**
      * @see TocMaker#generateToc(TOC, StructElement, boolean, String, int, int)
      * @verifies omit inaccessible sections anonymously
@@ -96,5 +108,30 @@ class TocMakerAccessIT extends AbstractDatabaseAndSolrEnabledTest {
 
         assertTrue(logIds.contains(OPEN_CHAPTER_LOGID), logIds.toString());
         assertFalse(logIds.contains(RESTRICTED_CHAPTER_LOGID), logIds.toString());
+    }
+
+    /**
+     * @see TocMaker#generateToc(TOC, StructElement, boolean, String, int, int)
+     * @verifies list all sections for licensed user
+     */
+    @Test
+    void generateToc_shouldListAllSectionsForLicensedUser() throws Exception {
+        List<String> superuserLogIds = tocLogIds(AccessScenario.SUPERUSER);
+        assertTrue(superuserLogIds.contains(RESTRICTED_CHAPTER_LOGID), superuserLogIds.toString());
+
+        assertEquals(superuserLogIds, tocLogIds(AccessScenario.USER_LICENSED));
+    }
+
+    /**
+     * @see TocMaker#generateToc(TOC, StructElement, boolean, String, int, int)
+     * @verifies list all group members for licensed user
+     */
+    @Test
+    void generateToc_shouldListAllGroupMembersForLicensedUser() throws Exception {
+        List<String> superuserPis = groupMemberPis(AccessScenario.SUPERUSER);
+        assertTrue(superuserPis.contains(ISSUE_1902_01_02), superuserPis.toString());
+        assertFalse(groupMemberPis(AccessScenario.ANONYMOUS_EXTERNAL).contains(ISSUE_1902_01_02));
+
+        assertEquals(superuserPis, groupMemberPis(AccessScenario.USER_LICENSED));
     }
 }

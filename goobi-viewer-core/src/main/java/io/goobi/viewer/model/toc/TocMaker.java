@@ -155,6 +155,8 @@ public final class TocMaker {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @should include anchor element full volume tree and sibling volume top elements in TOC
      * @should omit inaccessible sections anonymously
+     * @should list all sections for licensed user
+     * @should list all group members for licensed user
      */
     public static Map<String, List<TOCElement>> generateToc(TOC toc, StructElement structElement, boolean addAllSiblings, String mimeType,
             int tocCurrentPage, int hitsPerPage) throws PresentationException, IndexUnreachableException, DAOException {
