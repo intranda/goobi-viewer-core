@@ -160,6 +160,26 @@ class QueryInputTest extends AbstractTest {
     }
 
     /**
+     * @see QueryInput#term(String, String)
+     * @verifies reject null value
+     */
+    @Test
+    void term_shouldRejectNullValue() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> QueryInput.term("PI", null));
+        assertEquals("value may not be null", e.getMessage());
+    }
+
+    /**
+     * @see QueryInput#phrase(String, String)
+     * @verifies reject null value
+     */
+    @Test
+    void phrase_shouldRejectNullValue() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> QueryInput.phrase("PI", null));
+        assertEquals("value may not be null", e.getMessage());
+    }
+
+    /**
      * @see QueryInput#isKnownField(String)
      * @verifies accept index fields and their language variants
      */

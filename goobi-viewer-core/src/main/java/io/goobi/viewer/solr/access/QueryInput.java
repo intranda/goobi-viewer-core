@@ -141,10 +141,12 @@ public final class QueryInput {
      * @param field Solr field name; must be a known field (see {@link #isKnownField(String)})
      * @param value value to match; all query syntax in it is escaped
      * @return field:value with the value escaped
+     * @throws IllegalArgumentException if value is null
      * @should escape query syntax
+     * @should reject null value
      */
     public static String term(String field, String value) {
-        return field + ':' + ClientUtils.escapeQueryChars(value);
+        return field + ':' + ClientUtils.escapeQueryChars(requireValue(value));
     }
 
     /**
@@ -178,10 +180,19 @@ public final class QueryInput {
      * @param field Solr field name; must be a known field (see {@link #isKnownField(String)})
      * @param value value to match as a phrase
      * @return field:"value" with backslashes and double quotes in the value escaped
+     * @throws IllegalArgumentException if value is null
      * @should escape backslashes and quotes
+     * @should reject null value
      */
     public static String phrase(String field, String value) {
-        return field + ":\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        return field + ":\"" + requireValue(value).replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    private static String requireValue(String value) {
+        if (value == null) {
+            throw new IllegalArgumentException("value may not be null");
+        }
+        return value;
     }
 
     /**
@@ -200,8 +211,11 @@ public final class QueryInput {
         IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA);
         try {
             List<String> fields = index.getAllFieldNames();
+            if (fields != null && fields.contains(field)) {
+                return true;
+            }
             List<String> booleanFields = index.getAllBooleanFieldNames();
-            if ((fields != null && fields.contains(field)) || (booleanFields != null && booleanFields.contains(field))) {
+            if (booleanFields != null && booleanFields.contains(field)) {
                 return true;
             }
             Matcher m = LANGUAGE_FIELD.matcher(field);
