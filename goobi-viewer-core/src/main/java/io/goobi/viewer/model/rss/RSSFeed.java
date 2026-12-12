@@ -166,6 +166,29 @@ public final class RSSFeed {
     public static SyndFeed createRss(String rootPath, String query, List<String> filterQueries, String language, int maxItems,
             final String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        return createRss(IndexAccess.filtered(), rootPath, query, filterQueries, language, maxItems, sortField, sortDescending);
+    }
+
+    /**
+     * Creates RSS feed for the RSS REST API endpoint on the given index access.
+     *
+     * @param index index access for the feed items and their lookups
+     * @param rootPath base URL of the viewer instance
+     * @param query Solr query string to select feed entries
+     * @param filterQueries additional Solr filter queries to restrict results
+     * @param language BCP-47 language tag for feed language and translations
+     * @param maxItems maximum number of feed items to return
+     * @param sortField Solr field name used for sorting
+     * @param sortDescending true to sort descending; false for ascending
+     * @return the generated RSS 2.0 SyndFeed containing the matching entries with the given language and sort order
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @throws ViewerConfigurationException if any.
+     * @throws DAOException
+     */
+    public static SyndFeed createRss(IndexAccess index, String rootPath, String query, List<String> filterQueries, String language,
+            int maxItems, final String sortField, boolean sortDescending)
+            throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
         String feedType = "rss_2.0";
 
         Locale locale = null;
@@ -193,7 +216,6 @@ public final class RSSFeed {
 
         String sortOrder = sortDescending ? "desc" : "asc";
         logger.trace("RSS query: {}", StringTools.stripPatternBreakingChars(query)); //NOSONAR Output is cleaned up prior to logging
-        IndexAccess index = IndexAccess.filtered();
         SolrDocumentList docs = index
                 .search(query, 0, limitItems(maxItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
@@ -517,6 +539,29 @@ public final class RSSFeed {
     public static Channel createRssFeed(String rootPath, String query, List<String> filterQueries, int rssFeedItems, String language,
             final String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        return createRssFeed(IndexAccess.filtered(), rootPath, query, filterQueries, rssFeedItems, language, sortField, sortDescending);
+    }
+
+    /**
+     * Creates an RSS channel on the given index access.
+     *
+     * @param index index access for the feed items and their lookups
+     * @param rootPath base URL of the viewer instance
+     * @param query Solr query string to select feed entries
+     * @param filterQueries additional Solr filter queries to restrict results
+     * @param rssFeedItems maximum number of feed items to return
+     * @param language BCP-47 language tag for feed language and translations
+     * @param sortField Solr field name used for sorting
+     * @param sortDescending true to sort descending; false for ascending
+     * @return the generated RSS Channel containing the matching entries with the given language and sort order
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @throws ViewerConfigurationException if any.
+     * @throws DAOException
+     */
+    public static Channel createRssFeed(IndexAccess index, String rootPath, String query, List<String> filterQueries, int rssFeedItems,
+            String language, final String sortField, boolean sortDescending)
+            throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
         Locale locale = null;
         if (StringUtils.isNotBlank(language)) {
             locale = Locale.forLanguageTag(language);
@@ -535,7 +580,6 @@ public final class RSSFeed {
 
         String sortOrder = sortDescending ? "desc" : "asc";
 
-        IndexAccess index = IndexAccess.filtered();
         SolrDocumentList docs = index
                 .search(query, 0, limitItems(rssFeedItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
@@ -780,7 +824,7 @@ public final class RSSFeed {
                 filterQueries = searchFacets.generateFacetFilterQueries(true);
             }
 
-            return RSSFeed.createRssFeed(ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
+            return RSSFeed.createRssFeed(IndexAccess.filtered(servletRequest), ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
                     q, filterQueries, maxHits != null ? maxHits : DataManager.getInstance().getConfiguration().getRssFeedItems(),
                     language != null ? language : servletRequest.getLocale().getLanguage(),
                     sortField, sortDescending);
@@ -875,7 +919,8 @@ public final class RSSFeed {
             filterQueries = searchFacets.generateFacetFilterQueries(true);
         }
 
-        return RSSFeed.createRss(ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest), q, filterQueries,
+        return RSSFeed.createRss(IndexAccess.filtered(servletRequest), ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest), q,
+                filterQueries,
                 language != null ? language : servletRequest.getLocale().getLanguage(),
                 maxHits != null ? maxHits : DataManager.getInstance().getConfiguration().getRssFeedItems(), sortField, sortDescending);
 
