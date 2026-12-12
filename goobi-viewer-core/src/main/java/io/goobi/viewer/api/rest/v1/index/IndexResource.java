@@ -534,8 +534,7 @@ public class IndexResource {
             // Solr rejects unknown field names with RemoteSolrException wrapped in IndexUnreachableException.
             // Undefined/unknown fields → 404 (the resource doesn't exist); other syntax errors → 400.
             if (SolrTools.isQuerySyntaxError(e)) {
-                if (e.getMessage() != null
-                        && (e.getMessage().contains("undefined field") || e.getMessage().contains("field can't be found"))) {
+                if (SolrTools.isUndefinedFieldError(e)) {
                     throw new ContentNotFoundException("Solr field not found in index: " + solrField);
                 }
                 logger.debug("Solr rejected the heatmap or feature query: {}", e.getMessage());
@@ -696,8 +695,7 @@ public class IndexResource {
             // Solr rejects unknown field names or bad queries via RemoteSolrException → PresentationException.
             // Undefined/unknown fields → 404; other syntax errors → 400.
             if (SolrTools.isQuerySyntaxError(e)) {
-                if (e.getMessage() != null
-                        && (e.getMessage().contains("undefined field") || e.getMessage().contains("field can't be found"))) {
+                if (SolrTools.isUndefinedFieldError(e)) {
                     throw new ContentNotFoundException("Solr field not found in index: " + solrField);
                 }
                 logger.debug("Solr rejected the heatmap or feature query: {}", e.getMessage());
@@ -706,8 +704,7 @@ public class IndexResource {
             throw e;
         } catch (IndexUnreachableException e) {
             if (SolrTools.isQuerySyntaxError(e)) {
-                if (e.getMessage() != null
-                        && (e.getMessage().contains("undefined field") || e.getMessage().contains("field can't be found"))) {
+                if (SolrTools.isUndefinedFieldError(e)) {
                     throw new ContentNotFoundException("Solr field not found in index: " + solrField);
                 }
                 logger.debug("Solr rejected the heatmap or feature query: {}", e.getMessage());

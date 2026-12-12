@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.client.solrj.util.ClientUtils;
@@ -166,7 +167,9 @@ public class RecordsListResource {
                     ResultRowLimits.clamp(rows, DEFAULT_MAX_ROWS));
         } catch (PresentationException e) {
             // The index message can quote the whole query including the access condition, so it is only logged
-            if (SolrTools.isQuerySyntaxError(e) || (e.getMessage() != null && e.getMessage().contains("sort param could not be parsed"))) {
+            if (SolrTools.isQuerySyntaxError(e) || ExceptionUtils.getThrowableList(e)
+                    .stream()
+                    .anyMatch(t -> t.getMessage() != null && t.getMessage().contains("sort param could not be parsed"))) {
                 logger.warn("Records list request rejected by the index: {}", e.getMessage());
                 throw new IllegalRequestException(INVALID_REQUEST_MESSAGE);
             }

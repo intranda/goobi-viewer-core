@@ -23,6 +23,7 @@ package io.goobi.viewer.api.rest.exceptions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 
@@ -37,7 +38,9 @@ import org.mockito.Mockito;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.NotImplementedException;
+import io.goobi.viewer.exceptions.PresentationException;
 
 class WebApplicationExceptionMapperTest {
 
@@ -141,5 +144,25 @@ class WebApplicationExceptionMapperTest {
         NumberFormatException cause = new NumberFormatException("For input string: \"" + badValue + "\"");
         return new WebApplicationException(cause.toString(), cause,
                 Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    /**
+     * @verifies answer index errors with a fixed message
+     * @see WebApplicationExceptionMapper#toResponse
+     */
+    @Test
+    void toResponse_shouldAnswerIndexErrorsWithAFixedMessage() throws Exception {
+        Response response = mapper.toResponse(new WebApplicationException(new PresentationException("Bad query: Quatschwortxyz ACCESSCONDITION")));
+        assertEquals(500, response.getStatus());
+        String json = new ObjectMapper().writeValueAsString(response.getEntity());
+        assertTrue(json.contains(WebApplicationExceptionMapper.PRESENTATION_ERROR_MESSAGE), json);
+        assertFalse(json.contains("Quatschwortxyz"), json);
+
+        response = mapper.toResponse(
+                new WebApplicationException(new IndexUnreachableException("Error from server at http://solr:8983 Quatschwortxyz")));
+        assertEquals(500, response.getStatus());
+        json = new ObjectMapper().writeValueAsString(response.getEntity());
+        assertTrue(json.contains(WebApplicationExceptionMapper.INDEX_UNREACHABLE_MESSAGE), json);
+        assertFalse(json.contains("Quatschwortxyz"), json);
     }
 }

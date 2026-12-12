@@ -57,6 +57,9 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
 
     private static final Logger logger = LogManager.getLogger(WebApplicationExceptionMapper.class);
 
+    static final String PRESENTATION_ERROR_MESSAGE = "The request could not be processed";
+    static final String INDEX_UNREACHABLE_MESSAGE = "The search index is not available";
+
     @Context
     private HttpServletResponse response;
     @Context
@@ -70,6 +73,7 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
      * @should return 400 when number format exception nested in runtime exception
      * @should return 500 when response status is set without cause
      * @should return 501 when not implemented exception cause
+     * @should answer index errors with a fixed message
      */
     @Override
     public Response toResponse(WebApplicationException eParent) {
@@ -104,9 +108,12 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
         } else if (e instanceof PresentationException) {
             status = Status.INTERNAL_SERVER_ERROR;
             logger.error("Error on request {};\t ERROR MESSAGE: {}", request.getRequestURI(), e.getMessage());
+            // Messages from the index can quote the query including the access condition
+            e = new PresentationException(PRESENTATION_ERROR_MESSAGE);
         } else if (e instanceof IndexUnreachableException) {
             status = Status.INTERNAL_SERVER_ERROR;
             logger.error("Error on request {};\t SOLR is not responding; ERROR MESSAGE: {}", request.getRequestURI(), e.getMessage());
+            e = new IndexUnreachableException(INDEX_UNREACHABLE_MESSAGE);
         } else {
             //unknown error. Probably request error
             status = Status.BAD_REQUEST;

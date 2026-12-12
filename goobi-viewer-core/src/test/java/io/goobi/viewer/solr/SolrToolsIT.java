@@ -38,6 +38,7 @@ import de.intranda.metadata.multilanguage.MultiLanguageMetadataValue;
 import io.goobi.viewer.AbstractSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.StringPair;
 
 class SolrToolsIT extends AbstractSolrEnabledTest {
@@ -420,6 +421,27 @@ class SolrToolsIT extends AbstractSolrEnabledTest {
                 new Exception("Error from server at http://localhost:8983/solr/current/select: parsing error")));
         assertFalse(SolrTools.isQuerySyntaxError(new Exception((String) null)));
         assertFalse(SolrTools.isQuerySyntaxError(new Exception("")));
+    }
+
+    /**
+     * @see SolrTools#isQuerySyntaxError(Exception)
+     * @verifies return true for syntax error of the cause
+     */
+    @Test
+    void isQuerySyntaxError_shouldReturnTrueForSyntaxErrorOfTheCause() {
+        assertTrue(SolrTools.isQuerySyntaxError(new PresentationException("Bad query.", new Exception("org.apache.solr.search.SyntaxError: x"))));
+        assertFalse(SolrTools.isQuerySyntaxError(new PresentationException("Bad query.", new Exception("Server refused connection"))));
+    }
+
+    /**
+     * @see SolrTools#isUndefinedFieldError(Exception)
+     * @verifies return true for undefined field of the cause
+     */
+    @Test
+    void isUndefinedFieldError_shouldReturnTrueForUndefinedFieldOfTheCause() {
+        assertTrue(SolrTools.isUndefinedFieldError(new PresentationException("Bad query.", new Exception("undefined field MD_X"))));
+        assertTrue(SolrTools.isUndefinedFieldError(new Exception("field can't be found: MD_X")));
+        assertFalse(SolrTools.isUndefinedFieldError(new PresentationException("Bad query.", new Exception("Cannot parse"))));
     }
 
     /**

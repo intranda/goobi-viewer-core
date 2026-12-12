@@ -96,6 +96,9 @@ public class SolrSearchIndex implements java.io.Closeable {
 
     private static final Logger logger = LogManager.getLogger(SolrSearchIndex.class);
 
+    /** Message of exceptions for queries the index cannot process; the message of the index is only logged. */
+    static final String BAD_QUERY_MESSAGE = "Bad query.";
+
     /** Constant <code>MAX_HITS=1000000</code>. */
     public static final int MAX_HITS = 1000000;
     private static final int TIMEOUT_SO = 30000;
@@ -433,12 +436,13 @@ public class SolrSearchIndex implements java.io.Closeable {
             }
             logger.error("Bad query: {}", solrQuery.getQuery());
             logger.error(e.getMessage(), e);
-            throw new PresentationException(e.getMessage());
+            // The index message can quote the query including the access condition, so it stays in the log and the cause
+            throw new PresentationException(BAD_QUERY_MESSAGE, e);
         } catch (RemoteSolrException e) {
             if (SolrTools.isQuerySyntaxError(e)) {
                 // Log as warning without stack trace; include the Solr query for diagnostics
                 logger.warn("Bad Solr query syntax: {}; Solr query: {}", e.getMessage(), solrQuery.getQuery());
-                throw new PresentationException("Bad query: " + e.getMessage() + "; Solr query: " + solrQuery.getQuery());
+                throw new PresentationException(BAD_QUERY_MESSAGE, e);
             }
             logger.error("{} (this usually means Solr is returning 403); Query: {}", SolrTools.extractExceptionMessageHtmlTitle(e.getMessage()),
                     solrQuery.getQuery());

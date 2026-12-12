@@ -339,7 +339,7 @@ public class IdentifierResolver extends HttpServlet {
                 }
             }
         } catch (PresentationException | IndexUnreachableException e) {
-            if (e.getMessage().contains("undefined field")) {
+            if (SolrTools.isUndefinedFieldError(e)) {
                 try {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Undefined field name: " + fieldName);
                 } catch (IOException e1) {

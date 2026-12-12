@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.http.client.ClientProtocolException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -651,19 +652,40 @@ public final class SolrTools {
      * @return true if the exception indicates a Solr query syntax or validation error (HTTP 400), false otherwise
      * @should return true for known syntax error messages
      * @should return false for non syntax errors
+     * @should return true for syntax error of the cause
      */
     public static boolean isQuerySyntaxError(Exception e) {
         // Check for known Solr query/parameter validation error messages.
         // These indicate invalid input (HTTP 400), not server/auth failures (HTTP 403/500).
-        return e.getMessage() != null && (e.getMessage().startsWith("org.apache.solr.search.SyntaxError")
-                || e.getMessage().contains("Cannot parse")
-                || e.getMessage().contains("Invalid Number")
-                || e.getMessage().contains("undefined field")
-                || e.getMessage().contains("field can't be found")
-                || e.getMessage().contains("can not sort on multivalued field")
-                || e.getMessage().contains("parameter cannot be negative")
-                || e.getMessage().contains("expected ']'")
-                || e.getMessage().contains("SyntaxError"));
+        for (Throwable t : ExceptionUtils.getThrowableList(e)) {
+            String message = t.getMessage();
+            if (message != null && (message.startsWith("org.apache.solr.search.SyntaxError")
+                    || message.contains("Cannot parse")
+                    || message.contains("Invalid Number")
+                    || message.contains("undefined field")
+                    || message.contains("field can't be found")
+                    || message.contains("can not sort on multivalued field")
+                    || message.contains("parameter cannot be negative")
+                    || message.contains("expected ']'")
+                    || message.contains("SyntaxError"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Checks whether the given exception or one of its causes reports a field the index does not have.
+     *
+     * @param e exception thrown by Solr or wrapping such an exception
+     * @return true if a message in the cause chain names an undefined field
+     * @should return true for undefined field of the cause
+     */
+    public static boolean isUndefinedFieldError(Exception e) {
+        return ExceptionUtils.getThrowableList(e)
+                .stream()
+                .map(Throwable::getMessage)
+                .anyMatch(m -> m != null && (m.contains("undefined field") || m.contains("field can't be found")));
     }
 
     /**
