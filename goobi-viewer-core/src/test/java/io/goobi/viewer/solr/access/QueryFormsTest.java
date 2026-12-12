@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.solr.client.solrj.SolrQuery;
@@ -482,5 +483,68 @@ class QueryFormsTest extends AbstractTest {
         SolrQuery nested = new SolrQuery("*:*");
         nested.addFilterQuery("_query_:\"x\"");
         assertThrows(RejectedQueryException.class, () -> QueryForms.checkLocalParamsQuery(nested));
+    }
+
+    /**
+     * @see QueryForms#check(String,String)
+     * @verifies reject macros
+     */
+    @Test
+    void check_shouldRejectMacros() {
+        for (String query : List.of("{${x}!join from=PI_TOPSTRUCT to=PI}${x }MD_TITLE:x", "+MD_TITLE:${x}" + CONDITION,
+                "+MD_TITLE:\"${x}\"" + CONDITION)) {
+            assertRejected(query, CONDITION);
+        }
+    }
+
+    /**
+     * @see QueryForms#checkLocalParamsQuery(SolrQuery)
+     * @verifies reject macros in checked parameters
+     */
+    @Test
+    void checkLocalParamsQuery_shouldRejectMacrosInCheckedParameters() {
+        SolrQuery query = new SolrQuery("{!cache=false}*:*");
+        query.addFilterQuery("{!bool should=$a}");
+        query.set("a", "{!term f=PI v=$pi}${x}");
+        query.set("pi", "x");
+        assertThrows(RejectedQueryException.class, () -> QueryForms.checkLocalParamsQuery(query));
+        SolrQuery filter = new SolrQuery("*:*");
+        filter.addFilterQuery("{${x}!join from=PI_TOPSTRUCT to=PI}${x }MD_TITLE:x");
+        assertThrows(RejectedQueryException.class, () -> QueryForms.checkLocalParamsQuery(filter));
+    }
+
+    /**
+     * @see QueryForms#checkNoMacro(String)
+     * @verifies reject macro opener anywhere
+     */
+    @Test
+    void checkNoMacro_shouldRejectMacroOpenerAnywhere() {
+        for (String value : List.of("${x}", "a${", "\"x ${y} z\"", "{${x}!join from=PI to=PI}")) {
+            assertThrows(RejectedQueryException.class, () -> QueryForms.checkNoMacro(value), value);
+        }
+    }
+
+    /**
+     * @see QueryForms#checkNoMacro(String)
+     * @verifies accept dollar signs and braces that do not form a macro opener
+     */
+    @Test
+    void checkNoMacro_shouldAcceptDollarSignsAndBracesThatDoNotFormAMacroOpener() {
+        for (String value : Arrays.asList(null, "", "$ 5", "{Heft 3}", "$\\{x}", "{!bool should=$a}", "{$x}")) {
+            assertDoesNotThrow(() -> QueryForms.checkNoMacro(value), value);
+        }
+    }
+
+    /**
+     * @see QueryForms#checkLocalParamsQuery(SolrQuery)
+     * @verifies accept macro openers in literal values
+     */
+    @Test
+    void checkLocalParamsQuery_shouldAcceptMacroOpenersInLiteralValues() {
+        // Term and prefix queries use the referenced value literally; the search index sends it with macro expansion switched off
+        SolrQuery query = new SolrQuery("{!cache=false}*:*");
+        query.addFilterQuery("{!term cache=false f=PI v=$pi}");
+        query.set("pi", "${x:seite 01.jpg}");
+        assertDoesNotThrow(() -> QueryForms.checkLocalParamsQuery(query));
     }
 }

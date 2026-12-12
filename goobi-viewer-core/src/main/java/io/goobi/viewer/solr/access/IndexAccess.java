@@ -351,6 +351,9 @@ public final class IndexAccess {
         if (params == null) {
             return null;
         }
+        for (String value : params.values()) {
+            QueryForms.checkNoMacro(value);
+        }
         for (String name : QUERY_PARAMS) {
             // The search index sends these parameters unchanged, without SolrTools.cleanUpQuery, so they are checked as they are
             String value = params.get(name);
@@ -437,6 +440,7 @@ public final class IndexAccess {
      * @should not change expand filter for superuser
      * @should reject sort fields that are not plain field names
      * @should reject forwarded sort parameters other than field and direction lists
+     * @should reject macros in forwarded parameters
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, String facetSort,
             List<String> fieldList, List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {

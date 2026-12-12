@@ -63,6 +63,7 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.SolrException;
 import org.apache.solr.common.luke.FieldFlag;
+import org.apache.solr.common.params.ModifiableSolrParams;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -246,6 +247,21 @@ public class SolrSearchIndex implements java.io.Closeable {
     }
 
     /**
+     * Sends the given query with macro expansion switched off.
+     *
+     * <p>Solr replaces <code>${name}</code> in parameter values before it parses them, so with expansion on a value could carry local
+     * parameters that the checks of the index access never see. No query of the application uses macros.
+     *
+     * @param solrQuery query to send; {@code expandMacros=false} is set on it
+     * @param method HTTP method; null for the default of the client
+     * @return response of the index
+     */
+    private QueryResponse query(SolrQuery solrQuery, METHOD method) throws SolrServerException, IOException {
+        solrQuery.set(PARAM_EXPAND_MACROS, false);
+        return method == null ? client.query(solrQuery) : client.query(solrQuery, method);
+    }
+
+    /**
      * testQuery.
      *
      * @param query Solr query string to execute as a test
@@ -258,7 +274,7 @@ public class SolrSearchIndex implements java.io.Closeable {
         solrQuery.setStart(0);
         solrQuery.setRows(0);
 
-        return client.query(solrQuery);
+        return query(solrQuery, null);
     }
 
     /**
@@ -323,6 +339,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @return {@link org.apache.solr.client.solrj.response.QueryResponse}
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should send expand macros false also if params ask for macros
      */
     public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
             String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params)
@@ -398,7 +415,7 @@ public class SolrSearchIndex implements java.io.Closeable {
             //             logger.debug("range: {} - {}", first, first + rows); //NOSONAR Debug
             //             logger.debug("facetFields: {}", facetFields); //NOSONAR Debug
             //             logger.debug("fieldList: {}", fieldList); //NOSONAR Debug
-            QueryResponse resp = client.query(solrQuery, queryMethod);
+            QueryResponse resp = query(solrQuery, queryMethod);
             //             logger.debug("found: {}", resp.getResults().getNumFound()); //NOSONAR Debug
             //             logger.debug("fetched: {}", resp.getResults().size()); //NOSONAR Debug
             return resp;
@@ -586,7 +603,6 @@ public class SolrSearchIndex implements java.io.Closeable {
     public SolrDocumentList searchWithLocalParams(SolrQuery query, List<String> filterQueries)
             throws PresentationException, IndexUnreachableException {
         SolrQuery request = query.getCopy();
-        request.set(PARAM_EXPAND_MACROS, false);
         if (filterQueries != null) {
             for (String fq : filterQueries) {
                 request.addFilterQuery(fq);
@@ -594,7 +610,7 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
         QueryResponse response;
         try {
-            response = client.query(request, DEFAULT_QUERY_METHOD);
+            response = query(request, DEFAULT_QUERY_METHOD);
         } catch (RemoteSolrException e) {
             // Solr error messages can echo parameter values (client input) and contain the Solr URL; both stay out of the log and the message
             if (SolrTools.isQuerySyntaxError(e)) {
@@ -846,7 +862,7 @@ public class SolrSearchIndex implements java.io.Closeable {
             }
         }
         try {
-            QueryResponse resp = client.query(solrQuery);
+            QueryResponse resp = query(solrQuery, null);
             logger.trace("query done");
             for (SolrDocument doc : resp.getResults()) {
                 Collection<Object> values = doc.getFieldValues(fieldName);
@@ -986,7 +1002,7 @@ public class SolrSearchIndex implements java.io.Closeable {
         // Only request the PI field to avoid fetching all document fields unnecessarily
         solrQuery.setFields(SolrConstants.PI);
         try {
-            QueryResponse resp = client.query(solrQuery);
+            QueryResponse resp = query(solrQuery, null);
             if (resp.getResults().getNumFound() > 0) {
                 return (String) resp.getResults().get(0).getFieldValue(SolrConstants.PI);
             }
@@ -1184,7 +1200,7 @@ public class SolrSearchIndex implements java.io.Closeable {
         solrQuery.setFields(SolrConstants.DATAREPOSITORY);
 
         try {
-            QueryResponse resp = client.query(solrQuery);
+            QueryResponse resp = query(solrQuery, null);
             if (!resp.getResults().isEmpty()) {
                 return (String) resp.getResults().get(0).getFieldValue(SolrConstants.DATAREPOSITORY);
             }
@@ -1226,6 +1242,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @should generate field statistics for every facet field if requested
      * @should not return any docs
      * @should return non-null facet fields for CALENDAR_YEAR and CALENDAR_MONTH
+     * @should send expand macros false
      */
     public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
             boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
@@ -1305,7 +1322,7 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
 
         try {
-            return client.query(solrQuery);
+            return query(solrQuery, null);
         } catch (SolrServerException e) {
             if (e.getMessage().startsWith("Server refused connection")) {
                 logger.warn("Solr offline; Query: {}", solrQuery.getQuery());
@@ -1703,7 +1720,7 @@ public class SolrSearchIndex implements java.io.Closeable {
             facetMap.setGridLevel(gridLevel);
         }
 
-        final JsonQueryRequest request = new JsonQueryRequest()
+        final JsonQueryRequest request = new JsonQueryRequest(new ModifiableSolrParams().set(PARAM_EXPAND_MACROS, false))
                 .setQuery(SolrTools.cleanUpQuery(query))
                 .setLimit(0)
                 .withFacet("heatmapFacet", facetMap);

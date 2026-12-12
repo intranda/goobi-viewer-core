@@ -288,6 +288,21 @@ class IndexAccessTest extends AbstractTest {
     }
 
     /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies reject macros in forwarded parameters
+     */
+    @Test
+    void search_shouldRejectMacrosInForwardedParameters() throws Exception {
+        IndexAccess access = IndexAccess.filtered(null);
+        for (String name : List.of("bq", "facet.prefix", ExpandParams.EXPAND_Q, ExpandParams.EXPAND_FQ, "json.facet")) {
+            Map<String, String> params = Map.of(name, "{${x}!join from=PI_TOPSTRUCT to=PI}${x }MD_TITLE:x");
+            assertThrows(RejectedQueryException.class, () -> access.search(QUERY, 0, 10, null, null, null, null, null, params), name);
+        }
+        Mockito.verify(searchIndex, Mockito.atLeastOnce()).checkReloadNeeded();
+        Mockito.verifyNoMoreInteractions(searchIndex);
+    }
+
+    /**
      * @see IndexAccess#searchWithLocalParams(SolrQuery)
      * @verifies reject sort other than field and direction list
      */

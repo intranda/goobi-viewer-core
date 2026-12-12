@@ -185,6 +185,28 @@ class IndexQueryInputIT extends AbstractCharacterizationRestTest {
 
     /**
      * @see IndexResource#getRecordsForQuery(RecordsRequestParameters)
+     * @verifies reject macros in a query with child hits
+     */
+    @Test
+    void getRecordsForQuery_shouldRejectMacrosInAQueryWithChildHits() {
+        for (String term : List.of(RESTRICTED_CHAPTER_TITLE_TERM, CONTROL_TERM)) {
+            for (String query : List.of(
+                    "PI:" + OPEN_WORK_RESTRICTED_CHAPTER + " {${x}!join from=PI_TOPSTRUCT to=PI_TOPSTRUCT}${x }MD_TITLE:" + term,
+                    "PI:" + OPEN_WORK_RESTRICTED_CHAPTER + " {$\\{x}!join from=PI_TOPSTRUCT to=PI_TOPSTRUCT}MD_TITLE:" + term,
+                    "MD_TITLE:\"${x:\"} " + term + "\"")) {
+                try (Response response = postQuery(query, true)) {
+                    String entity = response.readEntity(String.class);
+                    assertEquals(400, response.getStatus(), query);
+                    assertTrue(entity.contains(QueryInput.MESSAGE), entity);
+                }
+            }
+        }
+        // A dollar sign and braces that do not form a macro opener stay accepted
+        assertTrue(queryPis("PI:" + OPEN_WORK_RESTRICTED_CHAPTER + " OR MD_TITLE:\"Preis $ {5}\"", true).contains(OPEN_WORK_RESTRICTED_CHAPTER));
+    }
+
+    /**
+     * @see IndexResource#getRecordsForQuery(RecordsRequestParameters)
      * @verifies keep client text inside the embedded aggregation join
      */
     @Test

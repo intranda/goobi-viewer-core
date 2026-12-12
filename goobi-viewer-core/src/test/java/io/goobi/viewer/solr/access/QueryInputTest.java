@@ -223,4 +223,17 @@ class QueryInputTest extends AbstractTest {
         assertEquals("a b", QueryInput.withPlainSpaces("a b"));
         assertEquals(null, QueryInput.withPlainSpaces(null));
     }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies reject macro opener also if escaped
+     */
+    @Test
+    void requireNoLocalParams_shouldRejectMacroOpenerAlsoIfEscaped() {
+        assertRejected("{${x}!join from=PI_TOPSTRUCT to=PI}${x }MD_TITLE:x");
+        assertRejected("MD_TITLE:${x}");
+        assertRejected("MD_TITLE:\\$\\{x}");
+        assertRejected("MD_TITLE:\\u0024\\u007Bx}");
+        assertEquals("Preis $ 5 {Heft}", QueryInput.requireNoLocalParams("Preis $ 5 {Heft}"));
+    }
 }

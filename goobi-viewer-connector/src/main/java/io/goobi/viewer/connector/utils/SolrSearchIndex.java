@@ -164,12 +164,16 @@ public class SolrSearchIndex implements Closeable {
      * @return {@link QueryResponse}
      * @throws SolrServerException
      * @throws IOException
+     * @should send queries with macro expansion switched off
      */
     QueryResponse querySolr(SolrQuery solrQuery, final int maxTries) throws SolrServerException, IOException {
         if (solrQuery == null) {
             throw new IllegalArgumentException("solrQuery may not be null");
         }
 
+        // Solr replaces ${name} macros in parameter values before parsing them; the connector sends no macros, and with expansion on a value
+        // could carry local parameters that the query checks never see
+        solrQuery.set("expandMacros", false);
         int tries = maxTries;
         while (tries > 0) {
             tries--;

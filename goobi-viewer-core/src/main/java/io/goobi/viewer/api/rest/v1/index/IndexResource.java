@@ -270,6 +270,7 @@ public class IndexResource {
      * @should answer a query that cannot be run without the message of the index
      * @should reject function sort
      * @should sort by configured and language sort fields
+     * @should reject macros in a query with child hits
      */
     @POST
     @CORSBinding

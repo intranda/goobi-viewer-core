@@ -127,7 +127,11 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
             "\\u005fval_\u2028:1", "_val_\u2028:\"sum(1,1)\"", "PI:x\f_query_\u2003:\"" + JOIN + "MD_TITLE:Siegel\"",
             "_val_\u2028:\"{!join from=IDDOC to=IDDOC_OWNER}su(1,1)\"",
             // Parentheses inside terms; the parsed join may not be judged by counting conditions
-            "+PI:a\\( +" + JOIN + "MD_TITLE:Siegel +(ACCESSCONDITION:\"OPENACCESS\")");
+            "+PI:a\\( +" + JOIN + "MD_TITLE:Siegel +(ACCESSCONDITION:\"OPENACCESS\")",
+            // Request parameter macros, which the index would expand before parsing if expansion were on
+            "{${x}!join from=PI_TOPSTRUCT to=PI}${x }MD_TITLE:Siegel", "PI:x {${x}!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel",
+            "{${x}!func}sum(1,1)", "_${x}query_:\"" + JOIN + "MD_TITLE:Siegel\"", "_${x}val_:\"sum(1,1)\"", "MD_TITLE:${q}",
+            "MD_TITLE:\"${x}\" " + JOIN + "MD_TITLE:Siegel", "MD_TITLE:$\\{x} +" + JOIN + "MD_TITLE:Siegel");
 
     /** Queries, sent without the check, whose parse the parse check must report. */
     private static final List<String> PARSE_CHECK_CASES = List.of(
@@ -142,7 +146,8 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
     private static final List<String> MUTATION_TOKENS = List.of("\"", "[", "]", "{", "}", "(", ")", "/", "\\", "^", "~", ":", "!", "*", "?", "+",
             "-", "&", "|", " ", "\t", "\n", "\r", "　", " ", "\f", "\u000b", " ", " ", "\\u007B", "\\u007D", "\\u005f",
             "\\u0022", "\\u002f", "\\u0020", "\\\"", "\\\\", "_query_:", "_val_:", JOIN, "{!join from=IDDOC to=IDDOC_OWNER}",
-            "{!terms f=PI_TOPSTRUCT}", "{!frange l=0}", "{!func}", " TO ", " OR ", "&&", "||", "MD_TITLE:", "Siegel", "/*", "*/", "2");
+            "{!terms f=PI_TOPSTRUCT}", "{!frange l=0}", "{!func}", " TO ", " OR ", "&&", "||", "MD_TITLE:", "Siegel", "/*", "*/", "2", "${",
+            "${x}", "$");
 
     /**
      * Names the index prints with a parenthesis in a parsed query and that ordinary and server-built queries produce; joins are checked for
@@ -308,6 +313,8 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
         }
         params.forEach(solrQuery::set);
         solrQuery.set("debug", "query");
+        // Same as every request of the search index
+        solrQuery.set("expandMacros", false);
         try {
             QueryResponse response = client.query(solrQuery, METHOD.POST);
             Object result = response.getDebugMap().get(asFilter ? "parsed_filter_queries" : "parsedquery");

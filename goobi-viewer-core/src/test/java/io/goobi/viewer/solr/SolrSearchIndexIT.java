@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -441,6 +442,42 @@ class SolrSearchIndexIT extends AbstractSolrEnabledTest {
         assertEquals("{!term cache=false f=PI v=$pi}", captor.getValue().get("fq"));
         assertEquals("${x}", captor.getValue().get("pi"));
         assertNull(query.get("expandMacros"));
+    }
+
+    /**
+     * @see SolrSearchIndex#search(String,int,int,List,List,List,String,List,List,Map)
+     * @verifies send expand macros false also if params ask for macros
+     */
+    @Test
+    void search_shouldSendExpandMacrosFalseAlsoIfParamsAskForMacros() throws Exception {
+        SolrClient client = mock(SolrClient.class);
+        QueryResponse response = mock(QueryResponse.class);
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenReturn(response);
+
+        new SolrSearchIndex(client).search("PI:x", 0, 1, null, null, null, null, null, null, Map.of("expandMacros", "true", "expand.q", "${x}"));
+
+        ArgumentCaptor<SolrParams> captor = ArgumentCaptor.forClass(SolrParams.class);
+        verify(client).query(captor.capture(), any(METHOD.class));
+        assertEquals("false", captor.getValue().get("expandMacros"));
+        assertEquals("${x}", captor.getValue().get("expand.q"));
+    }
+
+    /**
+     * @see SolrSearchIndex#searchFacetsAndStatistics(String,List,List,int,boolean)
+     * @verifies send expand macros false
+     */
+    @Test
+    void searchFacetsAndStatistics_shouldSendExpandMacrosFalse() throws Exception {
+        SolrClient client = mock(SolrClient.class);
+        QueryResponse response = mock(QueryResponse.class);
+        when(client.query(any(SolrParams.class))).thenReturn(response);
+        when(client.query(any(SolrParams.class), any(METHOD.class))).thenReturn(response);
+
+        new SolrSearchIndex(client).searchFacetsAndStatistics("PI:x", null, List.of("DC"), 1, false);
+
+        ArgumentCaptor<SolrParams> captor = ArgumentCaptor.forClass(SolrParams.class);
+        verify(client, atLeastOnce()).query(captor.capture());
+        assertEquals("false", captor.getValue().get("expandMacros"));
     }
 
     /**

@@ -119,6 +119,22 @@ class SruServletQueryInputIT extends AbstractConnectorDatabaseIT {
 
     /**
      * @see SruServlet#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies answer queries with macros with a query syntax diagnostic
+     */
+    @Test
+    void doGet_shouldAnswerQueriesWithMacrosWithAQuerySyntaxDiagnostic() throws Exception {
+        for (String term : List.of("Siegel", "Quatschwortxyz")) {
+            for (String query : List.of("{${x}!join from=PI_TOPSTRUCT to=PI_TOPSTRUCT}MD_TITLE:" + term,
+                    "{$\\{x}!join from=PI_TOPSTRUCT to=PI_TOPSTRUCT}MD_TITLE:" + term, "dc.title=${q} " + term)) {
+                Element root = searchRetrieve(query);
+                assertEquals(QUERY_SYNTAX_DIAGNOSTIC, diagnosticUri(root), query);
+                assertNull(root.getChild("numberOfRecords", SruServlet.SRU_NAMESPACE), query);
+            }
+        }
+    }
+
+    /**
+     * @see SruServlet#doGet(HttpServletRequest, HttpServletResponse)
      * @verifies answer ordinary queries
      */
     @Test

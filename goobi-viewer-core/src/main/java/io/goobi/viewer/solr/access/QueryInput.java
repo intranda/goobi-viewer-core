@@ -45,7 +45,7 @@ public final class QueryInput {
     public static final String MESSAGE = "Query syntax not allowed";
 
     /** Forms rejected anywhere in client input, in lower case. */
-    private static final List<String> FORBIDDEN_FORMS = List.of("{!", "_query_", "_val_", "/*");
+    private static final List<String> FORBIDDEN_FORMS = List.of("{!", "_query_", "_val_", "/*", "${");
 
     private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\[uU]([0-9A-Fa-f]{4})");
 
@@ -59,10 +59,10 @@ public final class QueryInput {
      * Returns the given client query unchanged if it carries none of the forms clients may not send.
      *
      * <p>The check is deliberately context-free: <code>{!</code>, the fields {@code _query_} and {@code _val_} (case-insensitive), the comment
-     * opener {@code /*} and control characters other than tab, carriage return and line feed are rejected anywhere in the input, also inside
-     * phrases, ranges or after a backslash. Modelling where the Solr parser sees a phrase is not attempted, because comments, ranges and
-     * escapes change that in ways a scanner here cannot follow reliably. Ordinary text with braces, colons and exclamation marks (e.g.
-     * {@code "{Heft 3}"}, {@code Titel: Band 2!}) stays accepted.
+     * opener {@code /*}, the macro opener <code>${</code> and control characters other than tab, carriage return and line feed are rejected
+     * anywhere in the input, also inside phrases, ranges or after a backslash. Modelling where the Solr parser sees a phrase is not attempted,
+     * because comments, ranges and escapes change that in ways a scanner here cannot follow reliably. Ordinary text with braces, colons and
+     * exclamation marks (e.g. {@code "{Heft 3}"}, {@code Titel: Band 2!}) stays accepted.
      *
      * <p>The check works on the unescaped form, because the Lucene parser removes backslash escapes and decodes Unicode escapes (backslash,
      * {@code u}, four hex digits) in field names and phrase text before Solr recognises nested query fields and local parameters. A copy of
@@ -77,6 +77,7 @@ public final class QueryInput {
      * @should reject control characters
      * @should reject escaped forms
      * @should accept plain text with braces
+     * @should reject macro opener also if escaped
      */
     public static String requireNoLocalParams(String userQuery) {
         if (userQuery == null) {

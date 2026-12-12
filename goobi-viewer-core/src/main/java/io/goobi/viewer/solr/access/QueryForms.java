@@ -111,6 +111,9 @@ final class QueryForms {
 
     private static final Pattern PARAM_REFERENCE = Pattern.compile("(?:should|must|filter|must_not)=\\$([A-Za-z0-9_]+)");
 
+    /** Opener of a request parameter macro; the application sends no macros and switches their expansion off. */
+    static final String MACRO_OPENER = "${";
+
     private QueryForms() {
     }
 
@@ -144,11 +147,13 @@ final class QueryForms {
      * @should accept nesting up to the depth limit and reject deeper nesting
      * @should reject join that does not start a level
      * @should accept only queries that the index parses without unconditioned joins functions and regular expressions
+     * @should reject macros
      */
     static void check(String query, String condition) {
         if (query == null || query.isEmpty()) {
             return;
         }
+        checkNoMacro(query);
         checkLevel(query, condition == null ? "" : condition, 0);
     }
 
@@ -177,6 +182,8 @@ final class QueryForms {
      * @throws RejectedQueryException if one of the checked parameters carries another form
      * @should accept the forms of the media lookup
      * @should reject join in a referenced parameter
+     * @should reject macros in checked parameters
+     * @should accept macro openers in literal values
      */
     static void checkLocalParamsQuery(SolrQuery query) {
         Deque<String> pending = new ArrayDeque<>();
@@ -190,6 +197,7 @@ final class QueryForms {
                 continue;
             }
             for (String value : values) {
+                checkNoMacro(value);
                 checkLocalParamsValue(value, pending);
             }
         }
@@ -636,6 +644,24 @@ final class QueryForms {
             }
         }
         return true;
+    }
+
+    /**
+     * Rejects the given parameter value if it carries the opener of a request parameter macro.
+     *
+     * <p>Solr expands <code>${name}</code> before it parses a value when macro expansion is on, so a value such as
+     * <code>{${x}!join …}</code> would only become local parameters after every check here. The search index switches expansion off; this
+     * check holds independently of that setting.
+     *
+     * @param value parameter value; may be null
+     * @throws RejectedQueryException if the value contains <code>${</code>
+     * @should reject macro opener anywhere
+     * @should accept dollar signs and braces that do not form a macro opener
+     */
+    static void checkNoMacro(String value) {
+        if (value != null && value.contains(MACRO_OPENER)) {
+            throw rejected();
+        }
     }
 
     private static RejectedQueryException rejected() {

@@ -21,8 +21,10 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.solr.client.solrj.SolrClient;
+import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -215,5 +217,23 @@ class SolrSearchIndexIT extends AbstractSolrEnabledTest {
         Assertions.assertNull(index.getListRecord(probe.formatted("Quatschwortxyz"), null, openAccess));
         Assertions.assertNotNull(index.getListRecord("idxtest_offen_gesperrte_kinder", null, openAccess));
         Assertions.assertNull(index.getListRecord("a\\\" OR PI:*", null, openAccess));
+    }
+
+    /**
+     * @see SolrSearchIndex#querySolr(SolrQuery,int)
+     * @verifies send queries with macro expansion switched off
+     */
+    @Test
+    void querySolr_shouldSendQueriesWithMacroExpansionSwitchedOff() throws Exception {
+        SolrQuery query = new SolrQuery("{${x}!join from=PI_TOPSTRUCT to=PI_TOPSTRUCT}${x }MD_TITLE:Siegel").setRows(0);
+        query.set("debug", "query");
+        query.set("expandMacros", true);
+        try {
+            QueryResponse response = DataManager.getInstance().getSearchIndex().querySolr(query, 1);
+            Assertions.assertFalse(String.valueOf(response.getDebugMap().get("parsedquery")).contains("JoinQuery"));
+        } catch (SolrException e) {
+            // The index refuses the literal braces as query syntax, which is an equally harmless outcome
+        }
+        Assertions.assertEquals("false", query.get("expandMacros"));
     }
 }

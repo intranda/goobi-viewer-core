@@ -97,6 +97,7 @@ public class SruServlet extends HttpServlet {
      *
      * @should count accessible records for searchRetrieve
      * @should apply metadata download condition independently of other cached conditions
+     * @should answer queries with macros with a query syntax diagnostic
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
