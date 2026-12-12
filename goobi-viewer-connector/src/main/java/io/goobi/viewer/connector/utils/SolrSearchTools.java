@@ -34,9 +34,9 @@ import io.goobi.viewer.connector.DataManager;
 import io.goobi.viewer.connector.oai.RequestHandler;
 import io.goobi.viewer.connector.oai.enums.Metadata;
 import io.goobi.viewer.connector.oai.model.Set;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.solr.access.AccessFilter;
 import io.goobi.viewer.solr.SolrConstants;
 
 /**
@@ -137,15 +137,31 @@ public final class SolrSearchTools {
     }
 
     /**
-     * Returns the blacklist filter suffix (if enabled), followed by the user-agnostic access condition suffix. For the purposes of OAI, the privilege
-     * to download metadata is checked rather than the privilege to list a record.
+     * Returns the static query suffix and the collection blacklist filter suffix, followed by the access conditions of the request. OAI-PMH and SRU
+     * deliver a record only if the request may both list it and download its metadata, so both access conditions apply.
      *
-     * @param request
-     * @return a {@link java.lang.String} object.
-     * @throws IndexUnreachableException
+     * @param request current request; if null, the request of the current thread is used, and without one the access conditions of an anonymous
+     *            caller apply
+     * @return Solr query suffix
+     * @should apply list and metadata download conditions
      */
     public static String getAllSuffixes(HttpServletRequest request) {
-        return SearchHelper.getAllSuffixes(request, true, true, IPrivilegeHolder.PRIV_DOWNLOAD_METADATA);
+        return SearchHelper.getScopeSuffixes(false, true, true)
+                + String.join("", AccessFilter.filterQueries(request, IPrivilegeHolder.PRIV_LIST, IPrivilegeHolder.PRIV_DOWNLOAD_METADATA));
+    }
+
+    /**
+     * Returns the access conditions contained in a suffix built by {@link #getAllSuffixes(HttpServletRequest)}, without the static query suffix and
+     * the collection blacklist filter suffix. Page documents carry the access condition but not the record-level fields these scope suffixes filter
+     * on, so page-level queries apply only this part.
+     *
+     * @param filterQuerySuffix suffix built by {@link #getAllSuffixes(HttpServletRequest)}; may be null
+     * @return access part of the suffix; empty if filterQuerySuffix is null
+     * @should remove scope suffixes
+     * @should return suffix without scope suffixes unchanged
+     */
+    public static String getAccessSuffix(String filterQuerySuffix) {
+        return StringUtils.removeStart(StringUtils.defaultString(filterQuerySuffix), SearchHelper.getScopeSuffixes(false, true, true));
     }
 
     /**

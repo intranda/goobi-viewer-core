@@ -67,6 +67,8 @@ public class EpicurFormat extends Format {
      * {@inheritDoc}
      * 
      * @throws IOException
+     * @should apply filter query suffix to page records
+     * @should apply only access part of filter query suffix to page records
      */
     @Override
     public Element createListRecords(RequestHandler handler, int firstVirtualRow, int firstRawRow, final int numRows,
@@ -122,7 +124,7 @@ public class EpicurFormat extends Format {
                         .append(" AND ")
                         .append(SolrConstants.IMAGEURN)
                         .append(":*");
-                sbPageQuery.append(urnPrefixBlacklistSuffix);
+                sbPageQuery.append(urnPrefixBlacklistSuffix).append(SolrSearchTools.getAccessSuffix(filterQuerySuffix));
                 QueryResponse qrInner = solr.search(sbPageQuery.toString(), 0, SolrSearchIndex.MAX_HITS,
                         Collections.singletonList(SolrConstants.ORDER), Collections.singletonList(SolrConstants.IMAGEURN), null);
                 if (qrInner != null && !qrInner.getResults().isEmpty()) {

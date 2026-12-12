@@ -30,6 +30,8 @@ import io.goobi.viewer.connector.oai.RequestHandler;
 import io.goobi.viewer.connector.oai.enums.Metadata;
 import io.goobi.viewer.connector.oai.enums.Verb;
 import io.goobi.viewer.connector.utils.Utils;
+import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.solr.SolrConstants;
 
 class EpicurFormatIT extends AbstractSolrEnabledTest {
 
@@ -87,6 +89,53 @@ class EpicurFormatIT extends AbstractSolrEnabledTest {
             Assertions.assertEquals("0", resumptionToken.getAttributeValue("cursor"));
         } finally {
             Files.deleteIfExists(tokenFolder.resolve(resumptionToken.getText()));
+        }
+    }
+
+    /**
+     * @see EpicurFormat#createListRecords(RequestHandler,int,int,int,String,String)
+     * @verifies apply filter query suffix to page records
+     */
+    @Test
+    void createListRecords_shouldApplyFilterQuerySuffixToPageRecords() throws Exception {
+        RequestHandler handler = listRecordsHandler();
+        EpicurFormat format = new EpicurFormat();
+        int allRecords = format.createListRecords(handler, 0, 0, Integer.MAX_VALUE, null, "").getChildren("record", Format.OAI_NS).size();
+
+        // The suffix matches no page document, but every record-level document
+        String suffix = " -" + SolrConstants.DOCTYPE + ":PAGE";
+        int filteredRecords =
+                format.createListRecords(handler, 0, 0, Integer.MAX_VALUE, null, suffix).getChildren("record", Format.OAI_NS).size();
+        Assertions.assertTrue(filteredRecords < allRecords, "Page records must be filtered by the suffix");
+        Assertions.assertEquals(filteredRecords, format.getCompleteListSize(Utils.filterDatestampFromRequest(handler), suffix));
+    }
+
+    /**
+     * @see EpicurFormat#createListRecords(RequestHandler,int,int,int,String,String)
+     * @verifies apply only access part of filter query suffix to page records
+     */
+    @Test
+    void createListRecords_shouldApplyOnlyAccessPartOfFilterQuerySuffixToPageRecords() throws Exception {
+        RequestHandler handler = listRecordsHandler();
+        EpicurFormat format = new EpicurFormat();
+        int allRecords = format.createListRecords(handler, 0, 0, Integer.MAX_VALUE, null, SearchHelper.getScopeSuffixes(false, true, true))
+                .getChildren("record", Format.OAI_NS)
+                .size();
+        Assertions.assertTrue(allRecords > 0);
+
+        // Core and connector both name their configuration classes Configuration and DataManager
+        io.goobi.viewer.controller.Configuration coreConfig = io.goobi.viewer.controller.DataManager.getInstance().getConfiguration();
+        String originalStaticQuerySuffix = coreConfig.getStaticQuerySuffix();
+        // Matches every record-level document, but no page document
+        coreConfig.overrideValue("search.staticQuerySuffix", "+DOCTYPE:DOCSTRCT");
+        try {
+            String suffix = SearchHelper.getScopeSuffixes(false, true, true);
+            int scopedRecords =
+                    format.createListRecords(handler, 0, 0, Integer.MAX_VALUE, null, suffix).getChildren("record", Format.OAI_NS).size();
+            Assertions.assertEquals(allRecords, scopedRecords);
+            Assertions.assertEquals(allRecords, format.getCompleteListSize(Utils.filterDatestampFromRequest(handler), suffix));
+        } finally {
+            coreConfig.overrideValue("search.staticQuerySuffix", originalStaticQuerySuffix);
         }
     }
 }

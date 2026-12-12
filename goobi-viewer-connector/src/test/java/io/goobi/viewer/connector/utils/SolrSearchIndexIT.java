@@ -15,6 +15,7 @@
  */
 package io.goobi.viewer.connector.utils;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import io.goobi.viewer.connector.AbstractSolrEnabledTest;
 import io.goobi.viewer.connector.DataManager;
 import io.goobi.viewer.connector.oai.enums.Metadata;
+import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
 
 class SolrSearchIndexIT extends AbstractSolrEnabledTest {
@@ -61,7 +63,7 @@ class SolrSearchIndexIT extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see SolrSearchIndex#getSets(String)
+     * @see SolrSearchIndex#getSets(String,String)
      * @verifies return all values
      */
     @Test
@@ -69,8 +71,26 @@ class SolrSearchIndexIT extends AbstractSolrEnabledTest {
         // Update expected result if test index changes
         Assertions.assertEquals(46, DataManager.getInstance()
                 .getSearchIndex()
-                .getSets(SolrConstants.DC)
+                .getSets(SolrConstants.DC, "")
                 .size());
+    }
+
+    /**
+     * @see SolrSearchIndex#getSets(String,String)
+     * @verifies only return values of records matching filter query suffix
+     */
+    @Test
+    void getSets_shouldOnlyReturnValuesOfRecordsMatchingFilterQuerySuffix() throws Exception {
+        SolrSearchIndex searchIndex = DataManager.getInstance().getSearchIndex();
+        SolrDocument doc = searchIndex.getFirstDoc(SolrConstants.PI + ":PPN517154005", Collections.singletonList(SolrConstants.DC));
+        Assertions.assertNotNull(doc);
+        List<String> expected = new ArrayList<>();
+        for (Object value : doc.getFieldValues(SolrConstants.DC)) {
+            expected.add((String) value);
+        }
+        Collections.sort(expected);
+
+        Assertions.assertEquals(expected, searchIndex.getSets(SolrConstants.DC, " +" + SolrConstants.PI + ":PPN517154005"));
     }
 
     /**
@@ -136,15 +156,49 @@ class SolrSearchIndexIT extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see SolrSearchIndex#getFulltextFileNames(String)
+     * @see SolrSearchIndex#getFulltextFileNames(String,String)
      * @verifies return file names correctly
      */
     @Test
     void getFulltextFileNames_shouldReturnFileNamesCorrectly() throws Exception {
         Map<Integer, String> result = DataManager.getInstance()
                 .getSearchIndex()
-                .getFulltextFileNames("lit30844");
+                .getFulltextFileNames("lit30844", "");
         Assertions.assertEquals(4, result.size());
         Assertions.assertEquals("alto/lit30844/p0085.xml", result.get(1));
+    }
+
+    /**
+     * @see SolrSearchIndex#getFulltextFileNames(String,String)
+     * @verifies only return file names of pages matching filter query suffix
+     */
+    @Test
+    void getFulltextFileNames_shouldOnlyReturnFileNamesOfPagesMatchingFilterQuerySuffix() throws Exception {
+        Map<Integer, String> result = DataManager.getInstance()
+                .getSearchIndex()
+                .getFulltextFileNames("lit30844", " -" + SolrConstants.ORDER + ":1");
+        Assertions.assertEquals(3, result.size());
+        Assertions.assertFalse(result.containsKey(1));
+    }
+
+    /**
+     * @see SolrSearchIndex#getFulltextFileNames(String,String)
+     * @verifies apply only access part of filter query suffix to pages
+     */
+    @Test
+    void getFulltextFileNames_shouldApplyOnlyAccessPartOfFilterQuerySuffixToPages() throws Exception {
+        // Core and connector both name their configuration classes Configuration and DataManager
+        io.goobi.viewer.controller.Configuration coreConfig = io.goobi.viewer.controller.DataManager.getInstance().getConfiguration();
+        String originalStaticQuerySuffix = coreConfig.getStaticQuerySuffix();
+        // Matches every record-level document, but no page document
+        coreConfig.overrideValue("search.staticQuerySuffix", "+DOCTYPE:DOCSTRCT");
+        try {
+            Map<Integer, String> result = DataManager.getInstance()
+                    .getSearchIndex()
+                    .getFulltextFileNames("lit30844", SearchHelper.getScopeSuffixes(false, true, true));
+            Assertions.assertEquals(4, result.size());
+        } finally {
+            coreConfig.overrideValue("search.staticQuerySuffix", originalStaticQuerySuffix);
+        }
     }
 }

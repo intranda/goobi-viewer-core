@@ -98,6 +98,7 @@ public class SruServlet extends HttpServlet {
      * Answers an SRU request with the records the client may download metadata of.
      *
      * @should count accessible records for searchRetrieve
+     * @should apply metadata download condition independently of other cached conditions
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

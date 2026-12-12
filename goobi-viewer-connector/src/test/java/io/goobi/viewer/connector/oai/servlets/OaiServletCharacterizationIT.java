@@ -140,8 +140,19 @@ class OaiServletCharacterizationIT extends AbstractConnectorDatabaseIT {
      */
     @Test
     void doGet_shouldApplyMetadataDownloadPrivilegeForLicensedUser() throws Exception {
-        assertDelivered(getRecord(AccessScenario.USER_LICENSED, RESTRICTED_RECORD), RESTRICTED_RECORD);
+        assertDelivered(getRecord(AccessScenario.USER_LICENSED, IndexTestRecords.OPEN), IndexTestRecords.OPEN);
+        assertEquals(1, countListable(AccessScenario.USER_LICENSED, IndexTestRecords.ISSUE_1901_03_02));
         assertIdDoesNotExist(getRecord(AccessScenario.USER_LICENSED, IndexTestRecords.ISSUE_1901_03_02));
+    }
+
+    /**
+     * @see OaiServlet#doGet(HttpServletRequest, HttpServletResponse)
+     * @verifies withhold record with metadata download but without list privilege for licensed user
+     */
+    @Test
+    void doGet_shouldWithholdRecordWithMetadataDownloadButWithoutListPrivilegeForLicensedUser() throws Exception {
+        assertEquals(0, countListable(AccessScenario.USER_LICENSED, RESTRICTED_RECORD));
+        assertIdDoesNotExist(getRecord(AccessScenario.USER_LICENSED, RESTRICTED_RECORD));
     }
 
     /**

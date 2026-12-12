@@ -76,12 +76,12 @@ class FormatIT extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see Format#createListSets(Locale)
+     * @see Format#createListSets(Locale,String)
      * @verifies construct element correctly
      */
     @Test
     void createListSets_shouldConstructElementCorrectly() throws Exception {
-        Element eleListSets = Format.createListSets(Locale.ENGLISH);
+        Element eleListSets = Format.createListSets(Locale.ENGLISH, "");
         Assertions.assertNotNull(eleListSets);
         Assertions.assertEquals("ListSets", eleListSets.getName());
         List<Element> eleListSet = eleListSets.getChildren("set", null);

@@ -236,17 +236,18 @@ public abstract class Format {
      * For the server request ?verb=ListSets this method build the xml section.
      *
      * @param locale a {@link java.util.Locale} object.
+     * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link org.jdom2.Element} object.
      * @throws org.apache.solr.client.solrj.SolrServerException
      * @throws IOException
      * @should construct element correctly
      */
-    public static Element createListSets(Locale locale) throws SolrServerException, IOException {
+    public static Element createListSets(Locale locale, String filterQuerySuffix) throws SolrServerException, IOException {
         // Add all values sets (a set for each existing field value)
         List<Set> allValuesSetConfigurations = DataManager.getInstance().getConfiguration().getAllValuesSets();
         if (allValuesSetConfigurations != null && !allValuesSetConfigurations.isEmpty()) {
             for (Set set : allValuesSetConfigurations) {
-                set.getValues().addAll(DataManager.getInstance().getSearchIndex().getSets(set.getSetName()));
+                set.getValues().addAll(DataManager.getInstance().getSearchIndex().getSets(set.getSetName(), filterQuerySuffix));
             }
         }
 
