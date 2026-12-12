@@ -55,6 +55,7 @@ import io.goobi.viewer.model.maps.features.IFeatureDataProvider;
 import io.goobi.viewer.model.maps.features.LabelCreator;
 import io.goobi.viewer.model.maps.features.MetadataDocument;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.ServerQuerySignature;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -301,17 +302,27 @@ public class SolrFeatureSet extends FeatureSet {
     }
 
     public String getSolrQueryEncoded() {
+        return StringTools.encodeUrl(getSolrQueryWithScope(), true);
+    }
 
+    /**
+     * Returns the signature of the query that {@link #getSolrQueryEncoded()} renders, computed over the value the map endpoints receive after
+     * URL decoding (critical URL characters still escaped).
+     *
+     * @return signature of the rendered heatmap query
+     * @should sign the query that the map endpoints receive
+     */
+    public String getSolrQuerySignature() {
+        return ServerQuerySignature.sign(BeanUtils.escapeCriticalUrlChracters(getSolrQueryWithScope()));
+    }
+
+    private String getSolrQueryWithScope() {
         String baseQuery = Optional.ofNullable(getSolrQuery()).orElse("");
         String scopeQuery = Optional.ofNullable(this.getSearchScope()).map(SolrSearchScope::getQuery).orElse("");
-        String query;
         if (StringUtils.isNoneBlank(baseQuery, scopeQuery)) {
-            query = "+(%s) +(%s)".formatted(baseQuery, scopeQuery);
-        } else {
-            query = baseQuery + scopeQuery;
+            return "+(%s) +(%s)".formatted(baseQuery, scopeQuery);
         }
-
-        return StringTools.encodeUrl(query, true);
+        return baseQuery + scopeQuery;
     }
 
     /**
@@ -322,6 +333,15 @@ public class SolrFeatureSet extends FeatureSet {
      * @return URL-encoded filter query; empty string if none applies
      */
     public String getFacetQueryEncoded() {
+        return "";
+    }
+
+    /**
+     * Returns the signature of the filter query that {@link #getFacetQueryEncoded()} renders.
+     *
+     * @return signature of the rendered filter query; empty string if none applies
+     */
+    public String getFacetQuerySignature() {
         return "";
     }
 

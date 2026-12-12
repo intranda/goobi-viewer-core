@@ -91,6 +91,7 @@
                                             heatmap: {
                                                 enabled: #{configurationBean.useHeatmapForMapSearch()},
                                                 filterQuery: "#{searchBean.getFinalSolrQueryEscaped()}",
+                                                querySignature: "#{searchBean.finalSolrQuerySignature}",
                                                 queryAdapter: 'goobiViewerHeatmap',
                                             },
                                         },

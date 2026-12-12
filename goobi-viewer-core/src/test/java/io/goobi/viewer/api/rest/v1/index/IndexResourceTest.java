@@ -22,6 +22,7 @@
 package io.goobi.viewer.api.rest.v1.index;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -31,16 +32,20 @@ import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
+import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.ServerQuerySignature;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -79,7 +84,7 @@ class IndexResourceTest extends AbstractTest {
     }
 
     /**
-     * @see IndexResource#getHeatmap(String, String, String, String, Integer)
+     * @see IndexResource#getHeatmap(String, String, String, String, Integer, String, String)
      * @verifies rebuild every aggregation join with the access condition
      */
     @Test
@@ -91,7 +96,7 @@ class IndexResourceTest extends AbstractTest {
         for (String query : queries) {
             Mockito.reset(searchIndex);
 
-            resource.getHeatmap("WKT_COORDS", REGION, query, "", 1);
+            resource.getHeatmap("WKT_COORDS", REGION, query, "", 1, ServerQuerySignature.sign(query), null);
 
             ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
             Mockito.verify(searchIndex)
@@ -102,5 +107,85 @@ class IndexResourceTest extends AbstractTest {
             assertEquals(1, StringUtils.countMatches(sent, IndexAccess.AGGREGATION_QUERY_PREFIX), sent);
             assertTrue(sent.contains(condition), sent);
         }
+    }
+
+    private String sentHeatmapQuery() throws Exception {
+        ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(searchIndex)
+                .getHeatMap(ArgumentMatchers.eq("WKT_COORDS"), ArgumentMatchers.eq(REGION), queryCaptor.capture(),
+                        ArgumentMatchers.<List<String>> any(), ArgumentMatchers.eq(1));
+        return queryCaptor.getValue();
+    }
+
+    /**
+     * Returns a date item in the form the advanced search builds it (see SearchQueryItem#generateQuery).
+     */
+    private static String dateItemQuery() {
+        String dateClause = "CALENDAR_DAY:[19950101 TO 19951231]";
+        return "+(" + dateClause + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}" + dateClause + "\")";
+    }
+
+    /**
+     * @see IndexResource#getHeatmap(String, String, String, String, Integer, String, String)
+     * @verifies accept signed server expressions
+     */
+    @Test
+    void getHeatmap_shouldAcceptSignedServerExpressions() throws Exception {
+        String dateQuery = dateItemQuery();
+        assertTrue(dateQuery.contains("_query_:"), dateQuery);
+        String facetQuery = "+(*:* -_query_:\"{!join from=PI_TOPSTRUCT to=PI}(DC:a)\")";
+
+        resource.getHeatmap("WKT_COORDS", REGION, dateQuery, facetQuery, 1, ServerQuerySignature.sign(dateQuery),
+                ServerQuerySignature.sign(facetQuery));
+
+        assertTrue(sentHeatmapQuery().contains("{!join from=IDDOC to=IDDOC_OWNER}"));
+    }
+
+    /**
+     * @see IndexResource#getHeatmap(String, String, String, String, Integer, String, String)
+     * @verifies reject unsigned or altered expressions with local parameters
+     */
+    @Test
+    void getHeatmap_shouldRejectUnsignedOrAlteredExpressionsWithLocalParameters() {
+        String signed = IndexAccess.AGGREGATION_QUERY_PREFIX + "+DC:foo";
+        String signature = ServerQuerySignature.sign(signed);
+        String altered = IndexAccess.AGGREGATION_QUERY_PREFIX + "+DC:foo {!join from=DOCTYPE to=DOCTYPE}x";
+        String dateQuery = dateItemQuery();
+
+        assertBadRequest(() -> resource.getHeatmap("WKT_COORDS", REGION, altered, "", 1, signature, null));
+        assertBadRequest(() -> resource.getHeatmap("WKT_COORDS", REGION, signed, "", 1, null, null));
+        assertBadRequest(() -> resource.getHeatmap("WKT_COORDS", REGION, dateQuery, "", 1, null, null));
+        assertBadRequest(() -> resource.getHeatmap("WKT_COORDS", REGION, "*:*", signed, 1, null, null));
+        assertBadRequest(() -> resource.getHeatmap("WKT_COORDS", REGION, "*:*", altered, 1, null, signature));
+        Mockito.verifyNoInteractions(searchIndex);
+    }
+
+    /**
+     * @see IndexResource#getHeatmap(String, String, String, String, Integer, String, String)
+     * @verifies accept unsigned plain queries
+     */
+    @Test
+    void getHeatmap_shouldAcceptUnsignedPlainQueries() throws Exception {
+        resource.getHeatmap("WKT_COORDS", REGION, "MD_TITLE:\"{Heft 3}\" Titel: Band 2!", "DC:a", 1, null, null);
+
+        String sent = sentHeatmapQuery();
+        assertTrue(sent.contains("Heft 3") && sent.contains("Titel: Band 2!"), sent);
+    }
+
+    /**
+     * @see IndexResource#getGeoJsonResuls(String, String, String, String, String, String, String, String)
+     * @verifies reject unsigned expressions with local parameters
+     */
+    @Test
+    void getGeoJsonResuls_shouldRejectUnsignedExpressionsWithLocalParameters() {
+        String join = IndexAccess.AGGREGATION_QUERY_PREFIX + "+DC:foo";
+        assertBadRequest(() -> resource.getGeoJsonResuls("WKT_COORDS", REGION, join, "", null, null, null, null));
+        assertBadRequest(() -> resource.getGeoJsonResuls("WKT_COORDS", REGION, "*:*", join, null, null, null, null));
+        Mockito.verifyNoInteractions(searchIndex);
+    }
+
+    private static void assertBadRequest(Executable call) {
+        IllegalRequestException e = assertThrows(IllegalRequestException.class, call);
+        assertEquals(QueryInput.MESSAGE, e.getMessage());
     }
 }

@@ -106,6 +106,7 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.ServerQuerySignature;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
@@ -154,6 +155,7 @@ public class SearchBean implements SearchInterface, Serializable {
     public static final String URL_ENCODING = "UTF8";
 
     private static final String PREFIX_KEY = "KEY::";
+    private static final String FINAL_SOLR_QUERY_ATTRIBUTE = SearchBean.class.getName() + ".finalSolrQuery|";
 
     private static final boolean FUZZY_SEARCH_ENABLED_INITIAL = false;
 
@@ -3502,11 +3504,51 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return URL-encoded final query
      */
     public String getFinalSolrQueryEscaped() {
-        return StringTools.encodeUrl(getFinalSolrQuery());
+        return StringTools.encodeUrl(getFinalSolrQueryOfRequest(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
     }
 
     public String getFinalSolrQueryEscaped(SearchAggregationType type) {
-        return StringTools.encodeUrl(getFinalSolrQuery(type));
+        return StringTools.encodeUrl(getFinalSolrQueryOfRequest(type));
+    }
+
+    /**
+     * Returns the signature of the query that {@link #getFinalSolrQueryEscaped()} renders, so that the map endpoints accept it as built by
+     * the server.
+     *
+     * @return signature of {@link #getFinalSolrQuery()}
+     * @should sign the query that the map endpoints receive
+     */
+    public String getFinalSolrQuerySignature() {
+        return ServerQuerySignature.sign(getFinalSolrQueryOfRequest(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
+    }
+
+    /**
+     * Returns the signature of the query that {@link #getFinalSolrQueryEscaped(SearchAggregationType)} renders.
+     *
+     * @param type the aggregation type
+     * @return signature of {@link #getFinalSolrQuery(SearchAggregationType)}
+     */
+    public String getFinalSolrQuerySignature(SearchAggregationType type) {
+        return ServerQuerySignature.sign(getFinalSolrQueryOfRequest(type));
+    }
+
+    /**
+     * Returns {@link #getFinalSolrQuery(SearchAggregationType)}, built once per request for the same search and query, since pages render the
+     * query and its signature separately. The access condition in the query belongs to the request, so the value is not kept beyond it.
+     */
+    private String getFinalSolrQueryOfRequest(SearchAggregationType type) {
+        HttpServletRequest req = BeanUtils.getRequest();
+        if (req == null) {
+            return getFinalSolrQuery(type);
+        }
+        String key = FINAL_SOLR_QUERY_ATTRIBUTE + type + '|' + System.identityHashCode(currentSearch) + '|'
+                + (currentSearch != null ? currentSearch.getQuery() : "");
+        if (req.getAttribute(key) instanceof String cached) {
+            return cached;
+        }
+        String query = getFinalSolrQuery(type);
+        req.setAttribute(key, query);
+        return query;
     }
 
     /**
@@ -3516,6 +3558,15 @@ public class SearchBean implements SearchInterface, Serializable {
      */
     public String getCombinedFilterQueryEscaped() {
         return StringTools.encodeUrl(getCombinedFilterQuery());
+    }
+
+    /**
+     * Returns the signature of the filter query that {@link #getCombinedFilterQueryEscaped()} renders.
+     *
+     * @return signature of {@link #getCombinedFilterQuery()}
+     */
+    public String getCombinedFilterQuerySignature() {
+        return ServerQuerySignature.sign(getCombinedFilterQuery());
     }
 
     public String getFilterQuery() {

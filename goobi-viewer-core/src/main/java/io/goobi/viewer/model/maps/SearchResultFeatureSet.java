@@ -36,6 +36,7 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.managedbeans.SearchBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.solr.access.ServerQuerySignature;
 import jakarta.enterprise.inject.spi.DefinitionException;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -139,6 +140,24 @@ public class SearchResultFeatureSet extends SolrFeatureSet {
      */
     @Override
     public String getFacetQueryEncoded() {
+        String combinedQuery = getCombinedFacetQuery();
+        return combinedQuery.isEmpty() ? "" : StringTools.encodeUrl(combinedQuery, true);
+    }
+
+    /**
+     * Returns the signature of the filter query that {@link #getFacetQueryEncoded()} renders, computed over the value the map endpoints
+     * receive after URL decoding.
+     *
+     * @return signature of the rendered filter query; empty string if none applies
+     * @should sign the filter query that the map endpoints receive
+     */
+    @Override
+    public String getFacetQuerySignature() {
+        String combinedQuery = getCombinedFacetQuery();
+        return combinedQuery.isEmpty() ? "" : ServerQuerySignature.sign(BeanUtils.escapeCriticalUrlChracters(combinedQuery));
+    }
+
+    private String getCombinedFacetQuery() {
         SearchBean searchBean = getSearchBean();
         if (searchBean == null || searchBean.getCurrentSearch() == null) {
             return "";
@@ -147,10 +166,7 @@ public class SearchResultFeatureSet extends SolrFeatureSet {
         if (facetFilterQueries.isEmpty()) {
             return "";
         }
-
-        String combinedQuery = facetFilterQueries.stream().map(q -> "(%s)".formatted(q)).collect(Collectors.joining(" AND "));
-
-        return StringTools.encodeUrl(combinedQuery, true);
+        return facetFilterQueries.stream().map(q -> "(%s)".formatted(q)).collect(Collectors.joining(" AND "));
     }
 
     String createFinalQuery(SearchBean searchBean) {

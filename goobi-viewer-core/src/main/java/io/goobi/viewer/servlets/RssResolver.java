@@ -52,6 +52,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 
 /**
  * Servlet implementation class RssResolver
@@ -67,7 +68,11 @@ public class RssResolver extends HttpServlet {
     private static final String PARAM_FILTERQUERY = "filterQuery";
     private static final String PARAM_LANGUAGE = "language";
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should reject local parameters in query and filter query
+     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         String query = null;
@@ -80,6 +85,9 @@ public class RssResolver extends HttpServlet {
                 } catch (IOException e) {
                     logger.error(e.getMessage());
                 }
+                return;
+            }
+            if (!hasNoLocalParams(rawQ, response)) {
                 return;
             }
             query = "(" + rawQ + ")";
@@ -117,6 +125,9 @@ public class RssResolver extends HttpServlet {
                 } catch (IOException e) {
                     logger.error(e.getMessage());
                 }
+                return;
+            }
+            if (!hasNoLocalParams(filterQuery, response)) {
                 return;
             }
         }
@@ -221,6 +232,27 @@ public class RssResolver extends HttpServlet {
             logger.error(e.getMessage());
         }
 
+    }
+
+    /**
+     * Checks the given client query and answers the request with 400 if it carries local parameters.
+     *
+     * @param query query sent by the client
+     * @param response response to send the error to
+     * @return true if the query may be used; false if the request has been answered with 400
+     */
+    private static boolean hasNoLocalParams(String query, HttpServletResponse response) {
+        try {
+            QueryInput.requireNoLocalParams(query);
+            return true;
+        } catch (IllegalArgumentException e) {
+            try {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, QueryInput.MESSAGE);
+            } catch (IOException e1) {
+                logger.error(e1.getMessage());
+            }
+            return false;
+        }
     }
 
     private static boolean isPrintableAscii(String s) {

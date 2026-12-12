@@ -143,6 +143,8 @@ var viewerJS = (function (viewer) {
             type: 'clusters',
             filterQuery: heatmapQuery,
             facetQuery: heatmapFacetQuery,
+            querySignature: this.config.heatmap.querySignature,
+            facetQuerySignature: this.config.heatmap.facetQuerySignature,
             labelField: this.config.heatmap.labelField,
             searchScope: this.config.heatmap.searchScope,
             queryAdapter: 'goobiViewer',

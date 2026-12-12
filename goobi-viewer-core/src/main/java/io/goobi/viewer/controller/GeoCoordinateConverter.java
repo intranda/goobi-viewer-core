@@ -71,6 +71,7 @@ import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.UriBuilder;
 import mil.nga.sf.geojson.Geometry;
@@ -124,7 +125,10 @@ public class GeoCoordinateConverter {
 
     /**
      * Collects all point coordinates in the given coordinate fields from solr documents returned by the given solr query.
-     * 
+     *
+     * <p>The query may start with the aggregation join {@link IndexAccess#AGGREGATION_QUERY_PREFIX}, which is rebuilt with the access
+     * condition inside; apart from that it must not carry local parameters.
+     *
      * @param query Solr query to get documents
      * @param filterQueries filter for solr query
      * @param coordinateFields fields containing the coordinate points to collect
@@ -133,6 +137,8 @@ public class GeoCoordinateConverter {
      * @return a list of {@link GeoMapFeature}
      * @throws PresentationException
      * @throws IndexUnreachableException
+     * @throws IllegalArgumentException if the query carries local parameters other than a leading aggregation join
+     * @should reject local parameters other than a leading aggregation join
      */
     public List<GeoMapFeature> getFeaturesFromSolrQuery(String query, List<String> filterQueries, List<String> coordinateFields,
             String markerTitleField, boolean aggregateResults)
@@ -188,17 +194,17 @@ public class GeoCoordinateConverter {
 
         String coordinateFieldsQuery = coordinateFields.stream().map(s -> s + ":*").collect(Collectors.joining(" "));
         String filterQuery = SearchHelper.getScopeSuffixes(false, true, true);
-        IndexAccess index = IndexAccess.filtered(servletRequest);
         String useQuery = query;
+        boolean aggregated = useQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX);
+        QueryInput.requireNoLocalParams(aggregated ? useQuery.substring(SearchHelper.AGGREGATION_QUERY_PREFIX.length()) : useQuery);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
         String finalQuery;
-        if (useQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX)) {
+        if (aggregated) {
             // The documents that lead to a work must pass the access condition as well, so the join is rebuilt by IndexAccess
             String joinedQuery = useQuery.substring(SearchHelper.AGGREGATION_QUERY_PREFIX.length());
             finalQuery = index.aggregatedQuery(String.format("%s +(%s) +(%s *:*)", joinedQuery, coordinateFieldsQuery, filterQuery), false);
         } else {
-            if (!useQuery.startsWith("{!join")) {
-                useQuery = String.format("+(%s)", useQuery);
-            }
+            useQuery = String.format("+(%s)", useQuery);
             finalQuery = String.format("%s +(%s) +(%s *:*)", useQuery, coordinateFieldsQuery, filterQuery);
         }
         Map<String, String> params = new HashMap<>();

@@ -29,6 +29,21 @@ if (typeof L !== 'undefined') {
     });
 
     /**
+     * Returns the URL parameters that carry the server signatures of filterQuery and facetQuery.
+     * The map endpoints accept a server-built query with local parameters only together with its signature.
+     */
+    L.solrHeatmapSignatureParams = function (options) {
+        let params = '';
+        if (options.filterQuery && options.querySignature) {
+            params += '&querySignature=' + encodeURIComponent(options.querySignature);
+        }
+        if (options.facetQuery && options.facetQuerySignature) {
+            params += '&facetQuerySignature=' + encodeURIComponent(options.facetQuerySignature);
+        }
+        return params;
+    };
+
+    /**
      * A POJO used for defining and accessing Query Adapters
      */
     L.SolrHeatmapQueryAdapters = {
@@ -113,6 +128,7 @@ if (typeof L !== 'undefined') {
                 if (this.options.searchScope) {
                     query += '&scope=' + this.options.searchScope;
                 }
+                query += L.solrHeatmapSignatureParams(this.options);
                 return query;
             },
             _searchHitsSolrQuery: function (bounds) {
@@ -135,6 +151,7 @@ if (typeof L !== 'undefined') {
                 if (this.options.searchScope) {
                     query += '&scope=' + this.options.searchScope;
                 }
+                query += L.solrHeatmapSignatureParams(this.options);
                 return query;
             },
             _getBoundsForQuery(bounds) {
@@ -173,6 +190,7 @@ if (typeof L !== 'undefined') {
                 if (this.options.searchScope) {
                     query += '&scope=' + this.options.searchScope;
                 }
+                query += L.solrHeatmapSignatureParams(this.options);
                 return query;
             },
             _getBoundsForQuery(bounds) {

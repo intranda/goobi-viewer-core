@@ -335,3 +335,33 @@ describe('nameMarker', () => {
         expect(() => group.nameMarker(markerWithIcon(null), {})).not.toThrow();
     });
 });
+
+describe('initHeatmap', () => {
+    test('passes the server signatures of the queries to the heatmap layer', () => {
+        let received;
+        const previousL = global.L;
+        global.L = Object.assign({}, previousL, {
+            solrHeatmap: function (heatmapUrl, featureUrl, featureGroup, options) {
+                received = options;
+                return { addTo: () => {} };
+            },
+        });
+        try {
+            const fg = makeFeatureGroup();
+            fg.config.heatmap = {
+                heatmapUrl: '/h',
+                featureUrl: '/f',
+                filterQuery: 'q',
+                facetQuery: 'f',
+                querySignature: 'sig1',
+                facetQuerySignature: 'sig2',
+            };
+            fg.initHeatmap();
+            expect(received.filterQuery).toBe('q');
+            expect(received.querySignature).toBe('sig1');
+            expect(received.facetQuerySignature).toBe('sig2');
+        } finally {
+            global.L = previousL;
+        }
+    });
+});

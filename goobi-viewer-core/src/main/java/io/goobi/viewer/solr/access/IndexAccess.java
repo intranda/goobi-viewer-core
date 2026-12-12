@@ -187,7 +187,8 @@ public final class IndexAccess {
      * condition. Callers that execute it also pass {@code SearchHelper.getAggregationScopeFilterQueries} as filter queries, which restrict
      * the works to the configured scope.
      *
-     * @param rawQuery query for the documents to aggregate; an aggregation prefix it already contains is removed
+     * @param rawQuery query for the documents to aggregate; every aggregation prefix it contains is removed, also one that only forms when
+     *            another is removed. Other local parameters stay, because server-built date items carry a nested join
      * @param boostTopLevelDocstructs if true, the join is embedded as a nested query so that boost parameters apply to the works
      * @return aggregated query
      * @throws IllegalArgumentException if rawQuery is null
@@ -195,6 +196,7 @@ public final class IndexAccess {
      * @should put access condition inside embedded join if boosting
      * @should escape quotation marks in embedded join
      * @should remove existing join prefix
+     * @should remove join prefixes nested into each other
      * @should add no condition for unrestricted instance
      */
     public String aggregatedQuery(String rawQuery, boolean boostTopLevelDocstructs) {
@@ -203,13 +205,26 @@ public final class IndexAccess {
         }
         StringBuilder sbQuery = new StringBuilder(AGGREGATION_QUERY_PREFIX);
         if (StringUtils.isNotBlank(rawQuery)) {
-            sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(')');
+            sbQuery.append("+(").append(withoutAggregationPrefix(rawQuery)).append(')');
         }
         sbQuery.append(accessFilterQuery());
         if (boostTopLevelDocstructs) {
             return "+(" + embeddedQuery(sbQuery.toString()) + ")";
         }
         return sbQuery.toString();
+    }
+
+    /**
+     * Removes the aggregation prefix from the given query until none is left.
+     */
+    private static String withoutAggregationPrefix(String query) {
+        String result = query;
+        String previous;
+        do {
+            previous = result;
+            result = result.replace(AGGREGATION_QUERY_PREFIX, "");
+        } while (!result.equals(previous));
+        return result;
     }
 
     /**

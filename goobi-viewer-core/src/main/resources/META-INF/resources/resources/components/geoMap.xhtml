@@ -124,7 +124,6 @@
             		           		},
             		           		search: {
             			            	searchUrlTemplate : '#{featureSet.queryResultSet ? featureSet.getCoordinateSearchQueryTemplate() : ""}',
-            			            	filterQueryTemplate : '#{featureSet.queryResultSet ? featureSet.getSolrQueryForSearch(true) : "WKT_COORDS:\"Intersects(POINT({lng} {lat})) distErrPct=0\""}',
             			            	openSearchOnMarkerClick: #{featureSet.queryResultSet},
             			            	linkTarget : "#{htmlSanitizer.escapeForJavaScript(cc.attrs.linkTarget)}",
             			            	loader: "##{cc.attrs.mapId} .ajax_loader",
@@ -135,7 +134,9 @@
             			            	heatmapUrl: "#{geoMapBean.heatmapUrl}",
             			            	featureUrl: "#{geoMapBean.featureUrl}",
             			        	    filterQuery: "#{featureSet.solrQueryEncoded}",
+            			        	    querySignature: "#{featureSet.solrQuerySignature}",
             			        	    facetQuery: "#{featureSet.facetQueryEncoded}",
+            			        	    facetQuerySignature: "#{featureSet.facetQuerySignature}",
             			        	    labelField: "#{featureSet.markerTitleField}",
             			        	    searchScope: "#{featureSet.searchScope}"
             			        	},

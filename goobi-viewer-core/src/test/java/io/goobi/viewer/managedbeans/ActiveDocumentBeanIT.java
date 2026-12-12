@@ -1100,4 +1100,30 @@ class ActiveDocumentBeanIT extends AbstractDatabaseAndSolrEnabledTest {
         // Mixed list with open access plus a restricting condition must still count as restricted
         assertTrue(ActiveDocumentBean.isAccessRestricted(List.of(SolrConstants.OPEN_ACCESS_VALUE, "restricted")));
     }
+
+    /**
+     * @see ActiveDocumentBean#getPIFromFieldValue(String, String)
+     * @verifies match the value as a phrase
+     */
+    @Test
+    void getPIFromFieldValue_shouldMatchTheValueAsAPhrase() throws Exception {
+        ActiveDocumentBean bean = new ActiveDocumentBean();
+        assertEquals(PI_KLEIUNIV, bean.getPIFromFieldValue(PI_KLEIUNIV, SolrConstants.PI));
+        assertEquals(PI_KLEIUNIV, bean.getPIFromFieldValue("Universität und Technische Hochschule", "MD_TITLE"));
+        // The same words in another order are no phrase match
+        assertEquals("", bean.getPIFromFieldValue("Technische Hochschule Universität", "MD_TITLE"));
+        assertEquals("", bean.getPIFromFieldValue("x\" OR PI:*", SolrConstants.PI));
+        assertEquals("", bean.getPIFromFieldValue("*", SolrConstants.PI));
+    }
+
+    /**
+     * @see ActiveDocumentBean#getPIFromFieldValue(String, String)
+     * @verifies return empty string for unknown field
+     */
+    @Test
+    void getPIFromFieldValue_shouldReturnEmptyStringForUnknownField() throws Exception {
+        ActiveDocumentBean bean = new ActiveDocumentBean();
+        assertEquals("", bean.getPIFromFieldValue("*", "PI:* OR PI"));
+        assertEquals("", bean.getPIFromFieldValue(PI_KLEIUNIV, "MD_NOT_IN_INDEX"));
+    }
 }

@@ -126,6 +126,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
@@ -1162,12 +1163,18 @@ public class ActiveDocumentBean implements Serializable {
      *
      * @param value field value to search for
      * @param field Solr field name to query
-     * @return the persistent identifier of the first record matching the field/value query, or empty string if none found
+     * @return the persistent identifier of the first record matching the field/value query, or empty string if none found or the field is not
+     *         an index field
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should match the value as a phrase
+     * @should return empty string for unknown field
      */
     public String getPIFromFieldValue(String value, String field) throws PresentationException, IndexUnreachableException {
-        String query = "{field}:\"{value}\"".replace("{field}", field).replace("{value}", value);
+        if (value == null || !QueryInput.isKnownField(field)) {
+            return "";
+        }
+        String query = QueryInput.phrase(field, value);
         SolrDocument doc = IndexAccess.filtered().getFirstDoc(query, List.of(SolrConstants.PI));
         return Optional.ofNullable(doc).map(d -> d.getFirstValue(SolrConstants.PI)).map(Object::toString).orElse("");
     }

@@ -1,0 +1,190 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.solr.access;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.apache.solr.client.solrj.util.ClientUtils;
+
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+
+/**
+ * Checks Solr expressions that clients send and builds typed query values.
+ *
+ * <p>Clients may send Lucene syntax (fields, phrases, ranges, boolean operators), but no local parameters ({@code {!...}}), no nested query
+ * fields {@code _query_}/{@code _val_}, no comments and no control characters. Such input is rejected, not cut out; joins the application
+ * needs are built by the server (see {@link IndexAccess#aggregatedQuery(String, boolean)}).
+ */
+public final class QueryInput {
+
+    /** Neutral message of the exception thrown for rejected input; it never repeats the input. */
+    public static final String MESSAGE = "Query syntax not allowed";
+
+    /** Forms rejected anywhere in client input, in lower case. */
+    private static final List<String> FORBIDDEN_FORMS = List.of("{!", "_query_", "_val_", "/*");
+
+    private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\[uU]([0-9A-Fa-f]{4})");
+
+    private static final Pattern LANGUAGE_FIELD = Pattern.compile("^([A-Za-z0-9_]+_LANG_)[A-Za-z]{2}$");
+
+    private QueryInput() {
+    }
+
+    /**
+     * Returns the given client query unchanged if it carries none of the forms clients may not send.
+     *
+     * <p>The check is deliberately context-free: <code>{!</code>, the fields {@code _query_} and {@code _val_} (case-insensitive), the comment
+     * opener {@code /*} and control characters other than tab, carriage return and line feed are rejected anywhere in the input, also inside
+     * phrases, ranges or after a backslash. Modelling where the Solr parser sees a phrase is not attempted, because comments, ranges and
+     * escapes change that in ways a scanner here cannot follow reliably. Ordinary text with braces, colons and exclamation marks (e.g.
+     * {@code "{Heft 3}"}, {@code Titel: Band 2!}) stays accepted.
+     *
+     * <p>The check works on the unescaped form, because the Lucene parser removes backslash escapes and decodes Unicode escapes (backslash,
+     * {@code u}, four hex digits) in field names and phrase text before Solr recognises nested query fields and local parameters. A copy of
+     * the input is unescaped repeatedly (decode Unicode escapes, drop every backslash and keep the following character) until it no longer
+     * changes, then lower-cased; this is stricter than the parser where both differ.
+     *
+     * @param userQuery query sent by a client; may be null
+     * @return userQuery unchanged
+     * @throws IllegalArgumentException with the message {@value #MESSAGE} if the query carries syntax clients may not send
+     * @should reject local params
+     * @should reject nested query field
+     * @should reject control characters
+     * @should reject escaped forms
+     * @should accept plain text with braces
+     */
+    public static String requireNoLocalParams(String userQuery) {
+        if (userQuery == null) {
+            return null;
+        }
+        String unescaped = unescaped(userQuery);
+        for (int i = 0; i < unescaped.length(); i++) {
+            char c = unescaped.charAt(i);
+            if (Character.isISOControl(c) && c != '\t' && c != '\r' && c != '\n') {
+                throw new IllegalArgumentException(MESSAGE);
+            }
+        }
+        for (String form : FORBIDDEN_FORMS) {
+            if (unescaped.contains(form)) {
+                throw new IllegalArgumentException(MESSAGE);
+            }
+        }
+        return userQuery;
+    }
+
+    /**
+     * Returns the lower-cased form of the given query with all escapes removed, repeated until nothing changes.
+     */
+    private static String unescaped(String query) {
+        String result = query;
+        String previous;
+        do {
+            previous = result;
+            result = dropBackslashes(decodeUnicodeEscapes(result));
+        } while (!result.equals(previous));
+        return result.toLowerCase(Locale.ROOT);
+    }
+
+    private static String decodeUnicodeEscapes(String query) {
+        Matcher m = UNICODE_ESCAPE.matcher(query);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            m.appendReplacement(sb, Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(m.group(1), 16))));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String dropBackslashes(String query) {
+        StringBuilder sb = new StringBuilder(query.length());
+        int i = 0;
+        while (i < query.length()) {
+            char c = query.charAt(i);
+            if (c == '\\') {
+                if (i + 1 < query.length()) {
+                    sb.append(query.charAt(i + 1));
+                }
+                i += 2;
+            } else {
+                sb.append(c);
+                i++;
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Returns a query clause that matches the given value literally in the given field.
+     *
+     * @param field Solr field name; must be a known field (see {@link #isKnownField(String)})
+     * @param value value to match; all query syntax in it is escaped
+     * @return field:value with the value escaped
+     * @should escape query syntax
+     */
+    public static String term(String field, String value) {
+        return field + ':' + ClientUtils.escapeQueryChars(value);
+    }
+
+    /**
+     * Returns a query clause that matches the given value as a phrase in the given field.
+     *
+     * <p>Backslashes and double quotes in the value are escaped, so the value cannot leave the phrase.
+     *
+     * @param field Solr field name; must be a known field (see {@link #isKnownField(String)})
+     * @param value value to match as a phrase
+     * @return field:"value" with backslashes and double quotes in the value escaped
+     * @should escape backslashes and quotes
+     */
+    public static String phrase(String field, String value) {
+        return field + ":\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /**
+     * Checks whether the given name is a field of the index.
+     *
+     * <p>A language variant {@code <FIELD>_LANG_XX} counts as known if any language variant of that field is in the index.
+     *
+     * @param field field name to check
+     * @return true if the index has this field; false otherwise or if the field list cannot be read
+     * @should accept index fields and their language variants
+     */
+    public static boolean isKnownField(String field) {
+        if (field == null || field.isBlank()) {
+            return false;
+        }
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA);
+        try {
+            List<String> fields = index.getAllFieldNames();
+            List<String> booleanFields = index.getAllBooleanFieldNames();
+            if ((fields != null && fields.contains(field)) || (booleanFields != null && booleanFields.contains(field))) {
+                return true;
+            }
+            Matcher m = LANGUAGE_FIELD.matcher(field);
+            return m.matches() && fields != null && fields.stream().anyMatch(f -> f.startsWith(m.group(1)));
+        } catch (IndexUnreachableException e) {
+            return false;
+        }
+    }
+}

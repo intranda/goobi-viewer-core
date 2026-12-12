@@ -87,6 +87,8 @@ import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.QueryInput;
+import io.goobi.viewer.solr.access.ServerQuerySignature;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -242,8 +244,9 @@ public class IndexResource {
      * @throws IndexUnreachableException if the Solr index is unreachable
      * @throws ViewerConfigurationException if the viewer configuration needed to build the JSON records cannot be read
      * @throws DAOException if license types cannot be read from the database
-     * @throws IllegalRequestException if the query is invalid, or facetFields/resultFields is an explicit null or contains an
-     *             invalid field name
+     * @throws IllegalRequestException if the query is invalid or carries local parameters, or facetFields/resultFields is an explicit null
+     *             or contains an invalid field name
+     * @should reject local parameters
      * @should limit count to configured maximum
      * @should sort by year ascending and descending
      * @should page without overlap
@@ -279,6 +282,7 @@ public class IndexResource {
             ret.put("message", "Invalid JSON request object");
             return ret.toString();
         }
+        clientQuery(params.getQuery());
 
         IndexAccess index = IndexAccess.filtered(servletRequest);
         SearchAggregationType aggregationType =
@@ -405,21 +409,28 @@ public class IndexResource {
      * Returns a heatmap over matching geospatial search results for the given Solr field.
      *
      * <p>The result excludes polygon coordinate documents ({@code MD_GEOJSON_POLYGON}, {@code MD_GPS_POLYGON}) so a heatmap
-     * over point data does not saturate, and always applies the caller's access-condition suffixes as a separate filter
-     * query, so they are enforced even for a {@code query} that starts with a Solr {@code {!join ...}} local param. The
-     * response is cacheable per client for 5 minutes.
+     * over point data does not saturate, and always applies the caller's access condition as a separate filter query. A
+     * {@code query} or {@code facetQuery} with local parameters is accepted only together with the {@link ServerQuerySignature} the server
+     * rendered for it; an aggregation join in it is rebuilt with the access condition inside. The response is cacheable per client for 5
+     * minutes.
      *
      * @param solrField Solr field containing spatial coordinate data
      * @param wktRegion WKT coordinate string restricting the search area
      * @param filterQuery additional Solr query to filter results
      * @param facetQuery facetting expression applied to heatmap results
      * @param gridLevel heatmap grid resolution level
+     * @param querySignature signature of a server-built filterQuery; may be null
+     * @param facetQuerySignature signature of a server-built facetQuery; may be null
      * @return Heatmap as {@link String}
      * @throws IndexUnreachableException if the Solr index is unreachable
-     * @throws IllegalRequestException if solrField, the region parameter, or gridLevel is invalid
+     * @throws IllegalRequestException if solrField, the region parameter, or gridLevel is invalid, or an unsigned query carries local
+     *             parameters
      * @throws ContentNotFoundException if the given Solr field does not exist in the index
      * @should return 400 when invalid solr field
      * @should rebuild every aggregation join with the access condition
+     * @should accept signed server expressions
+     * @should reject unsigned or altered expressions with local parameters
+     * @should accept unsigned plain queries
      */
     @GET
     @Path(INDEX_SPATIAL_HEATMAP)
@@ -446,7 +457,10 @@ public class IndexResource {
             // Minimum of 1: HeatmapFacetMap.setGridLevel() throws IllegalArgumentException for 0 or negative values.
             // Maximum of 2^31-1 because gridLevel is stored as Java int; larger values overflow and cause a 400.
             @Parameter(description = "The granularity of each grid cell (minimum: 1)",
-                    schema = @Schema(type = "integer", minimum = "1", maximum = "2147483647")) @QueryParam("gridLevel") Integer gridLevel)
+                    schema = @Schema(type = "integer", minimum = "1", maximum = "2147483647")) @QueryParam("gridLevel") Integer gridLevel,
+            @Parameter(description = "Signature the server rendered for a query it built") @QueryParam("querySignature") String querySignature,
+            @Parameter(description = "Signature the server rendered for a facet query it built") @QueryParam("facetQuerySignature")
+            String facetQuerySignature)
             throws IndexUnreachableException, IllegalRequestException, ContentNotFoundException {
         // Validate solrField before sending to Solr: an invalid name (e.g. "0") causes an
         // unhandled exception deep in the Solr client that surfaces as HTTP 500.
@@ -466,14 +480,14 @@ public class IndexResource {
         servletResponse.setHeader("Cache-Control", "private, max-age=300");
         servletResponse.setHeader("Vary", "Cookie");
 
-        // Clean the user query, preserving a whitelisted "{!join ...}" prefix. A leading Solr
-        // local param must stay at the very start of the query string, so the query must NOT be
+        // A leading Solr local param must stay at the very start of the query string, so the query must NOT be
         // wrapped in "+(...)" — doing so turns "{!join ...}" into an embedded (illegal) local
         // param and Solr rejects it with a 400. When query is blank (e.g. ?query=), default to
         // "*:*" to avoid an empty main query.
-        String mainQuery = SolrTools.cleanUpQuery(
-                StringTools.unescapeCriticalUrlChracters(
-                        org.apache.commons.lang3.StringUtils.isBlank(filterQuery) ? "*:*" : filterQuery));
+        String receivedQuery = StringUtils.isBlank(filterQuery) ? "*:*" : filterQuery;
+        String mainQuery =
+                SolrTools.cleanUpQuery(checkedQuery(receivedQuery, querySignature, StringTools.unescapeCriticalUrlChracters(receivedQuery)));
+        checkedQuery(facetQuery, facetQuerySignature, facetQuery);
 
         // An aggregation join from the request is rebuilt by IndexAccess, which places the access condition inside the join
         IndexAccess index = IndexAccess.filtered(servletRequest);
@@ -510,6 +524,40 @@ public class IndexResource {
             throw e;
         }
 
+    }
+
+    /**
+     * Returns the expression the endpoint uses for a received query parameter.
+     *
+     * <p>If the received value carries a valid {@link ServerQuerySignature}, the server built it and the expression is returned as it is.
+     * Otherwise it is client input and must not carry local parameters.
+     *
+     * @param received parameter value as received (URL-decoded); may be null
+     * @param signature signature sent along with the parameter; may be null
+     * @param expression expression derived from the received value that the endpoint uses
+     * @return expression
+     * @throws IllegalRequestException if the value is unsigned and the expression carries local parameters
+     */
+    static String checkedQuery(String received, String signature, String expression) throws IllegalRequestException {
+        if (ServerQuerySignature.isValid(received, signature)) {
+            return expression;
+        }
+        clientQuery(expression);
+        return expression;
+    }
+
+    /**
+     * Rejects client input with local parameters as a bad request.
+     *
+     * @param query query sent by a client; may be null
+     * @throws IllegalRequestException if the query carries local parameters, the nested query field or control characters
+     */
+    static void clientQuery(String query) throws IllegalRequestException {
+        try {
+            QueryInput.requireNoLocalParams(query);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalRequestException(QueryInput.MESSAGE);
+        }
     }
 
     /**
@@ -558,11 +606,14 @@ public class IndexResource {
      * @param facetQuery facetting expression applied to which documents contribute coordinates
      * @param labelField the Solr field to be used as label for each feature
      * @param searchScope the scope of documents to search in. One of 'RECORDS', 'DOCSTRUCTS' and 'METADATA'
+     * @param querySignature signature of a server-built filterQuery; may be null
+     * @param facetQuerySignature signature of a server-built facetQuery; may be null
      * @return the matching features as a JSON array string in GeoJSON format
      * @throws IndexUnreachableException if the Solr index is unreachable
      * @throws PresentationException if the Solr request fails for a reason other than a query syntax error
-     * @throws IllegalRequestException if solrField or the region parameter is malformed
+     * @throws IllegalRequestException if solrField or the region parameter is malformed, or an unsigned query carries local parameters
      * @throws ContentNotFoundException if the given Solr field does not exist in the index
+     * @should reject unsigned expressions with local parameters
      */
     @GET
     @Path(INDEX_SPATIAL_SEARCH)
@@ -589,7 +640,10 @@ public class IndexResource {
                     schema = @Schema(pattern = "^[ -~]*$")) @QueryParam("facetQuery") @DefaultValue("") String facetQuery,
             @Parameter(description = "The Solr field to be used as label for each feature") @QueryParam("labelField") String labelField,
             @Parameter(description = "The scope of documents to search in. "
-                    + "One of 'RECORDS', 'DOCSTRUCTS' and 'METADATA'") @QueryParam("scope") String searchScope)
+                    + "One of 'RECORDS', 'DOCSTRUCTS' and 'METADATA'") @QueryParam("scope") String searchScope,
+            @Parameter(description = "Signature the server rendered for a query it built") @QueryParam("querySignature") String querySignature,
+            @Parameter(description = "Signature the server rendered for a facet query it built") @QueryParam("facetQuerySignature")
+            String facetQuerySignature)
             throws IndexUnreachableException, PresentationException, IllegalRequestException, ContentNotFoundException {
         // Validate solrField before sending to Solr: an invalid name (e.g. "0") causes an
         // unhandled exception deep in the Solr client that surfaces as HTTP 500.
@@ -607,10 +661,9 @@ public class IndexResource {
         servletResponse.setHeader("Cache-Control", "private, max-age=300");
         servletResponse.setHeader("Vary", "Cookie");
 
-        // Run filterQuery through cleanUpQuery to strip non-whitelisted Solr local-params
-        // ({!type=...}, {!parent ...} etc.) that would otherwise bypass the access-condition
-        // suffix appended after this fragment.
-        String finalQuery = SolrTools.cleanUpQuery(StringTools.unescapeCriticalUrlChracters(filterQuery));
+        String finalQuery =
+                SolrTools.cleanUpQuery(checkedQuery(filterQuery, querySignature, StringTools.unescapeCriticalUrlChracters(filterQuery)));
+        checkedQuery(facetQuery, facetQuerySignature, facetQuery);
 
         String coordQuery = "*:*";
         if (!finalQuery.startsWith("{!join")) { //NOSONAR - filterQuery carries a @DefaultValue, so cleanUpQuery never returns null

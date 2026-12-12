@@ -1,0 +1,175 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.solr.access;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.solr.SolrSearchIndex;
+
+class QueryInputTest extends AbstractTest {
+
+    /** Forms the Lucene parser unescapes into a nested query field or local parameters. */
+    private static final List<String> ESCAPED_FORMS = List.of(
+            "_quer\\y_:\"{\\!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE\"",
+            "DC:x OR _quer\\y_:\"{\\!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE\"",
+            "\\u005fquery_:\"\\u007b!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE\"",
+            "_va\\l_:\"query({\\!join from=PI_TOPSTRUCT to=PI v=DOCTYPE:PAGE})\"",
+            "\\\\u005fquery_:\"x\"");
+
+    private SolrSearchIndex previousIndex;
+
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        previousIndex = DataManager.getInstance().getSearchIndex();
+        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        Mockito.when(searchIndex.getAllFieldNames()).thenReturn(List.of("PI", "MD_TITLE", "MD_TITLE_LANG_DE"));
+        Mockito.when(searchIndex.getAllBooleanFieldNames()).thenReturn(List.of("ISWORK"));
+        DataManager.getInstance().injectSearchIndex(searchIndex);
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataManager.getInstance().injectSearchIndex(previousIndex);
+    }
+
+    private static void assertRejected(String query) {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> QueryInput.requireNoLocalParams(query), query);
+        assertEquals(QueryInput.MESSAGE, e.getMessage());
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies reject local params
+     */
+    @Test
+    void requireNoLocalParams_shouldRejectLocalParams() {
+        assertRejected("{!join from=PI_TOPSTRUCT to=PI}x");
+        assertRejected("FULLTEXT:foo AND {!lucene");
+        assertRejected(" WLP0\u0000FULLTEXT:foo");
+        assertRejected("+(DC:a) {!terms f=PI}x");
+        assertRejected("\"open phrase {!join from=PI_TOPSTRUCT to=PI}x");
+        assertRejected("MD_TITLE:\"a{!b\"");
+        assertRejected("a\\{!b");
+        assertRejected("/*\"*/ {!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE /*\"*/");
+        assertRejected("PI:[a TO b\"] {!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE PI:[c TO d\"]");
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies reject nested query field
+     */
+    @Test
+    void requireNoLocalParams_shouldRejectNestedQueryField() {
+        assertRejected("_query_:\"{!join from=PI_TOPSTRUCT to=PI}x\"");
+        assertRejected("DC:a OR _QUERY_ : \"x\"");
+        assertRejected("+(\\_query_:\"x\")");
+        assertRejected("_query_ /**/ :\"{!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE\"");
+        assertRejected("_query_/**/:\"{!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE\"");
+        assertRejected("_val_:\"query({!join from=PI_TOPSTRUCT to=PI v=X})\"");
+        assertRejected("DC:a _VAL_:x");
+        assertRejected("\"_query_ as a word in a phrase\"");
+        assertRejected("DC:a /* comment */");
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies reject escaped forms
+     */
+    @Test
+    void requireNoLocalParams_shouldRejectEscapedForms() {
+        for (String query : ESCAPED_FORMS) {
+            assertRejected(query);
+        }
+        assertRejected("DC:a \\u0001");
+        assertRejected("\\/\\* comment");
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies reject control characters
+     */
+    @Test
+    void requireNoLocalParams_shouldRejectControlCharacters() {
+        assertRejected("DC:a\u0001");
+        assertRejected("\"a\u0000b\"");
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies accept plain text with braces
+     */
+    @Test
+    void requireNoLocalParams_shouldAcceptPlainTextWithBraces() {
+        for (String query : List.of("\"{Heft 3}\"", "Titel: Band 2!", "a { ! b", "x*/y", "YEAR:{1900 TO 2000}", "DC:a\tAND\r\nDC:b",
+                "\"a \\\"b\\\" c\"", "DC:a\\:b", "\\u00fcber")) {
+            assertEquals(query, QueryInput.requireNoLocalParams(query));
+        }
+        assertEquals(null, QueryInput.requireNoLocalParams(null));
+    }
+
+    /**
+     * @see QueryInput#term(String, String)
+     * @verifies escape query syntax
+     */
+    @Test
+    void term_shouldEscapeQuerySyntax() {
+        assertEquals("PI:a\\:b\\ \\{\\!join\\}\\\"", QueryInput.term("PI", "a:b {!join}\""));
+    }
+
+    /**
+     * @see QueryInput#phrase(String, String)
+     * @verifies escape backslashes and quotes
+     */
+    @Test
+    void phrase_shouldEscapeBackslashesAndQuotes() {
+        assertEquals("MD_TITLE:\"Zweites Kapitel: Das Siegel\"", QueryInput.phrase("MD_TITLE", "Zweites Kapitel: Das Siegel"));
+        assertEquals("PI:\"a\\\" OR PI:*\\\\\"", QueryInput.phrase("PI", "a\" OR PI:*\\"));
+    }
+
+    /**
+     * @see QueryInput#isKnownField(String)
+     * @verifies accept index fields and their language variants
+     */
+    @Test
+    void isKnownField_shouldAcceptIndexFieldsAndTheirLanguageVariants() {
+        assertTrue(QueryInput.isKnownField("PI"));
+        assertTrue(QueryInput.isKnownField("ISWORK"));
+        assertTrue(QueryInput.isKnownField("MD_TITLE_LANG_EN"));
+        assertFalse(QueryInput.isKnownField("MD_UNKNOWN"));
+        assertFalse(QueryInput.isKnownField("PI:x OR PI"));
+        assertFalse(QueryInput.isKnownField(null));
+    }
+}

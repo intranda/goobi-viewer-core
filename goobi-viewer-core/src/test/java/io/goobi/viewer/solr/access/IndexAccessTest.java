@@ -328,6 +328,21 @@ class IndexAccessTest extends AbstractTest {
 
     /**
      * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies remove join prefixes nested into each other
+     */
+    @Test
+    void aggregatedQuery_shouldRemoveJoinPrefixesNestedIntoEachOther() {
+        String nested = "{!join from=PI_TOPSTRUCT to=PI{!join from=PI_TOPSTRUCT to=PI}}" + QUERY;
+        String result = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).aggregatedQuery(nested, false);
+
+        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")", result);
+        String dateItem = "+(CALENDAR_DAY:[19950101 TO 19951231] _query_:\"{!join from=IDDOC to=IDDOC_OWNER}CALENDAR_DAY:[19950101 TO 19951231]\")";
+        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + dateItem + ")",
+                IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).aggregatedQuery(dateItem, false));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
      * @verifies add no condition for unrestricted instance
      */
     @Test

@@ -208,6 +208,8 @@ var viewerJS = (function (viewer) {
             type: 'clusters',
             filterQuery: this.config.heatmap.filterQuery,
             facetQuery: this.config.heatmap.facetQuery,
+            querySignature: this.config.heatmap.querySignature,
+            facetQuerySignature: this.config.heatmap.facetQuerySignature,
             labelField: this.config.heatmap.labelField,
             searchScope: this.config.heatmap.searchScope,
             queryAdapter: this.config.heatmap.queryAdapter,
