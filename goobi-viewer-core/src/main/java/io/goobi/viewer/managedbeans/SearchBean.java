@@ -62,7 +62,6 @@ import io.goobi.viewer.controller.PrettyUrlTools;
 import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IllegalUrlParameterException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
@@ -314,20 +313,9 @@ public class SearchBean implements SearchInterface, Serializable {
         try {
             effectiveFilterQuery = getEffectiveFilterQuery();
         } catch (IllegalArgumentException e) {
-            throw rejectedQueryException();
+            throw QueryInput.rejectedQueryException();
         }
         return search(effectiveFilterQuery);
-    }
-
-    /**
-     * Returns the exception with which a search rejects a search string or filter query that carries query syntax clients may not send.
-     *
-     * <p>The exception handler shows the same neutral error page as for other invalid URL parameters, without the rejected input.
-     *
-     * @return exception to throw
-     */
-    public static PresentationException rejectedQueryException() {
-        return new PresentationException(QueryInput.MESSAGE, new IllegalUrlParameterException(QueryInput.MESSAGE));
     }
 
     public String getEffectiveFilterQuery() {
@@ -1132,7 +1120,7 @@ public class SearchBean implements SearchInterface, Serializable {
         logger.debug("executeSearch; searchString: {}", searchStringInternal);
         if (isSearchStringRejected()) {
             setSearchStringRejected(false);
-            throw rejectedQueryException();
+            throw QueryInput.rejectedQueryException();
         }
         mirrorAdvancedSearchCurrentHierarchicalFacets();
         mirrorActiveFacetsToQuickFilterDropdowns();
@@ -1214,7 +1202,7 @@ public class SearchBean implements SearchInterface, Serializable {
         try {
             negationFilterQuery = getAdvancedSearchNegationFilterQuery();
         } catch (IllegalArgumentException e) {
-            throw rejectedQueryException();
+            throw QueryInput.rejectedQueryException();
         }
         if (negationFilterQuery != null) {
             sbFilterQuery.append(" +").append(negationFilterQuery);

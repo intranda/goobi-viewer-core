@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
 
 import org.apache.solr.client.solrj.util.ClientUtils;
 
+import io.goobi.viewer.exceptions.IllegalUrlParameterException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 
 /**
  * Checks Solr expressions that clients send and builds typed query values.
@@ -115,6 +117,17 @@ public final class QueryInput {
         }
         m.appendTail(sb);
         return sb.toString();
+    }
+
+    /**
+     * Returns the exception with which a search rejects a search string or filter query that carries query syntax clients may not send.
+     *
+     * <p>The exception handler shows the same neutral error page as for other invalid URL parameters, without the rejected input.
+     *
+     * @return exception to throw
+     */
+    public static PresentationException rejectedQueryException() {
+        return new PresentationException(MESSAGE, new IllegalUrlParameterException(MESSAGE));
     }
 
     /**

@@ -55,6 +55,7 @@ import io.goobi.viewer.model.search.SearchInterface;
 import io.goobi.viewer.model.urlresolution.ViewHistory;
 import io.goobi.viewer.model.urlresolution.ViewerPath;
 import io.goobi.viewer.model.urlresolution.ViewerPathBuilder;
+import io.goobi.viewer.solr.access.QueryInput;
 import jakarta.faces.context.FacesContext;
 
 /**
@@ -197,7 +198,7 @@ public class SearchFunctionality implements Functionality, SearchInterface {
         try {
             filterString = getCompleteFilterString(subtheme);
         } catch (IllegalArgumentException e) {
-            throw SearchBean.rejectedQueryException();
+            throw QueryInput.rejectedQueryException();
         }
         getSearchBean().search(filterString);
     }

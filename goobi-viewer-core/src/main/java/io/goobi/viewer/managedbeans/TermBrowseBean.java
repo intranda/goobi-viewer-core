@@ -160,7 +160,7 @@ public class TermBrowseBean implements Serializable {
             try {
                 QueryInput.requireNoLocalParams(filterQuery);
             } catch (IllegalArgumentException e) {
-                throw SearchBean.rejectedQueryException();
+                throw QueryInput.rejectedQueryException();
             }
             if (breadcrumbBean != null) {
                 breadcrumbBean.updateBreadcrumbsWithCurrentUrl("browseTitle", BreadcrumbBean.WEIGHT_SEARCH_TERMS);
