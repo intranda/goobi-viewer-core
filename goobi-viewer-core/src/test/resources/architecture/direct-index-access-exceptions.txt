@@ -37,10 +37,6 @@ io/goobi/viewer/managedbeans/TermBrowseBean.java
 io/goobi/viewer/model/administration/legal/DisplayScope.java
 io/goobi/viewer/model/annotation/comments/Comment.java
 io/goobi/viewer/model/annotation/serialization/SolrAnnotationDeleter.java
-io/goobi/viewer/model/archives/ArchiveManager.java
-io/goobi/viewer/model/archives/ArchiveParser.java
-io/goobi/viewer/model/archives/CardCatalogManager.java
-io/goobi/viewer/model/archives/SolrEADParser.java
 io/goobi/viewer/model/bookmark/Bookmark.java
 io/goobi/viewer/model/bookmark/BookmarkList.java
 io/goobi/viewer/model/citation/CitationTools.java

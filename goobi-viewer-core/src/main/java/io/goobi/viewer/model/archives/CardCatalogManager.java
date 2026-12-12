@@ -52,11 +52,13 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.cms.CMSArchiveConfig;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Application-wide manager for {@link CardCatalogIndex card catalog indexes}: builds and caches a
@@ -161,7 +163,7 @@ public class CardCatalogManager {
     }
 
     private SolrDocument loadRootDocument(String pi) throws PresentationException, IndexUnreachableException {
-        return getSearchIndex().getFirstDoc(
+        return nodeIndex().getFirstDoc(
                 "+" + SolrConstants.PI + ":" + quoteSolr(pi) + " +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name(), SOLR_FIELDS_ROOT);
     }
 
@@ -227,7 +229,7 @@ public class CardCatalogManager {
         String rankQuery = entryBaseQuery(drawer) + " +" + FIELD_ARCHIVE_ORDER + ":("
                 + ranks.stream().sorted().map(String::valueOf).collect(Collectors.joining(" ")) + ")";
         try {
-            SolrDocumentList ranked = getSearchIndex().search(rankQuery, 0, positions.size(), entrySort(), null, SOLR_FIELDS_ENTRIES).getResults();
+            SolrDocumentList ranked = nodeIndex().search(rankQuery, 0, positions.size(), entrySort(), null, SOLR_FIELDS_ENTRIES).getResults();
             if (ranked.getNumFound() == positions.size() && ranked.size() == positions.size()) {
                 Map<Integer, SolrDocument> byRank = new HashMap<>();
                 for (SolrDocument doc : ranked) {
@@ -327,7 +329,7 @@ public class CardCatalogManager {
         if (StringUtils.isBlank(entryId)) {
             return Optional.empty();
         }
-        SolrDocument doc = getSearchIndex().getFirstDoc("+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +"
+        SolrDocument doc = nodeIndex().getFirstDoc("+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +"
                 + SolrConstants.PI_TOPSTRUCT + ":" + quoteSolr(index.getPi()) + " +" + SolrConstants.EAD_NODE_ID + ":" + quoteSolr(entryId),
                 Arrays.asList(SolrConstants.IDDOC, SolrConstants.IDDOC_PARENT, FIELD_ARCHIVE_ORDER));
         if (doc == null) {
@@ -432,7 +434,7 @@ public class CardCatalogManager {
         logger.debug("Building card catalog index for '{}'.", pi);
 
         String nodesQuery = "+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":" + quoteSolr(pi);
-        QueryResponse facetResponse = getSearchIndex().searchFacetsAndStatistics(nodesQuery, null,
+        QueryResponse facetResponse = nodeIndex().searchFacetsAndStatistics(nodesQuery, null,
                 Arrays.asList(SolrConstants.IDDOC_PARENT, SolrConstants.ACCESSCONDITION), 1, false);
         Map<String, Integer> childCounts = new HashMap<>();
         FacetField facetField = facetResponse.getFacetField(SolrConstants.IDDOC_PARENT);
@@ -457,7 +459,7 @@ public class CardCatalogManager {
             List<String> batch = structureIds.subList(start, Math.min(start + STRUCTURE_IDS_PER_QUERY, structureIds.size()));
             String structureQuery = "+" + SolrConstants.IDDOC + ":(" + batch.stream().map(CardCatalogManager::quoteSolr)
                     .collect(Collectors.joining(" ")) + ")";
-            SolrDocumentList structureDocs = getSearchIndex().search(structureQuery, batch.size(), null, SOLR_FIELDS_STRUCTURE);
+            SolrDocumentList structureDocs = nodeIndex().search(structureQuery, batch.size(), null, SOLR_FIELDS_STRUCTURE);
             Set<String> expected = new HashSet<>(batch);
             Set<String> seen = new HashSet<>();
             for (SolrDocument doc : structureDocs) {
@@ -584,8 +586,8 @@ public class CardCatalogManager {
         if (order == null || iddoc == null) {
             return Optional.empty();
         }
-        long preceding = getSearchIndex().getHitCount(entryBaseQuery(drawer) + " +" + FIELD_ARCHIVE_ORDER + ":[* TO " + (order - 1) + "]")
-                + getSearchIndex().getHitCount(entryBaseQuery(drawer) + " +" + FIELD_ARCHIVE_ORDER + ":" + order + " +" + SolrConstants.IDDOC
+        long preceding = nodeIndex().getHitCount(entryBaseQuery(drawer) + " +" + FIELD_ARCHIVE_ORDER + ":[* TO " + (order - 1) + "]")
+                + nodeIndex().getHitCount(entryBaseQuery(drawer) + " +" + FIELD_ARCHIVE_ORDER + ":" + order + " +" + SolrConstants.IDDOC
                         + ":[* TO " + quoteSolr(iddoc) + "}");
         return preceding < drawer.getEntryCount() ? Optional.of((int) preceding) : Optional.empty();
     }
@@ -599,7 +601,7 @@ public class CardCatalogManager {
             throws PresentationException, IndexUnreachableException {
         String query = entryBaseQuery(drawer) + " +" + FIELD_ARCHIVE_ORDER + ":[" + start + " TO " + (start + rows - 1) + "]";
         try {
-            SolrDocumentList ranked = getSearchIndex().search(query, 0, rows, entrySort(), null, SOLR_FIELDS_ENTRIES).getResults();
+            SolrDocumentList ranked = nodeIndex().search(query, 0, rows, entrySort(), null, SOLR_FIELDS_ENTRIES).getResults();
             if (ranked.getNumFound() == rows && ranked.size() == rows) {
                 boolean dense = true;
                 for (int i = 0; i < rows; i++) {
@@ -622,7 +624,7 @@ public class CardCatalogManager {
 
     private SolrDocumentList loadOffsetEntryDocuments(CardCatalogDrawer drawer, int start, int rows)
             throws PresentationException, IndexUnreachableException {
-        SolrDocumentList docs = getSearchIndex().search(entryBaseQuery(drawer), start, rows, entrySort(), null,
+        SolrDocumentList docs = nodeIndex().search(entryBaseQuery(drawer), start, rows, entrySort(), null,
                 SOLR_FIELDS_ENTRIES).getResults();
         if (docs.getNumFound() != drawer.getEntryCount() || docs.size() != rows) {
             throw new IllegalStateException("Card catalog drawer '" + drawer.getId() + "' changed while reading entries at offset " + start);
@@ -664,7 +666,7 @@ public class CardCatalogManager {
             return Collections.emptyMap();
         }
         String query = associatedRecordQuery(ids);
-        QueryResponse facetResponse = getSearchIndex().searchFacetsAndStatistics(query, null,
+        QueryResponse facetResponse = recordIndex().searchFacetsAndStatistics(query, null,
                 Collections.singletonList(SolrConstants.EAD_NODE_ID), 1, false);
         FacetField facet = facetResponse.getFacetField(SolrConstants.EAD_NODE_ID);
         if (facet == null || facet.getValues() == null) {
@@ -687,7 +689,7 @@ public class CardCatalogManager {
         }
         Set<String> uniqueIdSet = new HashSet<>(uniqueIds);
         query = associatedRecordQuery(uniqueIds);
-        SolrDocumentList records = getSearchIndex().search(query, 0, uniqueIds.size() + 1,
+        SolrDocumentList records = recordIndex().search(query, 0, uniqueIds.size() + 1,
                 Collections.singletonList(new StringPair(SolrConstants.IDDOC, "asc")), null,
                 Arrays.asList(SolrConstants.EAD_NODE_ID, SolrConstants.PI, SolrConstants.BOOL_IMAGEAVAILABLE)).getResults();
         if (records.getNumFound() > uniqueIds.size()) {
@@ -772,7 +774,7 @@ public class CardCatalogManager {
         String pis = recordPis.stream().map(CardCatalogManager::quoteSolr).collect(Collectors.joining(" "));
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":(" + pis + ") +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE.name() + " +"
                 + SolrConstants.ORDER + ":[1 TO " + MAX_CARD_PAGES + "]";
-        SolrDocumentList pages = getSearchIndex().search(query, 0, recordPis.size() * MAX_CARD_PAGES, null, null, SOLR_FIELDS_PAGES).getResults();
+        SolrDocumentList pages = nodeIndex().search(query, 0, recordPis.size() * MAX_CARD_PAGES, null, null, SOLR_FIELDS_PAGES).getResults();
         Map<String, List<SolrDocument>> pagesByRecord = new HashMap<>();
         for (SolrDocument page : pages) {
             pagesByRecord.computeIfAbsent(SolrTools.getSingleFieldStringValue(page, SolrConstants.PI_TOPSTRUCT), k -> new ArrayList<>()).add(page);
@@ -830,7 +832,18 @@ public class CardCatalogManager {
         return "\"" + ClientUtils.escapeQueryChars(value) + "\"";
     }
 
-    SolrSearchIndex getSearchIndex() {
-        return DataManager.getInstance().getSearchIndex();
+    /**
+     * Returns the index access for archive nodes and card pages. The positional index is shared by all users and cannot omit single nodes, so
+     * the card catalog API requires {@link IPrivilegeHolder#PRIV_ARCHIVE_DISPLAY_NODE} and refuses catalogs with restricted nodes as a whole.
+     */
+    IndexAccess nodeIndex() {
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+    }
+
+    /**
+     * Returns the index access for the records linked to cards, which are listed to the requester.
+     */
+    IndexAccess recordIndex() {
+        return IndexAccess.filtered();
     }
 }

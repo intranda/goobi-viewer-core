@@ -53,6 +53,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Loads and holds archive tree models. This class should have an application wide scope
@@ -327,8 +329,7 @@ public class ArchiveManager implements Serializable {
 
         // Determine main archive PI for the given node ID
         String query1 = "+" + SolrConstants.EAD_NODE_ID + ":\"" + entryId + "\" +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name();
-        SolrDocument archiveRootDoc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument archiveRootDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc(query1, Collections.singletonList(SolrConstants.PI_TOPSTRUCT));
         if (archiveRootDoc == null) {
             logger.trace("No indexed EAD parent archive found");
@@ -364,8 +365,7 @@ public class ArchiveManager implements Serializable {
                 + ":" + range + " -" + SolrConstants.EAD_NODE_ID + ":" + quotedEntryId;
         List<StringPair> sortFields = Collections.singletonList(new StringPair(SolrConstants.EAD_NODE_ID, following ? "asc" : "desc"));
         for (int page = 0; page < NEIGHBOR_SCAN_MAX_PAGES; page++) {
-            SolrDocumentList linkedRecordDocs = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList linkedRecordDocs = IndexAccess.filtered()
                     .search(query, page * NEIGHBOR_SCAN_PAGE_SIZE, NEIGHBOR_SCAN_PAGE_SIZE, sortFields, null,
                             Arrays.asList(SolrConstants.PI, SolrConstants.EAD_NODE_ID))
                     .getResults();
@@ -381,8 +381,8 @@ public class ArchiveManager implements Serializable {
             String archiveNodesQuery = "+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":"
                     + quote(archivePi) + " +" + SolrConstants.EAD_NODE_ID + ":("
                     + nodeIds.stream().map(ArchiveManager::quote).collect(Collectors.joining(" ")) + ")";
-            Set<String> archiveNodeIds = DataManager.getInstance()
-                    .getSearchIndex()
+            // Archive nodes are displayed with their own privilege; here they only decide which linked records belong to the archive
+            Set<String> archiveNodeIds = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .search(archiveNodesQuery, nodeIds.size(), null, Collections.singletonList(SolrConstants.EAD_NODE_ID))
                     .stream()
                     .map(doc -> SolrTools.getSingleFieldStringValue(doc, SolrConstants.EAD_NODE_ID))
@@ -476,8 +476,7 @@ public class ArchiveManager implements Serializable {
      */
     private ArchiveResource getArchiveForEntrySolr(String identifier) throws PresentationException, IndexUnreachableException {
         // logger.trace("getArchiveForEntrySolr: {}", identifier); //NOSONAR Debug
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc("+" + SolrConstants.EAD_NODE_ID + ":\"" + identifier + "\" +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name(),
                         Collections.singletonList(SolrConstants.PI_TOPSTRUCT));
         if (doc != null) {

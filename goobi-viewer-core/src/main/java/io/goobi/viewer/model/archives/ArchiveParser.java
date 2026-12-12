@@ -36,15 +36,15 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocumentList;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.exceptions.HTTPException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Abstract base class for parsing EAD archive structures and resolving associated Goobi viewer
@@ -68,7 +68,7 @@ public abstract class ArchiveParser implements Serializable {
     }
 
     public void updateAssociatedRecordMap() throws PresentationException, IndexUnreachableException {
-        SolrSearchIndex searchIndex = DataManager.getInstance().getSearchIndex();
+        IndexAccess searchIndex = associatedRecordIndex();
         String fingerprint = getAssociatedRecordsFingerprint(searchIndex);
         this.associatedRecordMap = getAssociatedRecordPis(searchIndex);
         this.associatedRecordMapFingerprint = fingerprint;
@@ -81,13 +81,21 @@ public abstract class ArchiveParser implements Serializable {
      * @throws IndexUnreachableException
      */
     public void updateAssociatedRecordMapIfChanged() throws PresentationException, IndexUnreachableException {
-        updateAssociatedRecordMapIfChanged(DataManager.getInstance().getSearchIndex());
+        updateAssociatedRecordMapIfChanged(associatedRecordIndex());
+    }
+
+    /**
+     * Returns the index access for the map of linked records, which is shared by all users; each record link is checked for access when it is
+     * displayed.
+     */
+    private static IndexAccess associatedRecordIndex() {
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
     }
 
     /**
      * Loads the map of records linked to archive nodes, unless it is already loaded and no linked record was added, removed or reindexed since.
      *
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return true if the map was (re)loaded; false otherwise
      * @throws PresentationException
      * @throws IndexUnreachableException
@@ -95,7 +103,7 @@ public abstract class ArchiveParser implements Serializable {
      * @should not reload map if linked records are unchanged
      * @should reload map if linked records changed
      */
-    boolean updateAssociatedRecordMapIfChanged(SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+    boolean updateAssociatedRecordMapIfChanged(IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
         String fingerprint = getAssociatedRecordsFingerprint(searchIndex);
         if (associatedRecordMap != null && fingerprint.equals(associatedRecordMapFingerprint)) {
             return false;
@@ -110,12 +118,12 @@ public abstract class ArchiveParser implements Serializable {
      * Returns the number of records linked to archive nodes and the latest time one of them was indexed. Unlike loading the records
      * themselves, this needs only a single document from the index.
      *
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return Fingerprint that changes whenever a linked record is added, removed or reindexed
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
-    static String getAssociatedRecordsFingerprint(SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+    static String getAssociatedRecordsFingerprint(IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
         SolrDocumentList docs = searchIndex.search(ASSOCIATED_RECORDS_QUERY, 1,
                 Collections.singletonList(new StringPair(SolrConstants.DATEINDEXED, "desc")), Collections.singletonList(SolrConstants.DATEINDEXED));
         long latest = 0;
@@ -134,13 +142,13 @@ public abstract class ArchiveParser implements Serializable {
 
     /**
      * 
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return Map&lt;String, Entry&lt;String, Boolean&gt;&gt;
      * @should keep first record if several records are linked to the same node
      * @throws PresentationException
      * @throws IndexUnreachableException
      */
-    protected static Map<String, Entry<String, Boolean>> getAssociatedRecordPis(SolrSearchIndex searchIndex)
+    protected static Map<String, Entry<String, Boolean>> getAssociatedRecordPis(IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {
         if (searchIndex != null) {
             return searchIndex
