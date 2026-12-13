@@ -189,6 +189,8 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
         for (int i = 0; i < MUTATIONS; i++) {
             corpus.add(mutated(corpus.get(random.nextInt(PROBES.size() + serverForms.size())), random));
         }
+        // A bracket in a terms value inside the inner query of a join; needs the instance's own condition and more edits than one mutation makes
+        corpus.add(JOIN + "+({!terms f=PI_TOPSTRUCT}a[ MD_TITLE:Siegel ( ( x \\])" + condition + " ) )");
 
         List<String> failures = new ArrayList<>();
         int accepted = 0;
