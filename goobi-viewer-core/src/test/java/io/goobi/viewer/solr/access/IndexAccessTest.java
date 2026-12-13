@@ -233,7 +233,7 @@ class IndexAccessTest extends AbstractTest {
 
         IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, params);
 
-        assertEquals(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim(), captureSearchParams().get(ExpandParams.EXPAND_FQ));
+        assertEquals(IndexAccess.anonymous().joinCondition().trim(), captureSearchParams().get(ExpandParams.EXPAND_FQ));
         assertEquals("", params.get(ExpandParams.EXPAND_FQ));
     }
 
@@ -245,7 +245,7 @@ class IndexAccessTest extends AbstractTest {
     void search_shouldKeepCallerExpandFilter() throws Exception {
         IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, expandParams("DOCTYPE:DOCSTRCT"));
 
-        assertEquals("+(DOCTYPE:DOCSTRCT) " + AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim(),
+        assertEquals("+(DOCTYPE:DOCSTRCT) " + IndexAccess.anonymous().joinCondition().trim(),
                 captureSearchParams().get(ExpandParams.EXPAND_FQ));
     }
 
@@ -255,7 +255,7 @@ class IndexAccessTest extends AbstractTest {
      */
     @Test
     void search_shouldAddAccessConditionToExpandFilterForAnyValueSolrReadsAsTrue() throws Exception {
-        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim();
+        String condition = IndexAccess.anonymous().joinCondition().trim();
         for (String value : List.of("on", "YES", " True ")) {
             Mockito.reset(searchIndex);
             Map<String, String> params = expandParams("");
@@ -282,12 +282,42 @@ class IndexAccessTest extends AbstractTest {
     }
 
     /**
+     * @see IndexAccess#joinCondition()
+     * @verifies accept documents without access condition
+     */
+    @Test
+    void joinCondition_shouldAcceptDocumentsWithoutAccessCondition() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim();
+
+        assertEquals(" +((" + condition + ") OR (+*:* -ACCESSCONDITION:[* TO *]))", IndexAccess.anonymous().joinCondition());
+    }
+
+    /**
+     * @see IndexAccess#joinCondition()
+     * @verifies be empty for unrestricted instance
+     */
+    @Test
+    void joinCondition_shouldBeEmptyForUnrestrictedInstance() {
+        assertEquals("", IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).joinCondition());
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies accept documents without access condition inside join
+     */
+    @Test
+    void aggregatedQuery_shouldAcceptDocumentsWithoutAccessConditionInsideJoin() {
+        assertTrue(IndexAccess.anonymous().aggregatedQuery(QUERY, false).endsWith(" OR (+*:* -ACCESSCONDITION:[* TO *]))"));
+    }
+
+    /**
      * @see IndexAccess#aggregatedQuery(String, boolean)
      * @verifies put access condition inside join
      */
     @Test
     void aggregatedQuery_shouldPutAccessConditionInsideJoin() {
-        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+        String condition = IndexAccess.anonymous().joinCondition();
+        assertTrue(condition.contains(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim()), condition);
 
         assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")" + condition, IndexAccess.anonymous().aggregatedQuery(QUERY, false));
     }
@@ -298,7 +328,7 @@ class IndexAccessTest extends AbstractTest {
      */
     @Test
     void aggregatedQuery_shouldPutAccessConditionInsideEmbeddedJoinIfBoosting() {
-        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+        String condition = IndexAccess.anonymous().joinCondition();
 
         assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")" + condition.replace("\"", "\\\"") + "\")",
                 IndexAccess.anonymous().aggregatedQuery(QUERY, true));

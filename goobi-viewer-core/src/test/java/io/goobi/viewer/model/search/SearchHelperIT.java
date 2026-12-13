@@ -1977,7 +1977,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldPutAccessConditionOfGivenIndexAccessInsideJoin() {
         IndexAccess index = IndexAccess.anonymous();
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + index.accessFilterQuery()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + index.joinCondition()
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(index, "DEFAULT:*", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
@@ -2882,9 +2882,9 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Returns the access condition that applies to a query built without a request.
+     * Returns the access condition that a join built without a request carries.
      */
     private static String anonymousCondition() {
-        return SearchHelper.getFilterQuerySuffix(null, IPrivilegeHolder.PRIV_LIST);
+        return IndexAccess.anonymous().joinCondition();
     }
 }

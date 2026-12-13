@@ -84,7 +84,7 @@ class IndexResourceTest extends AbstractTest {
      */
     @Test
     void getHeatmap_shouldRebuildEveryAggregationJoinWithTheAccessCondition() throws Exception {
-        String condition = IndexAccess.anonymous().accessFilterQuery();
+        String condition = IndexAccess.anonymous().joinCondition();
         assertTrue(StringUtils.isNotBlank(condition));
         String prefix = IndexAccess.AGGREGATION_QUERY_PREFIX;
         List<String> queries = List.of(prefix + "+DC:foo", " " + prefix + "+DC:foo", "+DC:foo " + prefix + "+DC:bar");

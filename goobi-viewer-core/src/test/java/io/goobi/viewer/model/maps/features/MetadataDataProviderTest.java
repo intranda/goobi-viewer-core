@@ -90,7 +90,7 @@ class MetadataDataProviderTest extends AbstractTest {
 
         String query = queryCaptor.getValue();
         assertTrue(query.startsWith(IndexAccess.AGGREGATION_QUERY_PREFIX), query);
-        assertTrue(query.contains(IndexAccess.anonymous().accessFilterQuery()), query);
+        assertTrue(query.contains(IndexAccess.anonymous().joinCondition()), query);
     }
 
     /**
@@ -101,6 +101,6 @@ class MetadataDataProviderTest extends AbstractTest {
     void getResults_shouldFilterExpandedChildrenByAccessCondition() throws Exception {
         new MetadataDataProvider(IndexAccess.anonymous(), List.of()).getResults(QUERY, List.of(), 10);
 
-        assertEquals(IndexAccess.anonymous().accessFilterQuery().trim(), paramsCaptor.getValue().get(ExpandParams.EXPAND_FQ));
+        assertEquals(IndexAccess.anonymous().joinCondition().trim(), paramsCaptor.getValue().get(ExpandParams.EXPAND_FQ));
     }
 }

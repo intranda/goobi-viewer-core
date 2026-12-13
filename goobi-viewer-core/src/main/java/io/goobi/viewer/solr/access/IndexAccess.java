@@ -50,6 +50,7 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.Tag;
+import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -87,6 +88,13 @@ public final class IndexAccess {
 
     /** Local parameters that join the documents of a record to its top-level document. */
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
+
+    /**
+     * Documents without access condition, e.g. metadata group documents in indexes built before the indexer gave them the condition of their
+     * owner. Inside joins and for expanded children they count as listable, so that such indexes keep finding works through them; the works
+     * themselves are still filtered by the access condition.
+     */
+    private static final String WITHOUT_ACCESS_CONDITION = "(+*:* -" + SolrConstants.ACCESSCONDITION + ":[* TO *])";
 
     /** Values Solr reads as true for boolean parameters. */
     private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
@@ -180,6 +188,21 @@ public final class IndexAccess {
     }
 
     /**
+     * Returns the access condition for the documents inside a join and for expanded children: the condition of this instance, or no access
+     * condition at all.
+     *
+     * @return condition clause with a leading space; empty if the instance has no access condition
+     * @should accept documents without access condition
+     * @should be empty for unrestricted instance
+     */
+    public String joinCondition() {
+        if (accessFilterQueries.isEmpty()) {
+            return "";
+        }
+        return " +((" + accessFilterQuery().trim() + ") OR " + WITHOUT_ACCESS_CONDITION + ")";
+    }
+
+    /**
      * Returns the query that finds the top-level works of all documents matching the given query and the access condition of this instance.
      *
      * <p>The access condition is placed inside the join, so that only child documents the agent may list lead to a work; the works themselves
@@ -192,6 +215,7 @@ public final class IndexAccess {
      * @return aggregated query
      * @throws IllegalArgumentException if rawQuery is null
      * @should put access condition inside join
+     * @should accept documents without access condition inside join
      * @should put access condition inside embedded join if boosting
      * @should escape quotation marks in embedded join
      * @should remove existing join prefix
@@ -205,7 +229,7 @@ public final class IndexAccess {
         if (StringUtils.isNotBlank(rawQuery)) {
             sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(')');
         }
-        sbQuery.append(accessFilterQuery());
+        sbQuery.append(joinCondition());
         if (boostTopLevelDocstructs) {
             return "+(" + embeddedQuery(sbQuery.toString()) + ")";
         }
@@ -286,7 +310,7 @@ public final class IndexAccess {
         ret.remove(CommonParams.FQ);
         if (filterChildren) {
             String callerFilter = params.get(ExpandParams.EXPAND_FQ);
-            String condition = accessFilterQuery();
+            String condition = joinCondition();
             ret.put(ExpandParams.EXPAND_FQ, StringUtils.isBlank(callerFilter) ? condition.trim() : "+(" + callerFilter + ") " + condition.trim());
         }
         return ret;
