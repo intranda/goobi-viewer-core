@@ -125,6 +125,18 @@ class QueryInputTest extends AbstractTest {
     void requireNoLocalParams_shouldRejectControlCharacters() {
         assertRejected("DC:a\u0001");
         assertRejected("\"a\u0000b\"");
+        assertRejected("DC:a\u001f");
+        assertRejected("DC:a\u007f");
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies accept non-sort markers
+     */
+    @Test
+    void requireNoLocalParams_shouldAcceptNonSortMarkers() {
+        String query = "MD_TITLE_UNTOKENIZED:\"\u0098Die\u009c Stadt\"";
+        assertEquals(query, QueryInput.requireNoLocalParams(query));
     }
 
     /**

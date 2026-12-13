@@ -58,10 +58,11 @@ public final class QueryInput {
      * Returns the given client query unchanged if it carries none of the forms clients may not send.
      *
      * <p>The check is deliberately context-free: <code>{!</code>, the fields {@code _query_} and {@code _val_} (case-insensitive), the comment
-     * opener {@code /*} and control characters other than tab, carriage return and line feed are rejected anywhere in the input, also inside
-     * phrases, ranges or after a backslash. Modelling where the Solr parser sees a phrase is not attempted, because comments, ranges and
-     * escapes change that in ways a scanner here cannot follow reliably. Ordinary text with braces, colons and exclamation marks (e.g.
-     * {@code "{Heft 3}"}, {@code Titel: Band 2!}) stays accepted.
+     * opener {@code /*} and control characters (U+0000 to U+001F and U+007F) other than tab, carriage return and line feed are rejected
+     * anywhere in the input, also inside phrases, ranges or after a backslash. The controls U+0080 to U+009F stay accepted, because index
+     * values carry U+0098 and U+009C as non-sort markers and links to such values contain them. Modelling where the Solr parser sees a
+     * phrase is not attempted, because comments, ranges and escapes change that in ways a scanner here cannot follow reliably. Ordinary
+     * text with braces, colons and exclamation marks (e.g. {@code "{Heft 3}"}, {@code Titel: Band 2!}) stays accepted.
      *
      * <p>The check works on the unescaped form, because the Lucene parser removes backslash escapes and decodes Unicode escapes (backslash,
      * {@code u}, four hex digits) in field names and phrase text before Solr recognises nested query fields and local parameters. A copy of
@@ -74,6 +75,7 @@ public final class QueryInput {
      * @should reject local params
      * @should reject nested query field
      * @should reject control characters
+     * @should accept non-sort markers
      * @should reject escaped forms
      * @should accept plain text with braces
      */
@@ -84,7 +86,7 @@ public final class QueryInput {
         String unescaped = unescaped(userQuery);
         for (int i = 0; i < unescaped.length(); i++) {
             char c = unescaped.charAt(i);
-            if (Character.isISOControl(c) && c != '\t' && c != '\r' && c != '\n') {
+            if ((c < ' ' || c == '\u007f') && c != '\t' && c != '\r' && c != '\n') {
                 throw new IllegalArgumentException(MESSAGE);
             }
         }
