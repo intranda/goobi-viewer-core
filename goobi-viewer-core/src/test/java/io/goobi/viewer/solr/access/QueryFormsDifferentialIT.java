@@ -180,7 +180,7 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void check_shouldAcceptOnlyQueriesThatTheIndexParsesWithoutUnconditionedJoinsFunctionsAndRegularExpressions() throws Exception {
         IndexAccess anonymous = IndexAccess.anonymous();
-        String condition = anonymous.accessFilterQuery();
+        String condition = anonymous.joinCondition();
         Map<String, String> edismax = SearchHelper.generateQueryParams("");
         List<String> serverForms = serverForms(anonymous);
         List<String> corpus = new ArrayList<>(PROBES);
@@ -193,7 +193,7 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
         List<String> failures = new ArrayList<>();
         int accepted = 0;
         try (SolrClient client = SolrSearchIndex.getNewSolrClient()) {
-            String parsedCondition = parsed(client, condition.trim(), Map.of(), false);
+            String parsedCondition = joinBody(parsed(client, IndexAccess.AGGREGATION_QUERY_PREFIX + condition.trim(), Map.of(), false));
             assertTrue(parsedCondition != null && parsedCondition.startsWith("+("), parsedCondition);
             for (String query : PARSE_CHECK_CASES) {
                 String parsed = parsed(client, query, Map.of(), false);
@@ -305,6 +305,16 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
     /**
      * Returns the parsed query, or null if the index refuses to parse it.
      */
+    /**
+     * Returns the inner query of a printed join without its local parameters. Inside a join the index prints queries with
+     * {@code Query#toString}, while the top-level debug output names some query classes, so a condition is compared in the form it takes
+     * inside a join.
+     */
+    private static String joinBody(String printedJoin) {
+        assertTrue(printedJoin != null && printedJoin.startsWith("JoinQuery({!") && printedJoin.endsWith(")"), printedJoin);
+        return printedJoin.substring(printedJoin.indexOf('}') + 1, printedJoin.length() - 1);
+    }
+
     private static String parsed(SolrClient client, String query, Map<String, String> params, boolean asFilter)
             throws SolrServerException, IOException {
         SolrQuery solrQuery = new SolrQuery(asFilter ? "*:*" : query).setRows(0);

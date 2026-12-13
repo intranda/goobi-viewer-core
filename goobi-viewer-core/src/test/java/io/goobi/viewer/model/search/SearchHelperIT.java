@@ -1922,7 +1922,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldAddJoinStatementIfAggregateHitsTrue() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + anonymousCondition()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:*) (+*:* -*:*))" + anonymousCondition()
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
@@ -1955,7 +1955,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldRemoveExistingJoinStatement() {
         String finalQuery = SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:*", false, null,
                 SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + anonymousCondition()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:*) (+*:* -*:*))" + anonymousCondition()
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
@@ -1969,7 +1969,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
                 SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:(foo bar)", true, null,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
-                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(foo bar))"
+                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:(foo bar)) (+*:* -*:*))"
                         + anonymousCondition().replace("\"", "\\\""))
                 + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 finalQuery);
@@ -1985,7 +1985,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
                 SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:(\"foo bar\")", true, null,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
-                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:(\\\"foo bar\\\"))"
+                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:(\\\"foo bar\\\")) (+*:* -*:*))"
                         + anonymousCondition().replace("\"", "\\\""))
                 + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 finalQuery);
@@ -1998,7 +1998,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldPutAccessConditionOfGivenIndexAccessInsideJoin() {
         IndexAccess index = IndexAccess.anonymous();
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + index.accessFilterQuery()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:*) (+*:* -*:*))" + index.joinCondition()
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(index, "DEFAULT:*", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
@@ -2035,7 +2035,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldAddDateItemJoinsWithAccessCondition() {
         IndexAccess index = IndexAccess.anonymous();
         String join = index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, DATE_RANGE);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(+(" + DATE_RANGE + " " + join + "))" + index.accessFilterQuery()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(" + DATE_RANGE + " " + join + ")) (+*:* -*:*))" + index.joinCondition()
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         // Legacy form is rewritten first, so the result is the same
@@ -2052,7 +2052,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
         IndexAccess index = IndexAccess.anonymous();
         Assertions.assertFalse(index.accessFilterQuery().isEmpty());
         Assertions.assertEquals("+(FULLTEXT:x) +(" + DATE_RANGE + " _query_:\"{!join from=IDDOC to=IDDOC_OWNER}+(" + DATE_RANGE + ")"
-                + IndexAccess.escapeForNestedQuery(index.accessFilterQuery()) + "\")",
+                + IndexAccess.escapeForNestedQuery(index.joinCondition()) + "\")",
                 SearchHelper.addOwnerJoinsToDateItems("+(FULLTEXT:x) +(" + DATE_RANGE + ")", index, false));
     }
 
@@ -3060,7 +3060,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
         IndexAccess index = IndexAccess.anonymous();
         String result = SearchHelper.buildGroupCooccurrenceBoostQuery(index, items, 100f);
         Assertions.assertFalse(index.accessFilterQuery().isEmpty());
-        Assertions.assertTrue(result.endsWith(IndexAccess.escapeForNestedQuery(index.accessFilterQuery()) + "\"^100.0"), result);
+        Assertions.assertTrue(result.endsWith(IndexAccess.escapeForNestedQuery(index.joinCondition()) + "\"^100.0"), result);
         // The index accepts the boost query in the form the search sends it
         Map<String, String> params = Map.of("defType", "edismax", "bq", result);
         Assertions.assertDoesNotThrow(() -> index.search("+ISWORK:true", 0, 1, null, null, null, null, null, params));
@@ -3179,9 +3179,9 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * Returns the access condition that applies to a query built without a request.
+     * Returns the access condition that a join built without a request carries.
      */
     private static String anonymousCondition() {
-        return SearchHelper.getFilterQuerySuffix(null, IPrivilegeHolder.PRIV_LIST);
+        return IndexAccess.anonymous().joinCondition();
     }
 }
