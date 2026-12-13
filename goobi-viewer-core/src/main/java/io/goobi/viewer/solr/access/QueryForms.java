@@ -126,6 +126,7 @@ final class QueryForms {
      * @should reject join without condition
      * @should reject join with a different condition
      * @should reject condition outside the group
+     * @should find the end of the inner query after a terms query value with a bracket
      * @should reject condition made optional
      * @should reject unknown local parameter
      * @should accept values in phrases and escaped values
@@ -475,8 +476,8 @@ final class QueryForms {
     }
 
     /**
-     * Returns the position of the parenthesis that closes the one at the given position; -1 if there is none. Escaped characters and phrases are
-     * skipped.
+     * Returns the position of the parenthesis that closes the one at the given position; -1 if there is none. Escaped characters, phrases, range
+     * bounds and the values of terms queries are skipped as the main check reads them.
      */
     private static int matchingParenthesis(String s, int open) {
         int depth = 0;
@@ -486,6 +487,11 @@ final class QueryForms {
             char c = s.charAt(i);
             if (c == '\\') {
                 i += 2;
+                continue;
+            }
+            if (!inPhrase && s.startsWith(TERMS_FORM, i)) {
+                // A bracket in the value is a term character for the query parser; read as a range start it would hide the end of the group
+                i = termsValueEnd(s, i + TERMS_FORM.length());
                 continue;
             }
             if (!inPhrase && isRangeStart(s, i)) {

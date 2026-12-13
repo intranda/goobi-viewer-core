@@ -197,6 +197,17 @@ class QueryFormsTest extends AbstractTest {
 
     /**
      * @see QueryForms#check(String,String)
+     * @verifies find the end of the inner query after a terms query value with a bracket
+     */
+    @Test
+    void check_shouldFindTheEndOfTheInnerQueryAfterATermsQueryValueWithABracket() {
+        // The query parser ends the value at the space; the condition then sits inside an optional group of the inner query
+        assertRejected(JOIN + "+({!terms f=PI_TOPSTRUCT}a[ " + TITLE + " ( ( x \\])" + CONDITION + " ) )", CONDITION);
+        assertAccepted(aggregated("+{!terms f=PI_TOPSTRUCT}a,b " + TITLE, CONDITION), CONDITION);
+    }
+
+    /**
+     * @see QueryForms#check(String,String)
      * @verifies reject condition made optional
      */
     @Test
