@@ -358,10 +358,16 @@ public class ArchiveManager implements Serializable {
      * @return PI of the neighboring record; null if none found
      * @throws PresentationException
      * @throws IndexUnreachableException
+     * @should find no neighbor without error for node IDs with query syntax characters
      */
-    private static String findLinkedRecordNeighbor(String archivePi, String entryId, boolean following)
+    static String findLinkedRecordNeighbor(String archivePi, String entryId, boolean following)
             throws PresentationException, IndexUnreachableException {
-        String quotedEntryId = quote(entryId);
+        if (StringUtils.containsAny(entryId, '"', '\\')) {
+            // Range bounds may not contain escapes, so such a node ID cannot bound the scan
+            return null;
+        }
+        // Inside quotation marks only quotation marks and backslashes would need escapes, and range bounds may not carry any
+        String quotedEntryId = "\"" + entryId + "\"";
         String range = following ? "[" + quotedEntryId + " TO *]" : "[* TO " + quotedEntryId + "]";
         // Require a PI to restrict the hits to top-level records: sub-structure DOCSTRCT elements carry
         // EAD_NODE_ID but no PI, are not navigable targets, and would otherwise produce a null PI below.

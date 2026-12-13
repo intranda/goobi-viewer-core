@@ -340,6 +340,20 @@ class ArchiveManagerIT extends AbstractSolrEnabledTest {
     }
 
     /**
+     * @see ArchiveManager#findLinkedRecordNeighbor(String, String, boolean)
+     * @verifies find no neighbor without error for node IDs with query syntax characters
+     */
+    @Test
+    void findLinkedRecordNeighbor_shouldFindNoNeighborWithoutErrorForNodeIdsWithQuerySyntaxCharacters() throws Exception {
+        String archivePi = "Akte_Koch_-_Humboldt_Universitaet";
+        // "A91x2-" sorts directly before the first linked node of the test index
+        assertEquals("A91x28075361251831020181205135958451", ArchiveManager.findLinkedRecordNeighbor(archivePi, "A91x2-", true));
+        Assertions.assertNull(ArchiveManager.findLinkedRecordNeighbor(archivePi, "A91x2-", false));
+        Assertions.assertNull(ArchiveManager.findLinkedRecordNeighbor(archivePi, "A91x2\"", true));
+        Assertions.assertNull(ArchiveManager.findLinkedRecordNeighbor(archivePi, "A91x2\\", false));
+    }
+
+    /**
      * Verifies that findIndexedNeighbours returns the correct left (previous) and right (next)
      * neighbor PIs for a given EAD node ID. The test index contains two linked archive records;
      * this test verifies both neighbors are resolved correctly when queried from either side.
