@@ -64,6 +64,19 @@ class IndexAccessIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies find no works for query whose terms analyse to nothing
+     */
+    @Test
+    void aggregatedQuery_shouldFindNoWorksForQueryWhoseTermsAnalyseToNothing() throws Exception {
+        IndexAccess index = IndexAccess.anonymous();
+
+        assertTrue(index.getHitCount(index.aggregatedQuery(COLLECTION_QUERY, false)) > 0);
+        assertEquals(0, index.getHitCount(index.aggregatedQuery("DEFAULT:(@)", false)));
+        assertEquals(0, index.getHitCount(index.aggregatedQuery("DEFAULT:(@)", true)));
+    }
+
+    /**
      * @see IndexAccess#getFirstDoc(String, List)
      * @verifies not return restricted work anonymously
      */

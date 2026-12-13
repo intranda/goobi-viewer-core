@@ -312,6 +312,16 @@ class IndexAccessTest extends AbstractTest {
 
     /**
      * @see IndexAccess#aggregatedQuery(String, boolean)
+     * @verifies keep user query required if its terms analyse to nothing
+     */
+    @Test
+    void aggregatedQuery_shouldKeepUserQueryRequiredIfItsTermsAnalyseToNothing() {
+        assertTrue(IndexAccess.anonymous().aggregatedQuery("DEFAULT:(@)", false).startsWith(IndexAccess.AGGREGATION_QUERY_PREFIX
+                + "+((DEFAULT:(@)) (+*:* -*:*)) +"));
+    }
+
+    /**
+     * @see IndexAccess#aggregatedQuery(String, boolean)
      * @verifies put access condition inside join
      */
     @Test
@@ -319,7 +329,8 @@ class IndexAccessTest extends AbstractTest {
         String condition = IndexAccess.anonymous().joinCondition();
         assertTrue(condition.contains(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST).trim()), condition);
 
-        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")" + condition, IndexAccess.anonymous().aggregatedQuery(QUERY, false));
+        assertEquals(IndexAccess.AGGREGATION_QUERY_PREFIX + "+((" + QUERY + ") (+*:* -*:*))" + condition,
+                IndexAccess.anonymous().aggregatedQuery(QUERY, false));
     }
 
     /**
@@ -330,7 +341,7 @@ class IndexAccessTest extends AbstractTest {
     void aggregatedQuery_shouldPutAccessConditionInsideEmbeddedJoinIfBoosting() {
         String condition = IndexAccess.anonymous().joinCondition();
 
-        assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+(" + QUERY + ")" + condition.replace("\"", "\\\"") + "\")",
+        assertEquals("+(_query_:\"" + IndexAccess.AGGREGATION_QUERY_PREFIX + "+((" + QUERY + ") (+*:* -*:*))" + condition.replace("\"", "\\\"") + "\")",
                 IndexAccess.anonymous().aggregatedQuery(QUERY, true));
     }
 

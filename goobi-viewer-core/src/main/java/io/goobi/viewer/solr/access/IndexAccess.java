@@ -89,6 +89,9 @@ public final class IndexAccess {
     /** Local parameters that join the documents of a record to its top-level document. */
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
 
+    /** Clause that matches no document. */
+    private static final String MATCH_NOTHING = "(+*:* -*:*)";
+
     /**
      * Documents without access condition, e.g. metadata group documents in indexes built before the indexer gave them the condition of their
      * owner. Inside joins and for expanded children they count as listable, so that such indexes keep finding works through them; the works
@@ -216,6 +219,8 @@ public final class IndexAccess {
      * @throws IllegalArgumentException if rawQuery is null
      * @should put access condition inside join
      * @should accept documents without access condition inside join
+     * @should keep user query required if its terms analyse to nothing
+     * @should find no works for query whose terms analyse to nothing
      * @should put access condition inside embedded join if boosting
      * @should escape quotation marks in embedded join
      * @should remove existing join prefix
@@ -226,10 +231,18 @@ public final class IndexAccess {
             throw new IllegalArgumentException("rawQuery may not be null");
         }
         StringBuilder sbQuery = new StringBuilder(AGGREGATION_QUERY_PREFIX);
+        String condition = joinCondition();
         if (StringUtils.isNotBlank(rawQuery)) {
-            sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(')');
+            String query = rawQuery.replace(AGGREGATION_QUERY_PREFIX, "");
+            if (condition.isEmpty()) {
+                sbQuery.append("+(").append(query).append(')');
+            } else {
+                // The parser drops a group whose terms all analyse to nothing (e.g. only punctuation), which would leave the access condition
+                // as the only clause and match every listable document; the alternative that matches nothing keeps the group in place
+                sbQuery.append("+((").append(query).append(") ").append(MATCH_NOTHING).append(')');
+            }
         }
-        sbQuery.append(joinCondition());
+        sbQuery.append(condition);
         if (boostTopLevelDocstructs) {
             return "+(" + embeddedQuery(sbQuery.toString()) + ")";
         }
