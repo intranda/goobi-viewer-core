@@ -50,6 +50,7 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.Tag;
+import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
 import jakarta.servlet.http.HttpServletRequest;
@@ -94,6 +95,16 @@ public final class IndexAccess {
 
     /** Parameters besides q and fq that Solr parses as queries. */
     private static final List<String> QUERY_PARAMS = List.of("bq", "bf", "boost", ExpandParams.EXPAND_Q, ExpandParams.EXPAND_FQ);
+
+    /** Clause that matches no document. */
+    private static final String MATCH_NOTHING = "(+*:* -*:*)";
+
+    /**
+     * Documents without access condition, e.g. metadata group documents in indexes built before the indexer gave them the condition of their
+     * owner. Inside joins and for expanded children they count as listable, so that such indexes keep finding works through them; the works
+     * themselves are still filtered by the access condition.
+     */
+    private static final String WITHOUT_ACCESS_CONDITION = "(+*:* -" + SolrConstants.ACCESSCONDITION + ":[* TO *])";
 
     /** Values Solr reads as true for boolean parameters. */
     private static final Set<String> SOLR_TRUE_VALUES = Set.of("true", "on", "yes");
@@ -187,6 +198,21 @@ public final class IndexAccess {
     }
 
     /**
+     * Returns the access condition for the documents inside a join and for expanded children: the condition of this instance, or no access
+     * condition at all.
+     *
+     * @return condition clause with a leading space; empty if the instance has no access condition
+     * @should accept documents without access condition
+     * @should be empty for unrestricted instance
+     */
+    public String joinCondition() {
+        if (accessFilterQueries.isEmpty()) {
+            return "";
+        }
+        return " +((" + accessFilterQuery().trim() + ") OR " + WITHOUT_ACCESS_CONDITION + ")";
+    }
+
+    /**
      * Returns the query that finds the top-level works of all documents matching the given query and the access condition of this instance.
      *
      * <p>The access condition is placed inside the join, so that only child documents the agent may list lead to a work; the works themselves
@@ -200,6 +226,9 @@ public final class IndexAccess {
      * @return aggregated query
      * @throws IllegalArgumentException if rawQuery is null
      * @should put access condition inside join
+     * @should accept documents without access condition inside join
+     * @should keep user query required if its terms analyse to nothing
+     * @should find no works for query whose terms analyse to nothing
      * @should put access condition inside embedded join if boosting
      * @should escape quotation marks in embedded join
      * @should keep client text inside embedded join
@@ -212,10 +241,18 @@ public final class IndexAccess {
             throw new IllegalArgumentException("rawQuery may not be null");
         }
         StringBuilder sbQuery = new StringBuilder(AGGREGATION_QUERY_PREFIX);
+        String condition = joinCondition();
         if (StringUtils.isNotBlank(rawQuery)) {
-            sbQuery.append("+(").append(withoutAggregationPrefix(rawQuery)).append(')');
+            String query = withoutAggregationPrefix(rawQuery);
+            if (condition.isEmpty()) {
+                sbQuery.append("+(").append(query).append(')');
+            } else {
+                // The parser drops a group whose terms all analyse to nothing (e.g. only punctuation), which would leave the access condition
+                // as the only clause and match every listable document; the alternative that matches nothing keeps the group in place
+                sbQuery.append("+((").append(query).append(") ").append(MATCH_NOTHING).append(')');
+            }
         }
-        sbQuery.append(accessFilterQuery());
+        sbQuery.append(condition);
         if (boostTopLevelDocstructs) {
             return "+(" + embeddedQuery(sbQuery.toString()) + ")";
         }
@@ -250,7 +287,7 @@ public final class IndexAccess {
         }
         // The access condition on the inner side holds only if the inner query cannot open a query of its own
         QueryInput.requireNoLocalParams(innerQuery);
-        String inner = "+(" + innerQuery + ")" + accessFilterQuery();
+        String inner = "+(" + innerQuery + ")" + joinCondition();
         return "_query_:\"{!join from=" + from + " to=" + to + "}" + escapeForNestedQuery(inner) + "\"";
     }
 
@@ -351,7 +388,7 @@ public final class IndexAccess {
             // The search index sends these parameters unchanged, without SolrTools.cleanUpQuery, so they are checked as they are
             String value = params.get(name);
             if (value != null) {
-                QueryForms.check(value, accessFilterQuery());
+                QueryForms.check(value, joinCondition());
             }
         }
         // Without a condition the caller's empty expand.fq stays set, since without it Solr applies the main filter queries to the children
@@ -363,7 +400,7 @@ public final class IndexAccess {
         ret.remove(CommonParams.FQ);
         if (filterChildren) {
             String callerFilter = params.get(ExpandParams.EXPAND_FQ);
-            String condition = accessFilterQuery();
+            String condition = joinCondition();
             ret.put(ExpandParams.EXPAND_FQ, StringUtils.isBlank(callerFilter) ? condition.trim() : "+(" + callerFilter + ") " + condition.trim());
         }
         return ret;
@@ -394,7 +431,7 @@ public final class IndexAccess {
             return null;
         }
         String cleaned = SolrTools.cleanUpQuery(query);
-        QueryForms.check(cleaned, accessFilterQuery());
+        QueryForms.check(cleaned, joinCondition());
         return cleaned;
     }
 
