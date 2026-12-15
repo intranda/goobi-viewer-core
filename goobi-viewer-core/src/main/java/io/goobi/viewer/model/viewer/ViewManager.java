@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -58,6 +59,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -2380,6 +2382,23 @@ public class ViewManager implements Serializable {
     }
 
     /**
+     * Discards the data of this record that depends on what the current request may list: table of contents, group tables of contents, title
+     * hierarchy, version history and anchor. They are built again on the next access.
+     *
+     * @throws IndexUnreachableException if the anchor cannot be loaded
+     * @should discard listing dependent caches
+     */
+    public void resetListingDependentData() throws IndexUnreachableException {
+        toc = null;
+        groupTocs.clear();
+        docHierarchy = null;
+        versionHistory = null;
+        if (topStructElement != null && topStructElement.isAnchorChild()) {
+            anchorStructElement = topStructElement.getParent();
+        }
+    }
+
+    /**
      * Reset the pdf access permissions. They will be evaluated again on the next call to {@link #isAccessPermissionPdf()}
      */
     public void resetAccessPermissionPdf() {
@@ -3415,6 +3434,7 @@ public class ViewManager implements Serializable {
     /**
      * getCurrentDocumentHierarchy.
      *
+     * @should keep first element if it is not an anchor
      * @return a list of struct element stubs from the top-level ancestor down to the currently displayed struct element
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
@@ -3434,7 +3454,9 @@ public class ViewManager implements Serializable {
         }
 
         logger.trace("docHierarchy size: {}", docHierarchy.size());
-        if (!DataManager.getInstance().getConfiguration().getIncludeAnchorInTitleBreadcrumbs() && !docHierarchy.isEmpty()) {
+        // The anchor is missing from the hierarchy if the request may not list it
+        if (!DataManager.getInstance().getConfiguration().getIncludeAnchorInTitleBreadcrumbs() && !docHierarchy.isEmpty()
+                && docHierarchy.get(0).isAnchor()) {
             // Return a defensive copy to avoid exposing the internal list to callers.
             return new ArrayList<>(docHierarchy.subList(1, docHierarchy.size()));
         }
@@ -3545,7 +3567,8 @@ public class ViewManager implements Serializable {
      * Getter for the field <code>versionHistory</code>.
      *
      * @should create create history correctly
-     * @should stop at next version that may not be listed
+     * @should skip versions that may not be listed and continue behind them
+     * @should stop on cyclic version references
      * @return a list of version identifier strings representing the version history of this record
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
@@ -3558,39 +3581,14 @@ public class ViewManager implements Serializable {
             // concurrently writing into the same non-thread-safe ArrayList when versionHistory
             // was assigned before population was complete.
             List<String> result = new ArrayList<>();
-            IndexAccess versionAccess = IndexAccess.filtered();
-
             String versionLabelField = DataManager.getInstance().getConfiguration().getVersionLabelField();
+            Set<String> visited = new HashSet<>();
+            visited.add(getPi());
 
             String nextVersionIdentifierField = DataManager.getInstance().getConfiguration().getNextVersionIdentifierField();
             if (StringUtils.isNotEmpty(nextVersionIdentifierField)) {
-                List<String> next = new ArrayList<>();
-                String identifier = topStructElement.getMetadataValue(nextVersionIdentifierField);
-                while (identifier != null) {
-                    SolrDocument doc = versionAccess.getFirstDoc(SolrConstants.PI + ":" + identifier, null);
-                    if (doc != null) {
-                        JSONObject jsonObj = new JSONObject();
-                        String versionLabel =
-                                versionLabelField != null ? SolrTools.getSingleFieldStringValue(doc, versionLabelField) : null;
-                        if (StringUtils.isNotEmpty(versionLabel)) {
-                            jsonObj.put("label", versionLabel);
-                        }
-                        jsonObj.put("id", identifier);
-                        if (doc.getFieldValues(SolrConstants.MD_YEARPUBLISH) != null) {
-                            jsonObj.put("year", doc.getFieldValues(SolrConstants.MD_YEARPUBLISH).iterator().next());
-                        }
-                        jsonObj.put("order", "1"); // "1" means this is a
-                                                   // succeeding version
-                        next.add(jsonObj.toString());
-                        identifier = null;
-                        if (doc.getFieldValues(nextVersionIdentifierField) != null) {
-                            identifier = (String) doc.getFieldValues(nextVersionIdentifierField).iterator().next();
-                        }
-                    } else {
-                        // Identifier has no matching document the request may list
-                        break;
-                    }
-                }
+                List<String> next = collectVersions(topStructElement.getMetadataValue(nextVersionIdentifierField), nextVersionIdentifierField,
+                        versionLabelField, "1", visited);
                 Collections.reverse(next);
                 result.addAll(next);
             }
@@ -3608,34 +3606,8 @@ public class ViewManager implements Serializable {
 
             String prevVersionIdentifierField = DataManager.getInstance().getConfiguration().getPreviousVersionIdentifierField();
             if (StringUtils.isNotEmpty(prevVersionIdentifierField)) {
-                List<String> previous = new ArrayList<>();
-                String identifier = topStructElement.getMetadataValue(prevVersionIdentifierField);
-                while (identifier != null) {
-                    SolrDocument doc = versionAccess.getFirstDoc(SolrConstants.PI + ":" + identifier, null);
-                    if (doc != null) {
-                        jsonObj = new JSONObject();
-                        versionLabel =
-                                versionLabelField != null ? SolrTools.getSingleFieldStringValue(doc, versionLabelField) : null;
-                        if (StringUtils.isNotEmpty(versionLabel)) {
-                            jsonObj.put("label", versionLabel);
-                        }
-                        jsonObj.put("id", identifier);
-                        if (doc.getFieldValues(SolrConstants.MD_YEARPUBLISH) != null) {
-                            jsonObj.put("year", doc.getFieldValues(SolrConstants.MD_YEARPUBLISH).iterator().next());
-                        }
-                        jsonObj.put("order", "-1"); // "-1" means this is a
-                                                    // preceding version
-                        previous.add(jsonObj.toString());
-                        identifier = null;
-                        if (doc.getFieldValues(prevVersionIdentifierField) != null) {
-                            identifier = (String) doc.getFieldValues(prevVersionIdentifierField).iterator().next();
-                        }
-                    } else {
-                        //Identifier has no matching document. break while-loop
-                        break;
-                    }
-                }
-                result.addAll(previous);
+                result.addAll(collectVersions(topStructElement.getMetadataValue(prevVersionIdentifierField), prevVersionIdentifierField,
+                        versionLabelField, "-1", visited));
             }
 
             versionHistory = result;
@@ -3643,6 +3615,50 @@ public class ViewManager implements Serializable {
 
         //		logger.trace("Version history size: {}", versionHistory.size()); //NOSONAR Debug
         return versionHistory;
+    }
+
+    /**
+     * Follows the chain of version references starting at the given identifier and returns the versions the request may list, in chain order.
+     * Versions the request may not list are left out, but the chain is followed through them; an identifier seen before ends the chain.
+     *
+     * @param firstIdentifier identifier of the first version in the chain; may be null
+     * @param identifierField field that holds the identifier of the following version
+     * @param versionLabelField field with the version label; may be null
+     * @param order order value of the JSON entries ("1" succeeding, "-1" preceding)
+     * @param visited identifiers already in the history; extended by this method
+     * @return JSON strings of the listed versions
+     */
+    private static List<String> collectVersions(String firstIdentifier, String identifierField, String versionLabelField, String order,
+            Set<String> visited) throws PresentationException, IndexUnreachableException {
+        List<String> ret = new ArrayList<>();
+        IndexAccess listable = IndexAccess.filtered();
+        // The chain is followed through versions the request may not list; only their next reference is read
+        IndexAccess chain = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+        String identifier = firstIdentifier;
+        while (identifier != null && visited.add(identifier)) {
+            String query = SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(identifier);
+            SolrDocument doc = listable.getFirstDoc(query, null);
+            if (doc != null) {
+                JSONObject jsonObj = new JSONObject();
+                String versionLabel = versionLabelField != null ? SolrTools.getSingleFieldStringValue(doc, versionLabelField) : null;
+                if (StringUtils.isNotEmpty(versionLabel)) {
+                    jsonObj.put("label", versionLabel);
+                }
+                jsonObj.put("id", identifier);
+                if (doc.getFieldValues(SolrConstants.MD_YEARPUBLISH) != null) {
+                    jsonObj.put("year", doc.getFieldValues(SolrConstants.MD_YEARPUBLISH).iterator().next());
+                }
+                jsonObj.put("order", order);
+                ret.add(jsonObj.toString());
+            } else {
+                doc = chain.getFirstDoc(query, List.of(identifierField));
+                if (doc == null) {
+                    break;
+                }
+            }
+            identifier = doc.getFieldValues(identifierField) != null ? (String) doc.getFieldValues(identifierField).iterator().next() : null;
+        }
+        return ret;
     }
 
     /**

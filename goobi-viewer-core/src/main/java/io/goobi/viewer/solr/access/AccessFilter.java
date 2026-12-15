@@ -47,7 +47,7 @@ import jakarta.servlet.http.HttpSession;
 /**
  * Provides the Solr access condition of the calling agent per privilege.
  *
- * <p>The condition is cached per privilege in the HTTP session under {@link SearchHelper#PARAM_NAME_FILTER_QUERY_SUFFIX}. Without a request
+ * <p>The condition is cached per privilege in the HTTP session under {@link #SESSION_ATTRIBUTE}. Without a request
  * the condition of an anonymous external caller applies. If the condition cannot be computed, only open access records are admitted.
  */
 public final class AccessFilter {
@@ -55,6 +55,9 @@ public final class AccessFilter {
     private static final Logger logger = LogManager.getLogger(AccessFilter.class);
 
     /** Condition used whenever the personal condition cannot be computed. */
+    /** Name of the HTTP session attribute that holds the access conditions per privilege. */
+    public static final String SESSION_ATTRIBUTE = "accessConditionsByPrivilege";
+
     static final String ANONYMOUS_FALLBACK = " +(" + SolrConstants.ACCESSCONDITION + ":\"" + SolrConstants.OPEN_ACCESS_VALUE + "\")";
 
     private AccessFilter() {
@@ -99,7 +102,7 @@ public final class AccessFilter {
             if (session != null) {
                 if (cache == null) {
                     cache = new ConcurrentHashMap<>();
-                    session.setAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX, cache);
+                    session.setAttribute(SESSION_ATTRIBUTE, cache);
                 }
                 cache.put(privilege, condition);
             }
@@ -187,7 +190,7 @@ public final class AccessFilter {
      */
     public static void invalidate(HttpSession session) {
         if (session != null) {
-            session.removeAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX);
+            session.removeAttribute(SESSION_ATTRIBUTE);
         }
     }
 
@@ -204,7 +207,7 @@ public final class AccessFilter {
 
     @SuppressWarnings("unchecked")
     private static Map<String, String> getCache(HttpSession session) {
-        Object attribute = session.getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX);
+        Object attribute = session.getAttribute(SESSION_ATTRIBUTE);
         return attribute instanceof Map ? (Map<String, String>) attribute : null;
     }
 }
