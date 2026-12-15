@@ -40,6 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -100,6 +101,7 @@ import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.LicenseTypeCache;
 import io.goobi.viewer.model.security.Role;
+import io.goobi.viewer.model.security.ServerSecret;
 import io.goobi.viewer.model.security.clients.ClientApplication;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
@@ -4004,5 +4006,22 @@ class JPADAOIT extends AbstractDatabaseEnabledTest {
         assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, "192.168.1.11"));
         assertEquals(0, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.GRANTED, "192.168.1.10"));
         assertEquals(2, DataManager.getInstance().getDao().getClientApplicationCount(AccessStatus.REQUESTED, null));
+    }
+
+    /**
+     * @see JPADAO#addServerSecret(ServerSecret)
+     * @verifies store a secret once per name
+     */
+    @Test
+    void addServerSecret_shouldStoreASecretOncePerName() throws Exception {
+        // The table is not part of the data set, so each run uses its own name
+        String name = "test_" + UUID.randomUUID().toString().substring(0, 8);
+        IDAO dao = DataManager.getInstance().getDao();
+        Assertions.assertNull(dao.getServerSecret(name));
+
+        Assertions.assertTrue(dao.addServerSecret(new ServerSecret(name, "first")));
+        Assertions.assertFalse(dao.addServerSecret(new ServerSecret(name, "second")));
+
+        Assertions.assertEquals("first", dao.getServerSecret(name).getValue());
     }
 }
