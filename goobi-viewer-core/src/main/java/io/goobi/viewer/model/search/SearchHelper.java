@@ -123,7 +123,13 @@ public final class SearchHelper {
     /** Group identifier field name, e.g. GROUPID_PODCAST. */
     private static final Pattern PATTERN_GROUPID_FIELD = Pattern.compile(SolrConstants.PREFIX_GROUPID + "[A-Za-z0-9_]+");
 
-    /** Constant <code>PARAM_NAME_FILTER_QUERY_SUFFIX="filterQuerySuffix"</code>. */
+    /**
+     * Constant <code>PARAM_NAME_FILTER_QUERY_SUFFIX="filterQuerySuffix"</code>.
+     *
+     * @deprecated The access conditions are kept in the session attribute {@link io.goobi.viewer.solr.access.AccessFilter#SESSION_ATTRIBUTE};
+     *             this attribute is no longer set.
+     */
+    @Deprecated(since = "26.12")
     public static final String PARAM_NAME_FILTER_QUERY_SUFFIX = "filterQuerySuffix";
     /** Constant <code>SEARCH_TERM_SPLIT_REGEX</code>. */
     public static final String SEARCH_QUERY_SPLIT_REGEX = "[ ,・]";
