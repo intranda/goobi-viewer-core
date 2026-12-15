@@ -253,11 +253,19 @@ public final class AccessConditionUtils {
         switch (extension) {
             case "webm":
             case "mp4":
+            case "m4a":
+            case "m4v":
             case "mp3":
+            case "aac":
+            case "flac":
             case "ogg":
+            case "oga":
+            case "opus":
             case "ogv":
             case "flv":
             case "wav":
+            case "mov":
+            case "mkv":
                 sbQuery.append(" +").append(useFileField).append(':');
                 // Escape whitespaces etc. for wildcard searches
                 sbQuery.append(escapeTerm(baseFileName)).append(".*");
