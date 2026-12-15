@@ -62,6 +62,7 @@ import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.serialization.AnnotationConflictException;
+import io.goobi.viewer.model.annotation.serialization.AnnotationRecordNotIndexedException;
 import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
 import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
 import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
@@ -332,7 +333,8 @@ public class CampaignItemResource {
     /**
      * Saves the given annotations with a single call of the saver.
      *
-     * @throws WebApplicationException 409 if an annotation was changed since it was loaded, 500 if the annotations cannot be saved
+     * @throws WebApplicationException 409 if an annotation was changed since it was loaded, 400 if the record of an annotation is not indexed,
+     *             500 if the annotations cannot be saved
      */
     private void save(List<CrowdsourcingAnnotation> annotations) {
         try {
@@ -341,6 +343,8 @@ public class CampaignItemResource {
             }
         } catch (AnnotationConflictException e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.CONFLICT);
+        } catch (AnnotationRecordNotIndexedException e) {
+            throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
         } catch (IOException e) {
             logger.error("Error saving annotations: {}", e.getMessage());
             throw new WebApplicationException("Error saving annotations", Response.Status.INTERNAL_SERVER_ERROR);

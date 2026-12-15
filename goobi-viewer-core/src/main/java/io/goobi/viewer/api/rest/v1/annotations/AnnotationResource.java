@@ -23,7 +23,9 @@ package io.goobi.viewer.api.rest.v1.annotations;
 
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_ANNOTATION;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_ANNOTATION_LEGACY;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_COMMENT;
+import static io.goobi.viewer.api.rest.v1.ApiUrls.ANNOTATIONS_COMMENT_LEGACY;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_MANIFEST;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PAGES;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_PAGES_CANVAS;
@@ -77,10 +79,12 @@ import io.goobi.viewer.model.annotation.AltoAnnotationBuilder;
 import io.goobi.viewer.model.annotation.AnnotationAccess;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.annotation.LegacyAnnotationIds;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
 import io.goobi.viewer.model.annotation.serialization.AnnotationFileStore;
+import io.goobi.viewer.model.annotation.serialization.AnnotationRecordNotIndexedException;
 import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
 import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
 import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationSaver;
@@ -337,6 +341,53 @@ public class AnnotationResource {
                 .filter(a -> AnnotationAccess.isAccessible(a, servletRequest))
                 .orElseThrow(() -> new ContentNotFoundException("No annotation with id = " + id + " found"));
         return new AnnotationConverter(urls).getAsWebAnnotation(anno);
+    }
+
+    /**
+     * Redirects the former URI of a crowdsourcing annotation with its numeric id to the URI of the migrated annotation. The identifier of a
+     * migrated annotation is derived from the former id (see {@link LegacyAnnotationIds}), so no lookup is needed; whether the annotation still
+     * exists is checked by the target.
+     *
+     * @param legacyId former numeric id of the annotation
+     * @return 301 redirect to {@link io.goobi.viewer.api.rest.v1.ApiUrls#ANNOTATIONS_ANNOTATION}
+     * @should redirect to migrated annotation
+     * @should keep query string
+     */
+    @GET
+    @jakarta.ws.rs.Path(ANNOTATIONS_ANNOTATION_LEGACY)
+    @Operation(tags = { "annotations" }, summary = "Former URI of an annotation (numeric id)", deprecated = true,
+            description = "Redirects to the URI of the annotation, which uses a UUID since version 26.12.")
+    @ApiResponse(responseCode = "301", description = "Redirect to the annotation")
+    public Response redirectLegacyAnnotation(
+            @Parameter(description = "Former numeric id of the annotation") @PathParam("legacyId") long legacyId) {
+        return redirect(urls.path(ANNOTATIONS, ANNOTATIONS_ANNOTATION).params(LegacyAnnotationIds.toCrowdsourcingAnnotationId(legacyId)).build());
+    }
+
+    /**
+     * Redirects the former URI of a comment with its numeric id to the URI of the migrated comment (see
+     * {@link #redirectLegacyAnnotation(long)}).
+     *
+     * @param legacyId former numeric id of the comment
+     * @return 301 redirect to {@link io.goobi.viewer.api.rest.v1.ApiUrls#ANNOTATIONS_COMMENT}
+     * @should redirect to migrated comment
+     */
+    @GET
+    @jakarta.ws.rs.Path(ANNOTATIONS_COMMENT_LEGACY)
+    @Operation(tags = { "annotations" }, summary = "Former URI of a comment (numeric id)", deprecated = true,
+            description = "Redirects to the URI of the comment, which uses a UUID since version 26.12.")
+    @ApiResponse(responseCode = "301", description = "Redirect to the comment")
+    public Response redirectLegacyComment(@Parameter(description = "Former numeric id of the comment") @PathParam("legacyId") long legacyId) {
+        return redirect(urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(LegacyAnnotationIds.toCommentId(legacyId)).build());
+    }
+
+    /**
+     * @param target target URI without query
+     * @return 301 redirect to the target, keeping the query string of the request (e.g. <code>format=oa</code>)
+     */
+    private Response redirect(String target) {
+        String query = servletRequest != null ? servletRequest.getQueryString() : null;
+        URI location = URI.create(StringUtils.isNotBlank(query) ? target + "?" + query : target);
+        return Response.status(Response.Status.MOVED_PERMANENTLY).location(location).build();
     }
 
     /**
@@ -597,6 +648,7 @@ public class AnnotationResource {
     /**
      * Saves a new annotation to the file store and the search index.
      *
+     * @throws BadRequestException if the record of the annotation is not indexed
      * @throws WebApplicationException (500) if the annotation cannot be saved
      */
     private void save(CrowdsourcingAnnotation pAnno) {
@@ -605,6 +657,8 @@ public class AnnotationResource {
                 logger.warn("Annotation {} saved, but the search index could not be updated. Reindexing has been requested.",
                         pAnno.getAnnotationId());
             }
+        } catch (AnnotationRecordNotIndexedException e) {
+            throw new BadRequestException("Record not found: " + pAnno.getTargetPI());
         } catch (IOException e) {
             logger.error("Error saving annotation: {}", e.getMessage());
             throw new WebApplicationException("Error saving annotation", Response.Status.INTERNAL_SERVER_ERROR);

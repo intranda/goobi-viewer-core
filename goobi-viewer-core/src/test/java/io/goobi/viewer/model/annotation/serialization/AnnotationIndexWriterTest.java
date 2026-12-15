@@ -22,6 +22,7 @@
 package io.goobi.viewer.model.annotation.serialization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -159,5 +160,23 @@ class AnnotationIndexWriterTest {
         writer.delete("PPN1", List.of("a1"));
         verify(index).deleteDocuments(List.of(AnnotationIndexFields.iddoc("PPN1", "a1")));
         assertEquals("ANNOTATION_PPN1_a1", AnnotationIndexFields.iddoc("PPN1", "a1"));
+    }
+
+    /**
+     * @verifies return true if record missing
+     */
+    @Test
+    void isRecordMissing_shouldReturnTrueIfRecordMissing() throws Exception {
+        when(index.getHitCount("+PI:\"PPN1\"")).thenReturn(0L);
+        assertTrue(writer.isRecordMissing("PPN1"));
+    }
+
+    /**
+     * @verifies return false if record exists
+     */
+    @Test
+    void isRecordMissing_shouldReturnFalseIfRecordExists() throws Exception {
+        when(index.getHitCount("+PI:\"PPN1\"")).thenReturn(1L);
+        assertFalse(writer.isRecordMissing("PPN1"));
     }
 }

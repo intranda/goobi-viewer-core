@@ -23,7 +23,6 @@ package io.goobi.viewer.dao.update;
 
 import java.io.IOException;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Clob;
 import java.sql.SQLException;
@@ -36,7 +35,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.StringUtils;
@@ -56,6 +54,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.AnnotationGenerators;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.annotation.LegacyAnnotationIds;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
@@ -77,8 +76,8 @@ public class AnnotationTableExportUpdate implements IModelUpdate {
 
     private static final Logger logger = LogManager.getLogger(AnnotationTableExportUpdate.class);
 
-    static final String TABLE_CROWDSOURCING = "annotations_crowdsourcing";
-    static final String TABLE_COMMENTS = "annotations_comments";
+    static final String TABLE_CROWDSOURCING = LegacyAnnotationIds.TABLE_CROWDSOURCING;
+    static final String TABLE_COMMENTS = LegacyAnnotationIds.TABLE_COMMENTS;
 
     private static final String COLUMNS = "annotation_id, date_created, date_modified, motivation, creator_id, generator_id, body, target, target_pi,"
             + " target_page, access_condition, publication_status";
@@ -282,7 +281,7 @@ public class AnnotationTableExportUpdate implements IModelUpdate {
             logger.warn("Annotation {} ({}) not exported: record {} is not in the index", id, table, pi);
             return;
         }
-        String annotationId = UUID.nameUUIDFromBytes((table + ":" + id).getBytes(StandardCharsets.UTF_8)).toString();
+        String annotationId = LegacyAnnotationIds.toAnnotationId(table, id);
         try {
             if (Files.exists(store.getFile(pi, annotationId))) {
                 // exported by an earlier run which was aborted before the row was deleted

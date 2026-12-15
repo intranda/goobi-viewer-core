@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -51,7 +52,8 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
 /**
  * Saves annotations as WebAnnotation JSON files in the data repository ({@link AnnotationFileStore}) and writes them to the search index
  * ({@link AnnotationIndexWriter}). The file is the primary storage: if the index cannot be updated, a reindexing of the affected pages is
- * requested and {@link #save(PersistentAnnotation...)} returns false. If a published annotation is saved with another status, the whole record is
+ * requested and {@link #save(PersistentAnnotation...)} returns false. Annotations of records that are not indexed are not saved at all. If a
+ * published annotation is saved with another status, the whole record is
  * reindexed (see {@link #save(PersistentAnnotation...)}).
  */
 public class FileAndSolrAnnotationSaver implements AnnotationSaver {
@@ -86,6 +88,7 @@ public class FileAndSolrAnnotationSaver implements AnnotationSaver {
      * still make the record findable. Newly published text needs no reindexing: the search also queries the annotation docs themselves.
      *
      * @throws AnnotationConflictException if any of the annotations was changed in the file store since it was loaded; nothing is saved then
+     * @throws AnnotationRecordNotIndexedException if the record of any of the annotations is not indexed; nothing is saved then
      */
     @Override
     public boolean save(PersistentAnnotation... annotations) throws IOException {
@@ -148,6 +151,16 @@ public class FileAndSolrAnnotationSaver implements AnnotationSaver {
             }
             throw e;
         }
+        // annotations of records that are not indexed are not saved: they could not be found in the index (e.g. when deleting a user)
+        try {
+            checkRecordsIndexed(annotations);
+        } catch (AnnotationRecordNotIndexedException e) {
+            for (PersistentAnnotation annotation : annotations) {
+                annotation.setDateModified(previous.get(annotation)[0]);
+                annotation.setLoadedVersion(previous.get(annotation)[1]);
+            }
+            throw e;
+        }
         for (PersistentAnnotation annotation : annotations) {
             fileStore.write(annotation.getTargetPI(), annotation.getAnnotationId(),
                     converter.getMapper().writeValueAsString(webAnnotations.get(annotation)));
@@ -173,6 +186,29 @@ public class FileAndSolrAnnotationSaver implements AnnotationSaver {
             }
         }
         return indexUpToDate;
+    }
+
+    /**
+     * Checks that the records of all given annotations are indexed. If the index cannot be queried, the annotations are saved anyway: writing them
+     * to the index will fail as well and request reindexing, which indexes them from the files.
+     *
+     * @throws AnnotationRecordNotIndexedException if a record is not indexed
+     */
+    private void checkRecordsIndexed(PersistentAnnotation... annotations) throws AnnotationRecordNotIndexedException {
+        List<String> missing = new ArrayList<>();
+        for (String pi : Arrays.stream(annotations).map(PersistentAnnotation::getTargetPI).distinct().toList()) {
+            try {
+                if (indexWriter.isRecordMissing(pi)) {
+                    missing.add(pi);
+                }
+            } catch (PresentationException | IndexUnreachableException e) {
+                logger.warn("Cannot check whether record {} is indexed, saving annotations anyway: {}", pi, e.toString());
+            }
+        }
+        if (!missing.isEmpty()) {
+            logger.error("Annotations not saved, the records are not indexed: {}", missing);
+            throw new AnnotationRecordNotIndexedException("Records are not indexed: " + missing);
+        }
     }
 
     /**

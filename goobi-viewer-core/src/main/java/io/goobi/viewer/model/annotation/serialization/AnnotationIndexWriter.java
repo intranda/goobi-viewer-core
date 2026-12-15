@@ -121,6 +121,21 @@ public class AnnotationIndexWriter {
     }
 
     /**
+     * Checks whether the given record is missing from the search index. Phrased as "missing" so that an unreachable index can be told apart:
+     * it throws instead of returning a value.
+     *
+     * @param pi record identifier
+     * @return true if no record with the given identifier is indexed; false otherwise
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @should return true if record missing
+     * @should return false if record exists
+     */
+    public boolean isRecordMissing(String pi) throws PresentationException, IndexUnreachableException {
+        return getIndex().getHitCount("+" + SolrConstants.PI + ":\"" + pi + "\"") == 0;
+    }
+
+    /**
      * Builds the ANNOTATION documents for the given annotations and writes them in one batch. Annotations of records that are not indexed are
      * skipped.
      *
@@ -143,7 +158,8 @@ public class AnnotationIndexWriter {
                 contexts.put(order, context);
             }
             if (context.isEmpty()) {
-                logger.warn("Record '{}' is not indexed, skipping annotation {}", pi, annotation.getId());
+                // FileAndSolrAnnotationSaver checks this before writing the file, so this only happens if the record was removed in between
+                logger.error("Record '{}' is not indexed, annotation {} is not written to the index", pi, annotation.getId());
                 continue;
             }
             SolrInputDocument doc = new SolrInputDocument();

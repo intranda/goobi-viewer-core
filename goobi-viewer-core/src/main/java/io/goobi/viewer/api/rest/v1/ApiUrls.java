@@ -232,6 +232,10 @@ public class ApiUrls extends AbstractApiUrlManager {
     public static final String ANNOTATIONS_PAGE = "/pages/{pageNo}";
     public static final String ANNOTATIONS_ANNOTATION = "/annotation/{id}";
     public static final String ANNOTATIONS_COMMENT = "/comment/{id}";
+    /** Former URI of a crowdsourcing annotation with its numeric id (before 26.12); redirects to {@link #ANNOTATIONS_ANNOTATION}. */
+    public static final String ANNOTATIONS_ANNOTATION_LEGACY = "/annotation_{legacyId: [0-9]{1,18}}";
+    /** Former URI of a comment with its numeric id (before 26.12); redirects to {@link #ANNOTATIONS_COMMENT}. */
+    public static final String ANNOTATIONS_COMMENT_LEGACY = "/comment_{legacyId: [0-9]{1,18}}";
     public static final String ANNOTATIONS_PLAINTEXT = "/plaintext_{pi}_{pageNo}";
     public static final String ANNOTATIONS_ALTO = "/alto_{pi}_{pageNo}_{elementId}";
     public static final String ANNOTATIONS_METADATA = "/metadata_{pi}_{divId}_{field}";

@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,8 +34,10 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -222,7 +225,7 @@ class FileAndSolrAnnotationSaverTest extends AbstractTest {
         saver = new FileAndSolrAnnotationSaver(new AnnotationFileStore(pi -> notAFolder.resolve(pi)), writer, converter, trigger);
 
         assertThrows(IOException.class, () -> saver.save(comment("Hallo")));
-        verifyNoInteractions(writer);
+        verify(writer, never()).write(any(), any());
         verifyNoInteractions(trigger);
     }
 
@@ -298,5 +301,35 @@ class FileAndSolrAnnotationSaverTest extends AbstractTest {
         assertTrue(saver.save(comment, fresh));
 
         verifyNoInteractions(trigger);
+    }
+
+    /**
+     * @verifies not save annotations of unindexed record
+     */
+    @Test
+    void save_shouldNotSaveAnnotationsOfUnindexedRecord() throws Exception {
+        when(writer.isRecordMissing("PPN1")).thenReturn(true);
+        Comment comment = comment("Hallo");
+
+        assertThrows(AnnotationRecordNotIndexedException.class, () -> saver.save(comment));
+        // version stamp is untouched, so a retry after the record has been indexed is no conflict
+        assertNull(comment.getLoadedVersion());
+
+        assertFalse(Files.exists(tmp.resolve("annotations").resolve("PPN1")));
+        verify(writer, never()).write(any(), any());
+        verifyNoInteractions(trigger);
+    }
+
+    /**
+     * @verifies save annotations if the record check fails
+     */
+    @Test
+    void save_shouldSaveAnnotationsIfTheRecordCheckFails() throws Exception {
+        when(writer.isRecordMissing("PPN1")).thenThrow(new IndexUnreachableException("down"));
+        Comment comment = comment("Hallo");
+
+        assertTrue(saver.save(comment));
+
+        assertTrue(Files.isRegularFile(tmp.resolve("annotations").resolve("PPN1").resolve(comment.getAnnotationId() + ".json")));
     }
 }
