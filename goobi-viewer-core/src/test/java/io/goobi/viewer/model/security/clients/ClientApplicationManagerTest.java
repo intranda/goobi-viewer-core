@@ -36,8 +36,8 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.goobi.viewer.dao.IDAO;
-import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
+import io.goobi.viewer.solr.access.AccessFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -311,14 +311,14 @@ class ClientApplicationManagerTest {
     void registerClientInSession_shouldDropCachedAccessConditionsWhenTheClientOfTheSessionChanges() throws Exception {
         ClientApplicationManager manager = new ClientApplicationManager(Mockito.mock(IDAO.class));
         HttpSession session = new MockHttpServletRequest().getSession(true);
-        session.setAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX, "cached");
+        session.setAttribute(AccessFilter.SESSION_ATTRIBUTE, "cached");
 
         manager.registerClientInSession(new ClientApplication("544e5273574c37fc"), session);
-        assertNull(session.getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX));
+        assertNull(session.getAttribute(AccessFilter.SESSION_ATTRIBUTE));
 
         // The same client on the next request keeps the conditions cached for it
-        session.setAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX, "cached");
+        session.setAttribute(AccessFilter.SESSION_ATTRIBUTE, "cached");
         manager.registerClientInSession(new ClientApplication("544e5273574c37fc"), session);
-        assertEquals("cached", session.getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX));
+        assertEquals("cached", session.getAttribute(AccessFilter.SESSION_ATTRIBUTE));
     }
 }
