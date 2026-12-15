@@ -47,6 +47,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.servlets.utils.ServletUtils;
+import io.goobi.viewer.solr.access.AccessFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -77,7 +78,7 @@ public class LoginFilter implements Filter {
         // Create new personal filter query suffix
 
         if (httpRequest.getSession(false) != null
-                && httpRequest.getSession(false).getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX) == null) {
+                && httpRequest.getSession(false).getAttribute(AccessFilter.SESSION_ATTRIBUTE) == null) {
             try {
                 SearchHelper.updateFilterQuerySuffix(httpRequest, IPrivilegeHolder.PRIV_LIST);
             } catch (IndexUnreachableException e) {

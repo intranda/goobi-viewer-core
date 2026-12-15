@@ -2855,14 +2855,19 @@ public class ActiveDocumentBean implements Serializable {
     }
 
     /**
-     * resets the access rights for user comments, pdf download and record images stored in {@link io.goobi.viewer.model.viewer.ViewManager}. After
-     * reset, the access rights will be evaluated again on being called
+     * resets the access rights for user comments, pdf download and record images stored in {@link io.goobi.viewer.model.viewer.ViewManager}, and the
+     * data that depends on what the request may list. After reset, they will be evaluated again on being called
      */
     public void resetAccess() {
         if (getViewManager() != null) {
             getViewManager().resetAccessPermissionPdf();
             getViewManager().resetAllowUserComments();
             getViewManager().resetRecordViewImagesAccess();
+            try {
+                getViewManager().resetListingDependentData();
+            } catch (IndexUnreachableException e) {
+                logger.error("Anchor could not be reloaded after an access change: {}", e.getMessage());
+            }
         }
     }
 

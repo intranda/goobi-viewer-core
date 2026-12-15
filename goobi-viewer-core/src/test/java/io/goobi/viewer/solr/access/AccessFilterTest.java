@@ -268,6 +268,6 @@ class AccessFilterTest extends AbstractTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, String> cache(HttpSession session) {
-        return (Map<String, String>) session.getAttribute(SearchHelper.PARAM_NAME_FILTER_QUERY_SUFFIX);
+        return (Map<String, String>) session.getAttribute(AccessFilter.SESSION_ATTRIBUTE);
     }
 }
