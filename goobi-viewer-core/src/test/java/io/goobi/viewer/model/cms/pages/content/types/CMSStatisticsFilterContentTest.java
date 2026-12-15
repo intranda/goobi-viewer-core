@@ -125,15 +125,13 @@ class CMSStatisticsFilterContentTest {
             content.setFilterQuery("UNKNOWNFIELD:a");
 
             SolrSearchIndex unreachable = Mockito.mock(SolrSearchIndex.class);
-            Mockito.when(unreachable.getAllFieldNames()).thenThrow(new IndexUnreachableException("unreachable"));
-            Mockito.when(unreachable.getAllBooleanFieldNames()).thenThrow(new IndexUnreachableException("unreachable"));
+            Mockito.when(unreachable.getAllIndexFieldNames()).thenThrow(new IndexUnreachableException("unreachable"));
             DataManager.getInstance().injectSearchIndex(unreachable);
             assertFalse(content.isFilterAccepted());
             assertFalse(CMSStatisticsFilterContent.isReported(4711L));
 
             SolrSearchIndex reachable = Mockito.mock(SolrSearchIndex.class);
-            Mockito.when(reachable.getAllFieldNames()).thenReturn(List.of("DC"));
-            Mockito.when(reachable.getAllBooleanFieldNames()).thenReturn(List.of());
+            Mockito.when(reachable.getAllIndexFieldNames()).thenReturn(List.of("DC"));
             DataManager.getInstance().injectSearchIndex(reachable);
             assertFalse(content.isFilterAccepted());
             assertTrue(CMSStatisticsFilterContent.isReported(4711L));

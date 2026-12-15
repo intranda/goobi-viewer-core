@@ -997,6 +997,31 @@ public final class IndexAccess {
     }
 
     /**
+     * Returns the names of all fields in the index, whatever their type. Only on unrestricted instances.
+     *
+     * @return field names
+     * @throws IndexUnreachableException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public List<String> getAllIndexFieldNames() throws IndexUnreachableException {
+        return unrestrictedIndex().getAllIndexFieldNames();
+    }
+
+    /**
+     * Reloads the field lists of the index schema. Only on unrestricted instances.
+     *
+     * @throws IndexUnreachableException if the field lists cannot be loaded
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void reloadFieldNames() throws IndexUnreachableException {
+        try {
+            unrestrictedIndex().loadSolrFields();
+        } catch (SolrServerException | IOException e) {
+            throw new IndexUnreachableException("Failed to load SOLR field names: " + e.toString());
+        }
+    }
+
+    /**
      * Returns all sort field names of the index schema. Only on unrestricted instances.
      *
      * @return field names

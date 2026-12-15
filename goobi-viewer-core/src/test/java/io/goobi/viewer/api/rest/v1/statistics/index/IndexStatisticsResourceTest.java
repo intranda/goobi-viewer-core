@@ -68,7 +68,7 @@ class IndexStatisticsResourceTest extends AbstractTest {
         super.setUp();
         previousIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
-        when(searchIndex.getAllFieldNames()).thenReturn(List.of("DC", "PI"));
+        when(searchIndex.getAllIndexFieldNames()).thenReturn(List.of("DC", "PI"));
         DataManager.getInstance().injectSearchIndex(searchIndex);
     }
 

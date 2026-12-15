@@ -51,6 +51,12 @@ public final class QueryInput {
 
     private static final Pattern LANGUAGE_FIELD = Pattern.compile("^([A-Za-z0-9_]+_LANG_)[A-Za-z]{2}$");
 
+    /** Minimum time between two reloads of the field list caused by unknown fields. */
+    static final long FIELD_RELOAD_INTERVAL_MILLIS = 60_000L;
+
+    /** Time of the last reload caused by an unknown field; volatile instead of a lock, so that no request waits on the index request. */
+    private static volatile long lastFieldReload = Long.MIN_VALUE / 2;
+
     private QueryInput() {
     }
 
@@ -239,13 +245,18 @@ public final class QueryInput {
     }
 
     /**
-     * Checks whether the given name is a field of the index.
+     * Checks whether the given name is a field of the index, of any type, or another language variant of such a field.
      *
-     * <p>A language variant {@code <FIELD>_LANG_XX} counts as known if any language variant of that field is in the index.
+     * <p>A language variant {@code <FIELD>_LANG_XX} counts as known if any language variant of that field is in the index. On a miss the field
+     * list is reloaded once and checked again, so that a field added by indexing after the list was cached is found. Reloads happen at most once
+     * per {@link #FIELD_RELOAD_INTERVAL_MILLIS}, so that requests with unknown fields cannot make every request reload the schema.
      *
      * @param field field name to check
      * @return true if the index has this field; false otherwise or if the field list cannot be read
      * @should accept index fields and their language variants
+     * @should accept fields of any type
+     * @should reload the field list once on a miss
+     * @should not reload the field list again within the interval
      */
     public static boolean isKnownField(String field) {
         if (field == null || field.isBlank()) {
@@ -253,18 +264,37 @@ public final class QueryInput {
         }
         IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA);
         try {
-            List<String> fields = index.getAllFieldNames();
-            if (fields != null && fields.contains(field)) {
+            if (isIn(index.getAllIndexFieldNames(), field)) {
                 return true;
             }
-            List<String> booleanFields = index.getAllBooleanFieldNames();
-            if (booleanFields != null && booleanFields.contains(field)) {
-                return true;
+            long now = System.currentTimeMillis();
+            if (now - lastFieldReload < FIELD_RELOAD_INTERVAL_MILLIS) {
+                return false;
             }
-            Matcher m = LANGUAGE_FIELD.matcher(field);
-            return m.matches() && fields != null && fields.stream().anyMatch(f -> f.startsWith(m.group(1)));
+            // Concurrent misses may each reload once; the guard only keeps reloads rare, it does not serialize the index request
+            lastFieldReload = now;
+            index.reloadFieldNames();
+            return isIn(index.getAllIndexFieldNames(), field);
         } catch (IndexUnreachableException e) {
             return false;
         }
+    }
+
+    private static boolean isIn(List<String> fields, String field) {
+        if (fields == null) {
+            return false;
+        }
+        if (fields.contains(field)) {
+            return true;
+        }
+        Matcher m = LANGUAGE_FIELD.matcher(field);
+        return m.matches() && fields.stream().anyMatch(f -> f.startsWith(m.group(1)));
+    }
+
+    /**
+     * Allows the next miss to reload the field list; for tests.
+     */
+    static void resetFieldReload() {
+        lastFieldReload = Long.MIN_VALUE / 2;
     }
 }

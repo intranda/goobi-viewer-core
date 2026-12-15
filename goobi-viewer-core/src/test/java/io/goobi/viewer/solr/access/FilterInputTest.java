@@ -48,8 +48,8 @@ class FilterInputTest extends AbstractTest {
         super.setUp();
         previousIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
-        Mockito.when(searchIndex.getAllFieldNames()).thenReturn(List.of("PI", "DC", "DOCSTRCT", "MD_TITLE"));
-        Mockito.when(searchIndex.getAllBooleanFieldNames()).thenReturn(List.of("ISWORK"));
+        Mockito.when(searchIndex.getAllIndexFieldNames()).thenReturn(List.of("PI", "DC", "DOCSTRCT", "MD_TITLE", "ISWORK"));
+        QueryInput.resetFieldReload();
         DataManager.getInstance().injectSearchIndex(searchIndex);
     }
 
