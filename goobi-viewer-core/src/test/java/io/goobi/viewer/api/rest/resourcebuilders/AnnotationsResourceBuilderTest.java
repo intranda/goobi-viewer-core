@@ -22,6 +22,10 @@
 package io.goobi.viewer.api.rest.resourcebuilders;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -154,10 +158,10 @@ class AnnotationsResourceBuilderTest extends AbstractTest {
         when(lister.publishedOnly()).thenReturn(published);
         CrowdsourcingAnnotation pub = init(new CrowdsourcingAnnotation(), "a1", PublicationStatus.PUBLISHED);
         CrowdsourcingAnnotation review = init(new CrowdsourcingAnnotation(), "a2", PublicationStatus.REVIEW);
-        when(lister.getAnnotations(anyInt(), anyInt(), anyString(), anyBoolean(), any(), any())).thenReturn(List.of(pub, review));
-        when(lister.getAllAnnotations()).thenReturn(List.of(pub, review));
-        when(published.getAnnotations(anyInt(), anyInt(), anyString(), anyBoolean(), any(), any())).thenReturn(List.of(pub));
-        when(published.getAllAnnotations()).thenReturn(List.of(pub));
+        when(lister.getFilteredAnnotations(anyInt(), anyInt(), anyString(), anyBoolean(), any())).thenReturn(List.of(pub, review));
+        when(lister.getFilteredAnnotationCount(any())).thenReturn(2L);
+        when(published.getFilteredAnnotations(anyInt(), anyInt(), anyString(), anyBoolean(), any())).thenReturn(List.of(pub));
+        when(published.getFilteredAnnotationCount(any())).thenReturn(1L);
 
         AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, null);
         builder.setCampaignAnnotationLister(lister);
@@ -165,6 +169,47 @@ class AnnotationsResourceBuilderTest extends AbstractTest {
         assertEquals(List.of(urls.path(ApiUrls.ANNOTATIONS, ApiUrls.ANNOTATIONS_ANNOTATION).params("a1").build()),
                 ids(builder.getWebAnnotationPage(1).getItems()));
         assertEquals(1L, builder.getWebAnnotationCollection().getTotalItems());
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationPage(Integer)
+     * @verifies page in solr with the access filter of the request
+     */
+    @Test
+    void getWebAnnotationPage_shouldPageInSolrWithTheAccessFilterOfTheRequest() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        when(published.getFilteredAnnotations(anyInt(), anyInt(), anyString(), anyBoolean(), any())).thenReturn(List.of());
+        when(published.getFilteredAnnotationCount(any())).thenReturn(250L);
+
+        AnnotationsResourceBuilder builder = new AnnotationsResourceBuilder(urls, null);
+        builder.setCampaignAnnotationLister(lister);
+
+        AnnotationPage page = builder.getWebAnnotationPage(2);
+        verify(published).getFilteredAnnotations(100, 100, "annotationId", false, "+ACCESSCONDITION:\"OPENACCESS\"");
+        // the total number is known, so the page links to the next one
+        assertNotNull(page.getNext());
+    }
+
+    /**
+     * @see AnnotationsResourceBuilder#getWebAnnotationCollection()
+     * @verifies count only annotations the request may view
+     */
+    @Test
+    void getWebAnnotationCollection_shouldCountOnlyAnnotationsTheRequestMayView() throws Exception {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister = listerMock();
+        SolrAnnotationLister<CrowdsourcingAnnotation> published = listerMock();
+        when(lister.publishedOnly()).thenReturn(published);
+        when(published.getFilteredAnnotationCount(any())).thenReturn(7L);
+
+        // superusers may view everything: no filter
+        AnnotationsResourceBuilder superuser = new AnnotationsResourceBuilder(urls, superuserRequest());
+        superuser.setCampaignAnnotationLister(lister);
+        assertEquals(7L, superuser.getWebAnnotationCollection().getTotalItems());
+        verify(published).getFilteredAnnotationCount("");
+        // without a request only open access
+        assertEquals("+ACCESSCONDITION:\"OPENACCESS\"", new AnnotationsResourceBuilder(urls, null).getAccessFilterQuery());
     }
 
     /**

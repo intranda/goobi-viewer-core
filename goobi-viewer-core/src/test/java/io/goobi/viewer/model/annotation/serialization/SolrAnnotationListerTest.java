@@ -494,6 +494,26 @@ class SolrAnnotationListerTest extends AbstractTest {
     }
 
     /**
+     * @verifies skip documents the resource deserializers cannot read
+     */
+    @Test
+    void shouldSkipDocumentsTheResourceDeserializersCannotRead() throws Exception {
+        // textual body without value and an id without path segment: errors of the deserializers and of the id parsing
+        SolrDocument noValue = new SolrDocument();
+        noValue.setField(AnnotationIndexFields.ANNOTATION_JSON,
+                "{\"id\":\"https://example.org/a/x1\",\"type\":\"Annotation\",\"body\":{\"type\":\"TextualBody\"}}");
+        noValue.setField(AnnotationIndexFields.PI_TOPSTRUCT, "PPN1");
+        results.add(noValue);
+        SolrDocument noPath = new SolrDocument();
+        noPath.setField(AnnotationIndexFields.ANNOTATION_JSON, "{\"id\":\"urn:x\",\"type\":\"Annotation\"}");
+        noPath.setField(AnnotationIndexFields.PI_TOPSTRUCT, "PPN1");
+        results.add(noPath);
+        results.add(commentDoc("ok"));
+
+        assertEquals(1, comments.getAnnotationsForWork("PPN1").size());
+    }
+
+    /**
      * @verifies query annotation id
      */
     @Test
@@ -648,5 +668,31 @@ class SolrAnnotationListerTest extends AbstractTest {
                 + " ANNOTATION_GENERATOR:\"https://goobi.io/ns/annotation/generator/deleted-campaign-question\")",
                 SolrAnnotationLister.userContributionsQuery());
         assertEquals(SolrAnnotationLister.userContributionsQuery(), SolrAnnotationLister.userContributions().getBaseQuery());
+    }
+
+    /**
+     * @see SolrAnnotationLister#getFilteredAnnotations(int, int, String, boolean, String)
+     * @verifies apply filter query
+     */
+    @Test
+    void getFilteredAnnotations_shouldApplyFilterQuery() throws Exception {
+        campaignAnnotations.getFilteredAnnotations(200, 100, "annotationId", false, " +(ACCESSCONDITION:\"OPENACCESS\")");
+        assertEquals(List.of("+(ACCESSCONDITION:\"OPENACCESS\")"), capturedFilterQueries());
+        verify(index).search(anyString(), eq(200), eq(100), any(), any(), anyList(), any(), any());
+    }
+
+    /**
+     * @see SolrAnnotationLister#getFilteredAnnotationCount(String)
+     * @verifies apply filter query
+     */
+    @Test
+    void getFilteredAnnotationCount_shouldApplyFilterQuery() throws Exception {
+        campaignAnnotations.getFilteredAnnotationCount("+ACCESSCONDITION:\"OPENACCESS\"");
+        assertEquals(List.of("+ACCESSCONDITION:\"OPENACCESS\""), capturedFilterQueries());
+
+        // blank: no filter query (e.g. superuser)
+        org.mockito.Mockito.clearInvocations(index);
+        campaignAnnotations.getFilteredAnnotationCount("");
+        assertEquals(null, capturedFilterQueries());
     }
 }

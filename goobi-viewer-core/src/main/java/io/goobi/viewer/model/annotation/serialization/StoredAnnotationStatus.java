@@ -62,7 +62,8 @@ final class StoredAnnotationStatus {
         try {
             JsonNode status = MAPPER.readTree(json).get("status");
             return isPublished(status != null && status.isTextual() ? status.asText() : null);
-        } catch (JsonProcessingException | RuntimeException e) {
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            // IllegalArgumentException: json is null
             return true;
         }
     }

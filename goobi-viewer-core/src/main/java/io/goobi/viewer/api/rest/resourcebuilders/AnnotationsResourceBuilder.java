@@ -27,6 +27,9 @@ import java.net.URI;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import de.intranda.api.annotation.IAnnotation;
 import de.intranda.api.annotation.IAnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationCollection;
@@ -35,23 +38,35 @@ import de.intranda.api.annotation.wa.collection.AnnotationPage;
 import de.intranda.api.iiif.presentation.v2.AnnotationList;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
+
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.annotation.AnnotationAccess;
 import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
+import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.iiif.presentation.v3.builder.InternalAnnotationPage;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.clients.ClientApplicationManager;
+import io.goobi.viewer.model.security.user.User;
+import io.goobi.viewer.solr.SolrConstants;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * @author Florian Alpers
  */
 public class AnnotationsResourceBuilder {
+
+    private static final Logger logger = LogManager.getLogger(AnnotationsResourceBuilder.class);
 
     private final AbstractApiUrlManager urls;
     private final HttpServletRequest request;
@@ -63,6 +78,7 @@ public class AnnotationsResourceBuilder {
     private SolrAnnotationLister<Comment> commentLister = SolrAnnotationLister.comments().publishedOnly();
 
     private static final int MAX_ANNOTATIONS_PER_PAGE = 100;
+    private static final String OPEN_ACCESS_FILTER_QUERY = "+" + SolrConstants.ACCESSCONDITION + ":\"" + SolrConstants.OPEN_ACCESS_VALUE + "\"";
 
     /**
      * Default constructor.
@@ -80,8 +96,14 @@ public class AnnotationsResourceBuilder {
         converter = new AnnotationConverter(urls);
     }
 
+    /**
+     * @return collection over all published annotations the request may view; only the number is determined (by Solr)
+     * @throws PresentationException
+     * @throws IndexUnreachableException
+     * @should count only annotations the request may view
+     */
     public AnnotationCollection getWebAnnotationCollection() throws PresentationException, IndexUnreachableException {
-        long count = annotations().getAllAnnotations().stream().filter(anno -> isAccessible(anno, request)).count();
+        long count = annotations().getFilteredAnnotationCount(getAccessFilterQuery());
         URI uri = URI.create(urls.path(ANNOTATIONS).build());
         AnnotationCollectionBuilder builder = new AnnotationCollectionBuilder(uri, count);
         return builder.setItemsPerPage(MAX_ANNOTATIONS_PER_PAGE).buildCollection();
@@ -93,32 +115,54 @@ public class AnnotationsResourceBuilder {
      * @return {@link AnnotationPage}
      * @throws IllegalRequestException
      * @throws DAOException
+     * @should only return published annotations
+     * @should page in solr with the access filter of the request
      */
     public AnnotationPage getWebAnnotationPage(Integer page) throws IllegalRequestException, DAOException {
         if (page == null || page < 1) {
             throw new IllegalRequestException("Page number must be at least 1");
         }
-        // Use long arithmetic to prevent integer overflow when page is large (e.g. Integer.MAX_VALUE).
-        // Stream.skip() accepts long, so this is safe.
         long first = (long) (page - 1) * MAX_ANNOTATIONS_PER_PAGE;
-        String sortField = "annotationId";
-
+        if (first > Integer.MAX_VALUE) {
+            throw new IllegalRequestException("Page number too large: " + page);
+        }
+        String accessFilterQuery = getAccessFilterQuery();
         List<IAnnotation> annotations = annotations()
-                .getAnnotations(0, SolrSearchIndex.MAX_HITS, sortField, false, null, null)
+                .getFilteredAnnotations((int) first, MAX_ANNOTATIONS_PER_PAGE, "annotationId", false, accessFilterQuery)
                 .stream()
-                .filter(anno -> isAccessible(anno, request))
-                .skip(first)
-                .limit(MAX_ANNOTATIONS_PER_PAGE)
                 .map(converter::getAsWebAnnotation)
                 .collect(Collectors.toList());
 
         URI uri = URI.create(urls.path(ANNOTATIONS).build());
-        AnnotationCollectionBuilder builder = new AnnotationCollectionBuilder(uri, annotations.size());
+        // total number of the collection, so that the page links to the next one
+        AnnotationCollectionBuilder builder = new AnnotationCollectionBuilder(uri, annotations().getFilteredAnnotationCount(accessFilterQuery));
         return builder.setItemsPerPage(MAX_ANNOTATIONS_PER_PAGE).buildPage(annotations, page);
     }
 
-    private static boolean isAccessible(CrowdsourcingAnnotation anno, HttpServletRequest request) {
-        return AnnotationAccess.isAccessible(anno, request);
+    /**
+     * Builds the Solr filter query for the annotations the request may view (privilege {@link IPrivilegeHolder#PRIV_VIEW_UGC} for the access
+     * condition of the annotation document, which is the access condition of the annotation or, if it has none, of its page or record). This
+     * corresponds to {@link AnnotationAccess#isAccessible(PersistentAnnotation, HttpServletRequest)}, but is evaluated by Solr.
+     *
+     * @return filter query; blank if the request may view all annotations
+     */
+    String getAccessFilterQuery() {
+        // without a request only open access annotations are delivered (see constructor)
+        if (request == null) {
+            return OPEN_ACCESS_FILTER_QUERY;
+        }
+        try {
+            User user = AccessConditionUtils.retrieveUserFromContext(request.getSession(false));
+            if (user != null && user.isSuperuser()) {
+                // no restrictions (as in SearchHelper.getPersonalFilterQuerySuffix), without loading the license types
+                return "";
+            }
+            return SearchHelper.getPersonalFilterQuerySuffix(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(), user,
+                    NetTools.getIpAddress(request), ClientApplicationManager.getClientFromRequest(request), IPrivilegeHolder.PRIV_VIEW_UGC);
+        } catch (IndexUnreachableException | PresentationException | DAOException e) {
+            logger.warn("Cannot determine which annotations the request may view, delivering open access annotations only: {}", e.toString());
+            return OPEN_ACCESS_FILTER_QUERY;
+        }
     }
 
     /**

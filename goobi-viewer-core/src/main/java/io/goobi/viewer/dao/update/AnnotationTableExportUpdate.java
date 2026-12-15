@@ -121,7 +121,7 @@ public class AnnotationTableExportUpdate implements IModelUpdate {
 
     /**
      * @param repositoryLookup maps a record identifier to its {@code DATAREPOSITORY} value (possibly empty), or to {@link Optional#empty()} if
-     *            the record is not in the index; throws a {@link RuntimeException} if the index is not available
+     *            the record is not in the index; throws an {@link IllegalStateException} if the index is not available
      * @param fileStore store to write the annotation files to
      * @param converter converter from legacy rows to WebAnnotations
      */
@@ -188,7 +188,8 @@ public class AnnotationTableExportUpdate implements IModelUpdate {
         Function<String, Optional<String>> lookup = pi -> {
             try {
                 return repositories.computeIfAbsent(pi, repositoryLookup);
-            } catch (RuntimeException e) {
+            } catch (IllegalStateException e) {
+                // findDataRepository wraps the checked exceptions of the index in IllegalStateException
                 throw new IndexLookupException("Cannot look up data repository of " + pi + ": " + e.getMessage(), e);
             }
         };

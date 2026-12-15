@@ -58,6 +58,8 @@ import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+
 import de.intranda.api.annotation.wa.WebAnnotation;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
@@ -336,6 +338,36 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
      */
     public long getAnnotationCount(Map<String, String> filters, Long creatorId, Set<String> targetPIs) {
         return filterClauses(filters, creatorId).map(clauses -> count(query(clauses), targetPIsFilterQueries(targetPIs))).orElse(0L);
+    }
+
+    /**
+     * Lists annotations restricted by an additional filter query, e.g. the access filter of a request. Paging is done by Solr.
+     *
+     * @param first index of the first annotation to return
+     * @param rows maximum number of annotations to return
+     * @param sortField field to sort by
+     * @param descending true to sort descending
+     * @param filterQuery additional Solr filter query; blank for none
+     * @return the matching annotations
+     * @should apply filter query
+     */
+    public List<T> getFilteredAnnotations(int first, int rows, String sortField, boolean descending, String filterQuery) {
+        return list(query(List.of()), filterQueries(filterQuery), first, rows, sortField, descending);
+    }
+
+    /**
+     * Counts annotations restricted by an additional filter query, see {@link #getFilteredAnnotations(int, int, String, boolean, String)}.
+     *
+     * @param filterQuery additional Solr filter query; blank for none
+     * @return the number of matching annotations
+     * @should apply filter query
+     */
+    public long getFilteredAnnotationCount(String filterQuery) {
+        return count(query(List.of()), filterQueries(filterQuery));
+    }
+
+    private static List<String> filterQueries(String filterQuery) {
+        return StringUtils.isBlank(filterQuery) ? null : List.of(filterQuery.trim());
     }
 
     public List<Integer> getPagesWithAnnotations(String pi) {
@@ -704,8 +736,9 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
             }
             logger.warn("Annotation {} of {} is a {}, expected {}. Skipping it.", annotation.getAnnotationId(), pi,
                     annotation.getClass().getSimpleName(), type.getSimpleName());
-        } catch (Exception e) {
-            // a broken index document must not break the listing
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            // a broken index document must not break the listing (errors of the resource deserializers are wrapped by Jackson; an id without
+            // path segment throws IllegalArgumentException)
             logger.warn("Cannot read annotation document of {}: {}", pi, e.toString());
         }
         return Optional.empty();
