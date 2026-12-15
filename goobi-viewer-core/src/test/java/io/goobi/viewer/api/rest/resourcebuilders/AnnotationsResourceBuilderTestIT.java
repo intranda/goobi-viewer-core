@@ -60,7 +60,7 @@ import jakarta.servlet.http.HttpSession;
  * Tests for {@link AnnotationsResourceBuilder}. The listers are mocked: the base lister answers with unpublished annotations, only the lister
  * obtained via {@link SolrAnnotationLister#publishedOnly()} answers with published ones.
  */
-class AnnotationsResourceBuilderTest extends AbstractDatabaseEnabledTest {
+class AnnotationsResourceBuilderTestIT extends AbstractDatabaseEnabledTest {
 
     private static final String PI = "PI_1";
     private static final URI COLLECTION_URI = URI.create("https://example.com/collection/");

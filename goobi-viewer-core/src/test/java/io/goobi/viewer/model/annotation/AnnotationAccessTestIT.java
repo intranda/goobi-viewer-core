@@ -42,7 +42,7 @@ import jakarta.servlet.http.HttpSession;
  * Tests for {@link AnnotationAccess}. The access condition {@value #RESTRICTED} has no license type in the test database, so only superusers may view
  * annotations carrying it.
  */
-class AnnotationAccessTest extends AbstractDatabaseEnabledTest {
+class AnnotationAccessTestIT extends AbstractDatabaseEnabledTest {
 
     private static final String RESTRICTED = "restricted_by_page";
 

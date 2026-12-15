@@ -46,7 +46,7 @@ import jakarta.servlet.http.HttpSession;
 /**
  * Tests for {@link OpenAnnotationBuilder}. The lister is mocked.
  */
-class OpenAnnotationBuilderTest extends AbstractDatabaseEnabledTest {
+class OpenAnnotationBuilderTestIT extends AbstractDatabaseEnabledTest {
 
     private static final String PI = "PI_1";
     private static final URI URI_COLLECTION = URI.create("https://example.com/annotations/");

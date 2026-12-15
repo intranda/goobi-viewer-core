@@ -46,7 +46,7 @@ import jakarta.servlet.http.HttpSession;
 /**
  * Tests for {@link WebAnnotationBuilder}. The lister is mocked.
  */
-class WebAnnotationBuilderTest extends AbstractDatabaseEnabledTest {
+class WebAnnotationBuilderTestIT extends AbstractDatabaseEnabledTest {
 
     private static final String PI = "PI_1";
     private static final URI URI_COLLECTION = URI.create("https://example.com/annotations/");
