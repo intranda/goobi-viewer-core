@@ -31,7 +31,6 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
-import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 
@@ -59,14 +58,8 @@ public final class SortInput {
     /** Sort parameter value the index access sends: comma-separated {@code <field> <asc|desc>} clauses. */
     private static final Pattern SORT_PARAM = Pattern.compile("[A-Za-z0-9_]+ (?:asc|desc)(?: *, *[A-Za-z0-9_]+ (?:asc|desc))*");
 
-    /** Minimum time between two reloads of the field list caused by unknown sort fields. */
-    static final long FIELD_RELOAD_INTERVAL_MILLIS = 60_000L;
-
     private static final String ASC = "asc";
     private static final String DESC = "desc";
-
-    /** Time of the last reload caused by an unknown sort field; volatile instead of a lock, so that no request waits on the index request. */
-    private static volatile long lastFieldReload = Long.MIN_VALUE / 2;
 
     private SortInput() {
     }
@@ -225,59 +218,10 @@ public final class SortInput {
             throw new RejectedQueryException();
         }
         if (SolrConstants.SORT_RELEVANCE.equals(field) || SolrConstants.SORT_RANDOM.equals(field) || RANDOM_FIELD.matcher(field).matches()
-                || isIndexField(field)) {
+                || QueryInput.isKnownField(field)) {
             return field;
         }
         throw new RejectedQueryException();
-    }
-
-    /**
-     * Checks whether the index has a field with the given name, of any type, or another language variant of it.
-     *
-     * <p>On a miss the field list is reloaded once and checked again, so that a field added by indexing after the list was cached is found.
-     * Reloads happen at most once per {@link #FIELD_RELOAD_INTERVAL_MILLIS}, so that requests with unknown fields cannot make every request
-     * reload the schema.
-     *
-     * @param field plain field name
-     * @return true if the index has the field
-     * @should reload the field list once on a miss
-     * @should not reload the field list again within the interval
-     */
-    static boolean isIndexField(String field) {
-        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA);
-        try {
-            if (isIn(index.getAllIndexFieldNames(), field)) {
-                return true;
-            }
-            long now = System.currentTimeMillis();
-            if (now - lastFieldReload < FIELD_RELOAD_INTERVAL_MILLIS) {
-                return false;
-            }
-            // Concurrent misses may each reload once; the guard only keeps reloads rare, it does not serialize the index request
-            lastFieldReload = now;
-            index.reloadFieldNames();
-            return isIn(index.getAllIndexFieldNames(), field);
-        } catch (IndexUnreachableException e) {
-            return false;
-        }
-    }
-
-    private static boolean isIn(List<String> fields, String field) {
-        if (fields == null) {
-            return false;
-        }
-        if (fields.contains(field)) {
-            return true;
-        }
-        Matcher m = QueryInput.LANGUAGE_FIELD.matcher(field);
-        return m.matches() && fields.stream().anyMatch(f -> f.startsWith(m.group(1)));
-    }
-
-    /**
-     * Allows the next miss to reload the field list; for tests.
-     */
-    static void resetFieldReload() {
-        lastFieldReload = Long.MIN_VALUE / 2;
     }
 
     /**

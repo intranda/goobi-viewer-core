@@ -66,12 +66,12 @@ class SortInputTest extends AbstractTest {
         Mockito.when(searchIndex.getAllIndexFieldNames())
                 .thenReturn(List.of("PI", "DATECREATED", "SORTNUM_YEAR", "SORT_TITLE", "SORT_TITLE_LANG_EN", "SORT_YEARPUBLISH"));
         DataManager.getInstance().injectSearchIndex(searchIndex);
-        SortInput.resetFieldReload();
+        QueryInput.resetFieldReload();
     }
 
     @AfterEach
     void tearDown() {
-        SortInput.resetFieldReload();
+        QueryInput.resetFieldReload();
         DataManager.getInstance().injectSearchIndex(previousIndex);
     }
 
@@ -339,29 +339,5 @@ class SortInputTest extends AbstractTest {
         for (String value : List.of("ORDER", "ORDER ascending", "query($q) desc", "ORDER asc;PI asc", "ORDER asc,", "")) {
             assertRejected(() -> SortInput.checkSortParam(value), value);
         }
-    }
-
-    /**
-     * @see SortInput#isIndexField(String)
-     * @verifies reload the field list once on a miss
-     */
-    @Test
-    void isIndexField_shouldReloadTheFieldListOnceOnAMiss() throws Exception {
-        Mockito.when(searchIndex.getAllIndexFieldNames()).thenReturn(List.of("PI"), List.of("PI", "SORT_NEW"));
-
-        assertTrue(SortInput.isIndexField("SORT_NEW"));
-        Mockito.verify(searchIndex, Mockito.times(1)).loadSolrFields();
-    }
-
-    /**
-     * @see SortInput#isIndexField(String)
-     * @verifies not reload the field list again within the interval
-     */
-    @Test
-    void isIndexField_shouldNotReloadTheFieldListAgainWithinTheInterval() throws Exception {
-        assertFalse(SortInput.isIndexField("MD_UNKNOWN"));
-        assertFalse(SortInput.isIndexField("MD_OTHER"));
-        assertTrue(SortInput.isIndexField("PI"));
-        Mockito.verify(searchIndex, Mockito.times(1)).loadSolrFields();
     }
 }
