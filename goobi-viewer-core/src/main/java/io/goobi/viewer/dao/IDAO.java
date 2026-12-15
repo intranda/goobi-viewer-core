@@ -71,6 +71,7 @@ import io.goobi.viewer.model.security.ILicensee;
 import io.goobi.viewer.model.security.License;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.Role;
+import io.goobi.viewer.model.security.ServerSecret;
 import io.goobi.viewer.model.security.clients.ClientApplication;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.model.security.tickets.AccessTicket;
@@ -2452,6 +2453,25 @@ public interface IDAO {
     public CookieBanner getCookieBanner() throws DAOException;
 
     public CookieBanner saveCookieBanner(CookieBanner banner) throws DAOException;
+
+    /**
+     * Returns the server secret with the given name.
+     *
+     * @param name name of the secret
+     * @return the secret; null if there is none with this name
+     * @throws DAOException if the database cannot be read
+     */
+    public ServerSecret getServerSecret(String name) throws DAOException;
+
+    /**
+     * Stores a new server secret.
+     *
+     * @param secret secret to store
+     * @return true if it was stored; false if it could not be stored, for example because another instance stored one with the same name first
+     * @throws DAOException if the database cannot be reached
+     * @should store a secret once per name
+     */
+    public boolean addServerSecret(ServerSecret secret) throws DAOException;
 
     /**
      * Get the single stored {@link Disclaimer}. May return null if no disclaimer has been persisted yet

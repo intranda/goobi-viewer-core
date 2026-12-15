@@ -56,7 +56,7 @@ class StatisticsFilterValidatorTest extends AbstractTest {
         super.setUp();
         previousIndex = DataManager.getInstance().getSearchIndex();
         SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
-        Mockito.when(searchIndex.getAllFieldNames()).thenReturn(List.of("DC", "DOCSTRCT", "YEARPUBLISH", "PI"));
+        Mockito.when(searchIndex.getAllIndexFieldNames()).thenReturn(List.of("DC", "DOCSTRCT", "YEARPUBLISH", "PI"));
         DataManager.getInstance().injectSearchIndex(searchIndex);
     }
 

@@ -121,7 +121,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * Usually boolean fields should not be part of the solr field list. In case one needs them, they are listed here
      */
     private List<String> booleanSolrFields = null;
-    /** Names of all fields in the index, whatever their type; read without a lock by every sort check. */
+    /** Names of all fields in the index, whatever their type; read without a lock by every field check. */
     private volatile List<String> allSolrFields = null; //NOSONAR S3077: the list is unmodifiable and only replaced as a whole
     /** Cached list of sort field names (SORT_* / SORTNUM_*) loaded via Luke request. */
     private List<String> sortFieldNames = null;

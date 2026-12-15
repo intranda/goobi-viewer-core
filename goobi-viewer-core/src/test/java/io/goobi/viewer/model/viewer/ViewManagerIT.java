@@ -109,7 +109,8 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
-import io.goobi.viewer.solr.characterization.IndexTestRecords;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -124,26 +125,118 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see ViewManager#getVersionHistory()
-     * @verifies stop at next version that may not be listed
+     * Creates a view manager for a synthetic work that is not in the index.
      */
-    @Test
-    void getVersionHistory_shouldStopAtNextVersionThatMayNotBeListed() throws Exception {
+    private static ViewManager syntheticViewManager(String pi, Map<String, String> fields) throws Exception {
         SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "version-test-iddoc");
-        doc.setField(SolrConstants.PI, "version_test_pi");
+        doc.setField(SolrConstants.IDDOC, pi + "-iddoc");
+        doc.setField(SolrConstants.PI, pi);
         doc.setField(SolrConstants.ISWORK, true);
         doc.setField(SolrConstants.DOCTYPE, "DOCSTRCT");
-        // Restricted work: an anonymous request may not list it
-        doc.setField(DataManager.getInstance().getConfiguration().getNextVersionIdentifierField(),
-                IndexTestRecords.RESTRICTED_WORK_OPEN_CHAPTER);
-        StructElement se = new StructElement("version-test-iddoc", doc, Collections.emptyList());
-        ViewManager viewManager = new ViewManager(se, null, se.getLuceneId(), null, null, null);
+        fields.forEach(doc::setField);
+        StructElement se = new StructElement(pi + "-iddoc", doc, Collections.emptyList());
+        return new ViewManager(se, null, se.getLuceneId(), null, null, null);
+    }
 
-        List<String> history = assertTimeoutPreemptively(Duration.ofSeconds(30), viewManager::getVersionHistory);
+    private static SolrDocument versionDoc(String pi, String field, String nextPi) {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.PI, pi);
+        if (nextPi != null) {
+            doc.setField(field, nextPi);
+        }
+        return doc;
+    }
 
-        assertEquals(1, history.size(), history.toString());
-        assertTrue(history.get(0).contains("version_test_pi"), history.toString());
+    /**
+     * @see ViewManager#getVersionHistory()
+     * @verifies skip versions that may not be listed and continue behind them
+     */
+    @Test
+    void getVersionHistory_shouldSkipVersionsThatMayNotBeListedAndContinueBehindThem() throws Exception {
+        String nextField = DataManager.getInstance().getConfiguration().getNextVersionIdentifierField();
+        ViewManager viewManager = syntheticViewManager("version_a", Map.of(nextField, "version_b"));
+        IndexAccess listable = Mockito.mock(IndexAccess.class);
+        IndexAccess chain = Mockito.mock(IndexAccess.class);
+        // version_b may not be listed; version_c behind it may
+        Mockito.when(chain.getFirstDoc(Mockito.eq("PI:version_b"), any())).thenReturn(versionDoc("version_b", nextField, "version_c"));
+        Mockito.when(listable.getFirstDoc(Mockito.eq("PI:version_c"), any())).thenReturn(versionDoc("version_c", nextField, null));
+
+        List<String> history = historyWith(viewManager, listable, chain);
+
+        assertEquals(2, history.size(), history.toString());
+        assertTrue(history.get(0).contains("version_c"), history.toString());
+        assertTrue(history.get(1).contains("version_a"), history.toString());
+        assertFalse(history.toString().contains("version_b"), history.toString());
+    }
+
+    /**
+     * @see ViewManager#getVersionHistory()
+     * @verifies stop on cyclic version references
+     */
+    @Test
+    void getVersionHistory_shouldStopOnCyclicVersionReferences() throws Exception {
+        String nextField = DataManager.getInstance().getConfiguration().getNextVersionIdentifierField();
+        ViewManager viewManager = syntheticViewManager("version_a", Map.of(nextField, "version_b"));
+        IndexAccess listable = Mockito.mock(IndexAccess.class);
+        IndexAccess chain = Mockito.mock(IndexAccess.class);
+        Mockito.when(listable.getFirstDoc(Mockito.eq("PI:version_b"), any())).thenReturn(versionDoc("version_b", nextField, "version_c"));
+        Mockito.when(listable.getFirstDoc(Mockito.eq("PI:version_c"), any())).thenReturn(versionDoc("version_c", nextField, "version_b"));
+
+        List<String> history = historyWith(viewManager, listable, chain);
+
+        assertEquals(3, history.size(), history.toString());
+    }
+
+    /**
+     * Returns the version history with the given index access for listing and for following the chain. The static mock is opened in the thread
+     * that runs the history, so that a regression that loops ends with a timeout.
+     */
+    private static List<String> historyWith(ViewManager viewManager, IndexAccess listable, IndexAccess chain) {
+        return assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+            try (MockedStatic<IndexAccess> access = Mockito.mockStatic(IndexAccess.class)) {
+                access.when(IndexAccess::filtered).thenReturn(listable);
+                access.when(() -> IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)).thenReturn(chain);
+                return viewManager.getVersionHistory();
+            }
+        });
+    }
+
+    /**
+     * @see ViewManager#getCurrentDocumentHierarchy()
+     * @verifies keep first element if it is not an anchor
+     */
+    @Test
+    void getCurrentDocumentHierarchy_shouldKeepFirstElementIfItIsNotAnAnchor() throws Exception {
+        Configuration config = DataManager.getInstance().getConfiguration();
+        boolean original = config.getIncludeAnchorInTitleBreadcrumbs();
+        config.overrideValue("webGuiDisplay.displayTitleBreadcrumbs[@includeAnchor]", false);
+        try {
+            // A volume whose anchor the request may not list has no parent in the hierarchy
+            ViewManager viewManager = syntheticViewManager("hierarchy_volume", Map.of());
+
+            List<StructElementStub> hierarchy = viewManager.getCurrentDocumentHierarchy();
+
+            assertEquals(1, hierarchy.size());
+            assertEquals("hierarchy_volume", hierarchy.get(0).getPi());
+        } finally {
+            config.overrideValue("webGuiDisplay.displayTitleBreadcrumbs[@includeAnchor]", original);
+        }
+    }
+
+    /**
+     * @see ViewManager#resetListingDependentData()
+     * @verifies discard listing dependent caches
+     */
+    @Test
+    void resetListingDependentData_shouldDiscardListingDependentCaches() throws Exception {
+        ViewManager viewManager = syntheticViewManager("reset_test", Map.of());
+        viewManager.setToc(new TOC());
+        List<String> history = viewManager.getVersionHistory();
+
+        viewManager.resetListingDependentData();
+
+        Assertions.assertNull(viewManager.getToc());
+        Assertions.assertNotSame(history, viewManager.getVersionHistory());
     }
 
     /**

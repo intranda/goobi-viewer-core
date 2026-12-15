@@ -48,15 +48,16 @@ class QueryInputTest extends AbstractTest {
             "\\\\u005fquery_:\"x\"");
 
     private SolrSearchIndex previousIndex;
+    private SolrSearchIndex searchIndex;
 
     @Override
     @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
         previousIndex = DataManager.getInstance().getSearchIndex();
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
-        Mockito.when(searchIndex.getAllFieldNames()).thenReturn(List.of("PI", "MD_TITLE", "MD_TITLE_LANG_DE"));
-        Mockito.when(searchIndex.getAllBooleanFieldNames()).thenReturn(List.of("ISWORK"));
+        searchIndex = Mockito.mock(SolrSearchIndex.class);
+        Mockito.when(searchIndex.getAllIndexFieldNames()).thenReturn(List.of("PI", "MD_TITLE", "MD_TITLE_LANG_DE", "ISWORK", "YEAR"));
+        QueryInput.resetFieldReload();
         DataManager.getInstance().injectSearchIndex(searchIndex);
     }
 
@@ -223,6 +224,40 @@ class QueryInputTest extends AbstractTest {
         assertFalse(QueryInput.isKnownField("MD_UNKNOWN"));
         assertFalse(QueryInput.isKnownField("PI:x OR PI"));
         assertFalse(QueryInput.isKnownField(null));
+    }
+
+    /**
+     * @see QueryInput#isKnownField(String)
+     * @verifies accept fields of any type
+     */
+    @Test
+    void isKnownField_shouldAcceptFieldsOfAnyType() {
+        // YEAR is a numeric field in the index
+        assertTrue(QueryInput.isKnownField("YEAR"));
+    }
+
+    /**
+     * @see QueryInput#isKnownField(String)
+     * @verifies reload the field list once on a miss
+     */
+    @Test
+    void isKnownField_shouldReloadTheFieldListOnceOnAMiss() throws Exception {
+        Mockito.when(searchIndex.getAllIndexFieldNames()).thenReturn(List.of("PI"), List.of("PI", "MD_NEW"));
+
+        assertTrue(QueryInput.isKnownField("MD_NEW"));
+        Mockito.verify(searchIndex, Mockito.times(1)).loadSolrFields();
+    }
+
+    /**
+     * @see QueryInput#isKnownField(String)
+     * @verifies not reload the field list again within the interval
+     */
+    @Test
+    void isKnownField_shouldNotReloadTheFieldListAgainWithinTheInterval() throws Exception {
+        assertFalse(QueryInput.isKnownField("MD_UNKNOWN"));
+        assertFalse(QueryInput.isKnownField("MD_OTHER"));
+        assertTrue(QueryInput.isKnownField("PI"));
+        Mockito.verify(searchIndex, Mockito.times(1)).loadSolrFields();
     }
 
     /**

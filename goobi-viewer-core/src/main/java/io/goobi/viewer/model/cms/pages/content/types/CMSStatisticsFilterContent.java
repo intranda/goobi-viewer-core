@@ -166,7 +166,7 @@ public class CMSStatisticsFilterContent extends CMSContent {
 
     private static boolean isFieldListReadable() {
         try {
-            return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames() != null;
+            return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllIndexFieldNames() != null;
         } catch (IndexUnreachableException e) {
             return false;
         }

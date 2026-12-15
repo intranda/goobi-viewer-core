@@ -32,19 +32,26 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.model.security.ServerSecret;
+import jakarta.persistence.PersistenceException;
 
 /**
  * Signs Solr expressions that the server builds and hands to the browser, so that an endpoint can recognise them when the browser sends them
  * back.
  *
- * <p>A valid signature proves only that this server built the expression since the application started (the key is random per start). It is
- * not an access decision: the requester's access condition is still applied as a filter query, and an aggregation join is still rebuilt
- * through {@link IndexAccess}. Expressions without a valid signature are client input and go through
- * {@link QueryInput#requireNoLocalParams(String)}.
+ * <p>A valid signature proves only that an instance of this application sharing the database built the expression. It is not an access
+ * decision: the requester's access condition is still applied as a filter query, and an aggregation join is still rebuilt through
+ * {@link IndexAccess}. Expressions without a valid signature are client input and go through {@link QueryInput#requireNoLocalParams(String)}.
  *
- * <p>Since the key exists only in this JVM, a page rendered before a restart, or by another instance behind the same load balancer, sends
- * expressions whose signature is not valid here. They are treated as client input: an expression with a server-built join is then answered
- * as a bad request until the page is reloaded from this instance. Instances behind a load balancer need sticky sessions for the map pages.
+ * <p>The key is created randomly by the first instance that needs it and stored in the database, so that signatures stay valid across
+ * restarts and between instances behind a load balancer. If the database cannot be used, the instance signs with a key of its own until it
+ * is restarted; expressions signed by other instances or before a restart are then treated as client input.
  */
 public final class ServerQuerySignature {
 
@@ -52,18 +59,67 @@ public final class ServerQuerySignature {
 
     private static final int KEY_LENGTH = 32;
 
+    /** Name of the key in the server secrets of the database. */
+    static final String SECRET_NAME = "query_signature";
+
+    private static final Logger logger = LogManager.getLogger(ServerQuerySignature.class);
+
     private ServerQuerySignature() {
     }
 
-    /** Holds the key, created on first use. */
+    /** Holds the key, loaded or created on first use. */
     private static final class KeyHolder {
-        private static final SecretKeySpec KEY = createKey();
+        private static final SecretKeySpec KEY = new SecretKeySpec(loadOrCreateKey(), ALGORITHM);
+    }
 
-        private static SecretKeySpec createKey() {
-            byte[] key = new byte[KEY_LENGTH];
-            new SecureRandom().nextBytes(key);
-            return new SecretKeySpec(key, ALGORITHM);
+    /**
+     * Returns the stored key, or stores a new random key if there is none yet.
+     *
+     * @return key bytes; a random key of this instance only if the database cannot be used
+     * @should create and store a key if none is stored
+     * @should return the stored key
+     * @should use the key another instance stored first
+     * @should return a random key if the database cannot be used
+     */
+    static byte[] loadOrCreateKey() {
+        try {
+            IDAO dao = DataManager.getInstance().getDao();
+            byte[] stored = decode(dao.getServerSecret(SECRET_NAME));
+            if (stored != null) {
+                return stored;
+            }
+            byte[] key = randomKey();
+            if (dao.addServerSecret(new ServerSecret(SECRET_NAME, Base64.getEncoder().encodeToString(key)))) {
+                return key;
+            }
+            // Another instance stored its key first
+            stored = decode(dao.getServerSecret(SECRET_NAME));
+            if (stored != null) {
+                return stored;
+            }
+        } catch (DAOException | PersistenceException e) {
+            logger.warn("Signing key could not be read from or stored in the database: {}", e.getMessage());
         }
+        logger.warn("Signing server-built queries with a key of this instance only; they become invalid on restart and on other instances.");
+        return randomKey();
+    }
+
+    private static byte[] decode(ServerSecret secret) {
+        if (secret == null || StringUtils.isBlank(secret.getValue())) {
+            return null;
+        }
+        try {
+            byte[] key = Base64.getDecoder().decode(secret.getValue());
+            return key.length >= KEY_LENGTH ? key : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static byte[] randomKey() {
+        byte[] key = new byte[KEY_LENGTH];
+        new SecureRandom().nextBytes(key);
+        return key;
     }
 
     /**
@@ -82,7 +138,7 @@ public final class ServerQuerySignature {
      *
      * @param expression Solr expression as received
      * @param signature signature as received
-     * @return true if signature was created by {@link #sign(String)} for expression since the application started; false otherwise
+     * @return true if signature was created by {@link #sign(String)} for expression with the current key; false otherwise
      * @should accept signature of the same expression
      * @should reject signature of another expression
      * @should return false for null or blank arguments
