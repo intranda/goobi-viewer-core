@@ -32,17 +32,17 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.model.security.user.User;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 /**
- * Tests for {@link AnnotationAccess}. The access condition {@value #RESTRICTED} has no license type in the test database, so only superusers
- * may view annotations carrying it.
+ * Tests for {@link AnnotationAccess}. The access condition {@value #RESTRICTED} has no license type in the test database, so only superusers may view
+ * annotations carrying it.
  */
-class AnnotationAccessTest extends AbstractTest {
+class AnnotationAccessTest extends AbstractDatabaseEnabledTest {
 
     private static final String RESTRICTED = "restricted_by_page";
 

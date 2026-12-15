@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
 
 import de.intranda.api.annotation.IAnnotation;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
-import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.managedbeans.UserBean;
@@ -46,7 +46,7 @@ import jakarta.servlet.http.HttpSession;
 /**
  * Tests for {@link WebAnnotationBuilder}. The lister is mocked.
  */
-class WebAnnotationBuilderTest extends AbstractTest {
+class WebAnnotationBuilderTest extends AbstractDatabaseEnabledTest {
 
     private static final String PI = "PI_1";
     private static final URI URI_COLLECTION = URI.create("https://example.com/annotations/");

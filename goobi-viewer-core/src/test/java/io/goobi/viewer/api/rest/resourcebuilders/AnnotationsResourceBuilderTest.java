@@ -22,15 +22,13 @@
 package io.goobi.viewer.api.rest.resourcebuilders;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.verify;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
@@ -44,7 +42,7 @@ import de.intranda.api.annotation.wa.Motivation;
 import de.intranda.api.annotation.wa.collection.AnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
 import de.intranda.api.iiif.presentation.v2.AnnotationList;
-import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataManager;
@@ -62,7 +60,7 @@ import jakarta.servlet.http.HttpSession;
  * Tests for {@link AnnotationsResourceBuilder}. The listers are mocked: the base lister answers with unpublished annotations, only the lister
  * obtained via {@link SolrAnnotationLister#publishedOnly()} answers with published ones.
  */
-class AnnotationsResourceBuilderTest extends AbstractTest {
+class AnnotationsResourceBuilderTest extends AbstractDatabaseEnabledTest {
 
     private static final String PI = "PI_1";
     private static final URI COLLECTION_URI = URI.create("https://example.com/collection/");
