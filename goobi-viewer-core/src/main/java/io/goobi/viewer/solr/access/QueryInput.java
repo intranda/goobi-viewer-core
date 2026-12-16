@@ -115,14 +115,14 @@ public final class QueryInput {
      * Checks whether the given query has a slash followed by an asterisk, neither of them escaped with a backslash.
      */
     private static boolean hasCommentOpener(String query) {
-        for (int i = 0; i < query.length() - 1; i++) {
+        int i = 0;
+        while (i < query.length() - 1) {
             char c = query.charAt(i);
-            if (c == '\\') {
-                // The backslash escapes the next character, which then cannot start a comment
-                i++;
-            } else if (c == '/' && query.charAt(i + 1) == '*') {
+            if (c == '/' && query.charAt(i + 1) == '*') {
                 return true;
             }
+            // A backslash escapes the next character, which then cannot start a comment
+            i += c == '\\' ? 2 : 1;
         }
         return false;
     }
