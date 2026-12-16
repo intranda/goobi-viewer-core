@@ -642,9 +642,9 @@ public final class SearchHelper {
     }
 
     /**
-     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has
-     * not chosen an explicit sort (relevance), the relevance sort is degenerate (uniform score, then Lucene docid
-     * order), so this substitutes a meaningful default sort (e.g. newest-updated first) instead.
+     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has not chosen an explicit sort
+     * (relevance), the relevance sort is degenerate (uniform score, then Lucene docid order), so this substitutes a meaningful default sort (e.g.
+     * newest-updated first) instead.
      *
      * @param allSortFields the assembled sort fields (static + user), as produced by {@code Search.getAllSortFields()}
      * @param userSortFields the user-chosen sort fields only (empty or a lone RELEVANCE means "no explicit sort")
@@ -678,8 +678,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document.
-     * Documents of type 'ANNOTATION' always yield {@link HitType#UGC}.
+     * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document. Documents of type
+     * 'ANNOTATION' always yield {@link HitType#UGC}.
      *
      * @param doc Solr document to determine the hit type for
      * @return {@link HitType} for doc
@@ -1006,9 +1006,9 @@ public final class SearchHelper {
     }
 
     /**
-     * Creates collection results from the given facet values. Facet counts of subcollections are added to all ancestor collections, so the
-     * counts of parent collections are only upper bounds if records belong to multiple collections within the same subtree. These counts are
-     * corrected in {@code applyDistinctParentCounts}.
+     * Creates collection results from the given facet values. Facet counts of subcollections are added to all ancestor collections, so the counts of
+     * parent collections are only upper bounds if records belong to multiple collections within the same subtree. These counts are corrected in
+     * {@code applyDistinctParentCounts}.
      *
      * @param facetResults Solr facet field containing collection value counts
      * @param splittingChar character used to separate hierarchy levels in collection names
@@ -1048,9 +1048,9 @@ public final class SearchHelper {
     }
 
     /**
-     * Replaces the summed up counts of collections that have subcollections with the number of distinct records in each collection's subtree.
-     * Summing up facet counts would count a record that belongs to several collections within the same subtree (e.g. "a.a" and "a.b") multiple
-     * times for the common parent. All counts are retrieved via a single request using one facet query per parent collection.
+     * Replaces the summed up counts of collections that have subcollections with the number of distinct records in each collection's subtree. Summing
+     * up facet counts would count a record that belongs to several collections within the same subtree (e.g. "a.a" and "a.b") multiple times for the
+     * common parent. All counts are retrieved via a single request using one facet query per parent collection.
      *
      * @param ret map of collection results whose parent collection counts are to be corrected
      * @param facetField Solr facet field containing the collection values
@@ -1163,7 +1163,8 @@ public final class SearchHelper {
     /**
      * Matches given collection name against the given collection blacklist, including child collections of blacklisted collections.
      *
-     * <p>Wildcards are not resolved here; the Solr query suffix from {@link #generateCollectionBlacklistFilterSuffix(String)} excludes them.
+     * <p>
+     * Wildcards are not resolved here; the Solr query suffix from {@link #generateCollectionBlacklistFilterSuffix(String)} excludes them.
      *
      * @param dc collection name to check
      * @param blacklist set of blacklisted collection name patterns
@@ -2128,7 +2129,9 @@ public final class SearchHelper {
             QueryResponse resp = DataManager.getInstance()
                     .getSearchIndex()
                     .searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
+
             FacetField facetField = resp.getFacetField(useFacetFieldName);
+
             if (json && resp.getJsonFacetingResponse() != null && resp.getJsonFacetingResponse().getStatValue(useFacetFieldName) != null) {
                 return Collections.singletonList(String.valueOf(resp.getJsonFacetingResponse().getStatValue(useFacetFieldName)));
             }
@@ -3082,16 +3085,14 @@ public final class SearchHelper {
     }
 
     /**
-     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata
-     * group. Grouped metadata is indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's
-     * subfields together (linked to the record via {@code PI_TOPSTRUCT}); a join over those docs therefore matches only
-     * records where one group doc satisfies all the combined field terms. Built from the required (AND) items on
-     * specific {@code MD_} fields, and only when at least two such items are present.
+     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata group. Grouped metadata is
+     * indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's subfields together (linked to the record via
+     * {@code PI_TOPSTRUCT}); a join over those docs therefore matches only records where one group doc satisfies all the combined field terms. Built
+     * from the required (AND) items on specific {@code MD_} fields, and only when at least two such items are present.
      *
      * @param items the advanced-search query items
      * @param weight the additive boost weight
-     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two
-     *         qualifying items are present
+     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two qualifying items are present
      * @should build join boost query for multiple metadata group fields
      * @should return empty string for fewer than two metadata fields
      */
@@ -4042,8 +4043,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Encodes a sort string for use as a URL path segment. The ";" separating multiple sort fields is percent-encoded (%3B) because Tomcat treats
-     * an unencoded ";" in the path as the start of a path parameter, and web servers in front of the viewer may reject such requests.
+     * Encodes a sort string for use as a URL path segment. The ";" separating multiple sort fields is percent-encoded (%3B) because Tomcat treats an
+     * unencoded ";" in the path as the start of a path parameter, and web servers in front of the viewer may reject such requests.
      *
      * @param sortString semicolon-separated sort field string
      * @return sortString with ";" replaced by "%3B"; null if sortString is null
@@ -4058,8 +4059,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending
-     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
+     * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending order.
+     * Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
      *
      * @param sortString semicolon-separated sort field string
      * @return true if every sort field is a plain field name; false otherwise

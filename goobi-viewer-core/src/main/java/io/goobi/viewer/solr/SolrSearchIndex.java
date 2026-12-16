@@ -33,7 +33,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -164,8 +163,9 @@ public class SolrSearchIndex implements java.io.Closeable {
     /**
      * Replaces the given Solr client with a freshly created one and closes the given client in the background.
      *
-     * <p>Does nothing if the client has already been replaced in the meantime, so that a broken client observed by many
-     * request threads at once is exchanged exactly once instead of once per thread.
+     * <p>
+     * Does nothing if the client has already been replaced in the meantime, so that a broken client observed by many request threads at once is
+     * exchanged exactly once instead of once per thread.
      *
      * @param staleClient the client to replace
      * @should replace the client only once for the same stale client
@@ -514,13 +514,15 @@ public class SolrSearchIndex implements java.io.Closeable {
      * Executes the given query as it is, without {@link SolrTools#cleanUpQuery(String)}, so that Solr local params such as
      * <code>{!term f=FILENAME v=$fn}</code> stay intact.
      *
-     * <p>Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as
-     * <code>$name</code>; never for queries that contain client values in the query strings themselves. The sole caller is
-     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Log entries and exception messages contain neither parameter values nor the Solr
-     * URL; the Solr exception is attached as cause.
+     * <p>
+     * Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as <code>$name</code>; never
+     * for queries that contain client values in the query strings themselves. The sole caller is
+     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Log entries and exception messages contain neither parameter values nor the Solr URL;
+     * the Solr exception is attached as cause.
      *
-     * <p>Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value
-     * could pull in other parameter values or defaults of its own.
+     * <p>
+     * Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value could pull
+     * in other parameter values or defaults of its own.
      *
      * @param query complete Solr query including rows, field list and parameters
      * @return {@link SolrDocumentList}
@@ -1095,7 +1097,12 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
 
         try {
-            return client.query(solrQuery);
+            QueryResponse resp = client.query(solrQuery);
+            if (resp != null) {
+                return resp;
+            } else {
+                throw new IndexUnreachableException("Request to SOLR retured null response");
+            }
         } catch (SolrServerException e) {
             if (e.getMessage().startsWith("Server refused connection")) {
                 logger.warn("Solr offline; Query: {}", solrQuery.getQuery());
@@ -1339,8 +1346,9 @@ public class SolrSearchIndex implements java.io.Closeable {
     /**
      * Checks whether the index answers an actual search query, rather than just the ping handler.
      *
-     * <p>The query matches every indexed record and is therefore valid for any index; an empty index returns zero hits and still counts as
-     * a successful check, because only the ability to answer a query is being verified.
+     * <p>
+     * The query matches every indexed record and is therefore valid for any index; an empty index returns zero hits and still counts as a successful
+     * check, because only the ability to answer a query is being verified.
      *
      * @return true if the query was answered by the index; false otherwise
      * @should return true if index online
@@ -1479,7 +1487,6 @@ public class SolrSearchIndex implements java.io.Closeable {
         return pageLoader.getPage(order);
     }
 
-    
     public Map<String, String> getDataRepositoryNames() {
         return dataRepositoryNames;
     }
