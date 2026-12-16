@@ -145,7 +145,7 @@
 		<prettyfaces.version>10.0.2.Final</prettyfaces.version>
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
-		<rome.version>2.1.0</rome.version>
+		<rome.version>2.1.2</rome.version>
 		<spring.version>7.1.0</spring.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<swagger.version>2.2.56</swagger.version>
