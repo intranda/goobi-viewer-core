@@ -60,7 +60,7 @@
                                                     value="#{parentItem.activeChildItems}">
                                                     <h:panelGroup rendered="#{child.valid and child.shouldDisplay}">
                                                         <li
-                                                            class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{navItem.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
+                                                            class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{child.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
                                                             <!-- WITHOUT SUBMENU -->
                                                             <h:panelGroup rendered="#{child.activeChildItems.isEmpty()}">
                                                                 <component:navigationLink navItem="#{child}" />
@@ -86,7 +86,7 @@
                                                                             value="#{child.activeChildItems}">
                                                                             <h:panelGroup rendered="#{child1.valid and child1.shouldDisplay}">
                                                                                 <li
-                                                                                    class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{navItem.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
+                                                                                    class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{child1.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
                                                                                     <!-- WITHOUT SUBMENU -->
                                                                                     <h:panelGroup rendered="#{child1.activeChildItems.isEmpty()}">
                                                                                         <component:navigationLink navItem="#{child1}" />
@@ -112,7 +112,7 @@
                                                                                                     value="#{child1.activeChildItems}">
                                                                                                     <h:panelGroup rendered="#{child2.valid and child2.shouldDisplay}">
                                                                                                         <li
-                                                                                                            class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{navItem.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
+                                                                                                            class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{child2.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
                                                                                                             <!-- WITHOUT SUBMENU -->
                                                                                                             <h:panelGroup rendered="#{child2.activeChildItems.isEmpty()}">
                                                                                                                 <component:navigationLink navItem="#{child2m}" />
@@ -139,7 +139,7 @@
                                                                                                                             <h:panelGroup
                                                                                                                                 rendered="#{child3.valid and child3.shouldDisplay}">
                                                                                                                                 <li
-                                                                                                                                    class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{navItem.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
+                                                                                                                                    class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{child3.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
                                                                                                                                     <!-- WITHOUT SUBMENU -->
                                                                                                                                     <h:panelGroup
                                                                                                                                         rendered="#{child3.activeChildItems.isEmpty()}">
@@ -170,7 +170,7 @@
                                                                                                                                                     <h:panelGroup
                                                                                                                                                         rendered="#{child4.valid and child4.shouldDisplay}">
                                                                                                                                                         <li
-                                                                                                                                                            class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{navItem.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
+                                                                                                                                                            class="#{!navItem.activeChildItems.isEmpty() ? 'navigation__submenu-trigger' : ''} #{child4.matchesPage(navigationHelper.currentPage) ? 'active' : ''}">
                                                                                                                                                             <component:navigationLink
                                                                                                                                                                 navItem="#{child4}" />
                                                                                                                                                         </li>

@@ -43,6 +43,7 @@ import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IDDOCNotFoundException;
 import io.goobi.viewer.exceptions.IllegalUrlParameterException;
@@ -55,6 +56,8 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.model.viewer.record.relatedgroups.GroupMemberDetail;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.characterization.AccessScenario;
+import io.goobi.viewer.solr.characterization.AccessScenarios;
 
 class ActiveDocumentBeanIT extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -326,15 +329,26 @@ class ActiveDocumentBeanIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void update_shouldThrowRecordNotFoundExceptionIfListingNotAllowedByDefault() throws Exception {
-        // Record will be released by a moving wall in 2041
-        adb.setPersistentIdentifier("557335825");
-        adb.setImageToShow("1");
+        // Record is released by a moving wall in 2099
+        try {
+            AccessScenarios.bindFacesContext(AccessScenario.ANONYMOUS_EXTERNAL);
+            adb.setPersistentIdentifier(MediaTestRecords.MOVINGWALL_ACTIVE_PI);
+            adb.setImageToShow("1");
 
-        // Override config setting so that localhost doesn't get full access
-        DataManager.getInstance().getConfiguration().overrideValue("accessConditions.fullAccessForLocalhost", false);
-        Assertions.assertFalse(DataManager.getInstance().getConfiguration().isFullAccessForLocalhost());
+            // Localhost must not get full access
+            AccessScenarios.applyConfiguration(AccessScenario.ANONYMOUS_EXTERNAL);
+            Assertions.assertFalse(DataManager.getInstance().getConfiguration().isFullAccessForLocalhost());
 
-        Assertions.assertThrows(RecordNotFoundException.class, () -> adb.update());
+            Assertions.assertThrows(RecordNotFoundException.class, () -> adb.update());
+
+            // Positive control: an open record loads under the same scenario
+            adb.setPersistentIdentifier(MediaTestRecords.OPEN_PI);
+            adb.setImageToShow("1");
+            adb.update();
+            assertTrue(adb.isRecordLoaded());
+        } finally {
+            AccessScenarios.reset();
+        }
     }
 
     /**

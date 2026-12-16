@@ -279,7 +279,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             logid = getMetadataValue(SolrConstants.LOGID);
             docStructType = getMetadataValue(SolrConstants.DOCSTRCT);
             if (docStructType != null) {
-                docStructType.intern();
+                docStructType = docStructType.intern();
             }
             cmsPage = "cms_page".equals(docStructType);
             volumeNo = getMetadataValue(SolrConstants.CURRENTNO);

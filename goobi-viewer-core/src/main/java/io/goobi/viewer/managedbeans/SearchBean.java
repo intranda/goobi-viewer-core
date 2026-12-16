@@ -341,6 +341,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * Action method for search buttons (simple search).
      * 
      * @should not reset facets
+     * @should find expected works for query syntax
      */
     @Override
     public String searchSimple() {
@@ -514,7 +515,12 @@ public class SearchBean implements SearchInterface, Serializable {
         return searchSimple(true, false);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should list only accessible works in advanced search
+     * @should find expected works for query syntax
+     */
     @Override
     public String searchAdvanced() {
         return searchAdvanced(true);
@@ -3332,9 +3338,11 @@ public class SearchBean implements SearchInterface, Serializable {
      * hasGeoLocationHits.
      *
      * @return true if the current search results contain records with geo-location data, false otherwise
+     * @should return true if current search has geo location hits
+     * @should return false if current search has no geo location hits
      */
     public boolean hasGeoLocationHits() {
-        return this.currentSearch != null && !this.currentSearch.isHasGeoLocationHits();
+        return this.currentSearch != null && this.currentSearch.isHasGeoLocationHits();
     }
 
     /**
@@ -3480,6 +3488,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return Number of hits for the given query
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException
      * @throws io.goobi.viewer.exceptions.PresentationException
+     * @should not count work matched only in inaccessible section
      */
     public long getQueryResultCount(String query) throws IndexUnreachableException, PresentationException {
         String finalQuery = SearchHelper.buildFinalQuery(query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);

@@ -129,6 +129,9 @@ public class IdentifierResolver extends HttpServlet {
      * @should return 404 if record not found
      * @should return 400 if record field name bad
      * @should return 400 if record field value bad
+     * @should redirect to open record
+     * @should resolve docstruct field pair
+     * @should not redirect to inaccessible record
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

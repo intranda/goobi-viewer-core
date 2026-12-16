@@ -89,6 +89,8 @@ public class ChangeDiscoveryResource {
      * @return An {@link de.intranda.api.iiif.discovery.OrderedCollection} of {@link Activity Activities}
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should list open record
+     * @should accept configured filter value
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })

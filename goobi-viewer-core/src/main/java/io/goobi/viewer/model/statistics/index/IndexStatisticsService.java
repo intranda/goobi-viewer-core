@@ -119,6 +119,7 @@ public class IndexStatisticsService {
      * @should treat null and empty filter as same cache slot
      * @should return cached snapshot on solr error if cache available
      * @should throw StatisticsUnavailableException on solr error if no cache
+     * @should count accessible works
      */
     public List<PublicationTypeStatistic> getPublicationTypes(Locale locale, String filter) throws StatisticsUnavailableException {
         // Key composition: BCP-47 language tag (or "") plus a space plus the canonical filter slot. Whitespace is
@@ -408,6 +409,7 @@ public class IndexStatisticsService {
      * @should append filter to solr query when non-blank
      * @should use separate cache slot per size
      * @should throw StatisticsUnavailableException on solr error if no cache
+     * @should count accessible works
      */
     public List<CollectionStatistic> getTopCollections(int size, Locale locale, String filter) throws StatisticsUnavailableException {
         String key = size + " " + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);

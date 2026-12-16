@@ -1471,6 +1471,10 @@
                 <field jsonField="json1" solrField="lucene1" multivalue="true" />
                 <field jsonField="json2" solrField="lucene2" />
             </template>
+            <template name="idxtest" query="DC:idxtest AND ISWORK:true">
+                <field jsonField="identifier" solrField="PI" />
+                <field jsonField="title" solrField="MD_TITLE" />
+            </template>
         </json>
 
 		<iiif>

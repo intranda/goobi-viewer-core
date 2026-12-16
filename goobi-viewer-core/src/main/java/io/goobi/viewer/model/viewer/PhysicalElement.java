@@ -1334,6 +1334,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * 
      * @param type audio or video
      * @return List of supported formats for the given type
+     * @should return mp4 for audio with mp4 file
+     * @should list mp4 after mpeg and ogg for audio
      */
     public List<String> getMediaFormats(String type) {
         logger.trace("getMediaFormats: {}", type);
@@ -1350,6 +1352,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
                 if (fileNames.get("mpeg") != null || fileNames.get("mp3") != null) {
                     ret.add("mpeg");
                     ret.add("mp3");
+                }
+                if (fileNames.get("mp4") != null) {
+                    ret.add("mp4");
                 }
                 break;
             case "video":

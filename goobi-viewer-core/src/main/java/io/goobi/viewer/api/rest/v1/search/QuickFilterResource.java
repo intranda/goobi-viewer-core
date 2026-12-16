@@ -78,6 +78,7 @@ public class QuickFilterResource {
      * @param lang language tag for label translation (e.g. de, en). Defaults to current session locale
      * @param template facet template name whose field config to use for translation (defaults to _DEFAULT)
      * @return a {@link Response} with the facet values grouped by first-letter, or an error if 'field' is missing
+     * @should count accessible works
      */
     @GET
     @Path(ApiUrls.QUICKFILTERS_FACETS)

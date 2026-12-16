@@ -50,6 +50,7 @@ public class ContentAssistResourceBuilder {
      * @return a list of collection name strings matching the given input, filtered to exclude already configured CMS collections
      * @throws IllegalRequestException if the solrField doesn't exist in the index
      * @throws IndexUnreachableException If an error occurred communicating with the SOLR index
+     * @should list collections matching the prefix
      */
 
     public List<String> getCollections(String solrField, final String inputString)

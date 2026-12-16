@@ -387,6 +387,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
      *
      * @return total number of records encompassed by the configured solrQuery
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should count records matching campaign query
      */
     public long getNumRecords() throws IndexUnreachableException {
         try {

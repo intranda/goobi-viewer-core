@@ -355,6 +355,17 @@ public class Search implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @should list only works accessible to the request
+     * @should count as many works as are listed
+     * @should list accessible sections without aggregation
+     * @should count collection facet for accessible works
+     * @should count docstruct facet for accessible works
+     * @should exclude hidden record for every scenario
+     * @should return open sections and pages as child hits
+     * @should return open pages of work with inaccessible section as child hits
+     * @should find expected works for configured queries
+     * @should sort works by sort title ascending and descending
+     * @should sort works by year ascending and descending
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale, boolean keepSolrDoc,
             SearchAggregationType aggregationType)
@@ -1432,6 +1443,7 @@ public class Search implements Serializable {
      *
      * @param hitsPerPage number of hits displayed per page
      * @return a int.
+     * @should match hit count and page size
      */
     public int getLastPage(int hitsPerPage) {
         long hitsCount = resultGroups.isEmpty() ? 0 : resultGroups.get(0).getHitsCount();

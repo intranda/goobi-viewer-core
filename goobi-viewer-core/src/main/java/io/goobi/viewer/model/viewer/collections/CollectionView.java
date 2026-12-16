@@ -127,6 +127,7 @@ public class CollectionView implements Serializable {
      * @should return top elements sorted by size
      * @should sort subcollections ascending and descending
      * @should reattach dynamic collection info when repopulating
+     * @should list collection with count of accessible works
      */
     public void populateCollectionList() throws IndexUnreachableException, IllegalRequestException {
         synchronized (this) {

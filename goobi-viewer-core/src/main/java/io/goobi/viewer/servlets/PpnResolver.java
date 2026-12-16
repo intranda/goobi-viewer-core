@@ -83,6 +83,7 @@ public class PpnResolver extends HttpServlet implements Serializable {
      * @should return 400 if record identifier missing
      * @should return 404 if record not found
      * @should return 410 if record deleted
+     * @should resolve ppn
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

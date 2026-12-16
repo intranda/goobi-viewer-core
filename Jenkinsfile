@@ -271,7 +271,7 @@ pipeline {
           post {
             // Also when the Spectral gate fails the stage, so its findings stay visible
             always {
-              junit testResults: '**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+              junit testResults: '**/target/spectral-openapi-junit.xml,**/target/surefire-reports/TEST-jest-junit.xml', allowEmptyResults: true
             }
             success {
               stash name: 'js-reports', allowEmpty: true, includes: '**/target/jest-coverage/**,**/target/jest-sonar/**'

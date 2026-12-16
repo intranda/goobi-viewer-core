@@ -238,6 +238,7 @@ public final class SearchHelper {
      * @param locale language locale for translation
      * @param proximitySearchDistance word distance for proximity search
      * @return List of <code>StructElement</code>s containing the search hits.
+     * @should return pages of accessible works only
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -398,6 +399,7 @@ public final class SearchHelper {
      * @param proximitySearchDistance word distance for proximity search
      * @return List of <code>StructElement</code>s containing the search hits.
      * @should return all hits
+     * @should return only accessible works
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -431,6 +433,7 @@ public final class SearchHelper {
      *            exists
      * @return List of <code>StructElement</code>s containing the search hits.
      * @should return all hits
+     * @should attach child hits of owner only
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -715,6 +718,9 @@ public final class SearchHelper {
      * @param addStaticQuerySuffix if true, append the configured static query suffix
      * @param addCollectionBlacklistSuffix if true, append collection blacklist filter
      * @return Generated Solr query suffix
+     * @should return non-empty suffix for anonymous external request
+     * @should return different suffixes for anonymous external, ip range and licensed user requests
+     * @should return empty suffix for localhost with full access and for superuser
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addStaticQuerySuffix, boolean addCollectionBlacklistSuffix) {
         return getAllSuffixes(request, false, addStaticQuerySuffix, addCollectionBlacklistSuffix, IPrivilegeHolder.PRIV_LIST);
@@ -914,6 +920,8 @@ public final class SearchHelper {
      * @should group collections by DC field and aggregate their docstruct facet values
      * @should count records in multiple subcollections only once for parent
      * @should omit blacklisted collections when grouping
+     * @should count accessible works
+     * @should omit blacklisted collection
      */
     public static Map<String, CollectionResult> findAllCollectionsFromField(String luceneField, String groupingField, String filterQuery,
             boolean filterForWhitelist, boolean filterForBlacklist, String splittingChar) throws IndexUnreachableException {
@@ -1275,6 +1283,7 @@ public final class SearchHelper {
      * @should return non-empty suggestion list for a matching search prefix
      * @should return empty list when filtered by a non-matching collection facet
      * @should return empty list when filtered by a non-matching title facet
+     * @should suggest term of open work
      */
     public static List<String> searchAutosuggestion(final String suggest, List<IFacetItem> currentFacets) throws IndexUnreachableException {
         if (suggest.contains(" ")) {
@@ -1431,6 +1440,7 @@ public final class SearchHelper {
      * @throws IndexUnreachableException if the Solr index is unreachable
      * @throws PresentationException if the access condition query cannot be built
      * @throws DAOException if license types cannot be loaded
+     * @should include license type access condition for licensed user
      */
     public static String getPersonalFilterQuerySuffixForPrivilege(HttpServletRequest request, String privilege)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -2310,6 +2320,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should be thread safe when counting terms
+     * @should list terms of accessible works
      */
     public static List<BrowseTerm> getFilteredTerms(BrowsingMenuFieldConfig bmfc, String startsWith, String filterQuery, int start, final int rows,
             Comparator<BrowseTerm> comparator, String language) throws PresentationException, IndexUnreachableException {
@@ -3781,6 +3792,7 @@ public final class SearchHelper {
      * @should add join statement if aggregateHits true
      * @should not add join statement if aggregateHits false
      * @should remove existing join statement
+     * @should list ip restricted record for ip range request only
      */
     public static String buildFinalQuery(final String rawQuery, boolean boostTopLevelDocstructs, HttpServletRequest request,
             SearchAggregationType aggregationType) {
@@ -3902,6 +3914,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      * @should create workbook with query header row and PI/label columns for matching records
+     * @should write one row per work of the final query
      */
     public static void exportSearchAsExcel(SXSSFWorkbook wb, String finalQuery, String exportQuery, List<StringPair> sortFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale, int proximitySearchDistance)
@@ -3990,6 +4003,7 @@ public final class SearchHelper {
      * @throws java.io.IOException if writing the CSV fails
      * @should create csv with header row and one row per record
      * @should escape values containing separators and quotes
+     * @should write one row per work of the final query
      */
     public static void exportSearchAsCsv(Writer writer, String finalQuery, String exportQuery, List<StringPair> sortFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,

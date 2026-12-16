@@ -132,6 +132,7 @@ public class SearchResultResource {
      * @param rows maximum number of results to return (default 100, limited to the configured maximum result rows)
      * @return a {@link Response} containing the Solr XML
      * @should limit rows to configured maximum
+     * @should export accessible works only
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_XML)
@@ -175,6 +176,11 @@ public class SearchResultResource {
      * @return a {@link Response} with the export content
      * @should return text plain 404 for unknown format
      * @should not echo unknown format name
+     * @should export accessible works sorted asc and desc
+     * @should export all listable works for superuser
+     * @should return 403 when matching records are listable but not downloadable
+     * @should export only works the user may list and download
+     * @should export only header row when no listable record matches
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)

@@ -110,6 +110,9 @@ public class RecordsListResource {
      * @param sort Solr field name to sort by
      * @return the ordered collection page of matching record manifests
      * @throws IllegalRequestException if the query or sort field is invalid
+     * @should list accessible works with first rows and sort
+     * @should respect start and end date
+     * @should filter by subtheme
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -171,6 +174,7 @@ public class RecordsListResource {
      * @return {@link Response}
      * @throws IndexUnreachableException
      * @throws PresentationException
+     * @should render configured template
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_LIST_JSON)

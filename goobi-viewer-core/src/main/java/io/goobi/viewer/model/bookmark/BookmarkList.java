@@ -253,6 +253,7 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
      * Returns a Solr query that would retrieve the Solr documents representing the items listed on this bookshelf.
      *
      * @should return correct query
+     * @should match exactly the bookmarked records
      * @return the Solr query string matching all records in this bookmark list
      */
     public String generateSolrQueryForItems() {

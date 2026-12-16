@@ -93,6 +93,7 @@ public class SitelinkBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should return accessible works
      */
     public String searchAction() throws IndexUnreachableException, PresentationException, DAOException {
         String field = DataManager.getInstance().getConfiguration().getSitelinksField();
