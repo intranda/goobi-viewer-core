@@ -202,25 +202,43 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see ViewManager#getCurrentDocumentHierarchy()
-     * @verifies keep first element if it is not an anchor
+     * Returns the title hierarchy of the given view manager without the anchor in the title breadcrumbs.
      */
-    @Test
-    void getCurrentDocumentHierarchy_shouldKeepFirstElementIfItIsNotAnAnchor() throws Exception {
+    private static List<StructElementStub> hierarchyWithoutAnchorSetting(ViewManager viewManager) throws Exception {
         Configuration config = DataManager.getInstance().getConfiguration();
         boolean original = config.getIncludeAnchorInTitleBreadcrumbs();
         config.overrideValue("webGuiDisplay.displayTitleBreadcrumbs[@includeAnchor]", false);
         try {
-            // A volume whose anchor the request may not list has no parent in the hierarchy
-            ViewManager viewManager = syntheticViewManager("hierarchy_volume", Map.of());
-
-            List<StructElementStub> hierarchy = viewManager.getCurrentDocumentHierarchy();
-
-            assertEquals(1, hierarchy.size());
-            assertEquals("hierarchy_volume", hierarchy.get(0).getPi());
+            return viewManager.getCurrentDocumentHierarchy();
         } finally {
             config.overrideValue("webGuiDisplay.displayTitleBreadcrumbs[@includeAnchor]", original);
         }
+    }
+
+    /**
+     * @see ViewManager#getCurrentDocumentHierarchy()
+     * @verifies drop the work of a monograph without anchor
+     */
+    @Test
+    void getCurrentDocumentHierarchy_shouldDropTheWorkOfAMonographWithoutAnchor() throws Exception {
+        ViewManager viewManager = syntheticViewManager("hierarchy_monograph", Map.of());
+
+        assertTrue(hierarchyWithoutAnchorSetting(viewManager).isEmpty());
+    }
+
+    /**
+     * @see ViewManager#getCurrentDocumentHierarchy()
+     * @verifies keep the volume if its anchor is missing from the hierarchy
+     */
+    @Test
+    void getCurrentDocumentHierarchy_shouldKeepTheVolumeIfItsAnchorIsMissingFromTheHierarchy() throws Exception {
+        // The anchor PI points to no document, as for an anchor the request may not list
+        ViewManager viewManager = syntheticViewManager("hierarchy_volume", Map.of(SolrConstants.PI_PARENT, "hierarchy_missing_anchor"));
+
+        List<StructElementStub> hierarchy = hierarchyWithoutAnchorSetting(viewManager);
+
+        assertEquals(1, hierarchy.size());
+        assertEquals("hierarchy_volume", hierarchy.get(0).getPi());
     }
 
     /**
