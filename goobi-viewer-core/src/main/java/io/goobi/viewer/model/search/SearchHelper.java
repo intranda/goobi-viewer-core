@@ -2130,6 +2130,11 @@ public final class SearchHelper {
                     .getSearchIndex()
                     .searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
 
+            if (resp == null) {
+                logger.warn("Query '{}' to SOLR returned null response");
+                return Collections.emptyList();
+            }
+
             FacetField facetField = resp.getFacetField(useFacetFieldName);
 
             if (json && resp.getJsonFacetingResponse() != null && resp.getJsonFacetingResponse().getStatValue(useFacetFieldName) != null) {
