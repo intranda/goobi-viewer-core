@@ -75,6 +75,8 @@ class DatabaseUpdaterIT extends AbstractDatabaseEnabledTest {
         dao = new JPADAO(emf);
         // Some updates read the DAO from DataManager instead of the one passed in
         DataManager.getInstance().injectDao(dao);
+        // DataManager keeps the client manager with the DAO it was created with; DatabaseUpdater#update uses it
+        DataManager.getInstance().setClientManager(null);
         templateManager = new CMSTemplateManager(Paths.get("src/test/resources/data/viewer/cms/component_templates").toString(), null);
     }
 
@@ -82,6 +84,8 @@ class DatabaseUpdaterIT extends AbstractDatabaseEnabledTest {
     @AfterEach
     public void tearDown() throws Exception {
         DataManager.getInstance().injectDao(forkDao);
+        // Do not leave a client manager bound to the DAO of the closed factory to the following tests
+        DataManager.getInstance().setClientManager(null);
         emf.close();
         super.tearDown();
     }

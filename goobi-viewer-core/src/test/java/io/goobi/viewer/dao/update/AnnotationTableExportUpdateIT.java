@@ -58,7 +58,7 @@ class AnnotationTableExportUpdateIT extends AbstractDatabaseEnabledTest {
     private static final String CROWDSOURCING = "annotations_crowdsourcing";
     private static final String COMMENTS = "annotations_comments";
     private static final String COLUMNS = "(annotation_id BIGINT PRIMARY KEY, date_created TIMESTAMP, date_modified TIMESTAMP, motivation VARCHAR(255),"
-            + " creator_id BIGINT, reviewer_id BIGINT, generator_id BIGINT, body CLOB, target CLOB, target_pi VARCHAR(255), target_page INT,"
+            + " creator_id BIGINT, reviewer_id BIGINT, generator_id BIGINT, body LONGTEXT, target LONGTEXT, target_pi VARCHAR(255), target_page INT,"
             + " access_condition VARCHAR(255), publication_status VARCHAR(255))";
     private static final String TEXT_BODY = "{\"type\":\"TextualBody\",\"format\":\"text/plain\",\"value\":\"Some text\"}";
     private static final String TARGET = API + "records/" + PI + "/pages/1/canvas/";
@@ -299,7 +299,7 @@ class AnnotationTableExportUpdateIT extends AbstractDatabaseEnabledTest {
     void update_shouldNotPropagateRuntimeExceptionsAndContinueWithNextTable() throws Exception {
         // legacy table without the column publication_status: the SELECT fails with a PersistenceException
         dao.executeUpdate("CREATE TABLE " + CROWDSOURCING + " (annotation_id BIGINT PRIMARY KEY, date_created TIMESTAMP, date_modified TIMESTAMP,"
-                + " motivation VARCHAR(255), creator_id BIGINT, generator_id BIGINT, body CLOB, target CLOB, target_pi VARCHAR(255),"
+                + " motivation VARCHAR(255), creator_id BIGINT, generator_id BIGINT, body LONGTEXT, target LONGTEXT, target_pi VARCHAR(255),"
                 + " target_page INT, access_condition VARCHAR(255))");
         dao.executeUpdate("INSERT INTO " + CROWDSOURCING + " (annotation_id, generator_id, body, target, target_pi, target_page) VALUES (5, 1, '"
                 + TEXT_BODY + "', '" + TARGET + "', '" + PI + "', 1)");
