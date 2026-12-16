@@ -2382,23 +2382,6 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Discards the data of this record that depends on what the current request may list: table of contents, group tables of contents, title
-     * hierarchy, version history and anchor. They are built again on the next access.
-     *
-     * @throws IndexUnreachableException if the anchor cannot be loaded
-     * @should discard listing dependent caches
-     */
-    public void resetListingDependentData() throws IndexUnreachableException {
-        toc = null;
-        groupTocs.clear();
-        docHierarchy = null;
-        versionHistory = null;
-        if (topStructElement != null && topStructElement.isAnchorChild()) {
-            anchorStructElement = topStructElement.getParent();
-        }
-    }
-
-    /**
      * Reset the pdf access permissions. They will be evaluated again on the next call to {@link #isAccessPermissionPdf()}
      */
     public void resetAccessPermissionPdf() {
