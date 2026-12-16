@@ -720,7 +720,7 @@ public final class SearchHelper {
      * @return Generated Solr query suffix
      * @should return non-empty suffix for anonymous external request
      * @should return different suffixes for anonymous external, ip range and licensed user requests
-     * @should return empty suffix for localhost with full access and for superuser
+     * @should return no access filter for localhost with full access and for superuser
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addStaticQuerySuffix, boolean addCollectionBlacklistSuffix) {
         return getAllSuffixes(request, false, addStaticQuerySuffix, addCollectionBlacklistSuffix, IPrivilegeHolder.PRIV_LIST);
