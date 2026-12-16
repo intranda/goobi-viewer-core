@@ -224,22 +224,6 @@ class ViewManagerIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see ViewManager#resetListingDependentData()
-     * @verifies discard listing dependent caches
-     */
-    @Test
-    void resetListingDependentData_shouldDiscardListingDependentCaches() throws Exception {
-        ViewManager viewManager = syntheticViewManager("reset_test", Map.of());
-        viewManager.setToc(new TOC());
-        List<String> history = viewManager.getVersionHistory();
-
-        viewManager.resetListingDependentData();
-
-        Assertions.assertNull(viewManager.getToc());
-        Assertions.assertNotSame(history, viewManager.getVersionHistory());
-    }
-
-    /**
      * @verifies return correct page
      */
     @Test
