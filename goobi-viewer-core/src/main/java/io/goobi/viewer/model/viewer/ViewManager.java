@@ -3417,7 +3417,8 @@ public class ViewManager implements Serializable {
     /**
      * getCurrentDocumentHierarchy.
      *
-     * @should keep first element if it is not an anchor
+     * @should drop the work of a monograph without anchor
+     * @should keep the volume if its anchor is missing from the hierarchy
      * @return a list of struct element stubs from the top-level ancestor down to the currently displayed struct element
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
@@ -3437,13 +3438,20 @@ public class ViewManager implements Serializable {
         }
 
         logger.trace("docHierarchy size: {}", docHierarchy.size());
-        // The anchor is missing from the hierarchy if the request may not list it
         if (!DataManager.getInstance().getConfiguration().getIncludeAnchorInTitleBreadcrumbs() && !docHierarchy.isEmpty()
-                && docHierarchy.get(0).isAnchor()) {
+                && !isAnchorMissingFromHierarchy()) {
             // Return a defensive copy to avoid exposing the internal list to callers.
             return new ArrayList<>(docHierarchy.subList(1, docHierarchy.size()));
         }
         return new ArrayList<>(docHierarchy);
+    }
+
+    /**
+     * Checks whether the record is a volume whose anchor is not at the top of the hierarchy because the request may not list the anchor. The
+     * volume then takes the place of the anchor, so that the hierarchy has the same shape as for a volume with a listed anchor.
+     */
+    private boolean isAnchorMissingFromHierarchy() {
+        return topStructElement != null && topStructElement.getMetadataValue(SolrConstants.PI_PARENT) != null && !docHierarchy.get(0).isAnchor();
     }
 
     /**
