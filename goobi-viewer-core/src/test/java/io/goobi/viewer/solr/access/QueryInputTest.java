@@ -115,7 +115,27 @@ class QueryInputTest extends AbstractTest {
             assertRejected(query);
         }
         assertRejected("DC:a \\u0001");
-        assertRejected("\\/\\* comment");
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies accept escaped comment opener
+     */
+    @Test
+    void requireNoLocalParams_shouldAcceptEscapedCommentOpener() {
+        for (String query : List.of("Cod. 2\\/*", "(DEFAULT:(Cod. 2\\/*))", "\\/\\* text", "/\\*", "https\\:\\/\\/example.org\\/*")) {
+            assertEquals(query, QueryInput.requireNoLocalParams(query), query);
+        }
+    }
+
+    /**
+     * @see QueryInput#requireNoLocalParams(String)
+     * @verifies reject comment opener after an escaped backslash
+     */
+    @Test
+    void requireNoLocalParams_shouldRejectCommentOpenerAfterAnEscapedBackslash() {
+        assertRejected("a \\\\/* comment");
+        assertRejected("a /*");
     }
 
     /**

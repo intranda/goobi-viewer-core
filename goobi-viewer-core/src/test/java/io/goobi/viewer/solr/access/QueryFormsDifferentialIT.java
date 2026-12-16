@@ -72,6 +72,9 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /** Queries that earlier versions of the check read differently from the index: joins, functions and regular expressions in them. */
     private static final List<String> PROBES = List.of(
+            "Cod. 2\\/* MD_TITLE:Siegel",
+            "MD_TITLE:a\\/\\* ) +PI:idxtest_offen_gesperrte_kinder",
+            "DEFAULT:(Cod. 2\\/*) OR \\\\/* x */",
             "DOCSTRCT_SUB:x _query_:\"\\u007B!join from=PI_TOPSTRUCT to=PI}MD_TITLE:Siegel\"",
             "+_query_:\"" + JOIN + "MD_TITLE:Siegel\" +PI:idxtest_offen_gesperrte_kinder",
             "x\" (+_query_:\"" + JOIN + "MD_TITLE:Siegel\" +PI:idxtest_offen_gesperrte_kinder) \"y",

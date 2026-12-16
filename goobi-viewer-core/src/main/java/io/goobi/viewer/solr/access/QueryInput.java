@@ -45,7 +45,7 @@ public final class QueryInput {
     public static final String MESSAGE = "Query syntax not allowed";
 
     /** Forms rejected anywhere in client input, in lower case. */
-    private static final List<String> FORBIDDEN_FORMS = List.of("{!", "_query_", "_val_", "/*", "${");
+    private static final List<String> FORBIDDEN_FORMS = List.of("{!", "_query_", "_val_", "${");
 
     private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\[uU]([0-9A-Fa-f]{4})");
 
@@ -66,11 +66,12 @@ public final class QueryInput {
      *
      * <p>The check is deliberately context-free: <code>{!</code>, the fields {@code _query_} and {@code _val_} (case-insensitive), the comment
      * opener {@code /*}, the macro opener <code>${</code> and control characters (U+0000 to U+001F and U+007F) other than tab, carriage
-     * return and line feed are rejected anywhere in the input, also inside phrases, ranges or after a backslash. The controls U+0080 to
-     * U+009F stay accepted, because index values carry U+0098 and U+009C as non-sort markers and links to such values contain them.
-     * Modelling where the Solr parser sees a phrase is not attempted, because comments, ranges and escapes change that in ways a scanner
-     * here cannot follow reliably. Ordinary text with braces, colons and exclamation marks (e.g. {@code "{Heft 3}"}, {@code Titel: Band 2!})
-     * stays accepted.
+     * return and line feed are rejected anywhere in the input, also inside phrases or ranges; all but the comment opener also after a
+     * backslash. The parser recognises a comment only where neither the slash nor the asterisk is escaped, so an escaped slash as the simple
+     * search writes it ({@code Cod. 2\/*}) is accepted. The controls U+0080 to U+009F stay accepted, because index values carry U+0098 and
+     * U+009C as non-sort markers and links to such values contain them. Modelling where the Solr parser sees a phrase is not attempted,
+     * because comments, ranges and escapes change that in ways a scanner here cannot follow reliably. Ordinary text with braces, colons and
+     * exclamation marks (e.g. {@code "{Heft 3}"}, {@code Titel: Band 2!}) stays accepted.
      *
      * <p>The check works on the unescaped form, because the Lucene parser removes backslash escapes and decodes Unicode escapes (backslash,
      * {@code u}, four hex digits) in field names and phrase text before Solr recognises nested query fields and local parameters. A copy of
@@ -87,10 +88,15 @@ public final class QueryInput {
      * @should reject escaped forms
      * @should accept plain text with braces
      * @should reject macro opener also if escaped
+     * @should accept escaped comment opener
+     * @should reject comment opener after an escaped backslash
      */
     public static String requireNoLocalParams(String userQuery) {
         if (userQuery == null) {
             return null;
+        }
+        if (hasCommentOpener(userQuery)) {
+            throw new IllegalArgumentException(MESSAGE);
         }
         String unescaped = unescaped(userQuery);
         for (int i = 0; i < unescaped.length(); i++) {
@@ -105,6 +111,22 @@ public final class QueryInput {
             }
         }
         return userQuery;
+    }
+
+    /**
+     * Checks whether the given query has a slash followed by an asterisk, neither of them escaped with a backslash.
+     */
+    private static boolean hasCommentOpener(String query) {
+        for (int i = 0; i < query.length() - 1; i++) {
+            char c = query.charAt(i);
+            if (c == '\\') {
+                // The backslash escapes the next character, which then cannot start a comment
+                i++;
+            } else if (c == '/' && query.charAt(i + 1) == '*') {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
