@@ -23,29 +23,14 @@ package io.goobi.viewer.model.annotation.serialization;
 
 import java.io.IOException;
 
-import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.PersistentAnnotation;
-
 /**
- * @author Florian Alpers
+ * Thrown when an annotation is saved although it was changed by someone else since it was loaded. Nothing is saved in that case.
  */
-public class SolrAndSqlAnnotationSaver implements AnnotationSaver {
+public class AnnotationConflictException extends IOException {
 
-    private final SolrAnnotationSaver solrSaver;
-    private final SqlAnnotationSaver sqlSaver;
+    private static final long serialVersionUID = -2693720716412093553L;
 
-    public SolrAndSqlAnnotationSaver() throws IndexUnreachableException, DAOException {
-        solrSaver = new SolrAnnotationSaver();
-        sqlSaver = new SqlAnnotationSaver();
+    public AnnotationConflictException(String message) {
+        super(message);
     }
-
-    @Override
-    public void save(PersistentAnnotation... annotations) throws IOException {
-        //first save to sql then to solr because solr will take longer anyway and sql is the main data-source
-        sqlSaver.save(annotations);
-        solrSaver.save(annotations);
-    }
-
 }

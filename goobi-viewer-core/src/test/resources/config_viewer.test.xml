@@ -515,6 +515,7 @@
 		<quickFilters template="quickfilters" />
 		<!-- @enabled: Enables the advanced search (default is true) -->
         <advanced enabled="false">
+			<preciseChildHits enabled="true" />
 			<!-- advancedSearchDefaultItemNumber: number of advanced search items 
 				to be rendered by default. Default is 2. -->
 			<defaultItemNumber>3</defaultItemNumber>

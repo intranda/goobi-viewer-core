@@ -35,6 +35,7 @@ import java.util.Set;
 
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrRequest.METHOD;
+import org.apache.solr.common.SolrInputDocument;
 import org.apache.solr.common.params.CommonParams;
 import org.apache.solr.common.params.ExpandParams;
 import org.junit.jupiter.api.AfterEach;
@@ -156,6 +157,8 @@ class IndexAccessTest extends AbstractTest {
 
         assertThrows(IllegalStateException.class, () -> access.findDataRepositoryName("PPN123"));
         assertThrows(IllegalStateException.class, () -> access.updateDataRepositoryNames("PPN123", "repo"));
+        assertThrows(IllegalStateException.class, () -> access.writeDocuments(List.of(new SolrInputDocument())));
+        assertThrows(IllegalStateException.class, () -> access.deleteDocuments(List.of("1")));
         assertThrows(IllegalStateException.class, access::getAllFieldNames);
         assertThrows(IllegalStateException.class, access::pingSolrIndex);
         assertThrows(IllegalStateException.class, access::getSolrServerUrl);
@@ -434,7 +437,6 @@ class IndexAccessTest extends AbstractTest {
         calls.put("generateFilteredTagCloud", a -> a.generateFilteredTagCloud("MD_TITLE", ""));
         calls.put("getPage", a -> a.getPage("PPN1", 1));
         calls.put("getLabelValuesForFacetField", a -> a.getLabelValuesForFacetField("MD_X", "MD_Y", Set.of("a")));
-        calls.put("getDisplayUserGeneratedContentsForRecord", a -> a.getDisplayUserGeneratedContentsForRecord("PPN1"));
 
         IndexAccess access = IndexAccess.filtered(null);
         for (Map.Entry<String, QueryCall> call : calls.entrySet()) {

@@ -1410,7 +1410,17 @@ public class User extends AbstractLicensee implements HttpSessionBindingListener
      * @return the REST API URI for this user, constructed from the user ID
      */
     public URI getIdAsURI() {
-        return URI.create(URI_ID_TEMPLATE.replace("{id}", this.getId().toString()));
+        return getIdAsURI(this.getId());
+    }
+
+    /**
+     * Builds the REST API URI identifying the user with the given database id.
+     *
+     * @param id database id of the user
+     * @return the REST API URI for the user with the given id
+     */
+    public static URI getIdAsURI(Long id) {
+        return URI.create(URI_ID_TEMPLATE.replace("{id}", id.toString()));
     }
 
     public void setAgreedToTermsOfUse(boolean agreedToTermsOfUse) {

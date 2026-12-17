@@ -1020,8 +1020,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 if (SearchItemOperator.NOT == line.getOperator() && itemQuery.startsWith("-")) {
                     // Strip the leading '-' to get the positive "(body)"; reuses generateQuery's field/phrase/escape logic.
                     String positiveBody = itemQuery.substring(1);
-                    // Escape for embedding inside a _query_:"..." string literal: backslashes first, then double quotes.
-                    String escapedBody = positiveBody.replace("\\", "\\\\").replace("\"", "\\\"");
+                    String escapedBody = SearchHelper.escapeForNestedQuery(positiveBody);
                     if (sbNegation.length() == 0) {
                         // Positive base so the resulting filter query is not purely negative (which would match nothing).
                         sbNegation.append("*:*");

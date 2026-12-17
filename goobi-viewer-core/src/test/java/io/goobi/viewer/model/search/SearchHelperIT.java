@@ -1035,6 +1035,41 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @verifies add annotation status filter
+     * @see SearchHelper#getAllSuffixes(HttpServletRequest, boolean, boolean, boolean, String)
+     */
+    @Test
+    void getAllSuffixes_shouldAddAnnotationStatusFilter() {
+        String filter = " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)";
+        Assertions.assertEquals(filter, SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX);
+
+        // Without request and without any optional suffix
+        String suffix = SearchHelper.getAllSuffixes(null, false, false, false, IPrivilegeHolder.PRIV_LIST);
+        Assertions.assertTrue(suffix.startsWith(filter), suffix);
+
+        // The filter does not depend on the request or on any of the optional suffixes
+        suffix = SearchHelper.getAllSuffixes(null, true, true, true, IPrivilegeHolder.PRIV_LIST);
+        Assertions.assertTrue(suffix.startsWith(filter), suffix);
+    }
+
+    /**
+     * @verifies apply status filter inside join
+     * @see SearchHelper#buildFinalQuery(String, boolean, HttpServletRequest, SearchAggregationType)
+     */
+    @Test
+    void buildFinalQuery_shouldApplyStatusFilterInsideJoin() {
+        String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)"
+                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)"), finalQuery);
+        Assertions.assertEquals(1, finalQuery.split("\\{!join", -1).length - 1, "filter must share the single join expression");
+
+        // With boosting the join is embedded in _query_:"..." and the filter must stay inside
+        finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", true, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        Assertions.assertTrue(finalQuery.startsWith("+(_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)"
+                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)\""), finalQuery);
+    }
+
+    /**
      * @verifies add static suffix
      */
     @Test
@@ -1432,8 +1467,251 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
         group.getQueryItems().get(1).setField(SolrConstants.FULLTEXT);
         group.getQueryItems().get(1).setValue("foo bar");
 
-        String result = SearchHelper.generateAdvancedExpandQuery(group, false);
+        // Precise child hits are enabled in the test config, so explicitly test the variant without them
+        String result = SearchHelper.generateAdvancedExpandQuery(group, false, false);
         Assertions.assertEquals(" +((MD_FIELD:(val1)) (FULLTEXT:(foo AND bar)))", result);
+    }
+
+    /**
+     * @see SearchHelper#generateAdvancedExpandQuery(SearchQueryGroup,boolean,boolean)
+     * @verifies generate precise expand query for metadata and fulltext items
+     */
+    @Test
+    void generateAdvancedExpandQuery_shouldGeneratePreciseExpandQueryForMetadataAndFulltextItems() {
+        SearchQueryGroup group = createExpandQueryTestGroup("foo bar", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+
+        String docstructQuery = "+DOCTYPE:DOCSTRCT +(MD_FIELD:(val1)) +(SUPERFULLTEXT:(foo AND bar) FULLTEXT:(foo AND bar))";
+        Assertions.assertEquals(" +((" + docstructQuery + ") (+(FULLTEXT:(foo AND bar)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}"
+                + docstructQuery + " " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))",
+                SearchHelper.generateAdvancedExpandQuery(group, false, true));
+    }
+
+    /**
+     * @see SearchHelper#generateAdvancedExpandQuery(SearchQueryGroup,boolean,boolean)
+     * @verifies escape phrase inside nested join query
+     */
+    @Test
+    void generateAdvancedExpandQuery_shouldEscapePhraseInsideNestedJoinQuery() {
+        SearchQueryGroup group =
+                createExpandQueryTestGroup("\"fritz rotter\"", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+
+        String result = SearchHelper.generateAdvancedExpandQuery(group, false, true);
+        Assertions.assertTrue(
+                result.startsWith(" +((+DOCTYPE:DOCSTRCT +(MD_FIELD:(val1)) +(SUPERFULLTEXT:\"fritz rotter\" FULLTEXT:\"fritz rotter\"))"), result);
+        Assertions.assertTrue(result.endsWith("(+(FULLTEXT:\"fritz rotter\") +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}"
+                + "+DOCTYPE:DOCSTRCT +(MD_FIELD:(val1)) +(SUPERFULLTEXT:\\\"fritz rotter\\\" FULLTEXT:\\\"fritz rotter\\\") "
+                + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))"), result);
+    }
+
+    /**
+     * @see SearchHelper#generateAdvancedExpandQuery(SearchQueryGroup,boolean,boolean)
+     * @verifies keep not operator in precise expand query
+     */
+    @Test
+    void generateAdvancedExpandQuery_shouldKeepNotOperatorInPreciseExpandQuery() {
+        SearchQueryGroup group = createExpandQueryTestGroup("foo", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+        group.getQueryItems().get(2).setField("MD_OTHER");
+        group.getQueryItems().get(2).setValue("val2");
+        group.getQueryItems().get(2).setOperator(SearchItemOperator.NOT);
+
+        String docstructQuery = "+DOCTYPE:DOCSTRCT +(MD_FIELD:(val1)) +(SUPERFULLTEXT:(foo) FULLTEXT:(foo)) -(MD_OTHER:(val2))";
+        Assertions.assertEquals(" +((" + docstructQuery + ") (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}"
+                + docstructQuery + " " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))",
+                SearchHelper.generateAdvancedExpandQuery(group, false, true));
+    }
+
+    /**
+     * @see SearchHelper#generateAdvancedExpandQuery(SearchQueryGroup,boolean,boolean)
+     * @verifies fall back to or operator if precise child hits unavailable
+     */
+    @Test
+    void generateAdvancedExpandQuery_shouldFallBackToOrOperatorIfPreciseChildHitsUnavailable() {
+        SearchQueryGroup group = createExpandQueryTestGroup("foo bar", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+        Assertions.assertEquals(" +((MD_FIELD:(val1)) (FULLTEXT:(foo AND bar)))", SearchHelper.generateAdvancedExpandQuery(group, false, false));
+    }
+
+    /**
+     * @see SearchHelper#generateAdvancedExpandQuery(SearchQueryGroup,boolean,boolean)
+     * @verifies fall back to or operator if all fields item present
+     */
+    @Test
+    void generateAdvancedExpandQuery_shouldFallBackToOrOperatorIfAllFieldsItemPresent() {
+        SearchQueryGroup group = createExpandQueryTestGroup("foo", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+        group.getQueryItems().get(2).setField(SearchHelper.SEARCH_FILTER_ALL_FIELD);
+        group.getQueryItems().get(2).setValue("bar");
+        group.getQueryItems().get(2).setOperator(SearchItemOperator.AND);
+
+        String result = SearchHelper.generateAdvancedExpandQuery(group, false, true);
+        Assertions.assertFalse(result.contains(SolrConstants.IDDOC_OWNERS), result);
+        Assertions.assertTrue(result.startsWith(" +((MD_FIELD:(val1)) (FULLTEXT:(foo))"), result);
+    }
+
+    /**
+     * @see SearchHelper#generateAdvancedExpandQuery(SearchQueryGroup,boolean,boolean)
+     * @verifies fall back to or operator if only fulltext items present
+     */
+    @Test
+    void generateAdvancedExpandQuery_shouldFallBackToOrOperatorIfOnlyFulltextItemsPresent() {
+        SearchQueryGroup group =
+                createExpandQueryTestGroup("foo", SearchItemOperator.AND, SolrConstants.FULLTEXT, "bar", SearchItemOperator.AND);
+        Assertions.assertEquals(" +((FULLTEXT:(bar)) (FULLTEXT:(foo)))", SearchHelper.generateAdvancedExpandQuery(group, false, true));
+    }
+
+    /**
+     * @see SearchHelper#isPreciseExpandQueryApplicable(SearchQueryGroup)
+     * @verifies return true for and metadata and and fulltext items
+     */
+    @Test
+    void isPreciseExpandQueryApplicable_shouldReturnTrueForAndMetadataAndAndFulltextItems() {
+        Assertions.assertTrue(SearchHelper.isPreciseExpandQueryApplicable(
+                createExpandQueryTestGroup("foo", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND)));
+    }
+
+    /**
+     * @see SearchHelper#isPreciseExpandQueryApplicable(SearchQueryGroup)
+     * @verifies return false if no metadata item
+     */
+    @Test
+    void isPreciseExpandQueryApplicable_shouldReturnFalseIfNoMetadataItem() {
+        // Metadata item only excludes values, so there is no positive structure element criterion
+        Assertions.assertFalse(SearchHelper.isPreciseExpandQueryApplicable(
+                createExpandQueryTestGroup("foo", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.NOT)));
+        // Reserved fields don't count as metadata
+        Assertions.assertFalse(SearchHelper.isPreciseExpandQueryApplicable(
+                createExpandQueryTestGroup("foo", SearchItemOperator.AND, SolrConstants.PI_TOPSTRUCT, "PPN123", SearchItemOperator.AND)));
+    }
+
+    /**
+     * @see SearchHelper#isPreciseExpandQueryApplicable(SearchQueryGroup)
+     * @verifies return false if fulltext item not and
+     */
+    @Test
+    void isPreciseExpandQueryApplicable_shouldReturnFalseIfFulltextItemNotAnd() {
+        Assertions.assertFalse(SearchHelper.isPreciseExpandQueryApplicable(
+                createExpandQueryTestGroup("foo", SearchItemOperator.OR, "MD_FIELD", "val1", SearchItemOperator.AND)));
+    }
+
+    /**
+     * @see SearchHelper#isPreciseExpandQueryApplicable(SearchQueryGroup)
+     * @verifies return false if all fields item present
+     */
+    @Test
+    void isPreciseExpandQueryApplicable_shouldReturnFalseIfAllFieldsItemPresent() {
+        SearchQueryGroup group = createExpandQueryTestGroup("foo", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+        group.getQueryItems().get(2).setField(SolrConstants.UGCTERMS);
+        group.getQueryItems().get(2).setValue("bar");
+        Assertions.assertFalse(SearchHelper.isPreciseExpandQueryApplicable(group));
+
+        group.getQueryItems().get(2).setField(SearchHelper.SEARCH_FILTER_ALL_FIELD);
+        Assertions.assertFalse(SearchHelper.isPreciseExpandQueryApplicable(group));
+    }
+
+    /**
+     * @see SearchHelper#isPreciseExpandQueryApplicable(SearchQueryGroup)
+     * @verifies ignore items without value
+     */
+    @Test
+    void isPreciseExpandQueryApplicable_shouldIgnoreItemsWithoutValue() {
+        // An empty all-fields item (e.g. from the default item list) must not prevent the precise expand query
+        SearchQueryGroup group = createExpandQueryTestGroup("foo", SearchItemOperator.AND, "MD_FIELD", "val1", SearchItemOperator.AND);
+        group.getQueryItems().get(2).setField(SearchHelper.SEARCH_FILTER_ALL_FIELD);
+        group.getQueryItems().get(2).setValue("");
+        Assertions.assertTrue(SearchHelper.isPreciseExpandQueryApplicable(group));
+
+        // A metadata item without value doesn't count as a structure element criterion
+        group.getQueryItems().get(0).setValue("");
+        Assertions.assertFalse(SearchHelper.isPreciseExpandQueryApplicable(group));
+    }
+
+    /**
+     * @see SearchHelper#escapeForNestedQuery(String)
+     * @verifies escape backslashes and quotation marks
+     */
+    @Test
+    void escapeForNestedQuery_shouldEscapeBackslashesAndQuotationMarks() {
+        Assertions.assertEquals("+(MD_FIELD:\\\"a\\\\:b\\\")", SearchHelper.escapeForNestedQuery("+(MD_FIELD:\"a\\:b\")"));
+    }
+
+    /**
+     * @see SearchHelper#escapeForNestedQuery(String)
+     * @verifies return empty string if query null
+     */
+    @Test
+    void escapeForNestedQuery_shouldReturnEmptyStringIfQueryNull() {
+        Assertions.assertEquals("", SearchHelper.escapeForNestedQuery(null));
+    }
+
+    /**
+     * @see SearchHelper#applyNestedQueryFilterSuffix(String,String)
+     * @verifies replace placeholder with escaped filter suffix
+     */
+    @Test
+    void applyNestedQueryFilterSuffix_shouldReplacePlaceholderWithEscapedFilterSuffix() {
+        String expandQuery = " +((+DOCTYPE:DOCSTRCT) (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT "
+                + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))";
+        Assertions.assertEquals(
+                " +((+DOCTYPE:DOCSTRCT) (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT "
+                        + " -BOOL_HIDE:true +(ACCESSCONDITION:\\\"OPENACCESS\\\")\"))",
+                SearchHelper.applyNestedQueryFilterSuffix(expandQuery, " -BOOL_HIDE:true +(ACCESSCONDITION:\"OPENACCESS\")"));
+    }
+
+    /**
+     * @see SearchHelper#applyNestedQueryFilterSuffix(String,String)
+     * @verifies remove placeholder if filter suffix empty
+     */
+    @Test
+    void applyNestedQueryFilterSuffix_shouldRemovePlaceholderIfFilterSuffixEmpty() {
+        // Superusers have an empty filter suffix
+        String expandQuery = "+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"";
+        Assertions.assertEquals("+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT \"",
+                SearchHelper.applyNestedQueryFilterSuffix(expandQuery, ""));
+        Assertions.assertEquals("+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT \"",
+                SearchHelper.applyNestedQueryFilterSuffix(expandQuery, null));
+    }
+
+    /**
+     * @see SearchHelper#applyNestedQueryFilterSuffix(String,String)
+     * @verifies return query unchanged if no placeholder
+     */
+    @Test
+    void applyNestedQueryFilterSuffix_shouldReturnQueryUnchangedIfNoPlaceholder() {
+        Assertions.assertEquals(" +(MD_FIELD:(val1))", SearchHelper.applyNestedQueryFilterSuffix(" +(MD_FIELD:(val1))", " +(ACCESSCONDITION:x)"));
+        Assertions.assertNull(SearchHelper.applyNestedQueryFilterSuffix(null, " +(ACCESSCONDITION:x)"));
+    }
+
+    /**
+     * @see SearchHelper#prepareExpandQuery(String)
+     * @verifies return query unchanged if no placeholder
+     */
+    @Test
+    void prepareExpandQuery_shouldReturnQueryUnchangedIfNoPlaceholder() {
+        Assertions.assertEquals(" +((MD_FIELD:(val1)) (FULLTEXT:(foo)))", SearchHelper.prepareExpandQuery(" +((MD_FIELD:(val1)) (FULLTEXT:(foo)))"));
+        Assertions.assertEquals("", SearchHelper.prepareExpandQuery(""));
+        Assertions.assertNull(SearchHelper.prepareExpandQuery(null));
+    }
+
+    /**
+     * Creates an advanced search group with a metadata item (index 0), a full-text item (index 1) and an empty third item (index 2).
+     *
+     * @param fulltextValue value of the full-text item
+     * @param fulltextOperator operator of the full-text item
+     * @param otherField field of the first item
+     * @param otherValue value of the first item
+     * @param otherOperator operator of the first item
+     * @return {@link SearchQueryGroup}
+     */
+    private static SearchQueryGroup createExpandQueryTestGroup(String fulltextValue, SearchItemOperator fulltextOperator, String otherField,
+            String otherValue, SearchItemOperator otherOperator) {
+        SearchQueryGroup group = new SearchQueryGroup(DataManager.getInstance().getConfiguration().getAdvancedSearchFields(null, true, "en"), null);
+        group.setOperator(SearchQueryGroupOperator.AND);
+        group.getQueryItems().get(0).setField(otherField);
+        group.getQueryItems().get(0).setValue(otherValue);
+        group.getQueryItems().get(0).setOperator(otherOperator);
+        group.getQueryItems().get(1).setField(SolrConstants.FULLTEXT);
+        group.getQueryItems().get(1).setValue(fulltextValue);
+        group.getQueryItems().get(1).setOperator(fulltextOperator);
+        group.getQueryItems().get(2).setValue("");
+        return group;
     }
 
     /**
@@ -1890,7 +2168,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void getQueryForAccessCondition_shouldBuildQueryWithSlashEscapedAccessConditionValueWhenEscapingIsEnabled() {
         Assertions.assertEquals(
-                "+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo"
+                "+(ISWORK:true ISANCHOR:true DOCTYPE:(ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo"
                         + StringTools.SLASH_REPLACEMENT + "bar\"",
                 SearchHelper.getQueryForAccessCondition("foo/bar", true));
     }
@@ -1901,7 +2179,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getQueryForAccessCondition_shouldBuildQueryWithUnescapedSlashesInAccessConditionValueWhenEscapingIsDisabled() {
-        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(UGC METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo/bar\"",
+        Assertions.assertEquals("+(ISWORK:true ISANCHOR:true DOCTYPE:(ANNOTATION METADATA ARCHIVE)) +" + SolrConstants.ACCESSCONDITION + ":\"foo/bar\"",
                 SearchHelper.getQueryForAccessCondition("foo/bar", false));
     }
 
@@ -2293,7 +2571,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void parseSearchQueryGroupFromQuery_shouldParsePhraseSearchQueryIntoGroupWithANDOperatorAndCorrectFieldValuePairs() {
         SearchQueryGroup group = SearchHelper.parseSearchQueryGroupFromQuery(
                 "(+(SUPERDEFAULT:\"foo bar\" SUPERFULLTEXT:\"foo bar\" SUPERUGCTERMS:\"foo bar\" SUPERSEARCHTERMS_ARCHIVE:\"foo bar\""
-                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
+                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" ANNOTATION_TEXT:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
                         + " CMS_TEXT_ALL:\"foo bar\") +(SUPERFULLTEXT:\"bla blüp\" FULLTEXT:\"bla blüp\"))",
                 null, null, "en");
         Assertions.assertNotNull(group);
@@ -2317,7 +2595,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void parseSearchQueryGroupFromQuery_shouldParseRegularSearchQueryAndRecognizeNOTOperatorForNegatedSubquery() {
         SearchQueryGroup group = SearchHelper.parseSearchQueryGroupFromQuery(
                 "(+(SUPERDEFAULT:(foo bar) SUPERFULLTEXT:(foo bar) SUPERUGCTERMS:(foo bar) SUPERSEARCHTERMS_ARCHIVE:(foo bar) DEFAULT:(foo bar)"
-                        + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))"
+                        + " FULLTEXT:(foo bar) NORMDATATERMS:(foo bar) UGCTERMS:(foo bar) ANNOTATION_TEXT:(foo bar) SEARCHTERMS_ARCHIVE:(foo bar) CMS_TEXT_ALL:(foo bar))"
                         + " -(SUPERFULLTEXT:(bla AND blüp) FULLTEXT:(bla AND blüp)))",
                 null, null, "en");
         Assertions.assertNotNull(group);
@@ -2378,7 +2656,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void parseSearchQueryGroupFromQuery_shouldParseMixedQueryWithPhraseRegularRangeAndFacetItemsIntoSixQueryItems() {
         SearchQueryGroup group = SearchHelper.parseSearchQueryGroupFromQuery(
                 "(+(SUPERDEFAULT:\"foo bar\" SUPERFULLTEXT:\"foo bar\" SUPERUGCTERMS:\"foo bar\" SUPERSEARCHTERMS_ARCHIVE:\"foo bar\""
-                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
+                        + " DEFAULT:\"foo bar\" FULLTEXT:\"foo bar\" NORMDATATERMS:\"foo bar\" UGCTERMS:\"foo bar\" ANNOTATION_TEXT:\"foo bar\" SEARCHTERMS_ARCHIVE:\"foo bar\""
                         + " CMS_TEXT_ALL:\"foo bar\") (SUPERFULLTEXT:(bla AND blüp) FULLTEXT:(bla AND blüp)) +(DOCSTRCT_TOP:\"monograph\")"
                         + " -(MD_YEARPUBLISH:([1900 TO 2000])))",
                 "DC:varia;;MD_CREATOR:bar;;", null, "en");
@@ -2668,8 +2946,6 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * <<<<<<< HEAD
-     * 
      * @see SearchHelper#generateQueryParams(String)
      * @verifies build boost query from configured fields and factor
      */

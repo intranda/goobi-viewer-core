@@ -36,7 +36,9 @@ public interface AnnotationSaver {
      * Save the annotation. Overwrites an existing annotation if it has the same id
      *
      * @param annotations The annotation to save
+     * @return true if the annotations are saved and the search index is up to date; false if the annotations are saved but the search index
+     *         could not be updated and will be updated later
      * @throws IOException If saving the annotation fails
      */
-    public void save(PersistentAnnotation... annotations) throws IOException;
+    public boolean save(PersistentAnnotation... annotations) throws IOException;
 }

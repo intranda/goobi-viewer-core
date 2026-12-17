@@ -42,5 +42,11 @@ public interface AnnotationLister<T extends PersistentAnnotation> {
     public long getAnnotationCount(String textQuery, List<String> motivations, List<Long> generators, List<Long> creators, String targetPi,
             Integer targetPage);
 
-    Optional<T> getAnnotation(Long id);
+    /**
+     * Get the annotation with the given annotation id.
+     *
+     * @param id the annotation id
+     * @return the annotation if found
+     */
+    Optional<T> getAnnotation(String id);
 }

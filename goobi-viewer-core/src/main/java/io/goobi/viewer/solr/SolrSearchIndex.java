@@ -33,7 +33,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -62,6 +61,7 @@ import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.apache.solr.common.SolrException;
+import org.apache.solr.common.SolrInputDocument;
 import org.apache.solr.common.luke.FieldFlag;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -71,7 +71,6 @@ import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
@@ -164,8 +163,9 @@ public class SolrSearchIndex implements java.io.Closeable {
     /**
      * Replaces the given Solr client with a freshly created one and closes the given client in the background.
      *
-     * <p>Does nothing if the client has already been replaced in the meantime, so that a broken client observed by many
-     * request threads at once is exchanged exactly once instead of once per thread.
+     * <p>
+     * Does nothing if the client has already been replaced in the meantime, so that a broken client observed by many request threads at once is
+     * exchanged exactly once instead of once per thread.
      *
      * @param staleClient the client to replace
      * @should replace the client only once for the same stale client
@@ -546,13 +546,15 @@ public class SolrSearchIndex implements java.io.Closeable {
      * Executes the given query as it is, without {@link SolrTools#cleanUpQuery(String)}, so that Solr local params such as
      * <code>{!term f=FILENAME v=$fn}</code> stay intact.
      *
-     * <p>Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as
-     * <code>$name</code>; never for queries that contain client values in the query strings themselves. The sole caller is
-     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Log entries and exception messages contain neither parameter values nor the Solr
-     * URL; the Solr exception is attached as cause.
+     * <p>
+     * Only for queries whose client supplied values are passed exclusively as separate request parameters and referenced as <code>$name</code>; never
+     * for queries that contain client values in the query strings themselves. The sole caller is
+     * {@link io.goobi.viewer.api.rest.media.MediaIndexLookup}. Log entries and exception messages contain neither parameter values nor the Solr URL;
+     * the Solr exception is attached as cause.
      *
-     * <p>Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value
-     * could pull in other parameter values or defaults of its own.
+     * <p>
+     * Solr macro expansion (<code>${name}</code>, <code>${name:default}</code>) is switched off for the request, otherwise a client value could pull
+     * in other parameter values or defaults of its own.
      *
      * @param query complete Solr query including rows, field list and parameters
      * @return {@link SolrDocumentList}
@@ -1297,7 +1299,12 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
 
         try {
-            return client.query(solrQuery);
+            QueryResponse resp = client.query(solrQuery);
+            if (resp != null) {
+                return resp;
+            } else {
+                throw new IndexUnreachableException("Request to SOLR retured null response");
+            }
         } catch (SolrServerException e) {
             if (e.getMessage().startsWith("Server refused connection")) {
                 logger.warn("Solr offline; Query: {}", solrQuery.getQuery());
@@ -1449,66 +1456,6 @@ public class SolrSearchIndex implements java.io.Closeable {
     }
 
     /**
-     * getDisplayUserGeneratedContentsForPage.
-     *
-     * @param pi persistent identifier of the record to load UGC for
-     * @return contents for the given page
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     */
-    public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi)
-            throws PresentationException, IndexUnreachableException {
-        return getDisplayUserGeneratedContentsForRecord(pi, null);
-    }
-
-    /**
-     * Returns the user generated contents of the given record that match the given filter queries.
-     *
-     * @param pi persistent identifier of the record to load UGC for
-     * @param filterQueries Solr filter queries to apply; null or empty for none
-     * @return contents for the given record, sorted by page
-     * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     */
-    public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi, List<String> filterQueries)
-            throws PresentationException, IndexUnreachableException {
-        if (StringUtils.isEmpty(pi)) {
-            // Include a caller stacktrace so unexpected callers (plugins/reflection/new usages)
-            // can be located; the only in-tree caller now pre-checks for empty PI
-            logger.warn("Cannot fetch user generated content, no PI value given.", new Throwable("caller stack"));
-            return Collections.emptyList();
-        }
-
-        String query = new StringBuilder().append(SolrConstants.PI_TOPSTRUCT)
-                .append(":")
-                .append(pi)
-                .append(SolrConstants.SOLR_QUERY_AND)
-                .append(SolrConstants.DOCTYPE)
-                .append(":")
-                .append(DocType.UGC.name())
-                .toString();
-
-        SolrDocumentList hits = search(query, null, filterQueries);
-        if (hits.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        List<DisplayUserGeneratedContent> ret = new ArrayList<>(hits.size());
-        for (SolrDocument doc : hits) {
-            DisplayUserGeneratedContent ugc = DisplayUserGeneratedContent.buildFromSolrDoc(doc);
-            if (ugc != null) {
-                ret.add(ugc);
-                logger.trace("Loaded UGC: {}", ugc.getLabel());
-            }
-        }
-        Collections.sort(ret, (c1, c2) -> Integer.compare(
-                c1.getPage() == null ? 0 : c1.getPage(),
-                c2.getPage() == null ? 0 : c2.getPage()));
-
-        return ret;
-    }
-
-    /**
      *
      * @param field Solr field name whose values are to be looked up
      * @param labelField Solr field name that contains the human-readable label
@@ -1617,8 +1564,9 @@ public class SolrSearchIndex implements java.io.Closeable {
     /**
      * Checks whether the index answers an actual search query, rather than just the ping handler.
      *
-     * <p>The query matches every indexed record and is therefore valid for any index; an empty index returns zero hits and still counts as
-     * a successful check, because only the ability to answer a query is being verified.
+     * <p>
+     * The query matches every indexed record and is therefore valid for any index; an empty index returns zero hits and still counts as a successful
+     * check, because only the ability to answer a query is being verified.
      *
      * @return true if the query was answered by the index; false otherwise
      * @should return true if index online
@@ -1793,7 +1741,6 @@ public class SolrSearchIndex implements java.io.Closeable {
         return pageLoader.getPage(order);
     }
 
-    
     public Map<String, String> getDataRepositoryNames() {
         return dataRepositoryNames;
     }
@@ -1816,4 +1763,45 @@ public class SolrSearchIndex implements java.io.Closeable {
         }
     }
 
+    /**
+     * Adds or replaces the given documents in the index and makes them searchable immediately (soft commit).
+     *
+     * @param docs Documents to write; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     */
+    public void writeDocuments(Collection<SolrInputDocument> docs) throws IndexUnreachableException {
+        if (docs == null || docs.isEmpty()) {
+            return;
+        }
+        try {
+            client.add(docs);
+            client.commit(true, true, true);
+        } catch (SolrServerException | IOException | SolrException e) {
+            throw unreachable("Failed to write documents to the index: ", e);
+        }
+    }
+
+    /**
+     * Deletes the documents with the given IDDOC values and makes the change searchable immediately (soft commit).
+     *
+     * @param iddocs IDDOC values of the documents to delete; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     */
+    public void deleteDocuments(Collection<String> iddocs) throws IndexUnreachableException {
+        if (iddocs == null || iddocs.isEmpty()) {
+            return;
+        }
+        try {
+            client.deleteById(new ArrayList<>(iddocs));
+            client.commit(true, true, true);
+        } catch (SolrServerException | IOException | SolrException e) {
+            throw unreachable("Failed to delete documents from the index: ", e);
+        }
+    }
+
+    private static IndexUnreachableException unreachable(String message, Exception cause) {
+        IndexUnreachableException e = new IndexUnreachableException(message + cause.getMessage());
+        e.initCause(cause);
+        return e;
+    }
 }

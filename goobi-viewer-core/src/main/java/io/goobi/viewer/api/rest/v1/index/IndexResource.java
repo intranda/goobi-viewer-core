@@ -342,7 +342,10 @@ public class IndexResource {
 
             Map<String, String> paramMap = null;
             if (params.isIncludeChildHits()) {
-                paramMap = SearchHelper.getExpandQueryParams(params.getQuery());
+                // Child hits must pass the same filters as the main query (e.g. the annotation status filter), so the expand query is built
+                // like in Search; expand.fq is cleared in getExpandQueryParams
+                paramMap = SearchHelper
+                        .getExpandQueryParams(SearchHelper.buildFinalQuery(params.getQuery(), false, SearchAggregationType.NO_AGGREGATION));
             }
             QueryResponse response = index.search(query, params.getOffset(), count, sortFieldList, facetFields, fieldList,
                     SearchHelper.getAggregationScopeFilterQueries(aggregationType), paramMap);

@@ -459,7 +459,7 @@ public class SearchHit implements Comparable<SearchHit> {
                             continue;
                         }
                         // fallthrough
-                    case METADATA, UGC, EVENT:
+                    case METADATA, ANNOTATION, EVENT:
                         handleMetadataHit(childDoc, fulltext, docType, acccessDeniedType);
                         break;
                     case DOCSTRCT:
@@ -562,7 +562,7 @@ public class SearchHit implements Comparable<SearchHit> {
             // Skip grouped metadata child hits that have no additional (unique) metadata to display
             if (!(DocType.METADATA.equals(docType) && childHit.getFoundMetadata().isEmpty()
                     && ownerHit.getFoundMetadata().isEmpty())) {
-                if (!DocType.UGC.equals(docType)) {
+                if (!DocType.ANNOTATION.equals(docType)) {
                     // Add all found additional metadata to the owner doc (minus duplicates) so it can be displayed
                     for (StringPair metadata : childHit.getFoundMetadata()) {
                         // Found metadata lists will usually be very short, so it's ok to iterate through the list on every check
@@ -974,11 +974,13 @@ public class SearchHit implements Comparable<SearchHit> {
      * @param count sequential position of this hit in the notification list
      * @return the HTML table row fragment for this search hit in a notification email
      * @should generate HTML table row fragment with count, thumbnail image, and title
+     * @should escape html in label
      */
     public String generateNotificationFragment(int count) {
-        return "<tr><td>" + count + ".</td><td><img src=\"" + browseElement.getThumbnailUrl() + "\" alt=\"" + browseElement.getLabel()
-                + "\" /></td><td>" + browseElement.getLabel()
-                + "</td></tr>";
+        // Labels are plain text (e.g. the text of a user comment) and must be escaped before being embedded in HTML
+        String label = StringEscapeUtils.escapeHtml4(browseElement.getLabel());
+        return "<tr><td>" + count + ".</td><td><img src=\"" + StringEscapeUtils.escapeHtml4(browseElement.getThumbnailUrl()) + "\" alt=\""
+                + label + "\" /></td><td>" + label + "</td></tr>";
     }
 
     /**

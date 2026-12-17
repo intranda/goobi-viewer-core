@@ -27,7 +27,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import io.goobi.viewer.controller.mq.ViewerMessage;
 import io.goobi.viewer.exceptions.DAOException;
@@ -35,8 +34,6 @@ import io.goobi.viewer.model.administration.MaintenanceMode;
 import io.goobi.viewer.model.administration.legal.CookieBanner;
 import io.goobi.viewer.model.administration.legal.Disclaimer;
 import io.goobi.viewer.model.administration.legal.TermsOfUse;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.comments.CommentGroup;
 import io.goobi.viewer.model.bookmark.BookmarkList;
 import io.goobi.viewer.model.cms.CMSArchiveConfig;
@@ -1046,137 +1043,6 @@ public interface IDAO {
      */
     public boolean deleteCommentGroup(CommentGroup commentGroup) throws DAOException;
 
-    // Comment
-
-    /**
-     * getAllComments.
-     *
-     * @return list of all comments in the database
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<Comment> getAllComments() throws DAOException;
-
-    /**
-     * getCommentCount.
-     *
-     * @param filters map of field names to filter values
-     * @param owner user who owns the comments, or null for all users
-     * @param targetPIs set of persistent identifiers to restrict results to
-     * @return Number of rows that match the criteria
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public long getCommentCount(Map<String, String> filters, User owner, Set<String> targetPIs) throws DAOException;
-
-    /**
-     * getComments.
-     *
-     * @param first index of first result (pagination)
-     * @param pageSize max number of results to return
-     * @param sortField field to sort by
-     * @param descending true for descending sort order
-     * @param filters map of field names to filter values
-     * @param targetPIs set of persistent identifiers to restrict results to
-     * @return list of comments matching the given criteria
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<Comment> getComments(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters,
-            Set<String> targetPIs) throws DAOException;
-
-    /**
-     * Gets Comments created by a specific user.
-     *
-     * @param user the creator/owner of the comment
-     * @param maxResults maximum number of results to return
-     * @param sortField class field to sort results by
-     * @param descending set to "true" to sort descending
-     * @return A list of at most maxResults comments.
-     * @throws DAOException
-     */
-    List<Comment> getCommentsOfUser(User user, int maxResults, String sortField, boolean descending) throws DAOException;
-
-    /**
-     * getCommentsForPage.
-     *
-     * @param pi persistent identifier of the record
-     * @param page page order number within the record
-     * @return list of comments for the given record page
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<Comment> getCommentsForPage(String pi, int page) throws DAOException;
-
-    /**
-     * getCommentsForWork.
-     *
-     * @param pi persistent identifier of the record
-     * @return list of all comments for the given record
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<Comment> getCommentsForWork(String pi) throws DAOException;
-
-    /**
-     * countCommentsForWork.
-     *
-     * @param pi persistent identifier of the record
-     * @return the total number of comments for the record with the given persistent identifier
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    long countCommentsForWork(String pi) throws DAOException;
-
-    /**
-     * getComment.
-     *
-     * @param id database primary key of the comment
-     * @return the matching comment, or null if not found
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public Comment getComment(long id) throws DAOException;
-
-    /**
-     * addComment.
-     *
-     * @param comment comment to persist
-     * @return the persisted comment if the add succeeded; null otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public Comment addComment(Comment comment) throws DAOException;
-
-    /**
-     * updateComment.
-     *
-     * @param comment comment to update in the database
-     * @return the merged, up-to-date comment if the update succeeded; null otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public Comment updateComment(Comment comment) throws DAOException;
-
-    /**
-     * deleteComment.
-     *
-     * @param comment comment to delete from the database
-     * @return true if comment was deleted successfully; false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public boolean deleteComment(Comment comment) throws DAOException;
-
-    /**
-     *
-     * @param pi Record identifier
-     * @param owner Comment creator
-     * @return Number of affected rows
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public int deleteComments(String pi, User owner) throws DAOException;
-
-    /**
-     * Changes ownership of all comments from <code>fromUser</code> to <code>toUser</code>.
-     *
-     * @param fromUser user whose comments are to be reassigned
-     * @param toUser user to reassign the comments to
-     * @return Number of updated {@link Comment}s
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public int changeCommentsOwner(User fromUser, User toUser) throws DAOException;
-
     // Search
 
     /**
@@ -1974,15 +1840,6 @@ public interface IDAO {
     public void shutdown();
 
     /**
-     * getPagesWithComments.
-     *
-     * @param pi persistent identifier of the record
-     * @return list of page order numbers that have at least one comment in the given record
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<Integer> getPagesWithComments(String pi) throws DAOException;
-
-    /**
      * getCMSCollections.
      *
      * @param solrField Solr field name identifying the collection type
@@ -2084,145 +1941,6 @@ public interface IDAO {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
     public boolean deleteDynamicCollection(DynamicCollection collection) throws DAOException;
-
-    /**
-     * Annotations *.
-     *
-     * @param id database primary key of the annotation
-     * @return the matching crowdsourcing annotation, or null if not found
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public CrowdsourcingAnnotation getAnnotation(Long id) throws DAOException;
-
-    /**
-     * getAnnotationsForCampaign.
-     *
-     * @param campaign campaign whose annotations to retrieve
-     * @return list of crowdsourcing annotations for the given campaign
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getAnnotationsForCampaign(Campaign campaign) throws DAOException;
-
-    /**
-     * getAnnotationsForWork.
-     *
-     * @param pi persistent identifier of the record
-     * @return list of crowdsourcing annotations for the given record
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getAnnotationsForWork(String pi) throws DAOException;
-
-    /**
-     * @param pi persistent identifier of the record
-     * @return Number of existing annotations for the given pi
-     * @throws DAOException
-     */
-    long getAnnotationCountForWork(String pi) throws DAOException;
-
-    /**
-     * getAnnotationsForCampaignAndWork.
-     *
-     * @param campaign campaign whose annotations to retrieve
-     * @param pi persistent identifier of the record
-     * @return list of crowdsourcing annotations for the given campaign and record
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getAnnotationsForCampaignAndWork(Campaign campaign, String pi) throws DAOException;
-
-    /**
-     * getAnnotationsForTarget.
-     *
-     * @param pi persistent identifier of the record
-     * @param page page order number within the record, or null for all pages
-     * @return list of crowdsourcing annotations targeting the given record page
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getAnnotationsForTarget(String pi, Integer page) throws DAOException;
-
-    public List<CrowdsourcingAnnotation> getAnnotationsForTarget(String pi, Integer page, String motivation) throws DAOException;
-
-    /**
-     *
-     * @param userId database id of the annotation creator
-     * @param maxResults maximum number of results to return
-     * @param sortField field to sort by
-     * @param descending true for descending sort order
-     * @return List of {@link CrowdsourcingAnnotation}s for the given userId
-     * @throws DAOException
-     */
-    public List<CrowdsourcingAnnotation> getAnnotationsForUserId(Long userId, Integer maxResults, String sortField, boolean descending)
-            throws DAOException;
-
-    /**
-     * getAnnotations.
-     *
-     * @param first index of first result (pagination)
-     * @param pageSize max number of results to return
-     * @param sortField field to sort by
-     * @param descending true for descending sort order
-     * @param filters map of field names to filter values
-     * @return list of crowdsourcing annotations matching the given criteria
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getAnnotations(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
-            throws DAOException;
-
-    /**
-     * getAnnotationCount.
-     *
-     * @param filters map of field names to filter values
-     * @return total number of crowdsourcing annotations matching the given filters
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public long getAnnotationCount(Map<String, String> filters) throws DAOException;
-
-    /**
-     * getAnnotationCountForTarget.
-     *
-     * @param pi persistent identifier of the record
-     * @param page page order number within the record, or null for all pages
-     * @return total number of crowdsourcing annotations for the given record page
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    long getAnnotationCountForTarget(String pi, Integer page) throws DAOException;
-
-    /**
-     * getAnnotationsForCampaignAndTarget.
-     *
-     * @param campaign campaign whose annotations to retrieve
-     * @param pi persistent identifier of the record
-     * @param page page order number within the record, or null for all pages
-     * @return list of crowdsourcing annotations for the given campaign and record page
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getAnnotationsForCampaignAndTarget(Campaign campaign, String pi, Integer page) throws DAOException;
-
-    /**
-     * addAnnotation.
-     *
-     * @param annotation crowdsourcing annotation to persist
-     * @return the persisted annotation if the add succeeded; null otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public CrowdsourcingAnnotation addAnnotation(CrowdsourcingAnnotation annotation) throws DAOException;
-
-    /**
-     * updateAnnotation.
-     *
-     * @param annotation crowdsourcing annotation to update in the database
-     * @return the merged, up-to-date annotation if the update succeeded; null otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public CrowdsourcingAnnotation updateAnnotation(CrowdsourcingAnnotation annotation) throws DAOException;
-
-    /**
-     * deleteAnnotation.
-     *
-     * @param annotation crowdsourcing annotation to delete from the database
-     * @return true if annotation was deleted successfully; false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public boolean deleteAnnotation(CrowdsourcingAnnotation annotation) throws DAOException;
 
     /**
      * Gets the {@link GeoMap} of the given mapId.
@@ -2403,40 +2121,6 @@ public interface IDAO {
 
     public boolean deleteTheme(ThemeConfiguration theme) throws DAOException;
 
-    /**
-     * @param first index of first result (pagination)
-     * @param pageSize max number of results to return
-     * @param sortField field to sort by
-     * @param descending true for descending sort order
-     * @param filterString JPQL WHERE clause fragment for additional filtering
-     * @param filterParams named parameters for the filterString clause
-     * @return List of {@link CrowdsourcingAnnotation}s matching given filters
-     * @throws DAOException
-     */
-    public List<CrowdsourcingAnnotation> getAnnotations(int first, int pageSize, String sortField, boolean descending, String filterString,
-            Map<String, Object> filterParams) throws DAOException;
-
-    /**
-     * @param commenting annotation motivation value to filter by
-     * @return List of {@link CrowdsourcingAnnotation}s matching given commenting
-     * @throws DAOException
-     */
-    public List<CrowdsourcingAnnotation> getAllAnnotationsByMotivation(String commenting) throws DAOException;
-
-    /**
-     * @param sortField field to sort by
-     * @param sortDescending true for descending sort order
-     * @return List of all existing {@link CrowdsourcingAnnotation}s, optionally sorted by given sortField
-     * @throws DAOException
-     */
-    public List<CrowdsourcingAnnotation> getAllAnnotations(String sortField, boolean sortDescending) throws DAOException;
-
-    /**
-     * @return Number of all existing {@link CrowdsourcingAnnotation}s
-     * @throws DAOException
-     */
-    public long getTotalAnnotationCount() throws DAOException;
-
     public List<CustomSidebarWidget> getAllCustomWidgets() throws DAOException;
 
     public CustomSidebarWidget getCustomWidget(Long id) throws DAOException;
@@ -2462,8 +2146,6 @@ public interface IDAO {
     public Disclaimer getDisclaimer() throws DAOException;
 
     public Disclaimer saveDisclaimer(Disclaimer disclaimer) throws DAOException;
-
-    public Long getNumRecordsWithComments(User user) throws DAOException;
 
     @SuppressWarnings("rawtypes")
     public List getNativeQueryResults(String query) throws DAOException;

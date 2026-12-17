@@ -23,13 +23,23 @@ package io.goobi.viewer.dao.update;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.controller.DataManager;
@@ -65,6 +75,8 @@ class DatabaseUpdaterIT extends AbstractDatabaseEnabledTest {
         dao = new JPADAO(emf);
         // Some updates read the DAO from DataManager instead of the one passed in
         DataManager.getInstance().injectDao(dao);
+        // DataManager keeps the client manager with the DAO it was created with; DatabaseUpdater#update uses it
+        DataManager.getInstance().setClientManager(null);
         templateManager = new CMSTemplateManager(Paths.get("src/test/resources/data/viewer/cms/component_templates").toString(), null);
     }
 
@@ -72,6 +84,8 @@ class DatabaseUpdaterIT extends AbstractDatabaseEnabledTest {
     @AfterEach
     public void tearDown() throws Exception {
         DataManager.getInstance().injectDao(forkDao);
+        // Do not leave a client manager bound to the DAO of the closed factory to the following tests
+        DataManager.getInstance().setClientManager(null);
         emf.close();
         super.tearDown();
     }
@@ -103,6 +117,65 @@ class DatabaseUpdaterIT extends AbstractDatabaseEnabledTest {
         List<IModelUpdate> updates = DatabaseUpdater.instantiateUpdater();
         runAllUpdates(updates);
         runAllUpdates(updates);
+    }
+
+    /**
+     * @see DatabaseUpdater#instantiateUpdater()
+     * @verifies find core model updates
+     */
+    @Test
+    void instantiateUpdater_shouldFindCoreModelUpdates() {
+        List<IModelUpdate> updates = DatabaseUpdater.instantiateUpdater();
+        Set<Class<?>> classes = updates.stream().map(Object::getClass).collect(Collectors.toSet());
+        assertTrue(classes.contains(AnnotationTableExportUpdate.class), "AnnotationTableExportUpdate not found: " + classes);
+        assertTrue(classes.contains(CMSMediaUpdate.class), "CMSMediaUpdate not found: " + classes);
+    }
+
+    /**
+     * @see DatabaseUpdater#update()
+     * @verifies run module updates after core updates
+     */
+    @Test
+    void update_shouldRunModuleUpdatesAfterCoreUpdates() throws Exception {
+        IModelUpdate coreUpdate = mock(IModelUpdate.class);
+        ModuleDatabaseUpdater moduleUpdater = mock(ModuleDatabaseUpdater.class);
+
+        new DatabaseUpdater(dao, null, () -> List.of(coreUpdate), moduleUpdater).update();
+
+        InOrder order = inOrder(coreUpdate, moduleUpdater);
+        order.verify(coreUpdate).update(dao, null);
+        order.verify(moduleUpdater).coreUpdatesFinished(dao);
+    }
+
+    /**
+     * @see DatabaseUpdater#update()
+     * @verifies not propagate exceptions of module updates
+     */
+    @Test
+    void update_shouldNotPropagateExceptionsOfModuleUpdates() throws Exception {
+        ModuleDatabaseUpdater moduleUpdater = mock(ModuleDatabaseUpdater.class);
+        doThrow(new IllegalStateException("boom")).when(moduleUpdater).coreUpdatesFinished(any());
+
+        assertDoesNotThrow(() -> new DatabaseUpdater(dao, null, List::of, moduleUpdater).update());
+
+        verify(moduleUpdater).coreUpdatesFinished(dao);
+    }
+
+    /**
+     * @see DatabaseUpdater#update()
+     * @verifies run remaining core and module updates if a core update throws a runtime exception
+     */
+    @Test
+    void update_shouldRunRemainingCoreAndModuleUpdatesIfACoreUpdateThrowsARuntimeException() throws Exception {
+        IModelUpdate failing = mock(IModelUpdate.class);
+        IModelUpdate next = mock(IModelUpdate.class);
+        when(failing.update(any(), any())).thenThrow(new IllegalStateException("boom"));
+        ModuleDatabaseUpdater moduleUpdater = mock(ModuleDatabaseUpdater.class);
+
+        assertDoesNotThrow(() -> new DatabaseUpdater(dao, null, () -> List.of(failing, next), moduleUpdater).update());
+
+        verify(next).update(dao, null);
+        verify(moduleUpdater).coreUpdatesFinished(dao);
     }
 
     private void runAllUpdates(List<IModelUpdate> updates) {
