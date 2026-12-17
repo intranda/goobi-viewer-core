@@ -4233,6 +4233,7 @@ public final class SearchHelper {
      * @should add date item joins with access condition
      * @should leave date item text inside phrases without join
      * @should replace line breaks and other space characters of the client query by plain spaces
+     * @should find no works for aggregated query whose terms analyse to nothing
      */
     public static String buildFinalQuery(IndexAccess index, final String inRawQuery, boolean boostTopLevelDocstructs,
             SearchAggregationType aggregationType) {

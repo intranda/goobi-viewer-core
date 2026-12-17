@@ -2321,6 +2321,23 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see SearchHelper#buildFinalQuery(IndexAccess, String, boolean, SearchAggregationType)
+     * @verifies find no works for aggregated query whose terms analyse to nothing
+     */
+    @Test
+    void buildFinalQuery_shouldFindNoWorksForAggregatedQueryWhoseTermsAnalyseToNothing() throws Exception {
+        String collectionQuery = "+DC:" + IndexTestRecords.COLLECTION + " +ISWORK:true";
+        for (IndexAccess index : List.of(IndexAccess.anonymous(), IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION))) {
+            for (boolean boost : new boolean[] { true, false }) {
+                String works = SearchHelper.buildFinalQuery(index, collectionQuery, boost, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+                assertTrue(index.getHitCount(works) > 0, works);
+                String nothing = SearchHelper.buildFinalQuery(index, "DEFAULT:(@)", boost, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+                assertEquals(0, index.getHitCount(nothing), nothing);
+            }
+        }
+    }
+
+    /**
+     * @see SearchHelper#buildFinalQuery(IndexAccess, String, boolean, SearchAggregationType)
      * @verifies remove join prefixes nested into each other without aggregation
      */
     @Test
