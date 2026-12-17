@@ -511,7 +511,10 @@ public class CampaignItemResource {
             }
 
             // existing annotations not contained in the request are deleted
-            Set<String> keptIds = newAnnotations.stream().map(PersistentAnnotation::getAnnotationId).filter(Objects::nonNull).collect(Collectors.toSet());
+            Set<String> keptIds = newAnnotations.stream()
+                    .map(PersistentAnnotation::getAnnotationId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
             getLister().getAnnotationsForCampaignAndTarget(campaign, strippedPi, pageOrder)
                     .stream()
                     .filter(anno -> !keptIds.contains(anno.getAnnotationId()))
@@ -546,8 +549,9 @@ public class CampaignItemResource {
      * <p>
      * The annotation id is read exclusively via {@link AnnotationConverter#parseAnnotationId(URI)}: a URI that is not an annotation URI of this
      * viewer, or contains an invalid id, is rejected (400). Without id, a new annotation is created. With id, the stored annotation must exist,
-     * belong to this campaign and target the requested record and page (otherwise 403). The version stamp is not set (no conflict check). The generator must be a question of this campaign (403;
-     * 400 if missing). The publication status is always {@link PublicationStatus#CREATING}, regardless of the status sent by the client.
+     * belong to this campaign and target the requested record and page (otherwise 403). The version stamp is not set (no conflict check). The
+     * generator must be a question of this campaign (403; 400 if missing). The publication status is always
+     * {@link PublicationStatus#CREATING}, regardless of the status sent by the client.
      *
      * @param converter converter for the configured API urls
      * @param webAnno annotation sent by the client

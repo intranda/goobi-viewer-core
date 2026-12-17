@@ -106,7 +106,8 @@ public class AnnotationBean implements Serializable {
                         useSortOrder = SortOrder.DESCENDING;
                     }
                     filters.putAll(getFilters());
-                    List<CrowdsourcingAnnotation> ret = getLister().getAnnotations(first, pageSize, useSortField, useSortOrder.asBoolean(), filters, null);
+                    List<CrowdsourcingAnnotation> ret =
+                            getLister().getAnnotations(first, pageSize, useSortField, useSortOrder.asBoolean(), filters, null);
                     exportSelection =
                             new SelectionManager<>(ret.stream().map(CrowdsourcingAnnotation::getAnnotationId).collect(Collectors.toList()));
                     return ret;

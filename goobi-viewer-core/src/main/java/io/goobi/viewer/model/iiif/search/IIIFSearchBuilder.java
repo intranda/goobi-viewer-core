@@ -658,8 +658,8 @@ public class IIIFSearchBuilder {
     }
 
     /**
-     * Escapes user input so that it cannot alter the structure of the surrounding Solr query. The truncation wildcard '*' is kept, '?' is escaped because the hit regex does not know it, the operator words
-     * AND, OR and NOT are quoted.
+     * Escapes user input so that it cannot alter the structure of the surrounding Solr query. The truncation wildcard '*' is kept, '?' is escaped
+     * because the hit regex does not know it, the operator words AND, OR and NOT are quoted.
      *
      * @param terms Search terms
      * @param truncateLast If true, a '*' is appended to the last term
