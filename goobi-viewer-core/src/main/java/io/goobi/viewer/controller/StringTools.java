@@ -513,7 +513,7 @@ public final class StringTools {
      * @param s String to check
      * @param charset Charset for URL decoding
      * @return true if decoded string differs from original; false otherwise
-     * @throws UnsupportedEncodingException
+     * @throws UnsupportedEncodingException if the character encoding is not supported
      * @should return true if string contains url encoded characters
      * @should return false if string not encoded
      * @should return false if string contains literal percent sign

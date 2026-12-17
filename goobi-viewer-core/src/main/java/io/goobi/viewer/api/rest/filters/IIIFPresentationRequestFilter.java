@@ -81,7 +81,7 @@ public class IIIFPresentationRequestFilter implements ContainerRequestFilter {
     /**
      * @param pi persistent identifier of the record
      * @param logId logical structure ID to check
-     * @throws ServiceNotAllowedException
+     * @throws ServiceNotAllowedException if the requested service is not allowed
      */
     private void filterForAccessConditions(String pi, String logId) throws ServiceNotAllowedException {
         logger.trace("filterForAccessConditions: {}",

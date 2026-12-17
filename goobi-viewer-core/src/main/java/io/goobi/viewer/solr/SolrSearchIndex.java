@@ -247,7 +247,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param query Solr query string to execute as a test
      * @return the QueryResponse from the test query
      * @throws org.apache.solr.client.solrj.SolrServerException if any.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public QueryResponse testQuery(String query) throws SolrServerException, IOException {
         SolrQuery solrQuery = new SolrQuery(query);
@@ -1120,8 +1120,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param query Solr query string to count hits for
      * @param filterQueries Solr filter query list to apply alongside the main query
      * @return Number of hits for the given queries
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public long getHitCount(String query, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
         QueryResponse qr = search(query, 0, 0, null, null, null, filterQueries, null);
@@ -1134,8 +1134,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      *
      * @param pi persistent identifier of the record to look up
      * @return Data repository name for the record with the given identifier; null if not in a repository
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return value from map if available
      */
     public String findDataRepositoryName(String pi) throws PresentationException, IndexUnreachableException {
@@ -1165,8 +1165,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      *
      * @param pi persistent identifier of the record to look up
      * @return Data repository name for the record with the given identifier; null if not in a repository
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private String findDataRepository(String pi) throws PresentationException, IndexUnreachableException {
         // logger.trace("findDataRepository: {}", pi); //NOSONAR Debug
@@ -1333,7 +1333,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * getAllFieldNames.
      *
      * @return a list of all field names defined in the Solr schema
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @throws org.apache.solr.client.solrj.SolrServerException if any.
      * @throws java.io.IOException if any.
      */
@@ -1429,8 +1429,8 @@ public class SolrSearchIndex implements java.io.Closeable {
     /**
      *
      * @return A list of all SOLR fields without the multivalues flag
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     public List<String> getAllGroupFieldNames() throws SolrServerException, IOException {
         LukeRequest lukeRequest = new LukeRequest();
@@ -1461,8 +1461,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param labelField Solr field name that contains the human-readable label
      * @param values set of field values for which labels are requested
      * @return Map
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct values
      */
     public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values)
@@ -1478,8 +1478,8 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param values set of field values for which labels are requested
      * @param filterQueries Solr filter queries to apply; null or empty for none
      * @return Map
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values, List<String> filterQueries)
             throws PresentationException, IndexUnreachableException {
@@ -1593,7 +1593,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param filterQuery additional Solr filter query string
      * @param gridLevel heatmap grid level controlling resolution
      * @return String
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return non null result
      */
     public String getHeatMap(String solrField, String wktRegion, String query, String filterQuery, Integer gridLevel)
@@ -1610,7 +1610,7 @@ public class SolrSearchIndex implements java.io.Closeable {
      * @param filterQueries Solr filter queries to apply; null or empty for none
      * @param gridLevel heatmap grid level controlling resolution
      * @return String
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getHeatMap(String solrField, String wktRegion, String query, List<String> filterQueries, Integer gridLevel)
             throws IndexUnreachableException {

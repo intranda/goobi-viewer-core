@@ -154,8 +154,8 @@ public class OAIDCFormat extends Format {
      * @param requestedVersion
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     Element generateDC(List<SolrDocument> records, long totalVirtualHits, long totalRawHits, int firstVirtualRow, int firstRawRow,
             final int numRows, RequestHandler handler, String recordType, String versionDiscriminatorField, String requestedVersion,
@@ -214,8 +214,8 @@ public class OAIDCFormat extends Format {
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should generate element correctly
      */
     Element generateSingleDCRecord(SolrDocument doc, RequestHandler handler, String requestedVersion, Namespace xmlns, Namespace nsOaiDoc,
@@ -595,11 +595,11 @@ public class OAIDCFormat extends Format {
      * </p>
      *
      * @param namespace a {@link org.jdom2.Namespace} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      * @param pi a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.List} object.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     protected static List<Element> generateFulltextUrls(String pi, Namespace namespace, String filterQuerySuffix)
             throws SolrServerException, IOException {

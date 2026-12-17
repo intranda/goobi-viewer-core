@@ -115,8 +115,8 @@ public final class RepresentativeImageForward {
      *
      * @param pi persistent identifier of the record (already validated)
      * @return representative image file name; an empty string if the record has no pages
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @throws ContentNotFoundException if no record with the given identifier exists
      */
     public static String getRepresentativeFilename(String pi) throws PresentationException, IndexUnreachableException, ContentNotFoundException {

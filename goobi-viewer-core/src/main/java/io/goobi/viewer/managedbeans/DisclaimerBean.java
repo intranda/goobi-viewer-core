@@ -153,7 +153,7 @@ public class DisclaimerBean implements Serializable {
      *
      * @param disclaimer must not be null
      * @return the applying consentScope, never null
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private ConsentScope getConsentScope(Disclaimer disclaimer) throws DAOException {
 

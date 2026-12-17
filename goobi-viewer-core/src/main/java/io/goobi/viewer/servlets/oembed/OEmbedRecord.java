@@ -41,7 +41,7 @@ public class OEmbedRecord {
      * <p>Constructor for OEmbedRecord.
      *
      * @param uri URL string to parse into a URI
-     * @throws java.net.URISyntaxException
+     * @throws java.net.URISyntaxException if a URI cannot be parsed
      */
     public OEmbedRecord(String uri) throws URISyntaxException {
         this.uri = PathConverter.toURI(uri);

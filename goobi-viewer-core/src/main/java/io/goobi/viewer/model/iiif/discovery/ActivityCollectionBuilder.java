@@ -311,8 +311,8 @@ public class ActivityCollectionBuilder {
      * @param first zero-based index of the first activity to return
      * @param last zero-based index of the last activity to return (inclusive)
      * @return List<Long>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private List<Long> getActivities(LocalDateTime startDate, int first, int last) throws PresentationException, IndexUnreachableException {
         return getActivities(startDate).stream().skip(first).limit((long) last - first + 1).toList();
@@ -354,8 +354,8 @@ public class ActivityCollectionBuilder {
      * @param startDate lower bound timestamp in milliseconds (inclusive); null means no lower bound
      * @param endDate upper bound timestamp in milliseconds (inclusive); null means no upper bound
      * @return {@link SolrDocumentList}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should only return topstructs
      */
     SolrDocumentList getDocs(Long startDate, Long endDate) throws PresentationException, IndexUnreachableException {

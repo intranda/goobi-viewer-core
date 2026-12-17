@@ -86,8 +86,8 @@ public class IndexerResource {
      * 
      * @param params indexer data request parameters including version and file counts
      * @return {@link SuccessMessage}
-     * @throws IllegalRequestException
-     * @throws MessageQueueException
+     * @throws IllegalRequestException if the request is invalid
+     * @throws MessageQueueException if a message queue operation fails
      * @should reject request without valid token
      * @should accept request with valid token
      */
@@ -132,7 +132,7 @@ public class IndexerResource {
      * queueing another task for every record.
      *
      * @param identifiers Identifiers of (re)indexed records
-     * @throws MessageQueueException
+     * @throws MessageQueueException if a message queue operation fails
      */
     void queueArchiveTreeRefresh(List<String> identifiers) throws MessageQueueException {
         logger.trace("Received PI(s): {}", identifiers);

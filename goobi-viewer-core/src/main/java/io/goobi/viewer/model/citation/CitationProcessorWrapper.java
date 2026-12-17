@@ -46,7 +46,7 @@ public class CitationProcessorWrapper implements Serializable {
      *
      * @param style CSL citation style name (e.g. "apa", "chicago-notes")
      * @return the CSL citation processor for the given style, creating it if it does not yet exist
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should create citation processor correctly
      */
     public CSL getCitationProcessor(String style) throws IOException {

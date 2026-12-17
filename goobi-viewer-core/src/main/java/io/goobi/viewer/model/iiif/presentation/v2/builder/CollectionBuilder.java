@@ -212,8 +212,8 @@ public class CollectionBuilder extends AbstractBuilder {
     /**
      * @param query solr query string to find contained works
      * @return {@link SolrDocumentList}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static SolrDocumentList getContainedWorks(String query) throws PresentationException, IndexUnreachableException {
         return IndexAccess.filtered().getDocs("+(" + query + ")" + SearchHelper.getScopeSuffixes(false, true, true),
@@ -343,8 +343,8 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param collectionField the Solr field name identifying the collection
      * @param facetField the Solr field whose values populate the tag list
      * @param label display label for the tag list service
-     * @throws IndexUnreachableException
-     * @throws IllegalRequestException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IllegalRequestException if the request is invalid
      */
     public void addTagListService(Collection2 collection, String collectionField, final String facetField, String label)
             throws IndexUnreachableException, IllegalRequestException {
@@ -380,7 +380,7 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param splittingChar character separating hierarchy levels in collection names
      * @return the CollectionView for the given field, retrieved from session cache or freshly created
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public CollectionView getCollectionView(String collectionField, final String groupingField, final String splittingChar)
             throws IndexUnreachableException, IllegalRequestException {
@@ -398,8 +398,8 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param facetField A SOLR field which values are queried and kept in the collectionView for later use
      * @param splittingChar character used to separate hierarchy levels in collection names
      * @return {@link CollectionView}
-     * @throws IndexUnreachableException
-     * @throws IllegalRequestException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IllegalRequestException if the request is invalid
      */
     public CollectionView createCollectionView(String collectionField, final String facetField, final String splittingChar)
             throws IndexUnreachableException, IllegalRequestException {

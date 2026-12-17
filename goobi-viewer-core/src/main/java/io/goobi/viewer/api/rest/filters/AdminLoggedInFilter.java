@@ -63,7 +63,7 @@ public class AdminLoggedInFilter implements ContainerRequestFilter {
 
     /**
      * @param requestContext the JAX-RS request context
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should pass request through when valid admin bearer token provided
      * @should return 401 when bearer token belongs to non-admin user
      * @should return 401 with token_expired when expired admin bearer token provided

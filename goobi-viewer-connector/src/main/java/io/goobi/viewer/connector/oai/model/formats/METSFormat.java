@@ -175,8 +175,8 @@ public class METSFormat extends Format {
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws JDOMException
-     * @throws SolrServerException
+     * @throws JDOMException if the XML cannot be parsed
+     * @throws SolrServerException if the Solr server returns an error
      */
     private static Element generateMetsRecords(List<SolrDocument> records, long totalHits, int firstRow, final int numRows, RequestHandler handler,
             String recordType, List<String> setSpecFields, String filterQuerySuffix) throws SolrServerException {
@@ -274,7 +274,7 @@ public class METSFormat extends Format {
      * @param setSpecFields
      * @param filterQuerySuffix
      * @return {@link Element}
-     * @throws SolrServerException
+     * @throws SolrServerException if the Solr server returns an error
      * @should generate element correctly
      * @should return null if xml empty
      */

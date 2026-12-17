@@ -97,7 +97,7 @@ public interface IDAO {
      * @param tableName name of the database table to check
      * @return true if the table exists; false otherwise
      * @throws java.sql.SQLException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     boolean tableExists(String tableName) throws DAOException, SQLException;
 
@@ -118,7 +118,7 @@ public interface IDAO {
      * @param columnName name of the column
      * @return true if such an index exists; false otherwise
      * @throws java.sql.SQLException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     boolean columnIndexExists(String tableName, String columnName) throws DAOException, SQLException;
 
@@ -160,14 +160,14 @@ public interface IDAO {
      * @param propertyName name of the user property to filter by
      * @param propertyValue value of the user property to filter by
      * @return List if users with matching property name/value pair
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<User> getUsersByPropertyValue(String propertyName, String propertyValue) throws DAOException;
 
     /**
      * 
      * @return List<User> where User.superuser == true
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<User> getAdminUsers() throws DAOException;
 
@@ -237,21 +237,21 @@ public interface IDAO {
     /**
      * @param tokenHash SHA-256 hex hash of the plaintext token
      * @return the matching UserToken, or empty if not found
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public Optional<io.goobi.viewer.model.security.user.UserToken> getUserTokenByTokenHash(String tokenHash) throws DAOException;
 
     /**
      * @param token UserToken to persist
      * @return true on success
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public io.goobi.viewer.model.security.user.UserToken addUserToken(io.goobi.viewer.model.security.user.UserToken token) throws DAOException;
 
     /**
      * @param token UserToken to delete
      * @return true on success
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public boolean deleteUserToken(io.goobi.viewer.model.security.user.UserToken token) throws DAOException;
 
@@ -259,7 +259,7 @@ public interface IDAO {
      * Deletes all expired tokens for the given user.
      *
      * @param user
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void deleteExpiredUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
 
@@ -267,7 +267,7 @@ public interface IDAO {
      * Deletes all tokens for the given user (active and expired).
      *
      * @param user
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all tokens for given user
      */
     public void deleteAllUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
@@ -277,7 +277,7 @@ public interface IDAO {
      *
      * @param user
      * @return list of active tokens, oldest first
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return active tokens ordered by creation date
      */
     public java.util.List<io.goobi.viewer.model.security.user.UserToken> getActiveUserTokensForUser(
@@ -287,7 +287,7 @@ public interface IDAO {
      * Deletes all expired tokens across all users.
      *
      * @return number of deleted tokens
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all expired user tokens
      */
     public int deleteAllExpiredUserTokens() throws DAOException;
@@ -411,7 +411,7 @@ public interface IDAO {
      *
      * @param user owner of the bookmark lists
      * @return number of owned bookmark lists
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     long getBookmarkListCount(User user) throws DAOException;
 
@@ -711,7 +711,7 @@ public interface IDAO {
      * 
      * @param licenseType license type whose overriding types to retrieve
      * @return List of license types overriding given licenseType
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<LicenseType> getOverridingLicenseType(LicenseType licenseType) throws DAOException;
 
@@ -769,7 +769,7 @@ public interface IDAO {
      *
      * @param licenseType license type to filter by
      * @return List of {@link License}s of the given licenseType
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<License> getLicenses(LicenseType licenseType) throws DAOException;
 
@@ -777,7 +777,7 @@ public interface IDAO {
      *
      * @param licensee licensee (user, group, or IP range) to filter by
      * @return List of {@link License}s for the given licensee
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<License> getLicenses(ILicensee licensee) throws DAOException;
 
@@ -786,7 +786,7 @@ public interface IDAO {
      *
      * @param licenseType license type to count licenses for
      * @return Number of existing {@link License}s of the given licenseType
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public long getLicenseCount(LicenseType licenseType) throws DAOException;
 
@@ -827,7 +827,7 @@ public interface IDAO {
      * 
      * @param id database id of the access ticket
      * @return {@link AccessTicket} with the given id
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AccessTicket getTicket(Long id) throws DAOException;
 
@@ -839,7 +839,7 @@ public interface IDAO {
      *
      * @param pi record identifier
      * @return list of {@link AccessTicket}s with the given pi (never null)
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<AccessTicket> getActiveTicketsByPi(String pi) throws DAOException;
 
@@ -869,7 +869,7 @@ public interface IDAO {
     /**
      * 
      * @return {@link AccessTicket}s with the requested status
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<AccessTicket> getTicketRequests() throws DAOException;
 
@@ -996,14 +996,14 @@ public interface IDAO {
     /**
      *
      * @return All existing {@link CommentGroup}s
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CommentGroup> getAllCommentGroups() throws DAOException;
 
     /**
      *
      * @return {@link CommentGroup}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public CommentGroup getCommentGroupUnfiltered() throws DAOException;
 
@@ -1129,7 +1129,7 @@ public interface IDAO {
      * 
      * @param status {@link JobStatus}
      * @return List of {@link UploadJob}s with given status
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<UploadJob> getUploadJobsWithStatus(JobStatus status) throws DAOException;
 
@@ -1293,14 +1293,14 @@ public interface IDAO {
      *
      * @param pi Record identifier
      * @return {@link CMSPage}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public CMSPage getCMSPageDefaultViewForRecord(String pi) throws DAOException;
 
     /**
      * 
      * @return List<String>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<String> getCMSPageAccessConditions() throws DAOException;
 
@@ -1426,7 +1426,7 @@ public interface IDAO {
      *
      * @param category category to filter media items by
      * @return all containing cmsPages
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     List<CMSMediaItem> getCMSMediaItemsByCategory(CMSCategory category) throws DAOException;
 
@@ -1565,7 +1565,7 @@ public interface IDAO {
      * 
      * @param pi Archive record identifier
      * @return Optional<CMSArchiveConfig> for the given pi; null if none found
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public Optional<CMSArchiveConfig> getCmsArchiveConfigForArchive(String pi) throws DAOException;
 
@@ -1599,7 +1599,7 @@ public interface IDAO {
      *
      * @param category category to count CMS pages for
      * @return Number of existing CMS pages having the given category
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public long getCountPagesUsingCategory(CMSCategory category) throws DAOException;
 
@@ -1607,7 +1607,7 @@ public interface IDAO {
      *
      * @param category category to count CMS media items for
      * @return Number of existing CMS media items having the given category
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public long getCountMediaItemsUsingCategory(CMSCategory category) throws DAOException;
 
@@ -1812,7 +1812,7 @@ public interface IDAO {
      *
      * @param user user to remove from campaign statistics
      * @return Number of affected campaigns
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public int deleteCampaignStatisticsForUser(User user) throws DAOException;
 
@@ -1822,7 +1822,7 @@ public interface IDAO {
      * @param fromUser user to be replaced in campaign statistics
      * @param toUser user to replace fromUser with
      * @return Number of updated rows
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public int changeCampaignStatisticContributors(User fromUser, User toUser) throws DAOException;
 
@@ -1955,7 +1955,7 @@ public interface IDAO {
      * Gets all {@link GeoMap}s in database.
      *
      * @return A list of all stored GeoMaps
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<GeoMap> getAllGeoMaps() throws DAOException;
 
@@ -1964,7 +1964,7 @@ public interface IDAO {
      *
      * @param map geo map to add
      * @return the persisted map if successful; null otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public GeoMap addGeoMap(GeoMap map) throws DAOException;
 
@@ -1977,7 +1977,7 @@ public interface IDAO {
      *
      * @param map geo map to update
      * @return the merged, up-to-date map if successful; null otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public GeoMap updateGeoMap(GeoMap map) throws DAOException;
 
@@ -1986,7 +1986,7 @@ public interface IDAO {
      *
      * @param map geo map to delete
      * @return true if successful
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public boolean deleteGeoMap(GeoMap map) throws DAOException;
 
@@ -1995,7 +1995,7 @@ public interface IDAO {
      *
      * @param map geo map to find embedding pages for
      * @return List of {@link CMSPage}s that use given map
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSPage> getPagesUsingMap(GeoMap map) throws DAOException;
 
@@ -2004,14 +2004,14 @@ public interface IDAO {
      *
      * @param map geo map to find embedding sidebar pages for
      * @return List of {@link CMSPage}s that use given map in sidebar
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSPage> getPagesUsingMapInSidebar(GeoMap map) throws DAOException;
 
     /**
      * @param subtheme subtheme identifier to filter CMS pages by
      * @return List of {@link CMSPage}s that use given subtheme
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     List<CMSPage> getCMSPagesForSubtheme(String subtheme) throws DAOException;
 
@@ -2024,7 +2024,7 @@ public interface IDAO {
      * @param descending true for descending sort order
      * @param filters map of column filter values
      * @return List of {@link CMSPage}s that match the given filters
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSRecordNote> getRecordNotes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
@@ -2036,7 +2036,7 @@ public interface IDAO {
      * @param displayedNotesOnly set to true to only return notes with {@link io.goobi.viewer.model.cms.recordnotes.CMSRecordNote#isDisplayNote()} set
      *            to true
      * @return List of {@link CMSSingleRecordNote}s for the given pi
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSSingleRecordNote> getRecordNotesForPi(String pi, boolean displayedNotesOnly) throws DAOException;
 
@@ -2045,7 +2045,7 @@ public interface IDAO {
      *
      * @param displayedNotesOnly if true, only return notes marked as displayed
      * @return List of all existing {@link CMSSingleRecordNote}s, optionaly filtered by displayed only
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSMultiRecordNote> getAllMultiRecordNotes(boolean displayedNotesOnly) throws DAOException;
 
@@ -2053,7 +2053,7 @@ public interface IDAO {
      * Gets all persisted {@link CMSRecordNote}s.
      *
      * @return List of all existing {@link CMSSingleRecordNote}s
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSRecordNote> getAllRecordNotes() throws DAOException;
 
@@ -2141,7 +2141,7 @@ public interface IDAO {
      * Get the single stored {@link Disclaimer}. May return null if no disclaimer has been persisted yet
      * 
      * @return the disclaimer or null
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public Disclaimer getDisclaimer() throws DAOException;
 
@@ -2168,7 +2168,7 @@ public interface IDAO {
      * @param accessStatus access status to count
      * @param clientIp registration IP to restrict the count to; null for all IPs
      * @return number of matching client applications
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should count clients with given status
      * @should count clients with given status and ip
      */
@@ -2307,7 +2307,7 @@ public interface IDAO {
      * query/transaction.
      *
      * @param em EntityManager
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     void close(EntityManager em) throws DAOException;
 
@@ -2324,7 +2324,7 @@ public interface IDAO {
      * Call {@link EntityTransaction#commit()} on the given transaction.
      *
      * @param et EntityTransaction
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void commitTransaction(EntityTransaction et) throws PersistenceException;
 
@@ -2332,7 +2332,7 @@ public interface IDAO {
      * Call {@link EntityTransaction#commit()} on the current transaction of the given EntityManager.
      *
      * @param em EntityManager
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void commitTransaction(EntityManager em) throws PersistenceException;
 
@@ -2340,7 +2340,7 @@ public interface IDAO {
      * Handling of exceptions occurred during {@link #commitTransaction(EntityTransaction)}. Usually calls {@link EntityTransaction#rollback()}
      *
      * @param et EntityTransaction
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void handleException(EntityTransaction et) throws PersistenceException;
 
@@ -2349,7 +2349,7 @@ public interface IDAO {
      * current transaction of the given EntityManager.
      *
      * @param em EntityManager
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void handleException(EntityManager em);
 

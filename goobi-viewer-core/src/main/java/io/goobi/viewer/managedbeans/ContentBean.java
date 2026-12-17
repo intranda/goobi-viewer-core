@@ -111,7 +111,7 @@ public class ContentBean implements Serializable {
      * @return User-generated contents for the given record identifier
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return unmodifiable list
      * @should load a ll annotations
      */
@@ -132,9 +132,9 @@ public class ContentBean implements Serializable {
     /**
      * @param page physical page element to retrieve contents for
      * @return User-generated contents for the given page element
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public List<DisplayUserGeneratedContent> getUserGeneratedContentsOfPageForDisplay(PhysicalElement page)
             throws PresentationException, IndexUnreachableException, DAOException {
@@ -152,7 +152,7 @@ public class ContentBean implements Serializable {
      * @param request HTTP servlet request for access condition checks
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void loadUserGeneratedContentsForDisplay(String pi, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException, DAOException {
@@ -221,7 +221,7 @@ public class ContentBean implements Serializable {
      * @return a list of coordinate string lists, one entry per user-generated content area on the given page
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<List<String>> getCurrentUGCCoords(PhysicalElement page) throws IndexUnreachableException, PresentationException, DAOException {
         List<DisplayUserGeneratedContent> currentContents;
@@ -276,9 +276,9 @@ public class ContentBean implements Serializable {
     /**
      * @param persistentIdentifier persistent identifier of the record to check
      * @return true if record with given identifier has any geo-location type annotations; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public boolean hasGeoCoordinateAnnotations(String persistentIdentifier) throws PresentationException, IndexUnreachableException, DAOException {
         return getUserGeneratedContentsForDisplay(persistentIdentifier)

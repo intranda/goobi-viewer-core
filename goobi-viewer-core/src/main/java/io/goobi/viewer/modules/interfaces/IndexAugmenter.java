@@ -36,7 +36,7 @@ public interface IndexAugmenter {
      * @param pi persistent identifier of the record to re-index
      * @param dataRepository data repository name containing the record
      * @param namingScheme naming scheme used for hotfolder file names
-     * @throws IndexAugmenterException
+     * @throws IndexAugmenterException if the index augmentation fails
      */
     public void augmentReIndexRecord(String pi, String dataRepository, String namingScheme) throws IndexAugmenterException;
 
@@ -49,7 +49,7 @@ public interface IndexAugmenter {
      * @param dataRepository data repository name containing the record
      * @param namingScheme naming scheme used for hotfolder file names
      * @return true if successful; false otherwise
-     * @throws IndexAugmenterException
+     * @throws IndexAugmenterException if the index augmentation fails
      */
     public boolean augmentReIndexPage(String pi, int page, SolrDocument doc, String dataRepository, String namingScheme)
             throws IndexAugmenterException;

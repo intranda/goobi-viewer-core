@@ -143,8 +143,8 @@ public class CalendarBean implements Serializable {
      * The method generates the default values for start date and end date for the calendar view and time view. The Solr query is expensive during the
      * first execution so only execute is if MIN or MAX are actually set.
      *
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void getDefaultDates() throws PresentationException, IndexUnreachableException {
         String start = DataManager.getInstance().getConfiguration().getStartYearForTimeline();
@@ -176,8 +176,8 @@ public class CalendarBean implements Serializable {
     /**
      * The method generates the data for the selected year and month for the time based view from solr index.
      *
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void populateMonthData() throws PresentationException, IndexUnreachableException {
         monthRow = new CalendarRow();
@@ -333,8 +333,8 @@ public class CalendarBean implements Serializable {
     /**
      * The method generates the data for the selected year, month and day for the time based view from solr index.
      *
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void populateDayData() throws PresentationException, IndexUnreachableException {
         dayRow = new CalendarRow();

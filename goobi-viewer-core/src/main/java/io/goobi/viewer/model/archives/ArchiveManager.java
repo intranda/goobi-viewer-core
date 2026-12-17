@@ -142,11 +142,11 @@ public class ArchiveManager implements Serializable {
      * @param eadParser archive parser used to retrieve the list of available databases
      * @return true if the internal list of databases was updated, either because a database was outdated, didn't exist before or doesn't exist
      *         anymore
-     * @throws ClientProtocolException
-     * @throws IOException
-     * @throws HTTPException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws ClientProtocolException if an HTTP protocol error occurs
+     * @throws IOException if an I/O error occurs
+     * @throws HTTPException if the HTTP request returns an error response
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private boolean initArchives(ArchiveParser eadParser) throws IOException, HTTPException, PresentationException, IndexUnreachableException {
         logger.trace("initArchives");
@@ -211,9 +211,9 @@ public class ArchiveManager implements Serializable {
      * 
      * @param resourceId identifier of the archive resource to load
      * @return {@link ArchiveTree}
-     * @throws IllegalStateException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should update database
      */
     public ArchiveTree getArchiveTree(String resourceId) throws IllegalStateException, PresentationException, IndexUnreachableException {
@@ -266,9 +266,9 @@ public class ArchiveManager implements Serializable {
      *
      * @param identifier EAD node ID used to locate the containing archive
      * @return ArchiveResource
-     * @throws IllegalStateException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should resolve the archive without loading its tree when it is shown as catalog
      */
     public ArchiveResource loadArchiveForEntry(String identifier) throws IllegalStateException, PresentationException, IndexUnreachableException {
@@ -319,8 +319,8 @@ public class ArchiveManager implements Serializable {
      *
      * @param entryId EAD node ID for which neighbours are to be found
      * @return the neighboring entry id if it exists
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return neighbors correctly
      * @should return pair of optional neighbor IDs with empty optional when no neighbor exists
      */
@@ -355,8 +355,8 @@ public class ArchiveManager implements Serializable {
      * @param entryId EAD node ID of the current entry
      * @param following If true, look for the next record; otherwise for the previous one
      * @return PI of the neighboring record; null if none found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static String findLinkedRecordNeighbor(String archivePi, String entryId, boolean following)
             throws PresentationException, IndexUnreachableException {
@@ -414,8 +414,8 @@ public class ArchiveManager implements Serializable {
      * @param pis record identifiers; blank values are ignored
      * @param indexAccess index access of the caller
      * @return listable record identifiers
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return only listable record identifiers
      * @should query identifiers in batches
      */
@@ -503,8 +503,8 @@ public class ArchiveManager implements Serializable {
      * 
      * @param identifier EAD node ID
      * @return {@link ArchiveResource}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private ArchiveResource getArchiveForEntrySolr(String identifier) throws PresentationException, IndexUnreachableException {
         // logger.trace("getArchiveForEntrySolr: {}", identifier); //NOSONAR Debug
@@ -534,9 +534,9 @@ public class ArchiveManager implements Serializable {
     /**
      * 
      * @param resource {@link ArchiveResource} to initialize
-     * @throws IllegalStateException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private void initializeArchiveTree(final ArchiveResource resource)
             throws IllegalStateException, PresentationException, IndexUnreachableException {
@@ -579,8 +579,8 @@ public class ArchiveManager implements Serializable {
      * @param resource currently cached archive resource to check for staleness
      * @return Updated resource, if newer than given; null otherwise
      * @throws IOException if the the database server is not reachable
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private ArchiveResource isOutdated(ArchiveResource resource) throws IOException, PresentationException, IndexUnreachableException {
         logger.trace("isOutdated: {}", resource.getResourceId());
@@ -605,11 +605,11 @@ public class ArchiveManager implements Serializable {
      * @param eadParser archive parser used to load the EAD data
      * @param archive archive resource to load into a tree
      * @return {@link ArchiveTree}
-     * @throws IllegalStateException
-     * @throws IOException
-     * @throws HTTPException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws IOException if an I/O error occurs
+     * @throws HTTPException if the HTTP request returns an error response
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should update linked records before building the tree
      */
     ArchiveTree loadDatabase(ArchiveParser eadParser, ArchiveResource archive)

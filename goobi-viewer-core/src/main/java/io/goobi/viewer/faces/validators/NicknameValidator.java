@@ -91,7 +91,7 @@ public class NicknameValidator implements Validator<String> {
     /**
      * @param nick nickname to check for uniqueness
      * @return true if the given email is not already used by a different user; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static boolean validateUniqueness(String nick) throws DAOException {
         User otherUser = DataManager.getInstance().getDao().getUserByNickname(nick);

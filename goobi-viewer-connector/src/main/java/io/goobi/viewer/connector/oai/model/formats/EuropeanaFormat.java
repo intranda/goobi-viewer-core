@@ -91,8 +91,8 @@ public class EuropeanaFormat extends OAIDCFormat {
      * @param recordType
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private Element generateESE(List<SolrDocument> records, long totalHits, int firstRow, final int numRows, RequestHandler handler,
             String recordType, String filterQuerySuffix) throws SolrServerException, IOException {
@@ -122,8 +122,8 @@ public class EuropeanaFormat extends OAIDCFormat {
      * @param handler
      * @param filterQuerySuffix
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should generate element correctly
      */
     Element generateSingleESERecord(SolrDocument doc, RequestHandler handler, String filterQuerySuffix) throws SolrServerException, IOException {

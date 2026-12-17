@@ -100,7 +100,7 @@ public class XServiceProvider extends VuFindProvider {
      * @param request the authentication request containing credentials
      * @param response the authentication response from the XService
      * @return User object
-     * @throws AuthenticationProviderException
+     * @throws AuthenticationProviderException if an internal error occurs during authentication
      */
     private static Optional<User> getUser(UserPasswordAuthenticationRequest request, XServiceAuthenticationResponse response)
             throws AuthenticationProviderException {

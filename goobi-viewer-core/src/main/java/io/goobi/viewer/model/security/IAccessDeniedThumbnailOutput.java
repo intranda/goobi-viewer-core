@@ -35,8 +35,8 @@ public interface IAccessDeniedThumbnailOutput {
      * 
      * @param locale locale for selecting the appropriate image
      * @return Configured image URI for the given language; null if none found
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public String getAccessDeniedThumbnailUrl(Locale locale) throws IndexUnreachableException, DAOException;
 }

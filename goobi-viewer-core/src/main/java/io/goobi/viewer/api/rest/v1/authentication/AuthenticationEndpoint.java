@@ -420,7 +420,7 @@ public class AuthenticationEndpoint {
      * @param accessToken ID token passed directly by the provider
      * @param state state value to match against the registered provider
      * @return {@link Response}
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     @GET
     @Path(ApiUrls.AUTH_OAUTH)
@@ -455,7 +455,7 @@ public class AuthenticationEndpoint {
      * is absent.
      *
      * @return {@link Response}
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     @POST
     @Path(ApiUrls.AUTH_OAUTH)
@@ -490,7 +490,7 @@ public class AuthenticationEndpoint {
      * @param authCode authorization code from the OpenID provider
      * @param accessToken ID token passed directly by the provider, or null
      * @return {@link Response}
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private Response openIdLogin(String state, String error, String authCode, String accessToken) throws IOException {
         if (error != null) {

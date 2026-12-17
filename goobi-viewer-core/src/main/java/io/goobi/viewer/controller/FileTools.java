@@ -156,7 +156,7 @@ public final class FileTools {
     /**
      * @param file Path to the file whose charset should be detected
      * @return Charset of the given file
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should return UTF-8 for a UTF-8 encoded file input stream
      */
     public static String getCharset(Path file) throws IOException {
@@ -451,7 +451,7 @@ public final class FileTools {
      *
      * @param uri uri of the resource. May be a file uri, a relative uri (then assumed to be a relative file path) or a http(s) uri
      * @return The most likely mimeType of the resource found at the given uri
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public static String probeContentType(URI uri) throws IOException {
         String type = URLConnection.guessContentTypeFromName(uri.toString());
@@ -641,7 +641,7 @@ public final class FileTools {
      *
      * @param pathString Path or URL string from which to extract the file name
      * @return The filename, or an empty String if it could not be determined
-     * @throws FileNotFoundException
+     * @throws FileNotFoundException if the file cannot be found
      * @should extract filename from a full path string
      */
     public static String getFilenameFromPathString(String pathString) throws FileNotFoundException {

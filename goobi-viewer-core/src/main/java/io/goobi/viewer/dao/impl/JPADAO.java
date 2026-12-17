@@ -253,7 +253,7 @@ public class JPADAO implements IDAO {
     }
 
     /**
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private boolean init() throws DAOException {
         try {
@@ -293,7 +293,7 @@ public class JPADAO implements IDAO {
      * Operation to call after a query or other kind of transaction is complete.
      *
      * @param em entity manager to close
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     @Override
     public void close(EntityManager em) throws DAOException {
@@ -2347,7 +2347,7 @@ public class JPADAO implements IDAO {
 
     /**
      * @return the core (unfiltered) comment group, or null if none exists
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @see io.goobi.viewer.dao.IDAO#getCommentGroupUnfiltered()
      * @should return correct row
      */
@@ -3814,7 +3814,7 @@ public class JPADAO implements IDAO {
     /**
      * @param user the user whose campaign statistics entries are deleted
      * @return the total number of database rows deleted across all statistic tables
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @see io.goobi.viewer.dao.IDAO#deleteCampaignStatisticsForUser(io.goobi.viewer.model.security.user.User)
      * @should remove user from all annotator and reviewer lists across campaign statistics
      */
@@ -4052,7 +4052,7 @@ public class JPADAO implements IDAO {
      * @param filter Filter query string
      * @param params map of named query parameters and their values
      * @return Number of rows matching given filters
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private long getFilteredRowCount(String className, String filter, Map<String, Object> params) throws DAOException {
         preQuery();
@@ -4075,7 +4075,7 @@ public class JPADAO implements IDAO {
      * @param staticFilterQuery Optional filter query in case the fuzzy filters aren't sufficient
      * @param filters filter map of field names to filter values
      * @return Number of rows matching given filters
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private long getRowCount(String className, String staticFilterQuery, Map<String, String> filters) throws DAOException {
         preQuery();
@@ -4846,7 +4846,7 @@ public class JPADAO implements IDAO {
      * <p>
      * Check if the database contains a table of the given name. Used by backward-compatibility routines
      *
-     * @throws SQLException
+     * @throws SQLException if a database error occurs
      */
     @Override
     public boolean tableExists(String tableName) throws DAOException, SQLException {
@@ -6464,7 +6464,7 @@ public class JPADAO implements IDAO {
      * @param date Messages last updated before this date are deleted
      * @param batchSize Maximum number of messages to delete
      * @return Number of deleted messages
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private int deleteViewerMessagesBeforeBatch(LocalDateTime date, int batchSize) throws DAOException {
         // Synchronized together with add/update/deleteViewerMessage to prevent concurrent DELETE+INSERT deadlocks on mq_message_properties

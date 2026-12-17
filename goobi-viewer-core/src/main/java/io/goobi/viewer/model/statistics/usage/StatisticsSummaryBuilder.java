@@ -81,8 +81,8 @@ public class StatisticsSummaryBuilder {
      * 
      * @param filter a {@link StatisticsSummaryFilter} to filter results
      * @return a {@link StatisticsSummary}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should filter results
      */
     public StatisticsSummary loadSummary(StatisticsSummaryFilter filter) throws IndexUnreachableException, PresentationException {
@@ -93,8 +93,8 @@ public class StatisticsSummaryBuilder {
      *
      * @param filter filter criteria for the Solr query
      * @return {@link StatisticsSummary}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private StatisticsSummary loadFromSolr(StatisticsSummaryFilter filter) throws IndexUnreachableException, PresentationException {
         List<String> identifiersToInclude = getFilteredIdentifierList(filter);
@@ -199,7 +199,7 @@ public class StatisticsSummaryBuilder {
      *
      * @param filter filter providing the Solr query to resolve record identifiers
      * @return List<String>
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should extract pi from filter correctly
      */
     List<String> getFilteredIdentifierList(StatisticsSummaryFilter filter) throws IndexUnreachableException {

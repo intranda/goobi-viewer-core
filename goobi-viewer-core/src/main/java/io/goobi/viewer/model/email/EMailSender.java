@@ -114,8 +114,8 @@ public class EMailSender {
      * @param subject email subject line
      * @param body email body content
      * @return true if mail sent successfully; false otherwise
-     * @throws MessagingException
-     * @throws UnsupportedEncodingException
+     * @throws MessagingException if the email cannot be created or sent
+     * @throws UnsupportedEncodingException if the character encoding is not supported
      */
     public boolean postMail(List<String> recipients, List<String> cc, List<String> bcc, List<String> replyTo, String subject, String body)
             throws MessagingException, UnsupportedEncodingException {
@@ -155,8 +155,8 @@ public class EMailSender {
      * @param body email body content
      * @param session active mail session to use for message creation
      * @return Created {@link Message}
-     * @throws UnsupportedEncodingException
-     * @throws MessagingException
+     * @throws UnsupportedEncodingException if the character encoding is not supported
+     * @throws MessagingException if the email cannot be created or sent
      * @should create message correctly
      */
     Message createMessage(List<String> recipients, List<String> cc, List<String> bcc, List<String> replyTo, String subject, String body,
@@ -291,7 +291,7 @@ public class EMailSender {
      *
      * @param recipients list of email address strings to convert
      * @return {@link InternetAddress}[]
-     * @throws AddressException
+     * @throws AddressException if an email address is malformed
      * @should parse addresses correctly
      */
     static InternetAddress[] prepareRecipients(List<String> recipients) throws AddressException {

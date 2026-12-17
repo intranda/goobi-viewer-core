@@ -292,7 +292,7 @@ public class Search implements Serializable {
      * 
      * @param facets active search facets
      * @return Generated Solr query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String generateFinalSolrQuery(SearchFacets facets) {
         return generateFinalSolrQuery(facets, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
@@ -303,7 +303,7 @@ public class Search implements Serializable {
      * @param facets active search facets
      * @param aggregationType controls how results are aggregated
      * @return Generated Solr query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String generateFinalSolrQuery(SearchFacets facets, SearchAggregationType aggregationType) {
         String currentQuery = SearchHelper.prepareQuery(this.query);
@@ -438,10 +438,10 @@ public class Search implements Serializable {
      * @param locale locale used for facet label translation
      * @param keepSolrDoc if true, retains the raw Solr document in each hit
      * @param aggregationType controls how results are aggregated
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     void searchResultGroup(SearchResultGroup resultGroup, String currentQuery, String finalQuery, String subElementQueryFilterSuffix,
             List<String> activeFacetFilterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, SearchFacets facets,
@@ -662,8 +662,8 @@ public class Search implements Serializable {
      * @param facets active search facets to populate range values into
      * @param resultGroup optional result group for additional filter query
      * @param params additional Solr query parameters
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private void populateRanges(String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
             Map<String, String> params) throws PresentationException, IndexUnreachableException {
@@ -702,8 +702,8 @@ public class Search implements Serializable {
      * @param resultGroup optional result group for additional filter query
      * @param params additional Solr query parameters
      * @param locale locale used for facet label translation
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private void populateUnfilteredFacets(String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
             Map<String, String> params, Locale locale) throws PresentationException, IndexUnreachableException {

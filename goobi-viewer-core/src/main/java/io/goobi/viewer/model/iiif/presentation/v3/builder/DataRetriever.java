@@ -136,7 +136,7 @@ public class DataRetriever {
      *
      * @param solrField Solr field used to store the collection hierarchy
      * @return List<CollectionResult> (immutable!)
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should get top collections
      */
     public List<CollectionResult> getTopLevelCollections(String solrField) throws IndexUnreachableException {
@@ -156,7 +156,7 @@ public class DataRetriever {
      * @param solrField Solr field used to store the collection hierarchy
      * @param collectionName name of the parent collection whose children to retrieve
      * @return List<CollectionResult> (immutable!)
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return non empty collection for given input
      */
     public List<CollectionResult> getChildCollections(String solrField, String collectionName) throws IndexUnreachableException {
@@ -181,8 +181,8 @@ public class DataRetriever {
      * @param solrField Solr field used to store the collection hierarchy
      * @param collectionName name of the collection whose records to retrieve
      * @return List<StructElement> (immutable!)
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return non empty collection for given input
      */
     public List<StructElement> getContainedRecords(String solrField, String collectionName) throws IndexUnreachableException, PresentationException {
@@ -306,11 +306,11 @@ public class DataRetriever {
     /**
      * get a solr document
      * 
-     * @param pi
-     * @param fieldList
-     * @return
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @param pi persistent identifier of the record
+     * @param fieldList fields to return
+     * @return the record's Solr document, or null if none was found
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public SolrDocument getSolrDocument(String pi, List<String> fieldList) throws PresentationException, IndexUnreachableException {
         String query = "PI:" + pi;

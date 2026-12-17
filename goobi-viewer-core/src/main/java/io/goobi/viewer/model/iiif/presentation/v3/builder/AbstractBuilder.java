@@ -739,9 +739,9 @@ public abstract class AbstractBuilder {
      *
      * @param pi persistent identifier of the record whose thumbnail to load
      * @return {@link ImageResource}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     protected ImageResource getThumbnail(String pi) throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
         ImageResource thumb;

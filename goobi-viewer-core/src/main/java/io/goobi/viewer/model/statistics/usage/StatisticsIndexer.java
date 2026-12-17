@@ -63,7 +63,7 @@ public class StatisticsIndexer {
     /**
      * constructor using the {@link #hotfolder} given by {@link Configuration#getHotfolder()}.
      * 
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public StatisticsIndexer() throws DAOException {
         this(Paths.get(DataManager.getInstance().getConfiguration().getHotfolder()));
@@ -74,8 +74,8 @@ public class StatisticsIndexer {
      * 
      * @param stats the statistics to index
      * @return The filepath to the index files
-     * @throws DAOException
-     * @throws IOException
+     * @throws DAOException if a database error occurs
+     * @throws IOException if an I/O error occurs
      * @should write correct json to hotfolder
      */
     public Path indexStatistics(DailySessionUsageStatistics stats) throws IOException {

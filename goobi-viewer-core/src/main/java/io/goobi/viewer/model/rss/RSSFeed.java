@@ -110,7 +110,7 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return non-null SyndFeed with requested number of entries
      */
     public static SyndFeed createRss(String rootPath, String query, int maxItems)
@@ -160,7 +160,7 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return non-null Channel with requested number of items
      */
     public static SyndFeed createRss(String rootPath, String query, List<String> filterQueries, String language, int maxItems,
@@ -184,7 +184,7 @@ public final class RSSFeed {
      * @throws PresentationException if any.
      * @throws IndexUnreachableException if any.
      * @throws ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static SyndFeed createRss(IndexAccess index, String rootPath, String query, List<String> filterQueries, String language,
             int maxItems, final String sortField, boolean sortDescending)
@@ -457,8 +457,8 @@ public final class RSSFeed {
      * @param index index access of the feed
      * @param pageDoc page document
      * @return Owner structure element document; null if the page has no owner or the owner was not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocument findOwnerDoc(IndexAccess index, SolrDocument pageDoc) throws PresentationException, IndexUnreachableException {
         String query = buildOwnerQuery(pageDoc);
@@ -511,7 +511,7 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return non-null Channel with requested number of items
      */
     public static Channel createRssFeed(String rootPath, String query, int rssFeedItems)
@@ -533,7 +533,7 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should produce feed correctly
      */
     public static Channel createRssFeed(String rootPath, String query, List<String> filterQueries, int rssFeedItems, String language,
@@ -557,7 +557,7 @@ public final class RSSFeed {
      * @throws PresentationException if any.
      * @throws IndexUnreachableException if any.
      * @throws ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static Channel createRssFeed(IndexAccess index, String rootPath, String query, List<String> filterQueries, int rssFeedItems,
             String language, final String sortField, boolean sortDescending)
@@ -806,7 +806,7 @@ public final class RSSFeed {
      * @param sortField Solr field name used for sorting
      * @param sortDescending true to sort descending; false for ascending
      * @return {@link Channel}
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     public static Channel createRssResponse(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending) throws ContentLibException {
@@ -858,7 +858,7 @@ public final class RSSFeed {
      * @param sortField Solr field name used for sorting
      * @param sortDescending true to sort descending; false for ascending
      * @return RSS feed as {@link String}
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     public static String createRssFeedString(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending)
@@ -898,10 +898,10 @@ public final class RSSFeed {
      * @param sortField Solr field name used for sorting
      * @param sortDescending true to sort descending; false for ascending
      * @return {@link SyndFeed}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      */
     public static SyndFeed createRssFeed(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending)
@@ -933,8 +933,8 @@ public final class RSSFeed {
      * @param partnerId subtheme/partner identifier used to restrict results
      * @param addSuffixes true to append the static query and collection blacklist suffixes to the query
      * @return Generated Solr query
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     private static String createQuery(final String query, Long bookshelfId, String partnerId, boolean addSuffixes)
             throws PresentationException, DAOException {

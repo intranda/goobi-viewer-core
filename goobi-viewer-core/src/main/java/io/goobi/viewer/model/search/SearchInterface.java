@@ -237,7 +237,7 @@ public interface SearchInterface {
      * Action to execute to change the sort order of hits.
      * 
      * @return Navigation outcome
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public String changeSorting() throws IOException;
 

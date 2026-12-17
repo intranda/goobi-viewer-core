@@ -193,8 +193,8 @@ public class CMSSliderResource {
      * @param maxResults maximum number of records to return
      * @param sortField Solr field to sort results by, or blank for default order
      * @return List<URI>
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static List<URI> getRecords(final String solrQuery, int maxResults, String sortField)
             throws PresentationException, IndexUnreachableException {

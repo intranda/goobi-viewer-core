@@ -161,8 +161,8 @@ public class SolrSearchIndex implements Closeable {
      * @param solrQuery Readily built SolrQuery object
      * @param maxTries Number of attempts to query Solr before giving up
      * @return {@link QueryResponse}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     QueryResponse querySolr(SolrQuery solrQuery, final int maxTries) throws SolrServerException, IOException {
         if (solrQuery == null) {
@@ -192,9 +192,9 @@ public class SolrSearchIndex implements Closeable {
      *
      * @param query a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      * @return a {@link org.apache.solr.common.SolrDocumentList} object.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public SolrDocumentList search(String query, String filterQuerySuffix) throws SolrServerException, IOException {
         String finalQuery = query + filterQuerySuffix;
@@ -218,8 +218,8 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldList If not null, only the fields in the list will be returned.
      * @param params Additional query parameters.
      * @return {@link org.apache.solr.client.solrj.response.QueryResponse}
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should return correct results
      * @should return correct number of rows
      * @should sort results correctly
@@ -241,8 +241,8 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldList If not null, only the fields in the list will be returned.
      * @param params Additional query parameters.
      * @return {@link org.apache.solr.client.solrj.response.QueryResponse}
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should apply filter queries
      */
     public QueryResponse search(String query, List<String> filterQueries, int first, int rows, List<String> sortFields, List<String> fieldList,
@@ -294,8 +294,8 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldStatistics a {@link java.util.List} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return list of hits as {@link org.apache.solr.common.SolrDocument}
-     * @throws java.io.IOException
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws java.io.IOException if an I/O error occurs
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      */
     public QueryResponse search(String from, String until, String setSpec, String metadataPrefix, int firstRow, int numRows, boolean urnOnly,
             String additionalQuery, String filterQuerySuffix, List<String> fieldList, List<String> fieldStatistics)
@@ -342,7 +342,7 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldStatistics a {@link java.util.List} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link org.apache.solr.client.solrj.response.QueryResponse} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      */
     public QueryResponse getListIdentifiers(Map<String, String> params, int firstRawRow, int numRows, String additionalQuery, List<String> fieldList,
             List<String> fieldStatistics, String filterQuerySuffix) throws SolrServerException {
@@ -368,7 +368,7 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldList Optional list of fields to return.
      * @param fieldStatistics a {@link java.util.List} object.
      * @return a {@link org.apache.solr.client.solrj.response.QueryResponse} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      */
     public QueryResponse getListRecords(Map<String, String> params, int firstRow, int numRows, boolean urnOnly, String additionalQuery,
             String filterQuerySuffix, List<String> fieldList, List<String> fieldStatistics) throws SolrServerException {
@@ -389,9 +389,9 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldList Optional list of fields to return.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link org.apache.solr.common.SolrDocument}
-     * @throws IOException
-     * @throws SolrServerException
-     * @throws IndexUnreachableException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public SolrDocument getListRecord(final String identifier, List<String> fieldList, String filterQuerySuffix)
             throws IOException, SolrServerException {
@@ -412,8 +412,8 @@ public class SolrSearchIndex implements Closeable {
      * @param identifier a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a boolean.
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     public boolean isRecordExists(final String identifier, String filterQuerySuffix) throws SolrServerException, IOException {
         return !queryForIdentifier(identifier, 0, null, filterQuerySuffix).isEmpty();
@@ -448,9 +448,9 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldList Optional list of fields to return.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link SolrDocumentList}
-     * @throws SolrServerException
-     * @throws IOException
-     * @throws IndexUnreachableException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private SolrDocumentList queryForIdentifier(final String identifier, int rows, List<String> fieldList, String filterQuerySuffix)
             throws SolrServerException, IOException {
@@ -494,8 +494,8 @@ public class SolrSearchIndex implements Closeable {
      * @param field a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.List} object.
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      * @should return all values
      * @should only return values of records matching filter query suffix
      */
@@ -537,8 +537,8 @@ public class SolrSearchIndex implements Closeable {
      * @param fieldStatistics a {@link java.util.List} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return size of search
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     public long getTotalHitNumber(Map<String, String> params, boolean urnOnly, String additionalQuery, List<String> fieldStatistics,
             String filterQuerySuffix) throws IOException, SolrServerException {
@@ -574,8 +574,8 @@ public class SolrSearchIndex implements Closeable {
      * @param filterQuerySuffix Filter query suffix for the client's session (applied to the record-level sub-query, matching getListRecords; its
      *            access part is applied to the page-level query, matching the page records of EpicurFormat).
      * @return number of matching page documents
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     public long getPageTotalHitNumber(Map<String, String> params, String additionalQuery, String urnPrefixBlacklistSuffix,
             String filterQuerySuffix) throws IOException, SolrServerException {
@@ -611,8 +611,8 @@ public class SolrSearchIndex implements Closeable {
      *
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.lang.String} object.
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     public String getEarliestRecordDatestamp(String filterQuerySuffix) throws SolrServerException, IOException {
         try {
@@ -648,8 +648,8 @@ public class SolrSearchIndex implements Closeable {
      * @param untilTimestamp a long.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a long.
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     public long getLatestVolumeTimestamp(SolrDocument anchorDoc, long untilTimestamp, String filterQuerySuffix)
             throws SolrServerException, IOException {
@@ -688,8 +688,8 @@ public class SolrSearchIndex implements Closeable {
      * @param query a {@link java.lang.String} object.
      * @param fieldList a {@link java.util.List} object.
      * @return a {@link org.apache.solr.common.SolrDocument} object.
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      * @should return correct doc
      */
     public SolrDocument getFirstDoc(String query, List<String> fieldList) throws SolrServerException, IOException {
@@ -710,8 +710,8 @@ public class SolrSearchIndex implements Closeable {
      * @param pi a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.Map} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should return file names correctly
      * @should only return file names of pages matching filter query suffix
      * @should apply only access part of filter query suffix to pages

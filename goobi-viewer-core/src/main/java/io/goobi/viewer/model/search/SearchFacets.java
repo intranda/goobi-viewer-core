@@ -491,8 +491,8 @@ public class SearchFacets implements Serializable {
     /**
      * 
      * @return true if any configured range facet field has a value range in the current search result; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct value
      * @should not throw NPE when map value is null
      */

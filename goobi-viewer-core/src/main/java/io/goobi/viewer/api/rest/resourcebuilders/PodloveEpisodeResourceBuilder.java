@@ -142,9 +142,9 @@ public class PodloveEpisodeResourceBuilder {
      * @return Podlove episode configuration as JSON
      * @throws ContentNotFoundException if the record does not exist, is not visible to the caller or has no audio
      * @throws ServiceNotAllowedException if the caller may not listen to the audio of the record
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public JSONObject build(String pi)
             throws ContentNotFoundException, ServiceNotAllowedException, PresentationException, IndexUnreachableException, DAOException {
@@ -211,8 +211,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param episode episode record
      * @param locale locale for group titles and metadata values
      * @return Podlove contributors
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static JSONArray buildContributors(StructElement episode, Locale locale) throws PresentationException, IndexUnreachableException {
         ComplexMetadataContainer mdDocs = episode.getMetadataDocuments();
@@ -327,8 +327,8 @@ public class PodloveEpisodeResourceBuilder {
      *
      * @param episode episode record
      * @return series record; null if the episode does not belong to a series or the series record does not exist
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private StructElement loadSeries(StructElement episode) throws PresentationException, IndexUnreachableException {
         String seriesPi = episode.getMetadataValue(FIELD_SERIES_ID);
@@ -359,8 +359,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param pi persistent identifier of the record
      * @param order order of the page
      * @return Solr document of the page; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocument loadPageDoc(String pi, int order) throws PresentationException, IndexUnreachableException {
         String query = new StringBuilder().append('+')
@@ -387,8 +387,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param pi persistent identifier of the record
      * @param pageDoc Solr document of the page
      * @return transcript URL; null if the page has no accessible transcript
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private String getTranscriptUrl(String pi, SolrDocument pageDoc) throws IndexUnreachableException, DAOException {
         String vttFileName = getTranscriptFileName(pageDoc, FIELD_FILENAME_VTT, "vtt");
@@ -447,8 +447,8 @@ public class PodloveEpisodeResourceBuilder {
      *
      * @param pi persistent identifier of the record
      * @return Solr documents of the chapters
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private List<SolrDocument> loadChapterDocs(String pi) throws PresentationException, IndexUnreachableException {
         String query = new StringBuilder().append('+')
@@ -600,8 +600,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param fileName name of the file to check
      * @param privilege privilege to check
      * @return true if the request has the given privilege for the file
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     static boolean hasPermission(HttpServletRequest request, String pi, String fileName, String privilege)
             throws IndexUnreachableException, DAOException {

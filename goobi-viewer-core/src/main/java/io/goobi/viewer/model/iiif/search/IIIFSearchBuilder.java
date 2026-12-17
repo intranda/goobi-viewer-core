@@ -696,7 +696,7 @@ public class IIIFSearchBuilder {
      * only the record-level gate; {@link #searchFulltext(String, String, int, int)} additionally checks each hit page.
      *
      * @return true if VIEW_FULLTEXT is granted for {@link #pi}, false otherwise
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private boolean isFulltextAccessGranted() throws IndexUnreachableException {
         try {
@@ -717,8 +717,8 @@ public class IIIFSearchBuilder {
      * @param firstIndex Result offset
      * @param numHits Number of results to return
      * @return {@link AnnotationResultList}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private AnnotationResultList searchFulltext(String query, String pi, int firstIndex, int numHits)
             throws PresentationException, IndexUnreachableException {
@@ -826,8 +826,8 @@ public class IIIFSearchBuilder {
      * @param pi Record identifier
      * @param relativeFilePath File path relative to the data repositories root
      * @return Absolute path to the file
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static Path getPath(String pi, String relativeFilePath) throws PresentationException, IndexUnreachableException {
         if (StringUtils.isBlank(relativeFilePath)) {

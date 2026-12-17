@@ -165,9 +165,9 @@ public class CitationLink {
      * 
      * @param viewManager the ViewManager providing the current record context
      * @return Appropriate URL
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      * @should return record page URL with PI and page 1 for internal record type
      * @should return image URL with PI and current page number for internal image type
      * @should return docstruct URL with PI page and log id for internal docstruct type

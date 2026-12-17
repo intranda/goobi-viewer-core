@@ -871,8 +871,8 @@ public final class SolrTools {
     /**
      *
      * @return List of existing values for the configured subtheme discriminator field
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct values
      */
     public static List<String> getExistingSubthemes() throws PresentationException, IndexUnreachableException {

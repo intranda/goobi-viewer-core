@@ -63,7 +63,7 @@ public interface ILicensee {
      * @param privilegeName Required privilege (optional).
      * @param pi Checks the privilege in connection with a specific record identifier (optional).
      * @return true if the licensee holds a matching license (and the required privilege if specified), false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */

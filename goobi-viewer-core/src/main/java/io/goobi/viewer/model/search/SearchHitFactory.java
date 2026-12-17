@@ -127,7 +127,7 @@ public class SearchHitFactory {
      * @return the SearchHit built from the given Solr document, with metadata and fulltext fragments
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should find with umlaut
      * @should find umlaute
      * @should produce the same citation as a separate factory per hit
@@ -358,8 +358,8 @@ public class SearchHitFactory {
      *
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should map documents to their PI
      * @should return empty map for empty input
      * @should omit records the request may not list

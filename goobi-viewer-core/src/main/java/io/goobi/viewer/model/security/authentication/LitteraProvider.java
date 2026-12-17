@@ -142,7 +142,7 @@ public class LitteraProvider extends HttpAuthenticationProvider {
      * @param loginName username entered by the user
      * @param response deserialized response from the Littera authentication service
      * @return Optional<User>
-     * @throws AuthenticationProviderException
+     * @throws AuthenticationProviderException if an internal error occurs during authentication
      */
     private static Optional<User> getUser(String loginName, LitteraAuthenticationResponse response) throws AuthenticationProviderException {
 

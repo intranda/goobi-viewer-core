@@ -98,8 +98,8 @@ public class AnnotationsResourceBuilder {
 
     /**
      * @return collection over all published annotations the request may view; only the number is determined (by Solr)
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should count only annotations the request may view
      */
     public AnnotationCollection getWebAnnotationCollection() throws PresentationException, IndexUnreachableException {
@@ -113,8 +113,8 @@ public class AnnotationsResourceBuilder {
      *
      * @param page 1-based page number within the annotation collection
      * @return {@link AnnotationPage}
-     * @throws IllegalRequestException
-     * @throws DAOException
+     * @throws IllegalRequestException if the request is invalid
+     * @throws DAOException if a database error occurs
      * @should only return published annotations
      * @should page in solr with the access filter of the request
      */
@@ -186,7 +186,7 @@ public class AnnotationsResourceBuilder {
      * @param pi persistent identifier of the record
      * @param uri base URI for the annotation collection
      * @return {@link AnnotationCollection}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should omit annotations the request may not view
      * @should include restricted annotations the request may view
      */
@@ -214,7 +214,7 @@ public class AnnotationsResourceBuilder {
      * @param pageNo physical page number within the record
      * @param uri base URI for the annotation collection
      * @return {@link AnnotationCollection}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should omit annotations the request may not view
      * @should include restricted annotations the request may view
      */
@@ -240,7 +240,7 @@ public class AnnotationsResourceBuilder {
      * @param pi persistent identifier of the record
      * @param uri base URI for the annotation list
      * @return {@link AnnotationList}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationList getOAnnotationListForRecord(String pi, URI uri) throws DAOException {
         List<CrowdsourcingAnnotation> data = getAccessibleAnnotationsForWork(pi);
@@ -254,7 +254,7 @@ public class AnnotationsResourceBuilder {
      * @param pageNo physical page number within the record
      * @param uri base URI for the annotation list
      * @return {@link IAnnotationCollection}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public IAnnotationCollection getOAnnotationListForPage(String pi, Integer pageNo, URI uri) throws DAOException {
         List<CrowdsourcingAnnotation> data = getAccessibleAnnotationsForTarget(pi, pageNo);
@@ -268,8 +268,8 @@ public class AnnotationsResourceBuilder {
      * @param uri base URI for the annotation collection
      * @param page 1-based page number within the annotation collection
      * @return {@link AnnotationPage}
-     * @throws DAOException
-     * @throws IllegalRequestException
+     * @throws DAOException if a database error occurs
+     * @throws IllegalRequestException if the request is invalid
      */
     public AnnotationPage getWebAnnotationPageForRecord(String pi, URI uri, Integer page) throws DAOException, IllegalRequestException {
         if (page == null || page < 1) {
@@ -291,8 +291,8 @@ public class AnnotationsResourceBuilder {
      * @param uri base URI for the annotation collection
      * @param page 1-based page number within the annotation collection
      * @return {@link AnnotationPage}
-     * @throws DAOException
-     * @throws IllegalRequestException
+     * @throws DAOException if a database error occurs
+     * @throws IllegalRequestException if the request is invalid
      */
     public AnnotationPage getWebAnnotationPageForPage(String pi, Integer pageNo, URI uri, Integer page) throws DAOException, IllegalRequestException {
         if (page == null || page < 1) {
@@ -311,7 +311,7 @@ public class AnnotationsResourceBuilder {
      * @param pi persistent identifier of the record
      * @param uri base URI for the annotation collection
      * @return {@link AnnotationCollection}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationCollection getWebAnnotationCollectionForRecordComments(String pi, URI uri) throws DAOException {
         List<Comment> data = comments().getAnnotationsForWork(pi);
@@ -337,7 +337,7 @@ public class AnnotationsResourceBuilder {
      * @param pageNo physical page number within the record
      * @param uri base URI for the annotation collection
      * @return {@link AnnotationCollection}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationCollection getWebAnnotationCollectionForPageComments(String pi, int pageNo, URI uri) throws DAOException {
         List<Comment> data = comments().getAnnotationsForTarget(pi, pageNo);
@@ -360,8 +360,8 @@ public class AnnotationsResourceBuilder {
      * @param uri base URI for the annotation collection
      * @param page 1-based page number within the annotation collection
      * @return {@link AnnotationPage}
-     * @throws DAOException
-     * @throws IllegalRequestException
+     * @throws DAOException if a database error occurs
+     * @throws IllegalRequestException if the request is invalid
      */
     public AnnotationPage getWebAnnotationPageForRecordComments(String pi, URI uri, Integer page)
             throws DAOException, IllegalRequestException, ContentNotFoundException {
@@ -406,7 +406,7 @@ public class AnnotationsResourceBuilder {
      * @param pi persistent identifier of the record
      * @param uri base URI for the annotation list
      * @return {@link AnnotationList}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationList getOAnnotationListForRecordComments(String pi, URI uri) throws DAOException {
         List<Comment> data = comments().getAnnotationsForWork(pi);
@@ -422,7 +422,7 @@ public class AnnotationsResourceBuilder {
      * @param pageNo physical page number within the record
      * @param uri base URI for the annotation list
      * @return {@link AnnotationList}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationList getOAnnotationListForPageComments(String pi, Integer pageNo, URI uri) throws DAOException {
         List<Comment> data = comments().getAnnotationsForTarget(pi, pageNo);
@@ -438,7 +438,7 @@ public class AnnotationsResourceBuilder {
      * @param pageNo physical page number within the record
      * @param uri base URI for the annotation page
      * @return {@link AnnotationPage}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationPage getWebAnnotationPageForPageComments(String pi, Integer pageNo, URI uri) throws DAOException {
         List<Comment> data = comments().getAnnotationsForTarget(pi, pageNo);

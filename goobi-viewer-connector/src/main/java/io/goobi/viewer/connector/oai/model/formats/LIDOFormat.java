@@ -118,10 +118,10 @@ public class LIDOFormat extends Format {
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws IOException
-     * @throws JDOMException
-     * @throws SolrServerException
-     * @throws HTTPException
+     * @throws IOException if an I/O error occurs
+     * @throws JDOMException if the XML cannot be parsed
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws HTTPException if the HTTP request returns an error response
      */
     private static Element generateLidoRecords(List<SolrDocument> records, long totalHits, int firstRow, final int numRows, RequestHandler handler,
             String recordType, List<String> setSpecFields, String filterQuerySuffix) throws SolrServerException {
@@ -180,7 +180,7 @@ public class LIDOFormat extends Format {
      * @param setSpecFields
      * @param filterQuerySuffix
      * @return {@link Element}
-     * @throws SolrServerException
+     * @throws SolrServerException if the Solr server returns an error
      * @should generate element correctly
      * @should return null if xml empty
      */

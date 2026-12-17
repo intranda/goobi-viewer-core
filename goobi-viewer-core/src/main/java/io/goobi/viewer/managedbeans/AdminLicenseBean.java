@@ -175,7 +175,7 @@ public class AdminLicenseBean implements Serializable {
     /**
      *
      * @return Two SelectItemGroups for core and regular license types
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return two SelectItemGroups with 1 core and 5 non-core license types
      */
     public List<SelectItem> getGroupedLicenseTypeSelectItems() throws DAOException {
@@ -218,7 +218,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param core true to return core license types; false for regular ones
      * @return all license types in the database where this.core=core
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private List<LicenseType> getFilteredLicenseTypes(boolean core) throws DAOException {
         List<LicenseType> all = getAllLicenseTypes();
@@ -459,7 +459,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param licenseType the license type to check for usage
      * @return true if at least one license uses the given license type; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public boolean isLicenseTypeInUse(LicenseType licenseType) throws DAOException {
         if (licenseType == null) {
@@ -473,8 +473,8 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param licenseTypeName name of the license type to query records for
      * @return Number of records with the given licenseTypeName that have the ACCESSCONDITION_CONCURRENTUSE field
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public long getConcurrentViewsLimitRecordCountForLicenseType(String licenseTypeName) throws IndexUnreachableException, PresentationException {
         return IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
@@ -486,8 +486,8 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param licenseTypeName name of the license type to query records for
      * @return Number of records with the given licenseTypeName that have the ACCESSCONDITION_PDF_PERCENTAGE_QUOTA field
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public long getPdfQuotaRecordCountForLicenseType(String licenseTypeName) throws IndexUnreachableException, PresentationException {
         return IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
@@ -499,7 +499,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param licenseType the license type to retrieve licenses for
      * @return Number of licenses with of given {@link LicenseType}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<License> getLicenses(LicenseType licenseType) throws DAOException {
         return DataManager.getInstance().getDao().getLicenses(licenseType);
@@ -519,8 +519,8 @@ public class AdminLicenseBean implements Serializable {
      *
      * @return Navigation outcome
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public String saveCurrentLicenseAction() throws DAOException, PresentationException {
         logger.trace("saveCurrentLicenseAction");
@@ -639,7 +639,7 @@ public class AdminLicenseBean implements Serializable {
     /**
      * 
      * @return List of existing tickets that are in request status
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<AccessTicket> getTicketRequests() throws DAOException {
         return DataManager.getInstance().getDao().getTicketRequests();
@@ -648,7 +648,7 @@ public class AdminLicenseBean implements Serializable {
     /**
      *
      * @param ticket the access ticket to persist
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static void saveTicket(AccessTicket ticket) throws DAOException {
         if (ticket == null) {
@@ -709,7 +709,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param ticket the access ticket to activate
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String activateTicketAction(AccessTicket ticket) throws DAOException {
         if (ticket == null) {
@@ -731,7 +731,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param ticket the access ticket to extend
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String extendTicketAction(AccessTicket ticket) throws DAOException {
         if (ticket == null) {
@@ -752,7 +752,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param ticket the access ticket to renew with a new password
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String renewTicketAction(AccessTicket ticket) throws DAOException {
         if (ticket == null) {
@@ -774,7 +774,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param ticket the access ticket request to reject and delete
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String rejectTicketAction(AccessTicket ticket) throws DAOException {
         if (ticket == null) {
@@ -797,7 +797,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param ticket the access ticket to delete
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String deleteTicketAction(AccessTicket ticket) throws DAOException {
         if (ticket == null) {
@@ -874,7 +874,7 @@ public class AdminLicenseBean implements Serializable {
      * Sets <code>currentUserGroup</code> by loading it from the DB via the given ID.
      *
      * @param id database ID of the license type to load
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setCurrentLicenseTypeId(Long id) throws DAOException {
         setCurrentLicenseType(DataManager.getInstance().getDao().getLicenseType(id));
@@ -923,7 +923,7 @@ public class AdminLicenseBean implements Serializable {
      * Sets <code>currentLicense</code> by loading it from the DB via the given ID.
      *
      * @param id database ID of the license to load
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setCurrentLicenseId(Long id) throws DAOException {
         if (ObjectUtils.notEqual(getCurrentLicenseId(), id)) {
@@ -945,7 +945,7 @@ public class AdminLicenseBean implements Serializable {
      * Queries Solr for a list of all values of the set ACCESSCONDITION.
      *
      * @return Combined List of access condition values from the index and CMS pages
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
@@ -968,9 +968,9 @@ public class AdminLicenseBean implements Serializable {
     /**
      *
      * @return List of access condition values that have no corresponding license type in the database
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public List<String> getNotConfiguredAccessConditions() throws PresentationException, DAOException {
         List<String> accessConditions;
@@ -1016,9 +1016,9 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param accessCondition access condition value to count records for
      * @return Number of records containing the given access condition value
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public long getNumRecordsWithAccessCondition(String accessCondition) throws DAOException, IndexUnreachableException, PresentationException {
         long records = countRecordsForAccessConditionQuery(SearchHelper.getQueryForAccessCondition(accessCondition, false));
@@ -1040,9 +1040,9 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param licenseType the license type whose record count to retrieve
      * @return Number of records containing the given access condition value
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public long getRecordCountForLicenseType(LicenseType licenseType) throws DAOException, IndexUnreachableException, PresentationException {
         if (licenseType == null) {
@@ -1107,7 +1107,7 @@ public class AdminLicenseBean implements Serializable {
      *
      * @param licenseType the license type whose access condition to search for in CMS pages
      * @return List of CMSPages that have the access condition of the given LicenseType assigned
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSPage> getCMSPagesUsingLicenseType(LicenseType licenseType) throws DAOException {
         if (licenseType == null) {

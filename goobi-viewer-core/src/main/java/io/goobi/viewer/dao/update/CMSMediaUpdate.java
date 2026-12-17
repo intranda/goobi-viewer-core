@@ -65,8 +65,8 @@ public class CMSMediaUpdate implements IModelUpdate {
      * 
      * @param dao {@link IDAO}
      * @return true if operations were performed; false otherwise
-     * @throws DAOException
-     * @throws SQLException
+     * @throws DAOException if a database error occurs
+     * @throws SQLException if a database error occurs
      */
     @SuppressWarnings("unchecked")
     boolean deleteImageAltText(IDAO dao) throws DAOException, SQLException {
@@ -117,7 +117,7 @@ public class CMSMediaUpdate implements IModelUpdate {
      * 
      * @param dao {@link IDAO}
      * @return true if operations were performed; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     @SuppressWarnings("unchecked")
     boolean updateDataType(IDAO dao) throws DAOException {

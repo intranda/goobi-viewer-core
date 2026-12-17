@@ -98,7 +98,7 @@ public class UserDataBean implements Serializable {
     /**
      * Initializes all campaigns as lazily loaded list.
      *
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     @PostConstruct
     public void init() throws DAOException {
@@ -207,7 +207,7 @@ public class UserDataBean implements Serializable {
      * <p>getAnnotations.
      *
      * @return List of annotations for the logged in user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should return annotations of logged in user from lister
      */
     public List<CrowdsourcingAnnotation> getAnnotations() throws DAOException {
@@ -287,7 +287,7 @@ public class UserDataBean implements Serializable {
      *
      * @param user owner whose comments are counted
      * @return Number of comments in the DB for the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public long getNumComments(User user) throws DAOException {
         // TODO filter via PI whitelist here?
@@ -356,7 +356,7 @@ public class UserDataBean implements Serializable {
      * @param user owner whose comments to retrieve
      * @param numEntries maximum number of comments to return
      * @return List of comments for the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should return the latest comments
      */
     public List<Comment> getLatestComments(User user, int numEntries) throws DAOException {

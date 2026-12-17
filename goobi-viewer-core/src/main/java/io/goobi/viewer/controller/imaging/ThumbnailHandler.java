@@ -760,8 +760,8 @@ public class ThumbnailHandler {
      * @param se struct element to read the field value from
      * @param field Solr field name whose value to retrieve
      * @return {@link StringIndexOutOfBoundsException} value of field in se, if fond
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static String getFieldValue(StructElement se, String field) {
         String imagePath = se.getMetadataValue(field);

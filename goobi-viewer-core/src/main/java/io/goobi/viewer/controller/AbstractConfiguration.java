@@ -67,7 +67,7 @@ public abstract class AbstractConfiguration {
     /**
      *
      * @return {@link XMLConfiguration} that is synced with the current state of the config file
-     * @throws ConfigurationException
+     * @throws ConfigurationException if the configuration cannot be loaded
      */
     protected XMLConfiguration getConfigLocal() {
         if (builderLocal != null) {

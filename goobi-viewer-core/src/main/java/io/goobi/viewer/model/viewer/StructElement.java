@@ -144,7 +144,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @param luceneId Solr IDDOC
      * @param doc primary Solr document
      * @param preloadedShapeDocs SHAPE child docs for this element (null falls back to Solr query)
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public StructElement(String luceneId, SolrDocument doc, List<SolrDocument> preloadedShapeDocs) throws IndexUnreachableException {
         super(luceneId);
@@ -155,7 +155,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * Like {@link #StructElement(String, SolrDocument)}, but get the lucene Id from the SolrDocument.
      *
      * @param doc the Solr document to build the element from
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public StructElement(SolrDocument doc) throws IndexUnreachableException {
         this(getIDDOC(doc), doc);
@@ -246,7 +246,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * Initializes class properties from the given doc.
      *
      * @param solrDoc SolrDocument
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private final void init(final SolrDocument solrDoc) throws IndexUnreachableException {
         init(solrDoc, null);
@@ -258,7 +258,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      *
      * @param solrDoc SolrDocument
      * @param preloadedShapeDocs pre-fetched SHAPE child docs keyed by IDDOC_OWNER, or null to query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private final void init(final SolrDocument solrDoc, final List<SolrDocument> preloadedShapeDocs) throws IndexUnreachableException {
         try {
@@ -352,7 +352,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * Returns the SolrDocument that represents this struct element.
      *
      * @return {@link SolrDocument}
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @throws PresentationException .
      */
     private SolrDocument getDocument() throws PresentationException, IndexUnreachableException {
@@ -849,9 +849,9 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     /**
      *
      * @return true if permission granted; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     public boolean isAccessPermissionDownloadMetadata() throws IndexUnreachableException, DAOException {
         // logger.trace("isAccessPermissionDownloadMetadata"); //NOSONAR Debug
@@ -861,9 +861,9 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     /**
      * @param request the request for this resource
      * @return true if permission granted; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     public boolean isAccessPermissionDownloadMetadata(HttpServletRequest request) throws IndexUnreachableException, DAOException {
         // logger.trace("isAccessPermissionDownloadMetadata"); //NOSONAR Debug
@@ -875,8 +875,8 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @param privilege Privilege name to check
      * @param request the http request for this resource. If null, the request it retrieved from the current {@link FacesContext} if present
      * @return true if current user has the privilege for this record; false otherwise. Also return false if no record was found
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     boolean isAccessPermission(String privilege, HttpServletRequest request) throws IndexUnreachableException, DAOException {
         // logger.trace("isAccessPermission: {}", privilege); //NOSONAR Debug
@@ -1191,8 +1191,8 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      *
      * @param field Solr field name to retrieve the value of
      * @return the value of the given Solr field from the first physical page of this record; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private String loadFirstPageFieldValue(String field) throws PresentationException, IndexUnreachableException {
         if (work) {

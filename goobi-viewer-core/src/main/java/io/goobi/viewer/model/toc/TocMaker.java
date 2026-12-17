@@ -233,9 +233,9 @@ public final class TocMaker {
      * @param sourceFormatPdfAllowed whether the source format allows PDF download
      * @param listAccess index access for the ancestors, children and siblings listed in the TOC
      * @return {@code List<TOCElement>}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static List<TOCElement> buildToc(SolrDocument doc, StructElement structElement, boolean addAllSiblings, String mimeType,
             boolean sourceFormatPdfAllowed, IndexAccess listAccess) throws PresentationException, IndexUnreachableException, DAOException {
@@ -358,10 +358,10 @@ public final class TocMaker {
      * @param sourceFormatPdfAllowed whether the source format allows PDF download
      * @param mimeType mime type of the record, determines target URL
      * @param listAccess index access for the group members
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      */
     private static void buildGroupToc(List<TOCElement> ret, List<String> groupIdFields, String groupIdValue, boolean sourceFormatPdfAllowed,
             String mimeType, IndexAccess listAccess) throws PresentationException, IndexUnreachableException, DAOException {
@@ -528,9 +528,9 @@ public final class TocMaker {
      * @param hitsPerPage number of volumes per page; 0 or negative means unlimited
      * @param listAccess index access for the volumes
      * @return Number of hits
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static int buildAnchorToc(Map<String, List<TOCElement>> ret, SolrDocument anchorDoc, boolean sourceFormatPdfAllowed,
             final String mimeType, int tocCurrentPage, final int hitsPerPage, IndexAccess listAccess)
@@ -795,9 +795,9 @@ public final class TocMaker {
      * @param footerId watermark footer identifier for access conditions
      * @param collectedPis mutable set to which every visited PI is added for batch permission resolution
      * @param listAccess index access for the children and siblings
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static void populateTocTree(List<TOCElement> ret, Set<TOCElement> seen, List<String> mainDocumentChain, SolrDocument doc, int level,
             boolean addChildren, boolean sourceFormatPdfAllowed, String mimeType, String ancestorField, boolean addAllSiblings, String footerId,
@@ -986,7 +986,7 @@ public final class TocMaker {
      * @param pdfPermissionMap map of logId to PDF download access permissions
      * @param mimeType mime type of the record, determines target URL
      * @param footerId watermark footer identifier for access conditions
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static void addTocElementsRecusively(List<TOCElement> ret, Set<TOCElement> seen, Map<String, List<SolrDocument>> childrenMap,
             SolrDocument doc, int level, boolean addChildren, Map<String, AccessPermission> thumbnailPermissionMap,
@@ -1259,9 +1259,9 @@ public final class TocMaker {
      * @param volLogId LOGID of the volume's top structure element
      * @param request HTTP servlet request providing session and IP address
      * @return {@link AccessPermission}
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     private static AccessPermission getVolumePdfPermission(String volPi, String volLogId, HttpServletRequest request)
             throws IndexUnreachableException, DAOException, RecordNotFoundException {

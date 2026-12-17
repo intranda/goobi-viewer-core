@@ -142,8 +142,8 @@ public class ViewerResourceBundle extends ResourceBundle {
      * Registers a WatchService that checks for modified messages.properties files and tags them for reloading.
      *
      * @param path directory path to watch for modified message files
-     * @throws IOException
-     * @throws InterruptedException
+     * @throws IOException if an I/O error occurs
+     * @throws InterruptedException if the thread is interrupted
      */
     private static void registerFileChangedService(Path path) {
         logger.trace("registerFileChangedService: {}", path);
@@ -810,8 +810,8 @@ public class ViewerResourceBundle extends ResourceBundle {
     /**
      * @param facesConfigPath path to the faces-config.xml file to parse
      * @return {@link Locale}s configured in given file path
-     * @throws IOException
-     * @throws JDOMException
+     * @throws IOException if an I/O error occurs
+     * @throws JDOMException if the XML cannot be parsed
      * @should return collection with 6 elements
      */
     public static List<Locale> getLocalesFromFile(Path facesConfigPath) throws IOException, JDOMException {
@@ -828,8 +828,8 @@ public class ViewerResourceBundle extends ResourceBundle {
      *
      * @param facesConfigPath path to the faces-config.xml file to parse
      * @return Default {@link Locale} configured in given file path
-     * @throws IOException
-     * @throws JDOMException
+     * @throws IOException if an I/O error occurs
+     * @throws JDOMException if the XML cannot be parsed
      */
     public static Locale getDefaultLocaleFromFile(Path facesConfigPath) throws IOException, JDOMException {
         Document doc = XmlTools.readXmlFile(facesConfigPath);

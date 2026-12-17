@@ -199,8 +199,8 @@ public abstract class AbstractBookmarkResourceBuilder {
 
     /**
      * @param orig the bookmark list to update
-     * @throws IllegalRequestException
-     * @throws DAOException
+     * @throws IllegalRequestException if the request is invalid
+     * @throws DAOException if a database error occurs
      */
     public abstract void updateBookmarkList(BookmarkList orig) throws IllegalRequestException, DAOException;
 }

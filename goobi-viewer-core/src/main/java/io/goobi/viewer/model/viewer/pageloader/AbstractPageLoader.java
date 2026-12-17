@@ -83,9 +83,9 @@ public abstract class AbstractPageLoader implements IPageLoader {
      *
      * @param topStructElement Top level <code>StructElement</code> of the record
      * @return Appropriate page loader implementation for the given record topStructElement
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public static AbstractPageLoader create(StructElement topStructElement) throws IndexUnreachableException, PresentationException, DAOException {
         return create(topStructElement, true, false);
@@ -98,9 +98,9 @@ public abstract class AbstractPageLoader implements IPageLoader {
      * @param loadPages If true, created an appropriate page loader; if false (e.g. for TOC building), create a dummy loader
      * @param forceEagerLoading set to true to ensure an {@link EagerPageLoader} is used
      * @return Appropriate page loader implementation for the given record topStructElement
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return EagerPageLoader if page count below threshold
      * @should return LeanPageLoder if page count at or above threshold
      */
@@ -120,9 +120,9 @@ public abstract class AbstractPageLoader implements IPageLoader {
      * @param topStructElement Top level <code>StructElement</code> of the record
      * @param loadPages If true, created an appropriate page loader; if false (e.g. for TOC building), create a dummy loader
      * @return Appropriate page loader implementation for the given record topStructElement
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return EagerPageLoader if page count below threshold
      * @should return LeanPageLoder if page count at or above threshold
      */
@@ -136,9 +136,9 @@ public abstract class AbstractPageLoader implements IPageLoader {
      * @param topStructElement Top level <code>StructElement</code> of the record
      * @param pageNosToLoad List of page numbers to load; empty list means all pages
      * @return Appropriate page loader implementation for the given record topStructElement
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public static IPageLoader create(StructElement topStructElement, List<Integer> pageNosToLoad)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -151,9 +151,9 @@ public abstract class AbstractPageLoader implements IPageLoader {
      * @param pageNosToLoad List of page numbers to load; empty list means all pages
      * @param forceEagerLoading set to true to ensure an {@link EagerPageLoader} is used
      * @return Appropriate page loader implementation for the given record topStructElement
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public static AbstractPageLoader create(StructElement topStructElement, List<Integer> pageNosToLoad, boolean forceEagerLoading)
             throws IndexUnreachableException, PresentationException, DAOException {

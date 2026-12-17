@@ -65,7 +65,7 @@ public class UserLoggedInFilter implements ContainerRequestFilter {
 
     /**
      * @param requestContext the JAX-RS request context
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should pass request through when valid bearer token provided
      * @should return 401 with token_expired when expired bearer token provided
      * @should return 401 with invalid_token when unknown bearer token provided

@@ -442,7 +442,7 @@ public class AdminConfigEditorBean implements Serializable {
     /**
      * openFile.
      *
-     * @throws java.io.IOException
+     * @throws java.io.IOException if an I/O error occurs
      */
     public synchronized void openFile() throws IOException {
         if (fileInEditionNumber < 0) {
@@ -700,7 +700,7 @@ public class AdminConfigEditorBean implements Serializable {
      * @param backupFolderPath Backup folder path
      * @param fileName File name
      * @param content File content
-     * @throws java.io.IOException
+     * @throws java.io.IOException if an I/O error occurs
      */
     public static void createBackup(String backupFolderPath, String fileName, String content) throws IOException {
         if (backupFolderPath == null) {
@@ -823,7 +823,7 @@ public class AdminConfigEditorBean implements Serializable {
      * @param currentContent XML content currently on disk; may be null or empty
      * @return newContent with the protected elements taken from currentContent
      * @throws JDOMException if newContent is not well-formed
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should keep developer element from current content
      * @should remove developer element added in new content
      * @should remove developer element in foreign default namespace
@@ -920,7 +920,7 @@ public class AdminConfigEditorBean implements Serializable {
      *
      * @param rec {@link io.goobi.viewer.model.administration.configeditor.BackupRecord} for which to download the file
      * @return Navigation outcome
-     * @throws java.io.IOException
+     * @throws java.io.IOException if an I/O error occurs
      * @should not send file if download not allowed
      */
     public String downloadFile(BackupRecord rec) throws IOException {
@@ -1011,7 +1011,7 @@ public class AdminConfigEditorBean implements Serializable {
      * Getter for the URL pattern.
      *
      * @param fileName decoded URL-encoded filename to select from the file list
-     * @throws java.io.FileNotFoundException
+     * @throws java.io.FileNotFoundException if the file cannot be found
      * @should not change selection on postback
      */
     public void setCurrentFileName(String fileName) throws FileNotFoundException {

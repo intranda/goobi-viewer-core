@@ -255,7 +255,7 @@ public class AnnotationBean implements Serializable {
     /**
      * Creates an excel sheet and write it to download stream.
      *
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public void downloadSelectedAnnotations() throws IOException {
         List<CrowdsourcingAnnotation> selectedAnnos = this.exportSelection.getAllSelected()
@@ -271,7 +271,7 @@ public class AnnotationBean implements Serializable {
     /**
      * 
      * @param annotations the list of annotations to export
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public void downloadAnnotations(List<CrowdsourcingAnnotation> annotations) throws IOException {
         String fileName = "annotations.xlsx";

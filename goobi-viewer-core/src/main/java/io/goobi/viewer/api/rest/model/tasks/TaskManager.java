@@ -251,7 +251,7 @@ public class TaskManager {
      * Removes all expired access tickets from the database, regardless of their type.
      *
      * @return count Number of deleted rows
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all expired tickets
      * @should delete expired tickets of every type
      */
@@ -271,9 +271,9 @@ public class TaskManager {
 
     /**
      * 
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     static void updateDownloadJobs() throws DAOException, IndexUnreachableException, PresentationException {
         int countChecked = 0;

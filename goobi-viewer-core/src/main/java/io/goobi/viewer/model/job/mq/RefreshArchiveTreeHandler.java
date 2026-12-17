@@ -136,8 +136,8 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
      * Unloads the archive trees associated with the given records, so that they are rebuilt on their next use.
      * 
      * @param identifiers Record identifiers
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static void unloadAssociatedArchiveTrees(Collection<String> identifiers) throws PresentationException, IndexUnreachableException {
         if (identifiers.isEmpty()) {
@@ -190,8 +190,8 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
      * @param query Solr query
      * @param field Field to return
      * @return Matching documents
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocumentList searchAll(String query, String field) throws PresentationException, IndexUnreachableException {
         IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE);
@@ -260,8 +260,8 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
      *
      * @param identifiers Record identifiers
      * @return true if at least one of the records is associated with an archive; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static boolean hasArchiveAssociatedRecords(Collection<String> identifiers)
             throws PresentationException, IndexUnreachableException {

@@ -203,7 +203,7 @@ public class ImageInformationFilter implements ContainerResponseFilter {
      * @param pageType page type selecting the zoom configuration
      * @param imageType image type selecting the zoom configuration, may be null
      * @return List<Integer>
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private static List<Integer> getImageSizesFromConfig(boolean mayZoom, PageType pageType, ImageType imageType)
             throws ViewerConfigurationException {
@@ -237,7 +237,7 @@ public class ImageInformationFilter implements ContainerResponseFilter {
      * @param pageType page type selecting the tile configuration
      * @param imageType image type selecting the tile configuration, may be null
      * @return List<ImageTile>
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private static List<ImageTile> getTileSizesFromConfig(PageType pageType, ImageType imageType) throws ViewerConfigurationException {
         ViewAttributes viewAttributes = new ViewAttributes(getMediaType(imageType), null, null, null, pageType);

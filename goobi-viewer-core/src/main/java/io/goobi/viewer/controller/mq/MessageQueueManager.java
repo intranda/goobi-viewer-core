@@ -176,7 +176,7 @@ public class MessageQueueManager {
      * 
      * @param message message to add to the queue
      * @return Message ID
-     * @throws MessageQueueException
+     * @throws MessageQueueException if a message queue operation fails
      */
     public String addToQueue(ViewerMessage message) throws MessageQueueException {
         if (this.isQueueRunning()) {

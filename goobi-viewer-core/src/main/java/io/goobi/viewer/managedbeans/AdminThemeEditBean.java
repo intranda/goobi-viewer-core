@@ -59,7 +59,7 @@ public class AdminThemeEditBean implements Serializable {
      * themes: the theme's Quick JS and Quick CSS are included in every page.
      *
      * @param themeName name of the theme to edit
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should load theme for superuser
      * @should not load theme for non superuser
      */
@@ -102,7 +102,7 @@ public class AdminThemeEditBean implements Serializable {
      * Saves the current theme configuration. Only superusers may save themes.
      *
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should save theme for superuser
      * @should not save theme for non superuser
      */

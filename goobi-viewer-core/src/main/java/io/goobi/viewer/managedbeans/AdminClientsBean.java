@@ -104,7 +104,7 @@ public class AdminClientsBean implements Serializable {
      * Set the client currently being edited by its database id.
      * 
      * @param id database id. If null or not matching an existing client, the selected client will be null
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should select client for superuser
      * @should not select client for non superuser
      */
@@ -326,7 +326,7 @@ public class AdminClientsBean implements Serializable {
      * Get a list of all clients with {@link AccessStatus#REQUESTED}.
      * 
      * @return List of clients that are not configured
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<ClientApplication> getNotConfiguredClients() throws DAOException {
         return dao.getAllClientApplications()
@@ -339,7 +339,7 @@ public class AdminClientsBean implements Serializable {
      * Get a list of all clients with {@link AccessStatus#GRANTED}.
      * 
      * @return List of clients that have been granted
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<ClientApplication> getAllAcceptedClients() throws DAOException {
         return dao.getAllClientApplications()
@@ -352,7 +352,7 @@ public class AdminClientsBean implements Serializable {
      * Get a list of all clients with {@link AccessStatus#GRANTED} pr {@link AccessStatus#DENIED}.
      * 
      * @return List of clients that have been either granted or denied
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<ClientApplication> getAllConfiguredClients() throws DAOException {
         return dao.getAllClientApplications()
@@ -365,7 +365,7 @@ public class AdminClientsBean implements Serializable {
      * Gets the internally created client representing all clients for access rights purposes.
      *
      * @return the {@link io.goobi.viewer.model.security.clients.ClientApplication} representing all clients in access rights configuration
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public ClientApplication getAllClients() throws DAOException {
         return DataManager.getInstance().getClientManager().getAllClients();

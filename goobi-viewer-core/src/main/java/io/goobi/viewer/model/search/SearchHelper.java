@@ -2227,8 +2227,8 @@ public final class SearchHelper {
      * @param filterQuery optional additional Solr filter query
      * @param language language code for language-specific fields
      * @return Number of found terms
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static int getFilteredTermsCount(BrowsingMenuFieldConfig bmfc, String startsWith, String filterQuery, String language)
             throws PresentationException, IndexUnreachableException {
@@ -2273,8 +2273,8 @@ public final class SearchHelper {
      * @param filterQuery optional additional Solr filter query
      * @param locale locale used to select language-specific fields
      * @return {@code List<String>}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static List<String> collectAvailableTermFilters(BrowsingMenuFieldConfig bmfc, String filterQuery, Locale locale)
             throws PresentationException, IndexUnreachableException {
@@ -2455,8 +2455,8 @@ public final class SearchHelper {
      * @param rows maximum number of results to return
      * @param language language code for language-specific fields
      * @return {@link QueryResponse}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should contain facets for the main field
      * @should contain facets for the sort field
      * @should not throw exception when startsWith contains special solr characters

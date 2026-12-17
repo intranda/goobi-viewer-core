@@ -178,8 +178,8 @@ public class CMSCategoryUpdate implements IModelUpdate {
     /**
      * @param dao DAO instance used to query legacy table data
      * @return {@code Map<String, Map<String, List<Long>>>}
-     * @throws SQLException
-     * @throws DAOException
+     * @throws SQLException if a database error occurs
+     * @throws DAOException if a database error occurs
      */
     @SuppressWarnings("unchecked")
     private static Map<String, Map<String, List<Long>>> createEntityMap(IDAO dao) throws SQLException, DAOException {
@@ -321,7 +321,7 @@ public class CMSCategoryUpdate implements IModelUpdate {
      * @param categories list of newly created categories to synchronize
      * @param existingCategories list of already persisted categories from the DAO
      * @return {@code List<CMSCategory>}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static List<CMSCategory> synchronize(List<CMSCategory> categories, List<CMSCategory> existingCategories) {
         ListIterator<CMSCategory> iterator = categories.listIterator();

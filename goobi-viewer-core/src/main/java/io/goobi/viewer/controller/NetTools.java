@@ -444,8 +444,8 @@ public final class NetTools {
      *
      * @param url URL to call
      * @return {@link String} content fetched from the given url
-     * @throws IOException
-     * @throws HTTPException
+     * @throws IOException if an I/O error occurs
+     * @throws HTTPException if the HTTP request returns an error response
      */
     public static String getWebContentGET(String url) throws IOException, HTTPException {
         return getWebContentGET(url, HTTP_TIMEOUT);
@@ -672,8 +672,8 @@ public final class NetTools {
      * @param smtpSecurity security protocol (STARTTLS, SSL, or none)
      * @param inSmtpPort SMTP server port number
      * @return true if mail sent successfully; false otherwise
-     * @throws MessagingException
-     * @throws UnsupportedEncodingException
+     * @throws MessagingException if the email cannot be created or sent
+     * @throws UnsupportedEncodingException if the character encoding is not supported
      */
     private static boolean postMail(List<String> recipients, List<String> cc, List<String> bcc, String subject, String body, String smtpServer,
             final String smtpUser, final String smtpPassword, String smtpSenderAddress, String smtpSenderName, String smtpSecurity,
@@ -808,7 +808,7 @@ public final class NetTools {
      *
      * @param recipients list of email address strings to convert
      * @return Given recipients as a InternetAddress[]
-     * @throws AddressException
+     * @throws AddressException if an email address is malformed
      */
     static InternetAddress[] prepareRecipients(List<String> recipients) throws AddressException {
         if (recipients == null) {
@@ -1063,7 +1063,7 @@ public final class NetTools {
      *            parameter name and the second the parameter value. If the list has only one item, it is assumed to be a parameter name without
      *            value, any elements after the second will be ignored
      * @return The URI with query params appended
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public static String addQueryParameters(String uriString, List<List<String>> queryParams) throws URISyntaxException {
         return addQueryParameters(new URI(uriString), queryParams).toString();
@@ -1077,7 +1077,7 @@ public final class NetTools {
      *            parameter name and the second the parameter value. If the list has only one item, it is assumed to be a parameter name without
      *            value, any elements after the second will be ignored
      * @return The URI with query params appended
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public static URI addQueryParameters(final URI uri, List<List<String>> queryParams) {
         URI ret = uri;

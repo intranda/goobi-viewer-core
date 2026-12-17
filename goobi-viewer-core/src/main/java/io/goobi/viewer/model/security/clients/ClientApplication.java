@@ -444,9 +444,9 @@ public class ClientApplication extends AbstractLicensee implements Serializable 
      * @param privilegeName The privilege to check for
      * @param pi PI of a record to check
      * @return true if the privilege should be granted to the client
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public AccessPermission canSatisfyAllAccessConditions(Set<String> requiredAccessConditions, String privilegeName, String pi)
             throws PresentationException, IndexUnreachableException, DAOException {

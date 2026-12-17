@@ -491,8 +491,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @param privilegeName access privilege name to look up
      * @param locale locale for the description text
      * @return Description text if found; otherwise null
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private String getAccessDeniedDescriptionText(String privilegeName, Locale locale) throws IndexUnreachableException, DAOException {
         AccessPermission accessPermission = getAccessPermission(privilegeName);
@@ -545,8 +545,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      * @param privilegeName Access privilege name to check
      * @return the access permission result for the given privilege
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public AccessPermission getAccessPermission(String privilegeName) throws IndexUnreachableException, DAOException {
         return getAccessPermission(privilegeName, null);
@@ -556,8 +556,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @param privilegeName Access privilege name to check
      * @param user The User requesting access. If null, it is fetched from the jsfContext if one exists
      * @return the access permission result for the given privilege and user
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public AccessPermission getAccessPermission(String privilegeName, User user) throws IndexUnreachableException, DAOException {
         if (accessPermissionMap.get(privilegeName) == null) {
@@ -816,8 +816,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return true if page has an indexed image file name and user has access permission; false otherwise
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isDisplayImage() throws IndexUnreachableException, DAOException {
         if (!hasImage) {
@@ -906,7 +906,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
     /**
      * @return true if fulltext access is permitted for this page, false otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return true if access allowed for this page
      * @should return false if access denied for this page
      */
@@ -1082,7 +1082,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return The probable mimeType of the fulltext. If the fulltext is not yet loaded, it is loaded first
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getFulltextMimeType() throws ViewerConfigurationException {
         if (textContentType == null) {
@@ -1104,9 +1104,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * Loads full-text data for this page via the REST service, if not yet loaded.
      *
      * @return true if fulltext loaded successfully false otherwise
-     * @throws AccessDeniedException
-     * @throws IOException
-     * @throws IndexUnreachableException
+     * @throws AccessDeniedException if the user lacks permission to access the resource
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load full-text correctly if not yet loaded
      * @should return null if already loaded
      */
@@ -1711,8 +1711,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      * 
      * @return true if a download ticket requirement is present and not yet satisfied; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isBornDigitalDownloadTicketRequired() throws IndexUnreachableException, DAOException {
         isAccessPermissionBornDigital();
@@ -1732,8 +1732,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return true if user has access permission; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      * @should return true if access allowed for this page
      * @should return false if access denied for this page
      */
@@ -1817,7 +1817,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * 
      * @param pageType name of the page type for image configuration lookup
      * @return an integer
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public int getMaxImageZoom(String pageType) throws ViewerConfigurationException {
         return DataManager.getInstance().getConfiguration().getMaxZoom(new ViewAttributes(this, PageType.getByName(pageType)));
@@ -1865,7 +1865,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      *
      * @param load If true, ALTO will be loaded if altoText is null
      * @return ALTO document for this page
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getAltoText(boolean load) throws ViewerConfigurationException {
         if (altoText == null && fulltextAccessPermission == null && load) {
@@ -1978,8 +1978,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * (using coordinates), this method can be used to get all shape coordinates for these elemets for visualization.
      *
      * @return List of <code>StructElement</code>s
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should initialize the list only once
      * @should be safe against concurrent invocation with getContainedStructElementsAsJson
      */
@@ -2044,9 +2044,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws JsonProcessingException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     public String getContainedStructElementsAsJson() throws PresentationException, IndexUnreachableException, JsonProcessingException {
         synchronized (lock) {

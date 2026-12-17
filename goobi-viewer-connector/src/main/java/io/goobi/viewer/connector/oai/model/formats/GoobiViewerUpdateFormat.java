@@ -144,7 +144,7 @@ public class GoobiViewerUpdateFormat extends Format {
      * @param handler
      * @param recordType "GetRecord" or "ListRecords"
      * @return {@link Element}
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private Element generateGoobiViewerUpdates(JSONArray jsonArray, long totalHits, int firstRow, final int numRows, RequestHandler handler,
             String recordType) throws IOException {

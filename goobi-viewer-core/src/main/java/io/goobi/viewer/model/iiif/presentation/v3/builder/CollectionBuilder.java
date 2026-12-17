@@ -83,7 +83,7 @@ public class CollectionBuilder extends AbstractBuilder {
      *
      * @param collectionField Solr field containing the collection hierarchy
      * @return {@link Collection3}
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public Collection3 build(String collectionField) throws IndexUnreachableException {
 
@@ -107,8 +107,8 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param collectionField Solr field containing the collection hierarchy
      * @param collectionName name of the collection to build
      * @return {@link Collection3}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public Collection3 build(String collectionField, String collectionName) throws IndexUnreachableException, PresentationException {
 

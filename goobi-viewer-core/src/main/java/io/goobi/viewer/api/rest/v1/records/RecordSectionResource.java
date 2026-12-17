@@ -209,8 +209,8 @@ public class RecordSectionResource {
      * @param pi persistent identifier of the record
      * @param divId logical div ID of the METS section
      * @return {@link StructElement}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static StructElement getStructElement(String pi, String divId)
             throws PresentationException, IndexUnreachableException, ContentNotFoundException {

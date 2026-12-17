@@ -132,8 +132,8 @@ public class TocFunctionality implements Functionality {
 
     /**
      * @return Created {@link StructElement}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private StructElement createDocStruct() throws IndexUnreachableException, PresentationException {
         if (StringUtils.isNotBlank(getPi())) {
@@ -147,10 +147,10 @@ public class TocFunctionality implements Functionality {
 
     /**
      * @return Created {@link TOC}
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws ViewerConfigurationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private TOC createToc() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         TOC ret = new TOC();
