@@ -145,7 +145,7 @@ public class SitelinkBean implements Serializable {
                         }
                     }
                 }
-                if (sbLabel.length() > 0) {
+                if (!sbLabel.isEmpty()) {
                     sbLabel.append(": ");
                 }
                 sbLabel.append(label);

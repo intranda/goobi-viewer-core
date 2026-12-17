@@ -294,7 +294,7 @@ public class WatermarkHandler implements Serializable {
                     }
                 }
                 if (!documentWatermarkTextMap.containsKey(doc.getPi())) {
-                    documentWatermarkTextMap.put(doc.getPi(), urlBuilder.length() > 0 ? urlBuilder.toString() : null);
+                    documentWatermarkTextMap.put(doc.getPi(), !urlBuilder.isEmpty() ? urlBuilder.toString() : null);
                 }
                 if (StringUtils.isNotBlank(urlBuilder.toString())) {
                     return Optional.of(urlBuilder.toString());

@@ -686,7 +686,7 @@ public final class RSSFeed {
                             break;
                         case SolrConstants.YEARPUBLISH:
                         case SolrConstants.PLACEPUBLISH:
-                            if (sbPlaceAndTime.length() > 0) {
+                            if (!sbPlaceAndTime.isEmpty()) {
                                 sbPlaceAndTime.append(", ");
                             }
                             sbPlaceAndTime.append(value);

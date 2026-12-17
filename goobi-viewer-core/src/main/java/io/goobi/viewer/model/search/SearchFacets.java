@@ -255,7 +255,7 @@ public class SearchFacets implements Serializable {
         if (!activeFacets.isEmpty()) {
             for (IFacetItem facetItem : getActiveFacetsCopy()) {
                 if (facetItem.getField().equals(SolrConstants.DOCSTRCT_SUB)) {
-                    if (sbQuery.length() > 0) {
+                    if (!sbQuery.isEmpty()) {
                         sbQuery.append(" AND ");
                     }
                     sbQuery.append(facetItem.getQueryEscapedLink());

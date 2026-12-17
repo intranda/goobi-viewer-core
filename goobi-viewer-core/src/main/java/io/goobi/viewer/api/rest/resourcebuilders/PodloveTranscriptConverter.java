@@ -113,7 +113,7 @@ public final class PodloveTranscriptConverter {
 
         StringBuilder sbText = new StringBuilder();
         for (int i = timingIndex + 1; i < lines.length; i++) {
-            if (sbText.length() > 0) {
+            if (!sbText.isEmpty()) {
                 sbText.append(' ');
             }
             sbText.append(lines[i].strip());

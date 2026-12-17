@@ -619,7 +619,7 @@ public final class ALTOTools {
         // Normalize (remove diacritical marks)
         content = StringTools.removeDiacriticalMarks(content);
         // Clean up leading non-alphanumeric characters so that matching works
-        while (content.length() > 0 && !StringUtils.isAlphanumeric(content.substring(0, 1))) {
+        while (!content.isEmpty() && !StringUtils.isAlphanumeric(content.substring(0, 1))) {
             content = content.substring(1);
         }
         // replace content with complete content of hyphenated word if applicable

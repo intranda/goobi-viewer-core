@@ -162,7 +162,7 @@ public class CollectionArchiveService {
             for (Map.Entry<ArchiveContentType, int[]> e : counts.entrySet()) {
                 int present = e.getValue()[0];
                 int total = present + e.getValue()[1];
-                if (sb.length() > 0) {
+                if (!sb.isEmpty()) {
                     sb.append(", ");
                 }
                 sb.append(e.getKey().name().toLowerCase()).append(' ').append(present).append('/').append(total);

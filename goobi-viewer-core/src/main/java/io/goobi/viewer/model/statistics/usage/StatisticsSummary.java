@@ -210,7 +210,7 @@ public class StatisticsSummary {
                     .append(summary.getUniqueRequests())
                     .append("\n");
         }
-        if (sb.length() > 0) {
+        if (!sb.isEmpty()) {
             sb.deleteCharAt(sb.length() - 1);
         }
         return sb.toString();

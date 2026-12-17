@@ -491,7 +491,7 @@ public class MyExceptionHandler extends ExceptionHandlerWrapper {
         if (value == null) {
             return;
         }
-        if (sb.length() > 0) {
+        if (!sb.isEmpty()) {
             sb.append(' ');
         }
         sb.append(key).append('=').append(value);

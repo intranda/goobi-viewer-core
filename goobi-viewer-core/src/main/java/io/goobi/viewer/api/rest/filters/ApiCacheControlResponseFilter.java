@@ -192,12 +192,12 @@ public class ApiCacheControlResponseFilter implements ContainerResponseFilter {
             vary.append(HttpHeaders.ACCEPT);
         }
         if (cacheControl.startsWith("private")) {
-            if (vary.length() > 0) {
+            if (!vary.isEmpty()) {
                 vary.append(", ");
             }
             vary.append(HttpHeaders.COOKIE);
         }
-        if (vary.length() > 0) {
+        if (!vary.isEmpty()) {
             responseContext.getHeaders().putSingle(HttpHeaders.VARY, vary.toString());
         }
     }

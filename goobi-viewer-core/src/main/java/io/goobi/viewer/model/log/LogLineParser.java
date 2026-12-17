@@ -46,7 +46,7 @@ public final class LogLineParser {
                 String msg = m.group(5);
                 currentMessage = new StringBuilder(msg != null ? msg : "");
             } else if (currentLevel != null) {
-                if (currentMessage.length() > 0) {
+                if (!currentMessage.isEmpty()) {
                     currentMessage.append("\n");
                 }
                 currentMessage.append(line.stripLeading());

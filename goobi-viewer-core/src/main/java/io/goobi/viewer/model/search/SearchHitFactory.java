@@ -555,7 +555,7 @@ public class SearchHitFactory {
                                                 "$1" + translatedValue + "$3");
                                     }
                                     highlightedValue = SearchHelper.replaceHighlightingPlaceholders(highlightedValue);
-                                    if (sb.length() > 0) {
+                                    if (!sb.isEmpty()) {
                                         sb.append(", ");
                                     }
                                     if (additionalMetadataNoHighlightFields != null
@@ -567,7 +567,7 @@ public class SearchHitFactory {
                                     }
                                 }
                             }
-                            if (sb.length() > 0) {
+                            if (!sb.isEmpty()) {
                                 String val = sb.toString();
                                 if (!addedValues.contains(docFieldName + ":" + val)) {
                                     ret.add(new MetadataWrapper().setMetadata(new Metadata(iddoc, docFieldName, "", val))
@@ -664,7 +664,7 @@ public class SearchHitFactory {
                                                 "$1" + translatedValue + "$3");
                                     }
                                     highlightedValue = SearchHelper.replaceHighlightingPlaceholders(highlightedValue);
-                                    if (sb.length() > 0) {
+                                    if (!sb.isEmpty()) {
                                         sb.append(", ");
                                     }
                                     if (additionalMetadataNoHighlightFields != null
@@ -676,7 +676,7 @@ public class SearchHitFactory {
                                     }
                                 }
                             }
-                            if (sb.length() > 0) {
+                            if (!sb.isEmpty()) {
                                 String val = sb.toString();
                                 if (!addedValues.contains(entry.getKey() + ":" + val)) {
                                     ret.add(new MetadataWrapper()

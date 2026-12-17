@@ -395,7 +395,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 if (dropdownFields.contains(entryField)) {
                     continue;
                 }
-                if (combined.length() > 0) {
+                if (!combined.isEmpty()) {
                     combined.append(";;");
                 }
                 combined.append(entry);
@@ -411,13 +411,13 @@ public class SearchBean implements SearchInterface, Serializable {
             if (StringUtils.isBlank(val)) {
                 continue;
             }
-            if (combined.length() > 0) {
+            if (!combined.isEmpty()) {
                 combined.append(";;");
             }
             combined.append(field.getSolrField()).append(':').append(val);
         }
 
-        if (combined.length() > 0) {
+        if (!combined.isEmpty()) {
             facets.setActiveFacetString(combined.toString());
         } else {
             facets.resetActiveFacetString();
@@ -1020,7 +1020,7 @@ public class SearchBean implements SearchInterface, Serializable {
                     // Strip the leading '-' to get the positive "(body)"; reuses generateQuery's field/phrase/escape logic.
                     String positiveBody = itemQuery.substring(1);
                     String escapedBody = SearchHelper.escapeForNestedQuery(positiveBody);
-                    if (sbNegation.length() == 0) {
+                    if (sbNegation.isEmpty()) {
                         // Positive base so the resulting filter query is not purely negative (which would match nothing).
                         sbNegation.append("*:*");
                     }
@@ -1056,7 +1056,7 @@ public class SearchBean implements SearchInterface, Serializable {
             facets.setActiveFacetString(facets.getActiveFacetString());
         }
 
-        if (sbNegation.length() > 0) {
+        if (!sbNegation.isEmpty()) {
             advancedSearchNegationFilterQuery = "(" + sbNegation.toString().trim() + ")";
         }
 
@@ -1561,7 +1561,7 @@ public class SearchBean implements SearchInterface, Serializable {
     @Override
     public String getExactSearchString() {
         // logger.trace("getExactSearchString: {}", searchStringInternal); //NOSONAR Debug
-        if (searchStringInternal.length() == 0) {
+        if (searchStringInternal.isEmpty()) {
             return "-";
         }
 

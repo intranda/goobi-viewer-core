@@ -671,7 +671,7 @@ public final class StringTools {
         List<String> ret = new ArrayList<>(hierarchy.length);
         StringBuilder sb = new StringBuilder();
         for (String level : hierarchy) {
-            if (sb.length() > 0) {
+            if (!sb.isEmpty()) {
                 sb.append(split);
             }
             sb.append(level);

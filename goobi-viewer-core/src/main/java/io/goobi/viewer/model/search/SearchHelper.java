@@ -970,7 +970,7 @@ public final class SearchHelper {
 
         StringBuilder sbQuery = new StringBuilder(SolrConstants.PI).append(":*");
         if (filterForWhitelist) {
-            if (sbQuery.length() > 0) {
+            if (!sbQuery.isEmpty()) {
                 sbQuery.append(SolrConstants.SOLR_QUERY_AND);
             }
             sbQuery.append('(').append(getDocstrctWhitelistFilterQuery()).append(')');
@@ -1318,7 +1318,7 @@ public final class SearchHelper {
         String[] dcSplit = dc.split(collectionSplitRegex);
         StringBuilder sbDc = new StringBuilder();
         for (String element : dcSplit) {
-            if (sbDc.length() > 0) {
+            if (!sbDc.isEmpty()) {
                 sbDc.append(splittingChar);
             }
             sbDc.append(element);
@@ -1416,7 +1416,7 @@ public final class SearchHelper {
             sbQuery.append("+").append(SolrConstants.DEFAULT).append(':').append(ClientUtils.escapeQueryChars(suggestLower)).append('*');
             if (currentFacets != null && !currentFacets.isEmpty()) {
                 for (IFacetItem facetItem : currentFacets) {
-                    if (sbQuery.length() > 0) {
+                    if (!sbQuery.isEmpty()) {
                         sbQuery.append(SolrConstants.SOLR_QUERY_AND);
                     }
                     sbQuery.append(facetItem.getQueryEscapedLink());
@@ -2082,7 +2082,7 @@ public final class SearchHelper {
     @SuppressWarnings("unused")
     private static String getTextFragmentStatic(String fulltext, int targetFragmentLength, final String fulltextFragment, String searchTerm,
             int indexOfTerm) {
-        if (fulltextFragment.length() == 0) {
+        if (fulltextFragment.isEmpty()) {
             int start = 0;
             int end = fulltext.toLowerCase().length();
             int halfLength = targetFragmentLength / 2;
@@ -3208,7 +3208,7 @@ public final class SearchHelper {
             String escapedTermQuery = ClientUtils.escapeQueryChars(termQuery);
             StringBuilder sbBoostQuery = new StringBuilder();
             for (SearchBoostFieldConfiguration boostField : boostFields) {
-                if (sbBoostQuery.length() > 0) {
+                if (!sbBoostQuery.isEmpty()) {
                     sbBoostQuery.append(' ');
                 }
                 // Map a configured MD_ field to its norm-free BOOST_ twin (created via copyField); non-MD_ fields pass through unchanged.
@@ -3219,7 +3219,7 @@ public final class SearchHelper {
                         .replace("{2}", Float.toString(boostField.getWeight() * factor))
                         .replace("{0}", escapedTermQuery));
             }
-            if (sbBoostQuery.length() > 0) {
+            if (!sbBoostQuery.isEmpty()) {
                 String bq = sbBoostQuery.toString();
                 params.put("bq", bq);
                 logger.trace("bq: {}", bq);
@@ -3536,7 +3536,7 @@ public final class SearchHelper {
             if (terms == null || terms.isEmpty()) {
                 continue;
             }
-            if (sbOuter.length() == 0) {
+            if (sbOuter.isEmpty()) {
                 sbOuter.append(" +(");
             }
             if (moreThanOne) {
@@ -3545,7 +3545,7 @@ public final class SearchHelper {
             StringBuilder sbInner = new StringBuilder();
             boolean multipleTerms = false;
             for (final String t : terms) {
-                if (sbInner.length() > 0) {
+                if (!sbInner.isEmpty()) {
                     sbInner.append(SolrConstants.SOLR_QUERY_OR);
                     multipleTerms = true;
                 }
@@ -3583,7 +3583,7 @@ public final class SearchHelper {
             }
             moreThanOne = true;
         }
-        if (sbOuter.length() > 0) {
+        if (!sbOuter.isEmpty()) {
             sbOuter.append(')');
         }
 
@@ -4793,7 +4793,7 @@ public final class SearchHelper {
                 }
             }
         }
-        if (sb.length() > 0) {
+        if (!sb.isEmpty()) {
             sb.append(" +").append(SolrConstants.DOCTYPE).append(':').append(DocType.DOCSTRCT.name());
         }
 

@@ -95,7 +95,7 @@ public abstract class AbstractApiUrlManager {
         if (url.contains(before) && url.contains(after)) {
             int urlBeforeEnd = url.indexOf(before) + before.length();
             int urlAfterStartIfNotEmpty = after.length() > 1 ? url.indexOf(after) : url.length() - 1;
-            int urlAfterStart = after.length() > 0 ? urlAfterStartIfNotEmpty : url.length();
+            int urlAfterStart = !after.isEmpty() ? urlAfterStartIfNotEmpty : url.length();
             return url.substring(urlBeforeEnd, urlAfterStart);
         }
 

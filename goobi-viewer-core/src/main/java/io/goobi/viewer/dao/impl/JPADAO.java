@@ -5921,17 +5921,17 @@ public class JPADAO implements IDAO {
                 if (whereStatement.startsWith("a.userGroup.owner")) {
                     sbOwner.append(whereStatement);
                 } else {
-                    if (sbOtherStatements.length() != 0) {
+                    if (!sbOtherStatements.isEmpty()) {
                         sbOtherStatements.append(" OR ");
                     }
                     sbOtherStatements.append(whereStatement);
                 }
             }
-            StringBuilder filterQuery = new StringBuilder(QUERY_ELEMENT_WHERE).append(sbOwner.length() > 0 ? sbOwner.toString() : "");
-            if (sbOwner.length() > 0 && sbOtherStatements.length() > 0) {
+            StringBuilder filterQuery = new StringBuilder(QUERY_ELEMENT_WHERE).append(!sbOwner.isEmpty() ? sbOwner.toString() : "");
+            if (!sbOwner.isEmpty() && !sbOtherStatements.isEmpty()) {
                 filterQuery.append(QUERY_ELEMENT_AND);
             }
-            if (sbOtherStatements.length() > 0) {
+            if (!sbOtherStatements.isEmpty()) {
                 filterQuery.append("(").append(sbOtherStatements.toString()).append(")");
             }
             q.append(filterQuery.toString());

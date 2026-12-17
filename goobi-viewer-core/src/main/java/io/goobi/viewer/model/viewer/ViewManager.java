@@ -4610,7 +4610,7 @@ public class ViewManager implements Serializable {
                         if (status != null) {
                             statuses.add(status);
                         } else {
-                            if (sbUnconfiguredAccessConditions.length() > 0) {
+                            if (!sbUnconfiguredAccessConditions.isEmpty()) {
                                 sbUnconfiguredAccessConditions.append(", ");
                             }
                             sbUnconfiguredAccessConditions.append(value);

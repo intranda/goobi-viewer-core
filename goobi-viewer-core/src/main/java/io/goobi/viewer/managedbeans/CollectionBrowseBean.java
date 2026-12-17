@@ -512,7 +512,7 @@ public class CollectionBrowseBean implements Serializable {
         StringBuilder sb = new StringBuilder();
         StringBuilder sbCollectionName = new StringBuilder();
         for (String value : valueSplit) {
-            if (sb.length() > 0) {
+            if (!sb.isEmpty()) {
                 sb.append(" / ");
                 sbCollectionName.append('.');
             }

@@ -406,7 +406,7 @@ public class ConvertAbbyyToAlto {
             if (abbyyCharParams.get(c).getValue().equals(" ")) {
                 continue;
             }
-            if (sb.length() == 0) {
+            if (sb.isEmpty()) {
                 // if first character of a new string, set hpos and vpos
                 l = Integer.valueOf(abbyyCharParams.get(c).getAttributeValue("l"));
                 t = Integer.valueOf(abbyyCharParams.get(c).getAttributeValue("t"));

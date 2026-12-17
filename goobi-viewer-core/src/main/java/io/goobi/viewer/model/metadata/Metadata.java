@@ -755,10 +755,10 @@ public class Metadata implements MetadataListElement, Serializable {
                 .getConfiguration()
                 .getCollectionDefaultSortFields(field);
         for (String s : valueSplit) {
-            if (sbFullValue.length() > 0) {
+            if (!sbFullValue.isEmpty()) {
                 sbFullValue.append(" <span class=\"hierarchy-separator\" aria-hidden=\"true\"></span> ");
             }
-            if (sbHierarchy.length() > 0) {
+            if (!sbHierarchy.isEmpty()) {
                 sbHierarchy.append('.');
             }
             sbHierarchy.append(s);
