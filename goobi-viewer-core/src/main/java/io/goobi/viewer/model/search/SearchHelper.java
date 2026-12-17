@@ -4159,6 +4159,7 @@ public final class SearchHelper {
      * @throws IllegalArgumentException if rawQuery is null, or index is null for an aggregated query
      * @should put access condition of given index access inside join
      * @should not add access condition without aggregation
+     * @should find no works for aggregated query whose terms analyse to nothing
      */
     public static String buildFinalQuery(IndexAccess index, final String rawQuery, boolean boostTopLevelDocstructs,
             SearchAggregationType aggregationType) {
