@@ -1142,11 +1142,11 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
-     * @verifies return empty string if nothing requested
+     * @verifies only hide unpublished annotations if nothing requested
      */
     @Test
-    void getScopeSuffixes_shouldReturnEmptyStringIfNothingRequested() {
-        Assertions.assertEquals("", SearchHelper.getScopeSuffixes(false, false, false));
+    void getScopeSuffixes_shouldOnlyHideUnpublishedAnnotationsIfNothingRequested() {
+        Assertions.assertEquals(SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX, SearchHelper.getScopeSuffixes(false, false, false));
     }
 
     /**
