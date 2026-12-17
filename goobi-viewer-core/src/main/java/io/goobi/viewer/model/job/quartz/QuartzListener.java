@@ -71,8 +71,6 @@ public class QuartzListener implements ServletContextListener {
 
     public static final String QUARTZ_LISTENER_CONTEXT_ATTRIBUTE = "io.goobi.viewer.model.job.quartz.QuartzListener";
 
-    private static final Logger log = LogManager.getLogger(QuartzListener.class);
-
     private static final String DEFAULT_SCHEDULER_EXPRESSION = "0 0 0 * * ?";
 
     private final IDAO dao;
@@ -316,9 +314,9 @@ public class QuartzListener implements ServletContextListener {
     public void contextDestroyed(ServletContextEvent arg0) {
         try {
             stopTimedJobs();
-            log.info("Successfully stopped QuartzListener scheduler");
+            logger.info("Successfully stopped QuartzListener scheduler");
         } catch (SchedulerException e) {
-            log.error("QuartzListener scheduler could not be stopped", e);
+            logger.error("QuartzListener scheduler could not be stopped", e);
         }
     }
 
@@ -329,9 +327,9 @@ public class QuartzListener implements ServletContextListener {
             Optional.ofNullable(evt)
                     .map(ServletContextEvent::getServletContext)
                     .ifPresent(cntxt -> cntxt.setAttribute(QUARTZ_LISTENER_CONTEXT_ATTRIBUTE, this));
-            log.info("Successfully started QuartzListener scheduler");
+            logger.info("Successfully started QuartzListener scheduler");
         } catch (SchedulerException e) {
-            log.error("QuartzListener scheduler could not be started", e);
+            logger.error("QuartzListener scheduler could not be started", e);
         }
     }
 
