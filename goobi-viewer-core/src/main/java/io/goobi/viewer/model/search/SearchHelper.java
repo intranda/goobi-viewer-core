@@ -159,6 +159,11 @@ public final class SearchHelper {
     public static final String AGGREGATION_QUERY_PREFIX = IndexAccess.AGGREGATION_QUERY_PREFIX;
     /** Placeholder for the user's filter suffix inside the nested join of precise expand queries; replaced when the search is executed. */
     static final String PLACEHOLDER_NESTED_FILTER_SUFFIX = "_NESTED_FILTER_SUFFIX_";
+    /** Start of the nested owner join of precise expand queries as they are generated and persisted, up to its escaped inner query. */
+    private static final String PRECISE_OWNER_JOIN_START =
+            "_query_:\"{!join from=" + SolrConstants.IDDOC + " to=" + SolrConstants.IDDOC_OWNERS + "}";
+    /** End of the nested owner join of precise expand queries as they are generated and persisted, after its escaped inner query. */
+    private static final String PRECISE_OWNER_JOIN_END = " " + PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"";
     /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
     public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
@@ -3836,35 +3841,69 @@ public final class SearchHelper {
     }
 
     /**
-     * Inserts the given filter suffix into the nested join of a precise expand query (replacing {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}), so
-     * that only structure elements the current user may list can select pages. This is done when the search is executed rather than when the
-     * expand query is generated, because expand queries are persisted with saved searches and must not contain user-specific filters.
+     * Replaces the nested owner join of a precise expand query, as {@link #generatePreciseAdvancedExpandQuery(SearchQueryGroup, boolean)} writes
+     * it with {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}, by the join the given index access builds. The join then restricts its structure
+     * elements to those the agent may list, like every other join, and keeps the scope of the search (hidden documents, static suffix,
+     * collection blacklist). This is done when the search is executed rather than when the expand query is generated, because expand queries
+     * are persisted with saved searches and must not contain agent-specific filters.
      *
+     * @param index index access of the agent the search is executed for
      * @param expandQuery expand query, possibly containing the placeholder
-     * @param filterSuffix filter suffix of the current user (access conditions etc.); may be null or empty
-     * @return expand query with the placeholder replaced by the escaped filter suffix; expandQuery unchanged if it contains no placeholder
-     * @should replace placeholder with escaped filter suffix
-     * @should remove placeholder if filter suffix empty
+     * @return expand query with the owner join built by the index access; expandQuery unchanged if it contains no placeholder; empty string
+     *         if the placeholder is not part of exactly one owner join
+     * @should build owner join with access condition of index
+     * @should keep scope suffixes inside owner join
+     * @should return empty string if placeholder outside owner join
      * @should return query unchanged if no placeholder
      */
-    static String applyNestedQueryFilterSuffix(String expandQuery, String filterSuffix) {
+    static String applyOwnerJoin(IndexAccess index, String expandQuery) {
         if (expandQuery == null || !expandQuery.contains(PLACEHOLDER_NESTED_FILTER_SUFFIX)) {
             return expandQuery;
         }
-        return expandQuery.replace(PLACEHOLDER_NESTED_FILTER_SUFFIX, escapeForNestedQuery(filterSuffix));
+        int start = expandQuery.indexOf(PRECISE_OWNER_JOIN_START);
+        int end = start < 0 ? -1 : expandQuery.indexOf(PRECISE_OWNER_JOIN_END, start);
+        if (end < 0 || expandQuery.indexOf(PLACEHOLDER_NESTED_FILTER_SUFFIX) < start
+                || expandQuery.indexOf(PLACEHOLDER_NESTED_FILTER_SUFFIX, end + PRECISE_OWNER_JOIN_END.length()) >= 0) {
+            logger.warn("Precise expand query has an unexpected form. Child hits will not be listed.");
+            return "";
+        }
+        String innerQuery = unescapeNestedQuery(expandQuery.substring(start + PRECISE_OWNER_JOIN_START.length(), end));
+        return expandQuery.substring(0, start)
+                + index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNERS, innerQuery + getScopeSuffixes(false, true, true))
+                + expandQuery.substring(end + PRECISE_OWNER_JOIN_END.length());
     }
 
     /**
-     * Prepares the given expand query for execution: precise expand queries get the current user's filter suffix inside their nested join. If
-     * the index contains no IDDOC_OWNERS field (anymore), e.g. when a saved precise search is executed on an index with an older schema, no
-     * expand query is used (no child hits) instead of letting the search fail on an undefined field. Other expand queries are returned
-     * unchanged, without any index or session lookups.
+     * Removes the escaping of {@link #escapeForNestedQuery(String)}: a backslash followed by a backslash or a quotation mark stands for that
+     * character.
+     */
+    private static String unescapeNestedQuery(String escaped) {
+        StringBuilder sb = new StringBuilder(escaped.length());
+        int i = 0;
+        while (i < escaped.length()) {
+            char c = escaped.charAt(i);
+            if (c == '\\' && i + 1 < escaped.length() && (escaped.charAt(i + 1) == '\\' || escaped.charAt(i + 1) == '"')) {
+                c = escaped.charAt(i + 1);
+                i++;
+            }
+            sb.append(c);
+            i++;
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Prepares the given expand query for execution: precise expand queries get their owner join built by the given index access (see
+     * {@link #applyOwnerJoin(IndexAccess, String)}). If the index contains no IDDOC_OWNERS field (anymore), e.g. when a saved precise search is
+     * executed on an index with an older schema, no expand query is used (no child hits) instead of letting the search fail on an undefined
+     * field. Other expand queries are returned unchanged, without any index or session lookups.
      *
+     * @param index index access of the agent the search is executed for
      * @param expandQuery raw expand query
      * @return expand query to execute; empty string if a precise expand query cannot be executed on the current index
      * @should return query unchanged if no placeholder
      */
-    public static String prepareExpandQuery(String expandQuery) {
+    public static String prepareExpandQuery(IndexAccess index, String expandQuery) {
         if (expandQuery == null || !expandQuery.contains(PLACEHOLDER_NESTED_FILTER_SUFFIX)) {
             return expandQuery;
         }
@@ -3873,14 +3912,14 @@ public final class SearchHelper {
                     SolrConstants.IDDOC_OWNERS);
             return "";
         }
-        return applyNestedQueryFilterSuffix(expandQuery, getAllSuffixes());
+        return applyOwnerJoin(index, expandQuery);
     }
 
     /**
      * Generates an expand query that only returns structure elements matching all items (full-text items via their SUPERFULLTEXT) and
      * those pages matching the full-text items that belong to the page range of one of these structure elements (IDDOC_OWNERS). The nested
-     * join contains {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}, which must be replaced with the user's filter suffix before execution (see
-     * {@link #prepareExpandQuery(String)}).
+     * join contains {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}; the join is built by the index access of the agent before execution (see
+     * {@link #prepareExpandQuery(IndexAccess, String)}).
      *
      * @param group advanced search query group
      * @param allowFuzzySearch if true, fuzzy search tokens are included in the query

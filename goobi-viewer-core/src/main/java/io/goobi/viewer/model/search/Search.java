@@ -646,8 +646,8 @@ public class Search implements Serializable {
 
         // Expand query (child hits)
         String useExpandQuery = "";
-        // Precise expand queries get the current user's filter suffix inside their nested join (or are dropped if the index lacks IDDOC_OWNERS)
-        String preparedExpandQuery = SearchHelper.prepareExpandQuery(expandQuery);
+        // Precise expand queries get their owner join built by the index access (or are dropped if the index lacks IDDOC_OWNERS)
+        String preparedExpandQuery = SearchHelper.prepareExpandQuery(index, expandQuery);
         if (StringUtils.isNotEmpty(preparedExpandQuery)) {
             // Search for child hits only if initial search query is not empty (empty query means collection listing)
             useExpandQuery = SearchHelper.buildFinalQuery(index, preparedExpandQuery, false, SearchAggregationType.NO_AGGREGATION)

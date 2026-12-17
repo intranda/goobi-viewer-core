@@ -72,6 +72,7 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /** Queries that earlier versions of the check read differently from the index: joins, functions and regular expressions in them. */
     private static final List<String> PROBES = List.of(
+            "+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+(+DOCTYPE:DOCSTRCT +(MD_TITLE:Siegel))\"",
             "Cod. 2\\/* MD_TITLE:Siegel",
             "MD_TITLE:a\\/\\* ) +PI:idxtest_offen_gesperrte_kinder",
             "DEFAULT:(Cod. 2\\/*) OR \\\\/* x */",
@@ -145,6 +146,7 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
     private static final List<String> MUTATION_TOKENS = List.of("\"", "[", "]", "{", "}", "(", ")", "/", "\\", "^", "~", ":", "!", "*", "?", "+",
             "-", "&", "|", " ", "\t", "\n", "\r", "　", " ", "\f", "\u000b", " ", " ", "\\u007B", "\\u007D", "\\u005f",
             "\\u0022", "\\u002f", "\\u0020", "\\\"", "\\\\", "_query_:", "_val_:", JOIN, "{!join from=IDDOC to=IDDOC_OWNER}",
+            "{!join from=IDDOC to=IDDOC_OWNERS}",
             "{!terms f=PI_TOPSTRUCT}", "{!frange l=0}", "{!func}", " TO ", " OR ", "&&", "||", "MD_TITLE:", "Siegel", "/*", "*/", "2");
 
     /**
@@ -226,6 +228,9 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
         forms.add(anonymous.joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, inner));
         forms.add(anonymous.joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, "+DOCTYPE:METADATA +MD_VALUE:\"a \\\"b\\\"\"") + "^2.0");
         forms.add("(*:* -" + anonymous.joinQuery(SolrConstants.PI_TOPSTRUCT, SolrConstants.PI, inner) + ")");
+        // Owner join of precise child hits, as the search helper builds it from a persisted precise expand query
+        forms.add(" +((+DOCTYPE:DOCSTRCT +(" + inner + ")) (+(FULLTEXT:(foo)) +"
+                + anonymous.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNERS, "+DOCTYPE:DOCSTRCT +(" + inner + ") -BOOL_HIDE:true") + "))");
         forms.add(IndexAccess.embeddedQuery("MD_TITLE:\"a\\\"b\" " + inner));
         forms.add("+{!terms f=PI_TOPSTRUCT}idxtest_offen_gesperrte_kinder,PPN517154005 +DOCTYPE:DOCSTRCT");
         forms.add("{!cache=false}+PI:idxtest_offen_gesperrte_kinder");

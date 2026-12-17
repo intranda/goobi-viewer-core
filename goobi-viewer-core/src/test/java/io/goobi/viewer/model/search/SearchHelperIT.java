@@ -1647,52 +1647,76 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
-     * @see SearchHelper#applyNestedQueryFilterSuffix(String,String)
-     * @verifies replace placeholder with escaped filter suffix
+     * Returns a precise expand query in the form it is generated and persisted, with the given structure element query in its owner join.
      */
-    @Test
-    void applyNestedQueryFilterSuffix_shouldReplacePlaceholderWithEscapedFilterSuffix() {
-        String expandQuery = " +((+DOCTYPE:DOCSTRCT) (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT "
-                + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))";
-        Assertions.assertEquals(
-                " +((+DOCTYPE:DOCSTRCT) (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT "
-                        + " -BOOL_HIDE:true +(ACCESSCONDITION:\\\"OPENACCESS\\\")\"))",
-                SearchHelper.applyNestedQueryFilterSuffix(expandQuery, " -BOOL_HIDE:true +(ACCESSCONDITION:\"OPENACCESS\")"));
+    private static String persistedPreciseExpandQuery(String docstructQuery) {
+        return " +((" + docstructQuery + ") (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}"
+                + SearchHelper.escapeForNestedQuery(docstructQuery) + " " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))";
     }
 
     /**
-     * @see SearchHelper#applyNestedQueryFilterSuffix(String,String)
-     * @verifies remove placeholder if filter suffix empty
+     * @see SearchHelper#applyOwnerJoin(IndexAccess,String)
+     * @verifies build owner join with access condition of index
      */
     @Test
-    void applyNestedQueryFilterSuffix_shouldRemovePlaceholderIfFilterSuffixEmpty() {
-        // Superusers have an empty filter suffix
-        String expandQuery = "+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"";
-        Assertions.assertEquals("+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT \"",
-                SearchHelper.applyNestedQueryFilterSuffix(expandQuery, ""));
-        Assertions.assertEquals("+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT \"",
-                SearchHelper.applyNestedQueryFilterSuffix(expandQuery, null));
+    void applyOwnerJoin_shouldBuildOwnerJoinWithAccessConditionOfIndex() {
+        IndexAccess index = IndexAccess.anonymous();
+        String docstructQuery = "+DOCTYPE:DOCSTRCT +(MD_TITLE:\"a \\\"b\\\" c\")";
+        String expected = " +((" + docstructQuery + ") (+(FULLTEXT:(foo)) +"
+                + index.joinQuery("IDDOC", "IDDOC_OWNERS", docstructQuery + SearchHelper.getScopeSuffixes(false, true, true)) + "))";
+        Assertions.assertFalse(index.joinCondition().isEmpty());
+        Assertions.assertEquals(expected, SearchHelper.applyOwnerJoin(index, persistedPreciseExpandQuery(docstructQuery)));
     }
 
     /**
-     * @see SearchHelper#applyNestedQueryFilterSuffix(String,String)
+     * @see SearchHelper#applyOwnerJoin(IndexAccess,String)
+     * @verifies keep scope suffixes inside owner join
+     */
+    @Test
+    void applyOwnerJoin_shouldKeepScopeSuffixesInsideOwnerJoin() {
+        String result = SearchHelper.applyOwnerJoin(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION),
+                persistedPreciseExpandQuery("+DOCTYPE:DOCSTRCT +(MD_TITLE:a)"));
+        Assertions.assertTrue(result.contains(SearchHelper.escapeForNestedQuery("+DOCTYPE:DOCSTRCT +(MD_TITLE:a)"
+                + SearchHelper.getScopeSuffixes(false, true, true))), result);
+        Assertions.assertFalse(result.contains(SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX), result);
+    }
+
+    /**
+     * @see SearchHelper#applyOwnerJoin(IndexAccess,String)
+     * @verifies return empty string if placeholder outside owner join
+     */
+    @Test
+    void applyOwnerJoin_shouldReturnEmptyStringIfPlaceholderOutsideOwnerJoin() {
+        IndexAccess index = IndexAccess.anonymous();
+        Assertions.assertEquals("", SearchHelper.applyOwnerJoin(index, "+(FULLTEXT:foo) " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX));
+        Assertions.assertEquals("", SearchHelper.applyOwnerJoin(index,
+                SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + persistedPreciseExpandQuery("+DOCTYPE:DOCSTRCT +(MD_TITLE:a)")));
+        Assertions.assertEquals("", SearchHelper.applyOwnerJoin(index,
+                persistedPreciseExpandQuery("+DOCTYPE:DOCSTRCT +(MD_TITLE:a)") + " " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX));
+    }
+
+    /**
+     * @see SearchHelper#applyOwnerJoin(IndexAccess,String)
      * @verifies return query unchanged if no placeholder
      */
     @Test
-    void applyNestedQueryFilterSuffix_shouldReturnQueryUnchangedIfNoPlaceholder() {
-        Assertions.assertEquals(" +(MD_FIELD:(val1))", SearchHelper.applyNestedQueryFilterSuffix(" +(MD_FIELD:(val1))", " +(ACCESSCONDITION:x)"));
-        Assertions.assertNull(SearchHelper.applyNestedQueryFilterSuffix(null, " +(ACCESSCONDITION:x)"));
+    void applyOwnerJoin_shouldReturnQueryUnchangedIfNoPlaceholder() {
+        IndexAccess index = IndexAccess.anonymous();
+        Assertions.assertEquals(" +(MD_FIELD:(val1))", SearchHelper.applyOwnerJoin(index, " +(MD_FIELD:(val1))"));
+        Assertions.assertNull(SearchHelper.applyOwnerJoin(index, null));
     }
 
     /**
-     * @see SearchHelper#prepareExpandQuery(String)
+     * @see SearchHelper#prepareExpandQuery(IndexAccess,String)
      * @verifies return query unchanged if no placeholder
      */
     @Test
     void prepareExpandQuery_shouldReturnQueryUnchangedIfNoPlaceholder() {
-        Assertions.assertEquals(" +((MD_FIELD:(val1)) (FULLTEXT:(foo)))", SearchHelper.prepareExpandQuery(" +((MD_FIELD:(val1)) (FULLTEXT:(foo)))"));
-        Assertions.assertEquals("", SearchHelper.prepareExpandQuery(""));
-        Assertions.assertNull(SearchHelper.prepareExpandQuery(null));
+        IndexAccess index = IndexAccess.anonymous();
+        Assertions.assertEquals(" +((MD_FIELD:(val1)) (FULLTEXT:(foo)))",
+                SearchHelper.prepareExpandQuery(index, " +((MD_FIELD:(val1)) (FULLTEXT:(foo)))"));
+        Assertions.assertEquals("", SearchHelper.prepareExpandQuery(index, ""));
+        Assertions.assertNull(SearchHelper.prepareExpandQuery(index, null));
     }
 
     /**

@@ -63,7 +63,8 @@ import org.apache.solr.common.params.CommonParams;
  * </ul>
  *
  * <p>Accepted local parameter forms: {@code {!join from=PI_TOPSTRUCT to=PI}} (aggregation and the joins of {@code joinQuery}),
- * {@code {!join from=IDDOC to=IDDOC_OWNER}} (date items), {@code {!terms f=PI_TOPSTRUCT}} (permission lookups) and {@code {!cache=false}}.
+ * {@code {!join from=IDDOC to=IDDOC_OWNER}} (date items), {@code {!join from=IDDOC to=IDDOC_OWNERS}} (pages of matching structure elements
+ * for precise child hits), {@code {!terms f=PI_TOPSTRUCT}} (permission lookups) and {@code {!cache=false}}.
  * Queries sent with {@link IndexAccess#searchWithLocalParams(SolrQuery)} are checked by {@link #checkLocalParamsQuery(SolrQuery)} instead.
  *
  * <p>A requester who writes exactly the form of a join with the condition of their own instance restricts the inner side to what they may list,
@@ -79,7 +80,8 @@ final class QueryForms {
     private static final Logger logger = LogManager.getLogger(QueryForms.class);
 
     /** Join forms accepted at the start of a level. */
-    private static final List<String> JOIN_PREFIXES = List.of(IndexAccess.AGGREGATION_QUERY_PREFIX, "{!join from=IDDOC to=IDDOC_OWNER}");
+    private static final List<String> JOIN_PREFIXES =
+            List.of(IndexAccess.AGGREGATION_QUERY_PREFIX, "{!join from=IDDOC to=IDDOC_OWNER}", "{!join from=IDDOC to=IDDOC_OWNERS}");
 
     private static final String NO_CACHE_PREFIX = "{!cache=false}";
 
