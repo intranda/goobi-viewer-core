@@ -1,0 +1,8 @@
+{
+    "name": "Smithsonian Voyager",
+    "repository": "Smithsonian/dpo-voyager",
+    "license": "Apache-2.0",
+    "version": "0.57.1",
+    "sha256": "b61fa095c0b62e45ecbd23b2d6bb3ad49bc5df66a7d7149b5582902b8409ad45",
+    "files": ["LICENSE.md"]
+}

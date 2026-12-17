@@ -72,6 +72,8 @@ import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Delivers Thumbnail urls for pages and StructElements.
@@ -215,7 +217,7 @@ public class ThumbnailHandler {
                     .build();
         }
 
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (doc != null) {
             return getThumbnailUrl(doc, width, height);
         }
@@ -246,7 +248,7 @@ public class ThumbnailHandler {
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      */
     public String getSquareThumbnailUrl(String pi, int size) throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (doc != null) {
             return getSquareThumbnailUrl(doc, size);
         }
@@ -288,7 +290,7 @@ public class ThumbnailHandler {
     public String getThumbnailUrl(int order, String pi, int width, int height)
             throws ViewerConfigurationException {
         try {
-            PhysicalElement page = DataManager.getInstance().getSearchIndex().getPage(pi, order);
+            PhysicalElement page = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(pi, order);
             if (page != null) {
                 return getThumbnailUrl(page, width, height);
             }
@@ -330,7 +332,7 @@ public class ThumbnailHandler {
      */
     public String getSquareThumbnailUrl(int order, String pi, int size)
             throws IndexUnreachableException, PresentationException, DAOException, ViewerConfigurationException {
-        PhysicalElement page = DataManager.getInstance().getSearchIndex().getPage(pi, order);
+        PhysicalElement page = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(pi, order);
         if (page != null) {
             return getSquareThumbnailUrl(page, size);
         }
@@ -348,7 +350,7 @@ public class ThumbnailHandler {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
     public static PhysicalElement getPage(String pi, int order) throws IndexUnreachableException, PresentationException, DAOException {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         return getPage(doc, order);
     }
 
@@ -758,8 +760,8 @@ public class ThumbnailHandler {
      * @param se struct element to read the field value from
      * @param field Solr field name whose value to retrieve
      * @return {@link StringIndexOutOfBoundsException} value of field in se, if fond
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static String getFieldValue(StructElement se, String field) {
         String imagePath = se.getMetadataValue(field);

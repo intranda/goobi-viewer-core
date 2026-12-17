@@ -49,6 +49,7 @@ import io.goobi.viewer.model.annotation.AnnotationConverter;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.notification.ChangeNotificator;
 import io.goobi.viewer.model.annotation.notification.CommentMailNotificator;
+import io.goobi.viewer.model.annotation.serialization.AnnotationConflictException;
 import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
 import io.goobi.viewer.model.annotation.serialization.AnnotationLister;
 import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
@@ -56,6 +57,8 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.controller.DateTools;
 
 /**
@@ -118,17 +121,18 @@ public class CommentManager implements AnnotationLister<Comment> {
      * @param pageOrder page number the comment is attached to
      * @param license license string to apply to the comment
      * @param publicationStatus initial publication status of the comment
-     * @should create
-     * @should modify
-     * @should delete
+     * @return false if the comment was saved but the search index will only be updated later; true otherwise (errors are reported via the
+     *         notificators)
+     * @should save and notify
+     * @should return false if index pending
      */
-    public void createComment(String text, User creator, String pi, Integer pageOrder, String license, PublicationStatus publicationStatus) {
+    public boolean createComment(String text, User creator, String pi, Integer pageOrder, String license, PublicationStatus publicationStatus) {
         String textCleaned = checkAndCleanScripts(text, creator, pi, pageOrder);
         Comment comment = new Comment(pi, pageOrder, creator, textCleaned, license, publicationStatus);
         comment.setPublicationStatus(publicationStatus);
         String viewerRootUrl = BeanUtils.getServletPathWithHostAsUrlFromJsfContext();
         try {
-            saver.save(comment);
+            boolean indexUpToDate = saver.save(comment);
             notificators.parallelStream().forEach(n -> {
                 if (n.getClass().equals(CommentMailNotificator.class)) {
                     // Submit to managed executor instead of creating an untracked thread
@@ -149,8 +153,10 @@ public class CommentManager implements AnnotationLister<Comment> {
                     n.notifyCreation(comment, BeanUtils.getLocale(), viewerRootUrl);
                 }
             });
+            return indexUpToDate;
         } catch (IOException e) {
             notificators.forEach(n -> n.notifyError(e, BeanUtils.getLocale()));
+            return true;
         }
     }
 
@@ -160,9 +166,15 @@ public class CommentManager implements AnnotationLister<Comment> {
      * @param text new comment text provided by the editor
      * @param editor user performing the edit
      * @param publicationStatus updated publication status for the comment
-      * @should modify
+     * @return false if the comment was saved but the search index will only be updated later; true otherwise (errors other than conflicts are
+     *         reported via the notificators)
+     * @throws AnnotationConflictException if the comment was changed by someone else since it was loaded; nothing is saved then
+     * @should modify
+     * @should keep loaded version
+     * @should propagate conflict
+     * @should notify error if saving fails
      */
-    public void editComment(Comment comment, String text, User editor, PublicationStatus publicationStatus) {
+    public boolean editComment(Comment comment, String text, User editor, PublicationStatus publicationStatus) throws AnnotationConflictException {
         String textCleaned = checkAndCleanScripts(text, editor, comment.getTargetPI(), comment.getTargetPageOrder());
         Comment editedComment = new Comment(comment);
         editedComment.setText(textCleaned);
@@ -170,7 +182,7 @@ public class CommentManager implements AnnotationLister<Comment> {
         editedComment.setDateModified(DateTools.now());
         String viewerRootUrl = BeanUtils.getServletPathWithHostAsUrlFromJsfContext();
         try {
-            saver.save(editedComment);
+            boolean indexUpToDate = saver.save(editedComment);
             notificators.parallelStream().forEach(n -> {
                 if (n.getClass().equals(CommentMailNotificator.class)) {
                     // Submit to managed executor instead of creating an untracked thread
@@ -191,8 +203,12 @@ public class CommentManager implements AnnotationLister<Comment> {
                     n.notifyEdit(comment, editedComment, BeanUtils.getLocale(), viewerRootUrl);
                 }
             });
+            return indexUpToDate;
+        } catch (AnnotationConflictException e) {
+            throw e;
         } catch (IOException e) {
             notificators.forEach(n -> n.notifyError(e, BeanUtils.getLocale()));
+            return true;
         }
     }
 
@@ -202,7 +218,7 @@ public class CommentManager implements AnnotationLister<Comment> {
      * @param group user group whose owner and members should receive notifications
      * @param notificator mail notificator to populate with recipient addresses
      * @param usedAddresses set of addresses already assigned to prevent duplicates
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should not add addresses included in usedAddresses
      */
     static void populateRecipientsForGroup(UserGroup group, CommentMailNotificator notificator, Set<String> usedAddresses) throws DAOException {
@@ -234,14 +250,19 @@ public class CommentManager implements AnnotationLister<Comment> {
     /**
      *
      * @param comment the comment to delete
-      * @should delete
+     * @return false if the comment was deleted but the search index will only be updated later; true otherwise (errors are reported via the
+     *         notificators)
+     * @should delete
+     * @should return false if index pending
      */
-    public void deleteComment(Comment comment) {
+    public boolean deleteComment(Comment comment) {
         try {
-            deleter.delete(comment);
+            boolean indexUpToDate = deleter.delete(comment);
             notificators.forEach(n -> n.notifyDeletion(comment, BeanUtils.getLocale()));
+            return indexUpToDate;
         } catch (IOException e) {
             notificators.forEach(n -> n.notifyError(e, BeanUtils.getLocale()));
+            return true;
         }
     }
 
@@ -307,8 +328,11 @@ public class CommentManager implements AnnotationLister<Comment> {
         return HtmlSanitizer.cleanComment(text);
     }
 
+    /**
+     * @should get annotation from lister
+     */
     @Override
-    public Optional<Comment> getAnnotation(Long id) {
+    public Optional<Comment> getAnnotation(String id) {
         return lister.getAnnotation(id);
     }
 
@@ -318,9 +342,9 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param pi persistent identifier of the record to look up notification groups for
      * @return List of email addresses
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return user groups for matching comment views
      * @should skip comment groups where notifications disabled
      */
@@ -356,9 +380,9 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param pi persistent identifier of the record to match against comment group queries
      * @return Set<CommentGroup>
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static Set<CommentGroup> getRelevantCommentGroupsForRecord(String pi)
             throws DAOException, PresentationException, IndexUnreachableException {
@@ -384,8 +408,8 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param commentGroup comment group whose Solr query should be executed
      * @return true if commentGroup query has matching identifiers in the index; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static boolean queryCommentGroupIdentifiers(CommentGroup commentGroup) throws PresentationException, IndexUnreachableException {
         if (commentGroup == null) {
@@ -397,7 +421,9 @@ public class CommentManager implements AnnotationLister<Comment> {
         }
 
         String query = "+" + SolrConstants.ISWORK + ":true +(" + commentGroup.getSolrQuery() + ")";
-        commentGroup.getIdentifiers().addAll(SearchHelper.getFacetValues(query, SolrConstants.PI, 1));
+        // Membership of a record in a comment group decides moderation rights and notifications, independent of the current user
+        commentGroup.getIdentifiers()
+                .addAll(SearchHelper.getFacetValues(IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION), query, SolrConstants.PI, 1));
         commentGroup.setIdentifiersQueried(true);
 
         return !commentGroup.getIdentifiers().isEmpty();
@@ -408,7 +434,7 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param user user to check access for
      * @return true if user has access; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return false if user null
      * @should return true if user admin
      * @should return true if user owner of user group linked to comment group

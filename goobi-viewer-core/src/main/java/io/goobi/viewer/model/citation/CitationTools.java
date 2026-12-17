@@ -45,6 +45,8 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Utility class providing static helper methods for building and resolving citation links from
@@ -65,8 +67,8 @@ public final class CitationTools {
      * @param level the citation link level to filter and populate
      * @param viewManager ViewManager for the current record
      * @return Subset of allLinks that corresponds given level, populated with values
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should throw IllegalArgumentException if allLinks null
      * @should throw IllegalArgumentException if level null
      * @should throw IllegalArgumentException if viewManager null
@@ -118,7 +120,9 @@ public final class CitationTools {
             default:
                 break;
         }
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, new ArrayList<>(indexFields));
+        // Citation links of the record in view, whose view privilege the record page checks.
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+        SolrDocument doc = index.getFirstDoc(query, new ArrayList<>(indexFields));
         SolrDocument topDoc = null;
         if (doc == null) {
             logger.warn("Solr doc not found: {}", query);
@@ -138,7 +142,7 @@ public final class CitationTools {
                 value = SolrTools.getAsString(doc.get(link.getField()));
             } else if (link.isTopstructValueFallback() && !CitationLinkLevel.RECORD.equals(level)) {
                 query = SolrConstants.PI + ":" + viewManager.getPi();
-                topDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, Collections.singletonList(link.getField()));
+                topDoc = index.getFirstDoc(query, Collections.singletonList(link.getField()));
                 if (topDoc != null && topDoc.get(link.getField()) != null) {
                     value = SolrTools.getAsString(topDoc.get(link.getField()));
                 }

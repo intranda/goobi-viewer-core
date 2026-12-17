@@ -72,10 +72,10 @@ public class RisResourceBuilder {
     /**
      * @param se structure element to generate RIS for
      * @return {@link StreamingOutput}
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ContentNotFoundException
-     * @throws ContentLibException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws ContentLibException if the requested content cannot be processed
      */
     public StreamingOutput writeRIS(StructElement se)
             throws IndexUnreachableException, DAOException, ContentLibException {
@@ -125,9 +125,9 @@ public class RisResourceBuilder {
     /**
      * @param se structure element to generate RIS for
      * @return Generated RIS
-     * @throws ContentNotFoundException
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getRIS(StructElement se) throws ContentNotFoundException, IndexUnreachableException, DAOException {
         // logger.trace("getRis: {}", se); //NOSONAR Debug

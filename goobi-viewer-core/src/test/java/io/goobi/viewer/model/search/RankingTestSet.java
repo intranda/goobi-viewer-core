@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,9 +36,11 @@ import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.goobi.viewer.controller.Configuration;
+import io.goobi.viewer.model.search.query.QueryResult;
+import io.goobi.viewer.model.search.query.SimpleQueryBuilder;
 
 /**
- * Shared loading and execution logic for the ranking test set, used by {@link RankingRegressionTest} (assertions) and
+ * Shared loading and execution logic for the ranking test set, used by {@link RankingRegressionIT} (assertions) and
  * {@code RankingComparisonReport} (A/B measurement).
  */
 final class RankingTestSet {
@@ -102,7 +105,14 @@ final class RankingTestSet {
      * @throws Exception on search execution failure
      */
     static List<String> runSearch(RankingTestCase testCase, int hitsPerPage) throws Exception {
-        String query = testCase.query;
+        QueryResult queryResult = SimpleQueryBuilder.builder()
+                .withSearchFilter(SearchHelper.SEARCH_FILTER_ALL)
+                .withFuzzySearchEnabled(false)
+                .withSearchTerms(new HashMap<>())
+                .build()
+                .build(testCase.query);
+        String query = queryResult.getInternalQuery();
+        Map<String, Set<String>> searchTerms = SearchHelper.extractSearchTermsFromQuery(query, null);
         if (testCase.filters != null) {
             for (String filter : testCase.filters) {
                 if (StringUtils.isNotBlank(filter)) {
@@ -111,7 +121,6 @@ final class RankingTestSet {
             }
         }
 
-        Map<String, Set<String>> searchTerms = SearchHelper.extractSearchTermsFromQuery(testCase.query, null);
         Locale locale = testCase.language != null ? Locale.forLanguageTag(testCase.language) : Locale.ENGLISH;
         SearchAggregationType aggregation = SearchAggregationType.valueOf(testCase.aggregation);
 

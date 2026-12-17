@@ -51,7 +51,7 @@ public class AnnotationSheetWriter {
     /**
      * @param os output stream to write the Excel workbook to
      * @param annotations list of crowdsourcing annotations to export
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should write workbook that can be read back as xlsx
      * @should group annotations into sheets by body type
      */

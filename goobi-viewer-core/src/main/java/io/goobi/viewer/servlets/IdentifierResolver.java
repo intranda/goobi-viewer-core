@@ -48,13 +48,13 @@ import io.goobi.viewer.managedbeans.SearchBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.metadata.MetadataContainer;
-import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -129,6 +129,9 @@ public class IdentifierResolver extends HttpServlet {
      * @should return 404 if record not found
      * @should return 400 if record field name bad
      * @should return 400 if record field value bad
+     * @should redirect to open record
+     * @should resolve docstruct field pair
+     * @should not redirect to inaccessible record
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -356,8 +359,8 @@ public class IdentifierResolver extends HttpServlet {
      * @param fieldValue the request param, which is the value to be searched
      * @param request simple forward
      * @param response simple forward
-     * @throws IOException
-     * @throws ServletException
+     * @throws IOException if an I/O error occurs
+     * @throws ServletException if a servlet error occurs
      */
     private void doPageSearch(String fieldValue, HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
         // logger.trace("doPageSearch {}", fieldValue); //NOSONAR Debug
@@ -471,10 +474,10 @@ public class IdentifierResolver extends HttpServlet {
      * @param fieldValue value to match in the given field
      * @param moreFields additional field names indexed by position number
      * @param moreValues additional field values indexed by position number
-     * @param request current HTTP request used to append access suffixes
+     * @param request current HTTP request whose access condition filters the result
      * @return {@link SolrDocumentList}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocumentList query(String fieldName, String fieldValue, Map<Integer, String> moreFields, Map<Integer, String> moreValues,
             HttpServletRequest request) throws PresentationException, IndexUnreachableException {
@@ -499,12 +502,11 @@ public class IdentifierResolver extends HttpServlet {
             }
         }
 
-        sbQuery.append(SearchHelper.getAllSuffixes(request, false, false));
         String query = StringTools.stripPatternBreakingChars(sbQuery.toString());
         logger.trace("query: {}", query); //NOSONAR Debug
 
         // 3. evaluate the search
-        return DataManager.getInstance().getSearchIndex().search(query);
+        return IndexAccess.filtered(request).search(query);
     }
 
     /**
@@ -513,8 +515,8 @@ public class IdentifierResolver extends HttpServlet {
      * @param identifier the resolved identifier used in the error message
      * @param request current HTTP request
      * @param response current HTTP response
-     * @throws IOException
-     * @throws ServletException
+     * @throws IOException if an I/O error occurs
+     * @throws ServletException if a servlet error occurs
      */
     static void redirectToError(int code, String identifier, HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {

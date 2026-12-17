@@ -524,72 +524,30 @@ var viewerJS = (function () {
 
     // REQUIRED FIELDS/CHECKBOXES CHECK
     viewer.initRequiredInputs = function () {
-        let $requireElements = $('[data-require-input]');
+        $('[data-require-input]').each((index, element) => {
+            const $ele = $(element);
+            const group = $ele.attr('data-require-input').replace(/["\\]/g, '\\$&');
+            const textSelector = '[data-require-input-text="' + group + '"]';
+            const checkboxSelector = 'input[data-require-input-checkbox="' + group + '"]';
+            // radios that uncheck a required box only send 'change' on themselves
+            const triggerSelector = [textSelector, checkboxSelector, 'input[data-require-input-checkbox="uncheckedChecker"]'].join(', ');
 
-        $requireElements.each((index, element) => {
-            let $ele = $(element);
-            $ele.attr('disabled', 'disabled');
-            let id = $(element)
-                .attr('data-require-input')
-                .replace(/[!"#$%&'()*+,.\/:;<=>?@[\\\]^`{|}~]/g, '\\\\$&');
-            let $texts = $("[data-require-input-text='" + id + "']");
-            let $checkboxes = $("input[data-require-input-checkbox='" + id + "']");
-            let $uncheckedRadios = $('input[data-require-input-checkbox="uncheckedChecker"]');
+            const update = () => {
+                const allTextFieldsFilled = $(textSelector)
+                    .toArray()
+                    .every((field) => !!$(field).val());
+                const allCheckboxesChecked = $(checkboxSelector)
+                    .toArray()
+                    .every((box) => box.checked);
+                if (allTextFieldsFilled && allCheckboxesChecked) {
+                    $ele.removeAttr('disabled');
+                } else {
+                    $ele.attr('disabled', 'disabled');
+                }
+            };
 
-            var allCheckboxesChecked = false;
-            var allTextFieldsFilled = false;
-
-            if ($checkboxes.length == 0) {
-                // console.log('no checkboxes to check, so allCheckboxesChecked is true');
-                var allCheckboxesChecked = true;
-            }
-
-            // CHECK ALL REQUIRED CHECKBOXES AND TEXT FIELDS + CHECK IF RADIO BUTTONS "UNCHECKED"
-            $checkboxes
-                .add($texts)
-                .add($uncheckedRadios)
-                .on('change paste keyup cut', (e) => {
-                    $checkboxes.each((index, element) => {
-                        if ($(element).is(':checked')) {
-                            let isChecked = true;
-                            // console.log("all boxes checked");
-                            // console.log(allCheckboxesChecked);
-                            allCheckboxesChecked = true;
-                        } else {
-                            let isChecked = false;
-                            allCheckboxesChecked = false;
-                            // console.log(allCheckboxesChecked);
-                            // console.log("not all boxes checked");
-                            return false;
-                        }
-                    });
-
-                    $texts.each((index, element) => {
-                        let text = $(element).val();
-                        if (!text) {
-                            allTextFieldsFilled = false;
-                            // console.log(allTextFieldsFilled);
-                            // console.log($texts);
-                            // console.log('NO - not all texts filled');
-                            return false;
-                        } else {
-                            allTextFieldsFilled = true;
-                            // console.log($texts);
-                            // console.log('YES - all texts filled');
-                        }
-                    });
-
-                    // ACTIVATE SUBMIT BUTTON IF ALL REQUIRED CHECKBOXES AND TEXTFIELDS ARE FILLED/CHECKED
-                    if (allCheckboxesChecked && allTextFieldsFilled == true) {
-                        $ele.removeAttr('disabled');
-                        // console.log('button activated, removed attribute');
-                    } else {
-                        $ele.attr('disabled', 'disabled');
-                        // console.log('button DEactivated, attribute added');
-                    }
-
-                    // console.log(allCheckboxesChecked);
-                });
+            $(document).on('input change paste keyup cut', triggerSelector, update);
+            update();
         });
     };
 

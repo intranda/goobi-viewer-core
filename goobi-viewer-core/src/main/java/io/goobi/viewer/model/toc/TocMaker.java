@@ -70,8 +70,9 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -153,6 +154,9 @@ public final class TocMaker {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @should include anchor element full volume tree and sibling volume top elements in TOC
+     * @should omit inaccessible sections anonymously
+     * @should list all sections for licensed user
+     * @should list all group members for licensed user
      */
     public static Map<String, List<TOCElement>> generateToc(TOC toc, StructElement structElement, boolean addAllSiblings, String mimeType,
             int tocCurrentPage, int hitsPerPage) throws PresentationException, IndexUnreachableException, DAOException {
@@ -169,14 +173,16 @@ public final class TocMaker {
 
         // TODO Allow METS_MARC once PDF generation from MARCXML supported
         boolean sourceFormatPdfAllowed = SolrConstants.SOURCEDOCFORMAT_METS.equals(structElement.getSourceDocFormat());
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        // The record the TOC belongs to; its callers check access to it
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc(new StringBuilder(SolrConstants.IDDOC).append(':').append(structElement.getLuceneId()).toString(),
                         getSolrFieldsToFetch(structElement.getDocStructType()));
         if (doc == null) {
             return ret;
         }
 
+        // Created on the request thread; every list of the TOC is filtered by the access condition of this request
+        IndexAccess listAccess = IndexAccess.filtered();
         if (structElement.isGroup()) {
             // Group
             int level = 0;
@@ -201,15 +207,16 @@ public final class TocMaker {
                 // GROUP docs typically have no GROUPID_* fields of their own; fall back to GROUPTYPE
                 groupIdFields.add(structElement.getGroupIdField());
             }
-            buildGroupToc(ret.get(StringConstants.DEFAULT_NAME), groupIdFields, structElement.getPi(), sourceFormatPdfAllowed, mimeType);
+            buildGroupToc(ret.get(StringConstants.DEFAULT_NAME), groupIdFields, structElement.getPi(), sourceFormatPdfAllowed, mimeType,
+                    listAccess);
         } else if (structElement.isAnchor()) {
             // MultiVolume
-            int numVolumes = buildAnchorToc(ret, doc, sourceFormatPdfAllowed, mimeType, tocCurrentPage, hitsPerPage);
+            int numVolumes = buildAnchorToc(ret, doc, sourceFormatPdfAllowed, mimeType, tocCurrentPage, hitsPerPage, listAccess);
             toc.setTotalTocSize(numVolumes);
             toc.setCurrentPage(tocCurrentPage);
         } else {
             // Stand-alone or volume
-            ret.put(StringConstants.DEFAULT_NAME, buildToc(doc, structElement, addAllSiblings, mimeType, sourceFormatPdfAllowed));
+            ret.put(StringConstants.DEFAULT_NAME, buildToc(doc, structElement, addAllSiblings, mimeType, sourceFormatPdfAllowed, listAccess));
         }
 
         logger.trace("generateToc end: {} groups, {} elements in DEFAULT", ret.size(), ret.get(StringConstants.DEFAULT_NAME).size());
@@ -224,13 +231,14 @@ public final class TocMaker {
      * @param addAllSiblings whether to include sibling elements in the TOC
      * @param mimeType mime type of the record, determines target URL
      * @param sourceFormatPdfAllowed whether the source format allows PDF download
-     * @return List<TOCElement>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @param listAccess index access for the ancestors, children and siblings listed in the TOC
+     * @return {@code List<TOCElement>}
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static List<TOCElement> buildToc(SolrDocument doc, StructElement structElement, boolean addAllSiblings, String mimeType,
-            boolean sourceFormatPdfAllowed) throws PresentationException, IndexUnreachableException, DAOException {
+            boolean sourceFormatPdfAllowed, IndexAccess listAccess) throws PresentationException, IndexUnreachableException, DAOException {
         logger.trace("buildToc");
         List<List<TOCElement>> ret = new ArrayList<>();
 
@@ -263,7 +271,7 @@ public final class TocMaker {
                         new StringBuilder(queryField).append(":\"").append(currentDoc.getFieldValues(ancestorField).iterator().next()).append('"');
                 logger.trace("Ancestor query: {}", sbQuery);
                 // Get parent doc
-                currentDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(sbQuery.toString(), null);
+                currentDoc = listAccess.getFirstDoc(sbQuery.toString(), null);
                 if (currentDoc != null) {
                     ancestorList.add(currentDoc);
                 }
@@ -282,11 +290,11 @@ public final class TocMaker {
                 //                mainDocumentChain.addAll(ancestorList);
                 SolrDocument topAncestor = ancestorList.get(ancestorList.size() - 1);
                 populateTocTree(tree, seen, mainDocumentChain, topAncestor, level, true, sourceFormatPdfAllowed, mimeType, ancestorField,
-                        addAllSiblings, footerId, collectedPis);
+                        addAllSiblings, footerId, collectedPis, listAccess);
             } else {
                 // No ancestors found, just populate the main record TOC
                 populateTocTree(tree, seen, mainDocumentChain, doc, level, true, sourceFormatPdfAllowed, mimeType, ancestorField, addAllSiblings,
-                        footerId, collectedPis);
+                        footerId, collectedPis, listAccess);
             }
             ret.add(tree);
         }
@@ -319,13 +327,13 @@ public final class TocMaker {
     }
 
     /**
-     * Builds the query for all members of a group the current request may list. Members excluded by access conditions (or other configured
-     * search filters) are not part of the result.
+     * Builds the query for all members of a group. Members excluded by the configured search filters are not part of the result; the access
+     * condition is added by the filtered index access that executes the query.
      *
      * @param groupIdFields Solr fields holding group identifier values
      * @param groupIdValue identifier (PI) of the group
-     * @return Solr query including the access condition suffix of the current request
-     * @should add access condition suffix
+     * @return Solr query including the scope suffixes
+     * @should add scope suffixes
      * @should escape group id value
      */
     static String buildGroupMembersQuery(List<String> groupIdFields, String groupIdValue) {
@@ -337,7 +345,7 @@ public final class TocMaker {
                     .append(ClientUtils.escapeQueryChars(groupIdValue));
         }
         sbQuery.append(')');
-        sbQuery.append(SearchHelper.getAllSuffixes());
+        sbQuery.append(SearchHelper.getScopeSuffixes(false, true, true));
         return sbQuery.toString();
     }
 
@@ -349,13 +357,14 @@ public final class TocMaker {
      * @param groupIdValue identifier value of the group to build the TOC for
      * @param sourceFormatPdfAllowed whether the source format allows PDF download
      * @param mimeType mime type of the record, determines target URL
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @param listAccess index access for the group members
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      */
     private static void buildGroupToc(List<TOCElement> ret, List<String> groupIdFields, String groupIdValue, boolean sourceFormatPdfAllowed,
-            String mimeType) throws PresentationException, IndexUnreachableException, DAOException {
+            String mimeType, IndexAccess listAccess) throws PresentationException, IndexUnreachableException, DAOException {
         logger.trace("addMembersToGroup: {}", groupIdValue);
         if (ret == null) {
             throw new IllegalArgumentException("ret may not be null");
@@ -380,9 +389,7 @@ public final class TocMaker {
         String query = buildGroupMembersQuery(groupIdFields, groupIdValue);
         logger.trace("Group TOC query: {}", query);
 
-        SolrDocumentList groupMemberDocs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, SolrSearchIndex.MAX_HITS, sortFields, returnFields);
+        SolrDocumentList groupMemberDocs = listAccess.search(query, IndexAccess.MAX_HITS, sortFields, returnFields);
         if (groupMemberDocs == null || groupMemberDocs.isEmpty()) {
             logger.trace("No group records found for {}", groupIdValue);
             return;
@@ -418,7 +425,7 @@ public final class TocMaker {
 
         for (int order : docOrderMap.keySet()) {
             SolrDocument doc = docOrderMap.get(order);
-            // IMetadataValue label = new MultiLanguageMetadataValue(SolrSearchIndex.getMetadataValuesForLanguage(doc, SolrConstants.TITLE));
+            // IMetadataValue label = new MultiLanguageMetadataValue(SolrTools.getMetadataValuesForLanguage(doc, SolrConstants.TITLE));
             IMetadataValue label = buildLabel(doc, template);
             String numberSort = doc.getFieldValue(SolrConstants.CURRENTNOSORT) != null
                     ? String.valueOf(doc.getFieldValue(SolrConstants.CURRENTNOSORT)) : null;
@@ -460,7 +467,7 @@ public final class TocMaker {
      * @param groupMemberDocs list of Solr documents that are members of the group
      * @param groupIdFields list of Solr fields holding group identifier values
      * @param groupIdValue identifier value used to match the group
-     * @return Map<Integer, SolrDocument>
+     * @return {@code Map<Integer, SolrDocument>}
      * @should create correctly sorted map
      */
     static Map<Integer, SolrDocument> createOrderedGroupDocMap(final List<SolrDocument> groupMemberDocs, List<String> groupIdFields,
@@ -519,13 +526,15 @@ public final class TocMaker {
      * @param mimeType mime type of the record, determines target URL
      * @param tocCurrentPage current page number of the paginated volume TOC
      * @param hitsPerPage number of volumes per page; 0 or negative means unlimited
+     * @param listAccess index access for the volumes
      * @return Number of hits
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static int buildAnchorToc(Map<String, List<TOCElement>> ret, SolrDocument anchorDoc, boolean sourceFormatPdfAllowed,
-            final String mimeType, int tocCurrentPage, final int hitsPerPage) throws PresentationException, IndexUnreachableException, DAOException {
+            final String mimeType, int tocCurrentPage, final int hitsPerPage, IndexAccess listAccess)
+            throws PresentationException, IndexUnreachableException, DAOException {
         logger.trace("buildAnchorToc");
         String iddoc = (String) anchorDoc.getFieldValue(SolrConstants.IDDOC);
         String anchorDocstructType = (String) anchorDoc.getFieldValue(SolrConstants.DOCSTRCT);
@@ -539,11 +548,11 @@ public final class TocMaker {
         // Volumes are linked to their anchor by the stable PI_PARENT (the anchor's IDDOC may change on re-index).
         String anchorPi = (String) anchorDoc.getFieldValue(SolrConstants.PI);
         String query = new StringBuilder(SolrConstants.PI_PARENT).append(":\"").append(anchorPi).append('"').toString();
-        int hits = (int) DataManager.getInstance().getSearchIndex().getHitCount(query);
+        int hits = (int) listAccess.getHitCount(query);
         int offset = 0;
         int useHitsPerPage = hitsPerPage;
         if (useHitsPerPage <= 0) {
-            useHitsPerPage = SolrSearchIndex.MAX_HITS;
+            useHitsPerPage = IndexAccess.MAX_HITS;
         } else {
             // Using paginator
             offset = useHitsPerPage * (tocCurrentPage - 1);
@@ -563,8 +572,7 @@ public final class TocMaker {
             logger.trace("group field: {}", tocGroupField);
         }
         // logger.trace("Volume query: {}", query);
-        QueryResponse queryResponse = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse queryResponse = listAccess
                 .search(query, offset, useHitsPerPage,
                         DataManager.getInstance().getConfiguration().getTocVolumeSortFieldsForTemplate(anchorDocstructType), null, volumeFieldList);
         if (queryResponse != null) {
@@ -786,13 +794,14 @@ public final class TocMaker {
      * @param addAllSiblings whether to include sibling elements in the TOC
      * @param footerId watermark footer identifier for access conditions
      * @param collectedPis mutable set to which every visited PI is added for batch permission resolution
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @param listAccess index access for the children and siblings
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static void populateTocTree(List<TOCElement> ret, Set<TOCElement> seen, List<String> mainDocumentChain, SolrDocument doc, int level,
             boolean addChildren, boolean sourceFormatPdfAllowed, String mimeType, String ancestorField, boolean addAllSiblings, String footerId,
-            Set<String> collectedPis)
+            Set<String> collectedPis, IndexAccess listAccess)
             throws PresentationException, IndexUnreachableException, DAOException {
         Map<String, List<SolrDocument>> childrenMap = new HashMap<>();
         String pi = (String) doc.getFieldValue(SolrConstants.PI);
@@ -823,9 +832,8 @@ public final class TocMaker {
                     .toString();
             // logger.trace("Child doc query: {}", query); //NOSONAR Debug
             // TODO determine child docstruct type before fetching the child docs to determine the required fields
-            SolrDocumentList docs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, 0, SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.THUMBPAGENO, "asc")), null,
+            SolrDocumentList docs = listAccess
+                    .search(query, 0, IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.THUMBPAGENO, "asc")), null,
                             null)
                     .getResults();
             logger.trace("Real children: {} (found: {})", query, docs.size());
@@ -891,9 +899,9 @@ public final class TocMaker {
             } else {
                 queryValue = pi;
             }
-            // logger.trace("sort {} by {}", SolrSearchIndex.getSingleFieldStringValue(doc, LuceneConstants.DOCSTRCT), //NOSONAR Debug
+            // logger.trace("sort {} by {}", SolrTools.getSingleFieldStringValue(doc, LuceneConstants.DOCSTRCT), //NOSONAR Debug
             //  DataManager.getInstance().getConfiguration().getTocVolumeSortFieldsForTemplate
-            // (SolrSearchIndex.getSingleFieldStringValue(doc, LuceneConstants.DOCSTRCT)));
+            // (SolrTools.getSingleFieldStringValue(doc, LuceneConstants.DOCSTRCT)));
             // TODO determine child docstruct type before fetching the child docs to determine the required fields
             if (StringUtils.isNotEmpty(queryValue)) {
                 String filterQuery = DataManager.getInstance().getConfiguration().getAncestorIdentifierFieldFilterQuery(ancestorField);
@@ -910,9 +918,8 @@ public final class TocMaker {
                         .append(mainChainRestriction != null ? mainChainRestriction : "")
                         .toString();
                 logger.trace("Sibling query: {}", siblingQuery);
-                SolrDocumentList childDocs = DataManager.getInstance()
-                        .getSearchIndex()
-                        .search(siblingQuery, SolrSearchIndex.MAX_HITS,
+                SolrDocumentList childDocs = listAccess
+                        .search(siblingQuery, IndexAccess.MAX_HITS,
                                 DataManager.getInstance()
                                         .getConfiguration()
                                         .getTocVolumeSortFieldsForTemplate(SolrTools.getSingleFieldStringValue(doc, SolrConstants.DOCSTRCT)),
@@ -924,7 +931,7 @@ public final class TocMaker {
                         // Add child, if either all siblings are requested or the path leads to the main record
                         if (addSiblings || (mainDocumentChain != null && mainDocumentChain.contains(childDoc.getFieldValue(SolrConstants.IDDOC)))) {
                             populateTocTree(ret, seen, mainDocumentChain, childDoc, level + 1, addChildren, sourceFormatPdfAllowed, mimeType,
-                                    ancestorField, addSiblings, footerId, collectedPis);
+                                    ancestorField, addSiblings, footerId, collectedPis, listAccess);
                         }
                     }
                 }
@@ -979,7 +986,7 @@ public final class TocMaker {
      * @param pdfPermissionMap map of logId to PDF download access permissions
      * @param mimeType mime type of the record, determines target URL
      * @param footerId watermark footer identifier for access conditions
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static void addTocElementsRecusively(List<TOCElement> ret, Set<TOCElement> seen, Map<String, List<SolrDocument>> childrenMap,
             SolrDocument doc, int level, boolean addChildren, Map<String, AccessPermission> thumbnailPermissionMap,
@@ -1187,7 +1194,7 @@ public final class TocMaker {
      * TODO Unused.
      * 
      * @param labelConfig label configuration string containing placeholder field names in braces
-     * @return List<String>
+     * @return {@code List<String>}
      * @should parse all field names correctly
      */
     static List<String> parseVolumeLabelConfig(String labelConfig) {
@@ -1252,9 +1259,9 @@ public final class TocMaker {
      * @param volLogId LOGID of the volume's top structure element
      * @param request HTTP servlet request providing session and IP address
      * @return {@link AccessPermission}
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     private static AccessPermission getVolumePdfPermission(String volPi, String volLogId, HttpServletRequest request)
             throws IndexUnreachableException, DAOException, RecordNotFoundException {

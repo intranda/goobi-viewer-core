@@ -44,6 +44,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Resolves the cards displayed by the recommendations section ("Das könnte Sie auch interessieren").
@@ -243,12 +244,11 @@ public class RecommendationsResolver {
         if (StringUtils.isBlank(query) || rows <= 0) {
             return new ArrayList<>();
         }
-        // Enforce listing access control; without this suffix the recommendations section would expose
-        // metadata of access-restricted records (identifier, content-similarity and collection-fill queries
-        // all run through here). Wrap the query in a required group so the +(ACCESSCONDITION...) suffix binds.
-        String filteredQuery = "+(" + query + ")" + SearchHelper.getAllSuffixes();
+        // The identifier, content-similarity and collection-fill queries all run through here. Wrap the query in a required group so the
+        // appended scope suffixes bind; the filtered index access adds the listing access condition.
+        String filteredQuery = "+(" + query + ")" + SearchHelper.getScopeSuffixes(false, true, true);
         logger.trace("Recommendations query: {}", filteredQuery);
-        SolrDocumentList docs = DataManager.getInstance().getSearchIndex().search(filteredQuery, rows, null, fields);
+        SolrDocumentList docs = IndexAccess.filtered().search(filteredQuery, rows, null, fields);
         if (docs == null || docs.isEmpty()) {
             return new ArrayList<>();
         }

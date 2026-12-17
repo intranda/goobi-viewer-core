@@ -28,11 +28,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpSession;
 
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.model.security.user.User;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 class AccessContextTest {
 
@@ -42,8 +43,8 @@ class AccessContextTest {
      */
     @Test
     void of_shouldUseExistingSessionOnly() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr("192.0.2.1");
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getRemoteAddr()).thenReturn("192.0.2.1");
 
         AccessContext context = AccessContext.of(request);
 
@@ -63,7 +64,7 @@ class AccessContextTest {
         User user = new User();
         UserBean userBean = Mockito.mock(UserBean.class);
         Mockito.when(userBean.getUser()).thenReturn(user);
-        MockHttpSession tokenSession = new MockHttpSession();
+        HttpSession tokenSession = TestUtils.mockHttpSession();
         tokenSession.setAttribute("userBean", userBean);
 
         AccessContext context = AccessContext.ofSession(tokenSession, "192.0.2.2");

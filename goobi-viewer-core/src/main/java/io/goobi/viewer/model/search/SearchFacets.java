@@ -408,7 +408,7 @@ public class SearchFacets implements Serializable {
      *
      * @param field Solr facet field name to look up in the available facets map
      * @param excludeSelected If true, selected facets will be removed from the list
-     * @return List<IFacetItem>
+     * @return {@code List<IFacetItem>}
      * @should not mutate the underlying list when excludeSelected is true
      */
     public List<IFacetItem> getAvailableFacetsForField(String field, boolean excludeSelected) {
@@ -491,8 +491,8 @@ public class SearchFacets implements Serializable {
     /**
      * 
      * @return true if any configured range facet field has a value range in the current search result; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct value
      * @should not throw NPE when map value is null
      */
@@ -1241,7 +1241,7 @@ public class SearchFacets implements Serializable {
     /**
      *
      * @param types list of facet field type strings to include; null means all types
-     * @return Map<String, List<IFacetItem>>
+     * @return {@code Map<String, List<IFacetItem>>}
      */
     Map<String, List<IFacetItem>> getAvailableFacets(List<String> types) {
         Map<String, List<IFacetItem>> ret = new LinkedHashMap<>();

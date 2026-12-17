@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.model.rss;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,7 +36,6 @@ import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
-import com.ibm.icu.text.SimpleDateFormat;
 import com.rometools.rome.feed.synd.SyndContent;
 import com.rometools.rome.feed.synd.SyndContentImpl;
 import com.rometools.rome.feed.synd.SyndEntry;
@@ -73,6 +73,7 @@ import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -86,7 +87,7 @@ public final class RSSFeed {
 
     /** Constant <code>FIELDS</code>. */
     private static final String[] FIELDS = { SolrConstants.ACCESSCONDITION, SolrConstants.DATECREATED, SolrConstants.FILENAME, SolrConstants.FULLTEXT,
-            SolrConstants.IDDOC, SolrConstants.LABEL, SolrConstants.TITLE, SolrConstants.DOCSTRCT, SolrConstants.DOCTYPE, SolrConstants.IDDOC_PARENT,
+            SolrConstants.IDDOC, SolrConstants.LABEL, SolrConstants.TITLE, SolrConstants.DOCSTRCT, SolrConstants.DOCTYPE, SolrConstants.IDDOC_OWNER,
             SolrConstants.PI_PARENT, SolrConstants.ISANCHOR, SolrConstants.ISWORK, SolrConstants.LOGID, SolrConstants.MIMETYPE,
             SolrConstants.PERSON_ONEFIELD, SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.PLACEPUBLISH,
             SolrConstants.PUBLISHER, SolrConstants.THUMBNAIL, SolrConstants.THUMBPAGENO, SolrConstants.URN, SolrConstants.YEARPUBLISH,
@@ -109,7 +110,7 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return non-null SyndFeed with requested number of entries
      */
     public static SyndFeed createRss(String rootPath, String query, int maxItems)
@@ -159,11 +160,34 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return non-null Channel with requested number of items
      */
     public static SyndFeed createRss(String rootPath, String query, List<String> filterQueries, String language, int maxItems,
             final String sortField, boolean sortDescending)
+            throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        return createRss(IndexAccess.filtered(), rootPath, query, filterQueries, language, maxItems, sortField, sortDescending);
+    }
+
+    /**
+     * Creates RSS feed for the RSS REST API endpoint on the given index access.
+     *
+     * @param index index access for the feed items and their lookups
+     * @param rootPath base URL of the viewer instance
+     * @param query Solr query string to select feed entries
+     * @param filterQueries additional Solr filter queries to restrict results
+     * @param language BCP-47 language tag for feed language and translations
+     * @param maxItems maximum number of feed items to return
+     * @param sortField Solr field name used for sorting
+     * @param sortDescending true to sort descending; false for ascending
+     * @return the generated RSS 2.0 SyndFeed containing the matching entries with the given language and sort order
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @throws ViewerConfigurationException if any.
+     * @throws DAOException if a database error occurs
+     */
+    public static SyndFeed createRss(IndexAccess index, String rootPath, String query, List<String> filterQueries, String language,
+            int maxItems, final String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
         String feedType = "rss_2.0";
 
@@ -192,8 +216,7 @@ public final class RSSFeed {
 
         String sortOrder = sortDescending ? "desc" : "asc";
         logger.trace("RSS query: {}", StringTools.stripPatternBreakingChars(query)); //NOSONAR Output is cleaned up prior to logging
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocumentList docs = index
                 .search(query, 0, limitItems(maxItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
                         getFieldsWithTranslation(locale), filterQueries, null)
@@ -216,8 +239,7 @@ public final class RSSFeed {
             SolrDocument ownerDoc = null;
             if (child || page) {
                 // Find top level docstruct to extract metadata such as DATECREATED
-                List<SolrDocument> topDocs = DataManager.getInstance()
-                        .getSearchIndex()
+                List<SolrDocument> topDocs = index
                         .search(new StringBuilder(SolrConstants.PI).append(':').append(doc.getFieldValue(SolrConstants.PI_TOPSTRUCT)).toString(), 0,
                                 1, null, null, Arrays.asList(FIELDS))
                         .getResults();
@@ -226,15 +248,7 @@ public final class RSSFeed {
                 }
                 if (page) {
                     // Find page owner docstruct to extract its metadata
-                    List<SolrDocument> ownerDocs = DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(new StringBuilder(SolrConstants.IDDOC).append(':')
-                                    .append(doc.getFieldValue(SolrConstants.IDDOC_PARENT))
-                                    .toString(), 0, 1, null, null, Arrays.asList(FIELDS))
-                            .getResults();
-                    if (!ownerDocs.isEmpty()) {
-                        ownerDoc = ownerDocs.get(0);
-                    }
+                    ownerDoc = findOwnerDoc(index, doc);
                 }
             }
 
@@ -288,8 +302,7 @@ public final class RSSFeed {
                         // For a volume, prepend the anchor (book series) label. Resolve the anchor by its stable
                         // PI (the anchor's IDDOC may have changed since this volume was indexed).
                         // TODO This query is executed O(size of feed) times.
-                        SolrDocumentList hits = DataManager.getInstance()
-                                .getSearchIndex()
+                        SolrDocumentList hits = index
                                 .search(new StringBuilder(SolrConstants.PI).append(":\"").append(value).append('"').toString(), 1, null,
                                         Collections.singletonList(SolrConstants.LABEL));
                         if (hits != null && hits.getNumFound() > 0) {
@@ -439,6 +452,41 @@ public final class RSSFeed {
     }
 
     /**
+     * Loads the structure element document that owns the given page document.
+     *
+     * @param index index access of the feed
+     * @param pageDoc page document
+     * @return Owner structure element document; null if the page has no owner or the owner was not found
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     */
+    private static SolrDocument findOwnerDoc(IndexAccess index, SolrDocument pageDoc) throws PresentationException, IndexUnreachableException {
+        String query = buildOwnerQuery(pageDoc);
+        if (query == null) {
+            return null;
+        }
+        List<SolrDocument> ownerDocs = index.search(query, 0, 1, null, null, Arrays.asList(FIELDS)).getResults();
+        return ownerDocs.isEmpty() ? null : ownerDocs.get(0);
+    }
+
+    /**
+     * Builds the query for the structure element document that owns the given page document. Pages reference their owner via IDDOC_OWNER;
+     * IDDOC_PARENT only exists on structure element documents.
+     *
+     * @param pageDoc page document
+     * @return Solr query for the owner structure element document; null if the page has no IDDOC_OWNER
+     * @should build query from IDDOC_OWNER
+     * @should return null if page has no owner
+     */
+    static String buildOwnerQuery(SolrDocument pageDoc) {
+        String ownerIddoc = SolrTools.getSingleFieldStringValue(pageDoc, SolrConstants.IDDOC_OWNER);
+        if (StringUtils.isBlank(ownerIddoc)) {
+            return null;
+        }
+        return SolrConstants.IDDOC + ":\"" + ownerIddoc + '"';
+    }
+
+    /**
      * @param doc Solr document to extract the representative page number from
      * @return Representative page number, if found in doc; otherwise 1
      */
@@ -463,7 +511,7 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return non-null Channel with requested number of items
      */
     public static Channel createRssFeed(String rootPath, String query, int rssFeedItems)
@@ -485,11 +533,34 @@ public final class RSSFeed {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should produce feed correctly
      */
     public static Channel createRssFeed(String rootPath, String query, List<String> filterQueries, int rssFeedItems, String language,
             final String sortField, boolean sortDescending)
+            throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
+        return createRssFeed(IndexAccess.filtered(), rootPath, query, filterQueries, rssFeedItems, language, sortField, sortDescending);
+    }
+
+    /**
+     * Creates an RSS channel on the given index access.
+     *
+     * @param index index access for the feed items and their lookups
+     * @param rootPath base URL of the viewer instance
+     * @param query Solr query string to select feed entries
+     * @param filterQueries additional Solr filter queries to restrict results
+     * @param rssFeedItems maximum number of feed items to return
+     * @param language BCP-47 language tag for feed language and translations
+     * @param sortField Solr field name used for sorting
+     * @param sortDescending true to sort descending; false for ascending
+     * @return the generated RSS Channel containing the matching entries with the given language and sort order
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @throws ViewerConfigurationException if any.
+     * @throws DAOException if a database error occurs
+     */
+    public static Channel createRssFeed(IndexAccess index, String rootPath, String query, List<String> filterQueries, int rssFeedItems,
+            String language, final String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
         Locale locale = null;
         if (StringUtils.isNotBlank(language)) {
@@ -509,8 +580,7 @@ public final class RSSFeed {
 
         String sortOrder = sortDescending ? "desc" : "asc";
 
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocumentList docs = index
                 .search(query, 0, limitItems(rssFeedItems),
                         Collections.singletonList(new StringPair(sortField == null ? SolrConstants.DATECREATED : sortField, sortOrder)), null,
                         getFieldsWithTranslation(locale), filterQueries, null)
@@ -531,8 +601,7 @@ public final class RSSFeed {
             SolrDocument ownerDoc = null;
             if (child || page) {
                 // Find top level docstruct to extract metadata such as DATECREATED
-                List<SolrDocument> topDocs = DataManager.getInstance()
-                        .getSearchIndex()
+                List<SolrDocument> topDocs = index
                         .search(new StringBuilder(SolrConstants.PI).append(':').append(doc.getFieldValue(SolrConstants.PI_TOPSTRUCT)).toString(), 0,
                                 1, null, null, Arrays.asList(FIELDS))
                         .getResults();
@@ -541,15 +610,7 @@ public final class RSSFeed {
                 }
                 if (page) {
                     // Find page owner docstruct to extract its metadata
-                    List<SolrDocument> ownerDocs = DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(new StringBuilder(SolrConstants.IDDOC).append(':')
-                                    .append(doc.getFieldValue(SolrConstants.IDDOC_PARENT))
-                                    .toString(), 0, 1, null, null, Arrays.asList(FIELDS))
-                            .getResults();
-                    if (!ownerDocs.isEmpty()) {
-                        ownerDoc = ownerDocs.get(0);
-                    }
+                    ownerDoc = findOwnerDoc(index, doc);
                 }
             }
 
@@ -601,8 +662,7 @@ public final class RSSFeed {
                             // For a volume, prepend the anchor (book series) label. Resolve the anchor by its stable
                             // PI (the anchor's IDDOC may have changed since this volume was indexed).
                             // TODO This query is executed O(size of feed) times.
-                            SolrDocumentList hits = DataManager.getInstance()
-                                    .getSearchIndex()
+                            SolrDocumentList hits = index
                                     .search(new StringBuilder(SolrConstants.PI).append(":\"").append(value).append('"').toString(), 1, null,
                                             Collections.singletonList(SolrConstants.LABEL));
                             if (hits != null && hits.getNumFound() > 0) {
@@ -746,12 +806,12 @@ public final class RSSFeed {
      * @param sortField Solr field name used for sorting
      * @param sortDescending true to sort descending; false for ascending
      * @return {@link Channel}
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     public static Channel createRssResponse(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending) throws ContentLibException {
         try {
-            String q = createQuery(query, null, subtheme, servletRequest, false);
+            String q = createQuery(query, null, subtheme, false);
             if (StringUtils.isNotBlank(q)) {
                 q = SearchHelper.buildFinalQuery(q, false, servletRequest, SearchAggregationType.NO_AGGREGATION);
             }
@@ -764,7 +824,7 @@ public final class RSSFeed {
                 filterQueries = searchFacets.generateFacetFilterQueries(true);
             }
 
-            return RSSFeed.createRssFeed(ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
+            return RSSFeed.createRssFeed(IndexAccess.filtered(servletRequest), ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest),
                     q, filterQueries, maxHits != null ? maxHits : DataManager.getInstance().getConfiguration().getRssFeedItems(),
                     language != null ? language : servletRequest.getLocale().getLanguage(),
                     sortField, sortDescending);
@@ -798,7 +858,7 @@ public final class RSSFeed {
      * @param sortField Solr field name used for sorting
      * @param sortDescending true to sort descending; false for ascending
      * @return RSS feed as {@link String}
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     public static String createRssFeedString(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending)
@@ -838,28 +898,31 @@ public final class RSSFeed {
      * @param sortField Solr field name used for sorting
      * @param sortDescending true to sort descending; false for ascending
      * @return {@link SyndFeed}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      */
     public static SyndFeed createRssFeed(final String language, final Integer maxHits, String subtheme, final String query, String facets,
             HttpServletRequest servletRequest, String sortField, boolean sortDescending)
             throws PresentationException, IndexUnreachableException, ViewerConfigurationException, DAOException {
-        String q = createQuery(query, null, subtheme, servletRequest, false);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
+        String q = createQuery(query, null, subtheme, false);
+        List<String> filterQueries = new ArrayList<>();
         if (StringUtils.isNotBlank(q)) {
-            q = SearchHelper.buildFinalQuery(q, false, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            q = SearchHelper.buildFinalQuery(index, q, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+            filterQueries.addAll(SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         }
 
         // Optional faceting
-        List<String> filterQueries = null;
         if (StringUtils.isNotBlank(facets)) {
             SearchFacets searchFacets = new SearchFacets();
             searchFacets.setActiveFacetString(facets);
-            filterQueries = searchFacets.generateFacetFilterQueries(true);
+            filterQueries.addAll(searchFacets.generateFacetFilterQueries(true));
         }
 
-        return RSSFeed.createRss(ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest), q, filterQueries,
+        return RSSFeed.createRss(index, ServletUtils.getServletPathWithHostAsUrlFromRequest(servletRequest), q,
+                filterQueries,
                 language != null ? language : servletRequest.getLocale().getLanguage(),
                 maxHits != null ? maxHits : DataManager.getInstance().getConfiguration().getRssFeedItems(), sortField, sortDescending);
 
@@ -870,13 +933,12 @@ public final class RSSFeed {
      * @param query optional caller-supplied Solr query; if blank a default query is built
      * @param bookshelfId ID of the bookmark list for a bookshelf RSS feed, or null
      * @param partnerId subtheme/partner identifier used to restrict results
-     * @param servletRequest HTTP servlet request for building access suffixes
-     * @param addSuffixes true to append access condition suffixes to the query
+     * @param addSuffixes true to append the static query and collection blacklist suffixes to the query
      * @return Generated Solr query
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
-    private static String createQuery(final String query, Long bookshelfId, String partnerId, HttpServletRequest servletRequest, boolean addSuffixes)
+    private static String createQuery(final String query, Long bookshelfId, String partnerId, boolean addSuffixes)
             throws PresentationException, DAOException {
         // Build query, if none given
         String q = query;
@@ -909,7 +971,7 @@ public final class RSSFeed {
 
         if (addSuffixes) {
             sbQuery.append(
-                    SearchHelper.getAllSuffixes(servletRequest, true, true));
+                    SearchHelper.getScopeSuffixes(false, true, true));
         }
 
         return sbQuery.toString();

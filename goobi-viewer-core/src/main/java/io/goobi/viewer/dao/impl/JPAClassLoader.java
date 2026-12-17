@@ -132,9 +132,9 @@ public class JPAClassLoader extends ClassLoader {
      *
      * @param masterFileUrl URL of the master persistence.xml file
      * @param moduleUrls list of module persistence.xml URLs to merge in
-     * @return {@link Document containing merged and module persistence.xml
-     * @throws IOException
-     * @throws JDOMException
+     * @return {@link Document} containing merged and module persistence.xml
+     * @throws IOException if an I/O error occurs
+     * @throws JDOMException if the XML cannot be parsed
      * @should merge persistence xml files correctly
      */
     static Document scanPersistenceXML(URL masterFileUrl, List<URL> moduleUrls) throws IOException, JDOMException {

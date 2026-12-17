@@ -58,6 +58,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -82,7 +84,7 @@ public final class DataFileTools {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public static String getDataRepositoryPathForRecord(String pi) throws PresentationException, IndexUnreachableException {
-        String dataRepositoryPath = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepositoryPath = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return getDataRepositoryPath(dataRepositoryPath);
     }
 
@@ -200,7 +202,7 @@ public final class DataFileTools {
             throw new IllegalArgumentException("dataFolderNames may not be null");
         }
 
-        String dataRepositoryName = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepositoryName = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
 
         Map<String, Path> ret = HashMap.newHashMap(dataFolderNames.length);
         for (String dataFolderName : dataFolderNames) {
@@ -226,7 +228,7 @@ public final class DataFileTools {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return getDataFolder(pi, dataFolderName, dataRepository);
     }
 
@@ -297,7 +299,7 @@ public final class DataFileTools {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        String dataRepositoryName = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepositoryName = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         String dataRepositoryPath = getDataRepositoryPath(dataRepositoryName);
 
         return Paths.get(dataRepositoryPath, relativeFilePath);
@@ -320,7 +322,7 @@ public final class DataFileTools {
      */
     public static String getSourceFilePath(String fileName, String format) throws PresentationException, IndexUnreachableException {
         String pi = FilenameUtils.getBaseName(fileName);
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return getSourceFilePath(fileName, dataRepository, format);
     }
 
@@ -438,7 +440,7 @@ public final class DataFileTools {
             return null;
         }
 
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).findDataRepositoryName(pi);
         return Paths.get(getDataRepositoryPath(dataRepository), relativeFilePath);
     }
 
@@ -645,10 +647,10 @@ public final class DataFileTools {
      *
      * @param altoFilePath the path to the ALTO file
      * @return StringPair(ALTO,charset), or null if altoFilePath is null
-     * @throws ContentNotFoundException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws FileNotFoundException
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws FileNotFoundException if the file cannot be found
      * @should throw ContentNotFoundException
      */
     public static StringPair loadAlto(String altoFilePath)
@@ -704,12 +706,12 @@ public final class DataFileTools {
      * @param pi persistent identifier of the record
      * @param servletRequest the HTTP servlet request
      * @return MEI content string; null if none available
-     * @throws AccessDeniedException
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws IOException
-     * @throws PresentationException
-     * @throws RecordNotFoundException
+     * @throws AccessDeniedException if the user lacks permission to access the resource
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if an I/O error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws RecordNotFoundException if the record cannot be found in the index
      * @should return null if record has no mei
      * @should throw record not found exception if pi not found
      */
@@ -719,7 +721,7 @@ public final class DataFileTools {
                 .isGranted()) {
             throw new AccessDeniedException("Access to MEI file for '" + pi + "' not allowed");
         }
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (solrDoc == null) {
             throw new RecordNotFoundException("Record not found: " + pi);
         }
@@ -743,15 +745,15 @@ public final class DataFileTools {
      * 
      * @param pi persistent identifier of the record to build the dataset for
      * @return the Dataset containing all relevant file paths for the given record
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws RecordNotFoundException
-     * @throws IOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws IOException if an I/O error occurs
      */
 
     public static Dataset getDataset(String pi) throws PresentationException, IndexUnreachableException, RecordNotFoundException, IOException {
 
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(SolrConstants.PI + ":" + pi, null);
         if (doc == null) {
             throw new RecordNotFoundException(pi);
         }

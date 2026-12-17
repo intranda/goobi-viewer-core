@@ -110,7 +110,7 @@ public class CMSTemplateManager implements Serializable {
 
     /**
      *
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     @PostConstruct
     public void init() throws PresentationException {
@@ -356,8 +356,8 @@ public class CMSTemplateManager implements Serializable {
      * @param templateFolderUrl relative or absolute URL of the template folder
      * @param absolutetemplateFolderUrl true if templateFolderUrl is an absolute path
      * @return Optional<URL>
-     * @throws URISyntaxException
-     * @throws IOException
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws IOException if an I/O error occurs
      */
     private static Optional<URL> getThemeFolderUrl(String filesystemPath, ServletContext servletContext, String templateFolderUrl,
             boolean absolutetemplateFolderUrl) throws IOException, URISyntaxException {

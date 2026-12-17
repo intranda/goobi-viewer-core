@@ -42,6 +42,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 
+import de.intranda.api.annotation.wa.Motivation;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
@@ -59,8 +60,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Factory class that constructs {@link SearchHit} objects from Solr documents, enriching them with metadata,
@@ -89,6 +90,8 @@ public class SearchHitFactory {
             new HashSet<>(DataManager.getInstance().getConfiguration().getDisplayAdditionalMetadataNoHighlightFields());
     private final int proximitySearchDistance;
     private User user;
+    /** Index access for the lookups made while creating hits; null means the filter of the current request. */
+    private IndexAccess indexAccess;
 
     private final ThumbnailHandler thumbnailHandler;
     private final Locale locale;
@@ -126,7 +129,7 @@ public class SearchHitFactory {
      * @return the SearchHit built from the given Solr document, with metadata and fulltext fragments
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should find with umlaut
      * @should find umlaute
      * @should produce the same citation as a separate factory per hit
@@ -228,8 +231,7 @@ public class SearchHitFactory {
         if (StringUtils.isNotEmpty(entryId) && HitType.DOCSTRCT.equals(hitType)) {
             // Related record link 
             SolrDocument relatedRecordDoc =
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    getIndexAccess()
                             .getFirstDoc(
                                     '+' + SolrConstants.DOCTYPE + ':' + DocType.ARCHIVE.name() + " +" + SolrConstants.EAD_NODE_ID
                                             + ":\"" + entryId + '"',
@@ -249,6 +251,17 @@ public class SearchHitFactory {
         return hit;
     }
 
+    /**
+     * Determines the hit type for the given document.
+     *
+     * @param overrideType hit type that takes precedence if not null
+     * @param se struct element of the hit document
+     * @param docType value of the DOCTYPE field
+     * @return the hit type
+     * @should map commenting annotation to comment
+     * @should map other annotation to ugc
+     * @should keep override type
+     */
     public HitType getHitType(HitType overrideType, StructElement se, String docType) {
         HitType hitType = overrideType;
         if (hitType == null) {
@@ -262,14 +275,9 @@ public class SearchHitFactory {
                         hitType = HitType.METADATA;
                     }
                 }
-            } else if (DocType.UGC.name().equals(docType)) {
-                // For user-generated content hits use the metadata type for the hit type
-                String ugcType = se.getMetadataValue(SolrConstants.UGCTYPE);
-                logger.trace("ugcType: {}", ugcType);
-                if (StringUtils.isNotEmpty(ugcType)) {
-                    hitType = HitType.getByName(ugcType);
-                    logger.trace("hit type found: {}", hitType);
-                }
+            } else if (DocType.ANNOTATION.name().equals(docType)) {
+                // Comments are shown as comment hits, all other annotations as generic user-generated content
+                hitType = se.getMetadataValues(SolrConstants.ANNOTATION_MOTIVATION).contains(Motivation.COMMENTING) ? HitType.COMMENT : HitType.UGC;
             }
         }
         return hitType;
@@ -292,6 +300,29 @@ public class SearchHitFactory {
      */
     public SearchHitFactory setUser(User user) {
         this.user = user;
+        return this;
+    }
+
+    /**
+     * Returns the index access for the lookups made while creating hits and their child hits.
+     *
+     * @return the index access set by {@link #setIndexAccess(IndexAccess)}; otherwise one filtered by the current request
+     * @should return filtered index access if none is set
+     */
+    public IndexAccess getIndexAccess() {
+        return indexAccess != null ? indexAccess : IndexAccess.filtered();
+    }
+
+    /**
+     * Sets the index access for the lookups made while creating hits and their child hits, so that they apply the access condition of the
+     * search also on threads without the request of the searching agent.
+     *
+     * @param indexAccess index access of the search; null for the filter of the current request
+     * @return this
+     * @should use given index access for anchor lookups
+     */
+    public SearchHitFactory setIndexAccess(IndexAccess indexAccess) {
+        this.indexAccess = indexAccess;
         return this;
     }
 
@@ -338,7 +369,7 @@ public class SearchHitFactory {
             }
         }
         try {
-            this.preloadedAnchorDocs = loadDocsByPi(parentPis);
+            this.preloadedAnchorDocs = loadDocsByPi(getIndexAccess(), parentPis);
         } catch (PresentationException | IndexUnreachableException e) {
             logger.warn("Could not preload anchor documents, loading them per hit: {}", e.getMessage());
             this.preloadedAnchorDocs = null;
@@ -347,17 +378,33 @@ public class SearchHitFactory {
     }
 
     /**
-     * Loads the documents with the given PI values with all fields and without access condition filter, like
-     * {@link StructElement#getParent()} does for a single anchor.
+     * Loads the documents with the given PI values that the request may list, with all fields, like {@link StructElement#getParent()} does for
+     * a single anchor.
      *
+     * @param pis PI values
+     * @return map of PI to its document; PIs without a document are missing in the map
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should map documents to their PI
+     * @should return empty map for empty input
+     * @should omit records the request may not list
+     */
+    static Map<String, SolrDocument> loadDocsByPi(Collection<String> pis) throws PresentationException, IndexUnreachableException {
+        return loadDocsByPi(IndexAccess.filtered(), pis);
+    }
+
+    /**
+     * Loads the documents with the given PI values that the given index access may list, with all fields.
+     *
+     * @param index index access used for the query
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
      * @throws PresentationException
      * @throws IndexUnreachableException
-     * @should map documents to their PI
-     * @should return empty map for empty input
+     * @should query through given index access
      */
-    static Map<String, SolrDocument> loadDocsByPi(Collection<String> pis) throws PresentationException, IndexUnreachableException {
+    static Map<String, SolrDocument> loadDocsByPi(IndexAccess index, Collection<String> pis)
+            throws PresentationException, IndexUnreachableException {
         Map<String, SolrDocument> ret = new HashMap<>();
         if (pis == null || pis.isEmpty()) {
             return ret;
@@ -371,7 +418,7 @@ public class SearchHitFactory {
                             .map(pi -> '"' + pi.replace("\\", "\\\\").replace("\"", "\\\"") + '"')
                             .collect(Collectors.joining(" OR "))
                     + ')';
-            for (SolrDocument doc : DataManager.getInstance().getSearchIndex().search(query, SolrSearchIndex.MAX_HITS, null, null)) {
+            for (SolrDocument doc : index.search(query, IndexAccess.MAX_HITS, null, null)) {
                 String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
                 if (pi != null) {
                     ret.putIfAbsent(pi, doc);
@@ -386,7 +433,7 @@ public class SearchHitFactory {
      *
      * @param origTerms original search terms map, may contain fuzzy tokens
      * @param resultFields field values from the matched Solr document
-     * @return Map<String, Set<String>>
+     * @return {@code Map<String, Set<String>>}
      */
     private static Map<String, Set<String>> getActualSearchTerms(Map<String, Set<String>> origTerms, Map<String, List<String>> resultFields) {
         Map<String, Set<String>> newFieldTerms = new HashMap<>();
@@ -426,7 +473,7 @@ public class SearchHitFactory {
      * @param existingMetadataFields Metadata field names that are already added to the search hit and should be skipped
      * @param iddoc internal document identifier used when building Metadata objects
      * @param searchHitLabel label value of the hit, used to skip duplicate values
-     * @return List<MetadataWrapper>
+     * @return {@code List<MetadataWrapper>}
      * @should add metadata fields that match search terms
      * @should not add duplicates from default terms
      * @should not add duplicates from explicit terms

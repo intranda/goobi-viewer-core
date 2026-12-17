@@ -33,12 +33,12 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class ArchiveParserTest {
 
     /**
-     * @see ArchiveParser#getAssociatedRecordPis(SolrSearchIndex)
+     * @see ArchiveParser#getAssociatedRecordPis(IndexAccess)
      * @verifies keep first record if several records are linked to the same node
      */
     @Test
@@ -47,7 +47,7 @@ class ArchiveParserTest {
         docs.add(new SolrDocument(Map.of(SolrConstants.EAD_NODE_ID, "node1", SolrConstants.PI, "PPN1", SolrConstants.BOOL_IMAGEAVAILABLE, true)));
         docs.add(new SolrDocument(Map.of(SolrConstants.EAD_NODE_ID, "node1", SolrConstants.PI, "PPN2", SolrConstants.BOOL_IMAGEAVAILABLE, false)));
         docs.add(new SolrDocument(Map.of(SolrConstants.EAD_NODE_ID, "node2", SolrConstants.PI, "PPN3", SolrConstants.BOOL_IMAGEAVAILABLE, false)));
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndex.search(ArgumentMatchers.anyString(), ArgumentMatchers.<List<String>> any())).thenReturn(docs);
 
         Map<String, Entry<String, Boolean>> result = ArchiveParser.getAssociatedRecordPis(searchIndex);
@@ -58,12 +58,12 @@ class ArchiveParserTest {
     }
 
     /**
-     * @see ArchiveParser#updateAssociatedRecordMapIfChanged(SolrSearchIndex)
+     * @see ArchiveParser#updateAssociatedRecordMapIfChanged(IndexAccess)
      * @verifies load map if not yet loaded
      */
     @Test
     void updateAssociatedRecordMapIfChanged_shouldLoadMapIfNotYetLoaded() throws Exception {
-        SolrSearchIndex searchIndex = mockLinkedRecords(1, 1000L);
+        IndexAccess searchIndex = mockLinkedRecords(1, 1000L);
         ArchiveParser parser = new SolrEADParser();
 
         Assertions.assertTrue(parser.updateAssociatedRecordMapIfChanged(searchIndex));
@@ -71,12 +71,12 @@ class ArchiveParserTest {
     }
 
     /**
-     * @see ArchiveParser#updateAssociatedRecordMapIfChanged(SolrSearchIndex)
+     * @see ArchiveParser#updateAssociatedRecordMapIfChanged(IndexAccess)
      * @verifies not reload map if linked records are unchanged
      */
     @Test
     void updateAssociatedRecordMapIfChanged_shouldNotReloadMapIfLinkedRecordsAreUnchanged() throws Exception {
-        SolrSearchIndex searchIndex = mockLinkedRecords(1, 1000L);
+        IndexAccess searchIndex = mockLinkedRecords(1, 1000L);
         ArchiveParser parser = new SolrEADParser();
         parser.updateAssociatedRecordMapIfChanged(searchIndex);
 
@@ -85,7 +85,7 @@ class ArchiveParserTest {
     }
 
     /**
-     * @see ArchiveParser#updateAssociatedRecordMapIfChanged(SolrSearchIndex)
+     * @see ArchiveParser#updateAssociatedRecordMapIfChanged(IndexAccess)
      * @verifies reload map if linked records changed
      */
     @Test
@@ -99,13 +99,13 @@ class ArchiveParserTest {
         Assertions.assertTrue(parser.updateAssociatedRecordMapIfChanged(mockLinkedRecords(2, 2000L)));
     }
 
-    private static SolrSearchIndex mockLinkedRecords(long numFound, long latestDateIndexed) throws Exception {
+    private static IndexAccess mockLinkedRecords(long numFound, long latestDateIndexed) throws Exception {
         SolrDocumentList fingerprintDocs = new SolrDocumentList();
         fingerprintDocs.add(new SolrDocument(Map.of(SolrConstants.DATEINDEXED, List.of(latestDateIndexed - 1, latestDateIndexed))));
         fingerprintDocs.setNumFound(numFound);
         SolrDocumentList recordDocs = new SolrDocumentList();
         recordDocs.add(new SolrDocument(Map.of(SolrConstants.EAD_NODE_ID, "node1", SolrConstants.PI, "PPN1", SolrConstants.BOOL_IMAGEAVAILABLE, true)));
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndex.search(ArgumentMatchers.anyString(), ArgumentMatchers.anyInt(), ArgumentMatchers.any(), ArgumentMatchers.any()))
                 .thenReturn(fingerprintDocs);
         Mockito.when(searchIndex.search(ArgumentMatchers.anyString(), ArgumentMatchers.<List<String>> any())).thenReturn(recordDocs);

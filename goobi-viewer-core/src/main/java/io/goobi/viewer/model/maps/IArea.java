@@ -33,12 +33,12 @@ public interface IArea {
      *
      * @return double[][]
      */
-    public double[][] getVertices();
+    double[][] getVertices();
 
-    public String getGeoJson();
+    String getGeoJson();
 
     /**
      * @return double
      */
-    public double getDiameter();
+    double getDiameter();
 }

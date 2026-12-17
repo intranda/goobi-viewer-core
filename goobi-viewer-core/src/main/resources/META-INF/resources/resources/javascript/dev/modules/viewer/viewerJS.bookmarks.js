@@ -42,6 +42,8 @@ var viewerJS = (function (viewer) {
         'bookmarkList_overview_all',
         'admin__crowdsourcing_campaign_statistics_numRecords',
         'bookmarkList_removeFromBookmarkList',
+        'bookmarkList_addToBookmarkListSuccess',
+        'bookmarkList_session',
         'bookmarks',
     ];
 
@@ -53,6 +55,19 @@ var viewerJS = (function (viewer) {
         userLoggedIn: false,
         language: 'en',
     };
+    /**
+     * Escapes a value for use in HTML.
+     *
+     * @param {*} str value to escape; null and undefined become an empty string
+     * @returns {String} HTML-safe string
+     */
+    function _escapeHtml(str) {
+        if (str == null) {
+            return '';
+        }
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     var _bookmarks = {
         listsNeedUpdate: new rxjs.Subject(),
         listsUpdated: new rxjs.Subject(),
@@ -91,7 +106,7 @@ var viewerJS = (function (viewer) {
                 var logid = $button.attr('data-logid');
                 var page = $button.attr('data-page');
 
-                let added = this.contained(pi, page, logid);
+                const added = this.contained(pi, page, logid, this.isPageButton($button));
                 if (_debug) console.log('set added to ' + added + ' for ', pi, page);
                 // The tooltip (data-toggle="tooltip") lives on the button itself, so the
                 // title must be updated there and not on a child span.
@@ -314,15 +329,15 @@ var viewerJS = (function (viewer) {
                         var currPi = currBtn.attr('data-pi');
                         var currLogid = currBtn.attr('data-logid');
                         var currPage = currBtn.attr('data-page');
-                        var currType = currBtn.attr('data-type');
+                        const pageButton = this.isPageButton(currBtn);
 
                         if (this.config.userLoggedIn) {
                             // render bookmarks popup with timeout to finish handling click event first.
                             setTimeout(() => this.renderBookmarksPopup(currPi, currLogid, currPage, currBtn), 0);
-                        } else if (this.contained(currPi, currPage, currLogid)) {
-                            this.removeFromBookmarkList(0, currPi, undefined, undefined, false).then(() => this.listsNeedUpdate.next());
+                        } else if (this.contained(currPi, currPage, currLogid, pageButton)) {
+                            this.removeFromBookmarkList(0, currPi, pageButton ? currPage : undefined).then(() => this.listsNeedUpdate.next());
                         } else {
-                            this.addToBookmarkList(0, currPi, undefined, undefined, false).then(() => this.listsNeedUpdate.next());
+                            this.addToBookmarkList(0, currPi, pageButton ? currPage : undefined).then(() => this.listsNeedUpdate.next());
                         }
                     }.bind(this)
                 );
@@ -390,17 +405,29 @@ var viewerJS = (function (viewer) {
                 body: JSON.stringify(item),
                 headers: { 'Content-Type': 'application/json' },
             })
-                .then((res) => res.json())
+                .then((res) => (res.ok ? res.json() : Promise.reject(`Failed to add bookmark: HTTP ${res.status}`)))
                 .then((data) => {
                     if (data.success === false) {
                         return Promise.reject('Failed to add bookmark: ' + data.message);
                     }
+                    viewerJS.swaltoasts.success(this.addedMessage(listId));
                 })
                 .catch((error) => {
                     console.log(error);
                 });
         },
 
+        /**
+         * Builds the confirmation shown after adding a bookmark. The list name is user input and the toast renders HTML.
+         *
+         * @param {Number} listId id of the list the bookmark went to
+         * @returns {String} HTML-safe message
+         */
+        addedMessage(listId) {
+            const list = this.getList(listId);
+            const listName = this.config.userLoggedIn && list && list.name ? list.name : this.translator.translate('bookmarkList_session');
+            return this.translator.translate('bookmarkList_addToBookmarkListSuccess').replace('{0}', () => _escapeHtml(listName));
+        },
         removeFromBookmarkList: function (listId, pi, page, logid) {
             if (_debug) {
                 console.log('removeFromBookmarkList, listId', listId);
@@ -478,29 +505,58 @@ var viewerJS = (function (viewer) {
             }
         },
 
+        /**
+         * Finds the entry of a list for a record, one of its pages or one of its structure elements.
+         *
+         * @param {Object} list bookmark list
+         * @param {String} pi record identifier
+         * @param {String|Number} [page] page order; without it only the record entry matches
+         * @param {String} [logid] structure element id
+         * @returns {Object|undefined} the matching entry
+         */
         getItem: function (list, pi, page, logid) {
             if (list) {
                 return list.items.find((item) => {
-                    return item.pi == pi && (page == undefined || page == item.order) && (logid == undefined || logid == item.logId);
+                    return item.pi === pi && (page == null ? item.order == null : String(page) === String(item.order)) && (logid == null || logid === item.logId);
                 });
             }
             return undefined;
         },
 
-        contained: function (pi, page, logid) {
+        /**
+         * Tells whether any bookmark list holds the record or page.
+         *
+         * @param {String} pi record identifier
+         * @param {String|Number} [page] page order
+         * @param {String} [logid] structure element id
+         * @param {Boolean} [typePage] look for a page entry; defaults to the chosen bookmark type
+         * @returns {Boolean} true if an entry exists
+         */
+        contained(pi, page, logid, typePage) {
             for (var list of this.bookmarkLists) {
-                if (this.inList(list, pi, page, logid)) {
+                if (this.inList(list, pi, page, logid, typePage)) {
                     return true;
                 }
             }
             return false;
         },
 
-        inList: function (list, pi, page, logid) {
+        /**
+         * Tells whether a bookmark list holds the record or page.
+         *
+         * @param {Object} list bookmark list
+         * @param {String} pi record identifier
+         * @param {String|Number} [page] page order
+         * @param {String} [logid] structure element id
+         * @param {Boolean} [typePage] look for a page entry; defaults to the chosen bookmark type
+         * @returns {Boolean} true if an entry exists
+         */
+        inList(list, pi, page, logid, typePage) {
+            const pageType = typePage === undefined ? this.isTypePage() : typePage;
             for (var item of list.items) {
-                if (this.isTypeRecord() && item.pi == pi && item.order == null && item.logId == null) {
+                if (!pageType && item.pi === pi && item.order == null && item.logId == null) {
                     return true;
-                } else if (this.isTypePage() && item.pi == pi && page == item.order) {
+                } else if (pageType && item.pi === pi && (page == null ? item.order == null : String(page) === String(item.order))) {
                     return true;
                 }
             }
@@ -511,6 +567,19 @@ var viewerJS = (function (viewer) {
             return this.config.root + '/user/bookmarks/show/' + listId;
         },
 
+        /**
+         * Tells whether a bookmark button stands for the page instead of the record. Only anonymous users are bound to the
+         * button, logged-in users choose the type in the popup.
+         *
+         * @param {jQuery} $button bookmark button
+         * @returns {Boolean|undefined} true for a page button, undefined for logged-in users
+         */
+        isPageButton($button) {
+            if (this.config.userLoggedIn) {
+                return undefined;
+            }
+            return $button.attr('data-type') === 'page';
+        },
         isTypePage: function () {
             return this.typePage;
         },
@@ -527,3 +596,7 @@ var viewerJS = (function (viewer) {
     viewer.bookmarks = _bookmarks;
     return viewer;
 })(viewerJS || {}, jQuery);
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = viewerJS;
+}

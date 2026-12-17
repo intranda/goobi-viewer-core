@@ -37,7 +37,6 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -58,8 +57,6 @@ import io.goobi.viewer.model.administration.MaintenanceMode;
 import io.goobi.viewer.model.administration.legal.CookieBanner;
 import io.goobi.viewer.model.administration.legal.Disclaimer;
 import io.goobi.viewer.model.administration.legal.TermsOfUse;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.comments.CommentGroup;
 import io.goobi.viewer.model.bookmark.BookmarkList;
 import io.goobi.viewer.model.cms.CMSArchiveConfig;
@@ -204,16 +201,33 @@ public class JPADAO implements IDAO {
         // Create EntityManagerFactory in a custom class loader
         final Thread currentThread = Thread.currentThread();
         final ClassLoader saveClassLoader = currentThread.getContextClassLoader();
-        currentThread.setContextClassLoader(new JPAClassLoader(saveClassLoader));
+        JPAClassLoader jpaClassLoader = new JPAClassLoader(saveClassLoader);
+        currentThread.setContextClassLoader(jpaClassLoader);
         // Allow overriding the persistence.xml DDL generation mode via system property (e.g. -Declipselink.ddl-generation=none
         // in a dev environment to skip the CREATE/ALTER TABLE attempts against an existing schema). Empty map = unchanged behavior.
         Map<String, Object> overrides = new HashMap<>();
         String ddlGeneration = System.getProperty(PersistenceUnitProperties.DDL_GENERATION);
+        String schemaFingerprint = null;
         if (StringUtils.isNotEmpty(ddlGeneration)) {
             overrides.put(PersistenceUnitProperties.DDL_GENERATION, ddlGeneration);
             logger.info("Overriding eclipselink.ddl-generation with '{}' from system property", ddlGeneration);
+        } else {
+            schemaFingerprint = SchemaFingerprint.compute(jpaClassLoader, persistenceUnitName);
         }
-        factory = Persistence.createEntityManagerFactory(persistenceUnitName, overrides);
+        EntityManagerFactory emf = null;
+        if (schemaFingerprint != null) {
+            emf = Persistence.createEntityManagerFactory(persistenceUnitName,
+                    Map.of(PersistenceUnitProperties.DDL_GENERATION, PersistenceUnitProperties.NONE));
+            if (schemaFingerprint.equals(SchemaFingerprint.read(emf))) {
+                logger.info("Database schema is up to date with the entity classes, skipping the schema extension.");
+                schemaFingerprint = null;
+            } else {
+                logger.info("Entity classes have changed or the database is new, extending the database schema.");
+                emf.close();
+                emf = null;
+            }
+        }
+        factory = emf != null ? emf : Persistence.createEntityManagerFactory(persistenceUnitName, overrides);
         currentThread.setContextClassLoader(saveClassLoader);
 
         int attempts = DataManager.getInstance().getConfiguration().getDatabaseConnectionAttempts() - 1;
@@ -233,10 +247,13 @@ public class JPADAO implements IDAO {
                 throw new DAOException("DB connection failed.");
             }
         }
+        if (schemaFingerprint != null) {
+            SchemaFingerprint.store(factory, schemaFingerprint);
+        }
     }
 
     /**
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private boolean init() throws DAOException {
         try {
@@ -276,7 +293,7 @@ public class JPADAO implements IDAO {
      * Operation to call after a query or other kind of transaction is complete.
      *
      * @param em entity manager to close
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     @Override
     public void close(EntityManager em) throws DAOException {
@@ -2330,7 +2347,7 @@ public class JPADAO implements IDAO {
 
     /**
      * @return the core (unfiltered) comment group, or null if none exists
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @see io.goobi.viewer.dao.IDAO#getCommentGroupUnfiltered()
      * @should return correct row
      */
@@ -2433,332 +2450,6 @@ public class JPADAO implements IDAO {
         } catch (PersistenceException e) {
             handleException(em);
             return false;
-        } finally {
-            close(em);
-        }
-    }
-
-    // Comment
-
-    /** {@inheritDoc} */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Comment> getAllComments() throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            Query q = em.createQuery("SELECT o FROM Comment o");
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @should return comments ordered by body field in descending order
-     * @should return only comments matching combined targetPI and body filter
-     * @should return only comments belonging to given target PI set
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Comment> getComments(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters,
-            Set<String> targetPIs) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder("SELECT a FROM Comment a");
-            Map<String, String> params = new HashMap<>();
-            String filterQuery = createFilterQuery(null, filters, params);
-            sbQuery.append(filterQuery);
-            if (targetPIs != null && !targetPIs.isEmpty()) {
-                if (StringUtils.isEmpty(filterQuery)) {
-                    sbQuery.append(QUERY_ELEMENT_WHERE);
-                } else {
-                    sbQuery.append(QUERY_ELEMENT_AND);
-                }
-                sbQuery.append("a.targetPI in :targetPIs");
-            }
-            if (StringUtils.isNotBlank(sortField)) {
-                String[] sortFields = sortField.split("_");
-                sbQuery.append(" ORDER BY ");
-                for (String sf : sortFields) {
-                    sbQuery.append("a.").append(sf);
-                    if (descending) {
-                        sbQuery.append(QUERY_ELEMENT_DESC);
-                    }
-                    sbQuery.append(",");
-                }
-                sbQuery.deleteCharAt(sbQuery.length() - 1);
-            }
-
-            Query q = em.createQuery(sbQuery.toString());
-            params.entrySet().forEach(entry -> q.setParameter(entry.getKey(), entry.getValue()));
-            if (targetPIs != null && !targetPIs.isEmpty()) {
-                q.setParameter("targetPIs", targetPIs);
-            }
-            // q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-            return q.setFirstResult(first).setMaxResults(pageSize).setFlushMode(FlushModeType.COMMIT).getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @should return user comments sorted by dateCreated or dateModified with given limit
-     * @should return empty list if user null
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Comment> getCommentsOfUser(User user, int maxResults, String sortField, boolean descending) throws DAOException {
-        if (user == null) {
-            return Collections.emptyList();
-        }
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder(80);
-            sbQuery.append("SELECT o FROM Comment o WHERE o.creatorId = :owner");
-            if (StringUtils.isNotEmpty(sortField)) {
-                sbQuery.append(" ORDER BY o.").append(sortField);
-                if (descending) {
-                    sbQuery.append(QUERY_ELEMENT_DESC);
-                }
-            }
-            Query q = em.createQuery(sbQuery.toString());
-            q.setParameter("owner", user.getId());
-            return q.setMaxResults(maxResults).getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Comment> getCommentsForPage(String pi, int page) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder(80);
-            sbQuery.append("SELECT o FROM Comment o WHERE o.targetPI = :pi AND o.targetPageOrder = :page");
-            Query q = em.createQuery(sbQuery.toString());
-            q.setParameter("pi", pi);
-            q.setParameter("page", page);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Comment> getCommentsForWork(String pi) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder(80);
-            sbQuery.append("SELECT o FROM Comment o WHERE o.targetPI = :pi");
-            Query q = em.createQuery(sbQuery.toString());
-            q.setParameter("pi", pi);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @SuppressWarnings("unchecked")
-    @Override
-    public long countCommentsForWork(String pi) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder(80);
-            sbQuery.append("SELECT COUNT(o) FROM Comment o WHERE o.targetPI = :pi");
-            Query q = em.createQuery(sbQuery.toString());
-            q.setParameter("pi", pi);
-            return (long) q.getSingleResult();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public Comment getComment(long id) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            return em.getReference(Comment.class, id);
-        } catch (EntityNotFoundException e) {
-            return null;
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public Comment addComment(Comment comment) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            em.persist(comment);
-            commitTransaction(em);
-            return comment;
-        } catch (PersistenceException e) {
-            logger.error(e.toString(), e);
-            handleException(em);
-            return null;
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public Comment updateComment(Comment comment) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            Comment mergedComment = em.merge(comment);
-            commitTransaction(em);
-            return mergedComment;
-        } catch (PersistenceException e) {
-            handleException(em);
-            return null;
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public boolean deleteComment(Comment comment) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            Comment o = em.getReference(Comment.class, comment.getId());
-            em.remove(o);
-            commitTransaction(em);
-            return true;
-        } catch (PersistenceException e) {
-            handleException(em);
-            return false;
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * 
-     * @should reassign all comments from old owner to new owner and return updated row count
-     */
-    @Override
-    public int changeCommentsOwner(User fromUser, User toUser) throws DAOException {
-        if (fromUser == null || fromUser.getId() == null) {
-            throw new IllegalArgumentException("fromUser may not be null or not yet persisted");
-        }
-        if (toUser == null || toUser.getId() == null) {
-            throw new IllegalArgumentException("fromUser may not be null or not yet persisted");
-        }
-
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            int rows = em.createQuery("UPDATE Comment o set o.creatorId = :newOwner WHERE o.creatorId = :oldOwner")
-                    .setParameter("oldOwner", fromUser.getId())
-                    .setParameter("newOwner", toUser.getId())
-                    .executeUpdate();
-            commitTransaction(em);
-
-            return rows;
-        } catch (PersistenceException e) {
-            handleException(em);
-            return 0;
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * @param pi persistent identifier to restrict deletion to comments on a specific record, or null for any
-     * @param owner user whose comments should be deleted, or null to delete regardless of owner
-     * @return the number of comments deleted
-     * @throws DAOException if a database error occurs
-     * @see io.goobi.viewer.dao.IDAO#deleteComments(java.lang.String, io.goobi.viewer.model.security.user.User)
-     * @should remove all comments matching given PI and return deleted count
-     * @should remove only comments owned by given user and leave others intact
-     * @should remove only comments matching both PI and user when both are given
-     * @should not delete anything if both pi and creator are null
-     */
-    @Override
-    public int deleteComments(String pi, User owner) throws DAOException {
-        if (StringUtils.isEmpty(pi) && owner == null) {
-            return 0;
-        }
-
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-
-            // Fetch relevant IDs
-            StringBuilder sbQuery = new StringBuilder();
-            sbQuery.append("DELETE FROM Comment o WHERE ");
-            if (StringUtils.isNotEmpty(pi)) {
-                sbQuery.append("o.targetPI = :pi");
-            }
-            if (owner != null) {
-                if (StringUtils.isNotEmpty(pi)) {
-                    sbQuery.append(QUERY_ELEMENT_AND);
-                }
-                sbQuery.append("o.creatorId = :creatorId");
-            }
-
-            Query q = em.createQuery(sbQuery.toString());
-            if (StringUtils.isNotEmpty(pi)) {
-                q.setParameter("pi", pi);
-            }
-            if (owner != null) {
-                q.setParameter("creatorId", owner.getId());
-            }
-            startTransaction(em);
-            int rows = q.executeUpdate();
-            commitTransaction(em);
-            return rows;
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>
-     * Gets all page numbers (order) within a work with the given pi which contain comments
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Integer> getPagesWithComments(String pi) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder(80);
-            sbQuery.append("SELECT o.targetPageOrder FROM Comment o WHERE o.targetPI = :pi");
-            Query q = em.createQuery(sbQuery.toString());
-            q.setParameter("pi", pi);
-            q.setFlushMode(FlushModeType.COMMIT);
-            q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-            List<Integer> results = q.getResultList();
-            return results.stream().distinct().sorted().collect(Collectors.toList());
         } finally {
             close(em);
         }
@@ -4123,7 +3814,7 @@ public class JPADAO implements IDAO {
     /**
      * @param user the user whose campaign statistics entries are deleted
      * @return the total number of database rows deleted across all statistic tables
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @see io.goobi.viewer.dao.IDAO#deleteCampaignStatisticsForUser(io.goobi.viewer.model.security.user.User)
      * @should remove user from all annotator and reviewer lists across campaign statistics
      */
@@ -4287,57 +3978,6 @@ public class JPADAO implements IDAO {
         return getRowCount("IpRange", null, filters);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @should return correct count
-     * @should return count matching filter when filtering by targetPageOrder
-     * @should return different counts when filtering by different owner users
-     * @should return count restricted to given target PI set
-     */
-    @Override
-    public long getCommentCount(Map<String, String> filters, User owner, Set<String> targetPIs) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder("SELECT count(a) FROM Comment a");
-            Map<String, String> params = new HashMap<>();
-            String filterQuery = createFilterQuery(null, filters, params);
-            boolean where = StringUtils.isNotEmpty(filterQuery);
-            sbQuery.append(filterQuery);
-            if (owner != null) {
-                if (where) {
-                    sbQuery.append(QUERY_ELEMENT_AND);
-                } else {
-                    sbQuery.append(QUERY_ELEMENT_WHERE);
-                    where = true;
-                }
-                sbQuery.append("a.creatorId = :owner");
-            }
-            if (targetPIs != null && !targetPIs.isEmpty()) {
-                if (where) {
-                    sbQuery.append(QUERY_ELEMENT_AND);
-                } else {
-                    sbQuery.append(QUERY_ELEMENT_WHERE);
-                    where = true;
-                }
-                sbQuery.append("a.targetPI in :targetPIs");
-            }
-            Query q = em.createQuery(sbQuery.toString());
-            params.entrySet().forEach(entry -> q.setParameter(entry.getKey(), entry.getValue()));
-            if (owner != null) {
-                q.setParameter("owner", owner.getId());
-            }
-            if (targetPIs != null && !targetPIs.isEmpty()) {
-                q.setParameter("targetPIs", targetPIs);
-            }
-
-            return (long) q.getSingleResult();
-        } finally {
-            close(em);
-        }
-    }
-
     /** {@inheritDoc} */
     @Override
     public long getCMSPageCount(Map<String, String> filters, List<Long> allowedTemplates, List<String> allowedSubthemes,
@@ -4412,7 +4052,7 @@ public class JPADAO implements IDAO {
      * @param filter Filter query string
      * @param params map of named query parameters and their values
      * @return Number of rows matching given filters
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private long getFilteredRowCount(String className, String filter, Map<String, Object> params) throws DAOException {
         preQuery();
@@ -4435,7 +4075,7 @@ public class JPADAO implements IDAO {
      * @param staticFilterQuery Optional filter query in case the fuzzy filters aren't sufficient
      * @param filters filter map of field names to filter values
      * @return Number of rows matching given filters
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private long getRowCount(String className, String staticFilterQuery, Map<String, String> filters) throws DAOException {
         preQuery();
@@ -5206,7 +4846,7 @@ public class JPADAO implements IDAO {
      * <p>
      * Check if the database contains a table of the given name. Used by backward-compatibility routines
      *
-     * @throws SQLException
+     * @throws SQLException if a database error occurs
      */
     @Override
     public boolean tableExists(String tableName) throws DAOException, SQLException {
@@ -5280,505 +4920,6 @@ public class JPADAO implements IDAO {
             } finally {
                 commitTransaction(em);
             }
-        } catch (PersistenceException e) {
-            handleException(em);
-            return false;
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public CrowdsourcingAnnotation getAnnotation(Long id) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            Query q = em.createQuery("SELECT a FROM CrowdsourcingAnnotation a WHERE a.id = :id");
-            q.setParameter("id", id);
-            return (CrowdsourcingAnnotation) getSingleResult(q).orElse(null);
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @should return correct rows
-     */
-    @SuppressWarnings({ "unchecked", "unused" })
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForCampaign(Campaign campaign) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder("SELECT a FROM CrowdsourcingAnnotation a");
-            if (!campaign.getQuestions().isEmpty()) {
-                sbQuery.append(" WHERE (");
-                int count = 1;
-                for (Question question : campaign.getQuestions()) {
-                    if (count > 1) {
-                        sbQuery.append(" OR ");
-                    }
-                    sbQuery.append("a.generatorId = :questionId_").append(count);
-                    count++;
-                }
-                sbQuery.append(")");
-            }
-            Query q = em.createQuery(sbQuery.toString());
-            int count = 1;
-            for (Question question : campaign.getQuestions()) {
-                q.setParameter("questionId_" + count, question.getId());
-                count++;
-            }
-            // q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>
-     * Get all annotations associated with the work of the given pi
-     *
-     * @should return correct rows
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForWork(String pi) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            String query = "SELECT a FROM CrowdsourcingAnnotation a WHERE a.targetPI = :pi";
-            Query q = em.createQuery(query);
-            q.setParameter("pi", pi);
-
-            // q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * 
-     * @should return annotations in ascending and descending id order based on sort flag
-     * @should throw IllegalArgumentException if sortField unknown
-     */
-    @Override
-    public List<CrowdsourcingAnnotation> getAllAnnotations(String sortField, boolean descending) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaBuilder cb = em.getCriteriaBuilder();
-            CriteriaQuery<CrowdsourcingAnnotation> cq = cb.createQuery(CrowdsourcingAnnotation.class);
-            Root<CrowdsourcingAnnotation> root = cq.from(CrowdsourcingAnnotation.class);
-            cq.select(root);
-            if (StringUtils.isNotEmpty(sortField)) {
-                if (!CrowdsourcingAnnotation.VALID_COLUMNS_FOR_ORDER_BY.contains(sortField)) {
-                    throw new IllegalArgumentException("Sorting field not allowed: " + sortField);
-                }
-                if (descending) {
-                    cq.orderBy(cb.desc(root.get(sortField)));
-                } else {
-                    cq.orderBy(cb.asc(root.get(sortField)));
-                }
-            }
-
-            return em.createQuery(cq).getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public long getTotalAnnotationCount() throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            String query = "SELECT COUNT(a) FROM CrowdsourcingAnnotation a";
-            Query q = em.createQuery(query);
-
-            Object o = q.getResultList().get(0);
-            // MySQL
-            if (o instanceof BigInteger) {
-                return ((BigInteger) q.getResultList().get(0)).longValue();
-            }
-            // H2
-            return (long) q.getResultList().get(0);
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<CrowdsourcingAnnotation> getAllAnnotationsByMotivation(String motivation) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            String query = "SELECT a FROM CrowdsourcingAnnotation a WHERE a.motivation = :motivation";
-            Query q = em.createQuery(query);
-            q.setParameter("motivation", motivation);
-
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public long getAnnotationCountForWork(String pi) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            String query = "SELECT COUNT(a) FROM CrowdsourcingAnnotation a WHERE a.targetPI = :pi";
-            Query q = em.createQuery(query);
-            q.setParameter("pi", pi);
-
-            Object o = q.getResultList().get(0);
-            // MySQL
-            if (o instanceof BigInteger) {
-                return ((BigInteger) q.getResultList().get(0)).longValue();
-            }
-            // H2
-            return (long) q.getResultList().get(0);
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForTarget(String pi, Integer page) throws DAOException {
-        return getAnnotationsForTarget(pi, page, null);
-    }
-
-    /** {@inheritDoc} */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForTarget(String pi, Integer page, String motivation) throws DAOException {
-
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder query = new StringBuilder("SELECT a FROM CrowdsourcingAnnotation a WHERE a.targetPI = :pi");
-            if (page != null) {
-                query.append(" AND a.targetPageOrder = :page");
-            } else {
-                query.append(" AND a.targetPageOrder IS NULL");
-            }
-            if (StringUtils.isNotBlank(motivation)) {
-                query.append(" AND a.motivation =  + :motivation");
-            }
-            Query q = em.createQuery(query.toString());
-            q.setParameter("pi", pi);
-            if (page != null) {
-                q.setParameter("page", page);
-            }
-            if (StringUtils.isNotBlank(motivation)) {
-                q.setParameter("motivation", motivation);
-            }
-
-            // q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public long getAnnotationCountForTarget(String pi, Integer page) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder query = new StringBuilder("SELECT COUNT(a) FROM CrowdsourcingAnnotation a WHERE a.targetPI = :pi");
-            if (page != null) {
-                query.append(" AND a.targetPageOrder = :page");
-            } else {
-                query.append(" AND a.targetPageOrder IS NULL");
-            }
-            Query q = em.createQuery(query.toString());
-            q.setParameter("pi", pi);
-            if (page != null) {
-                q.setParameter("page", page);
-            }
-
-            Object o = q.getResultList().get(0);
-            // MySQL
-            if (o instanceof BigInteger) {
-                return ((BigInteger) q.getResultList().get(0)).longValue();
-            }
-            // H2
-            return (long) q.getResultList().get(0);
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @should return correct rows
-     */
-    @SuppressWarnings({ "unchecked", "unused" })
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForCampaignAndWork(Campaign campaign, String pi) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder("SELECT a FROM CrowdsourcingAnnotation a WHERE a.targetPI = :pi");
-            if (!campaign.getQuestions().isEmpty()) {
-                sbQuery.append(QUERY_ELEMENT_AND).append("(");
-                int count = 1;
-                for (Question question : campaign.getQuestions()) {
-                    if (count > 1) {
-                        sbQuery.append(" OR ");
-                    }
-                    sbQuery.append("a.generatorId = :questionId_").append(count);
-                    count++;
-                }
-                sbQuery.append(")");
-            }
-            Query q = em.createQuery(sbQuery.toString());
-            if (!campaign.getQuestions().isEmpty()) {
-                int count = 1;
-                for (Question question : campaign.getQuestions()) {
-                    q.setParameter("questionId_" + count, question.getId());
-                    count++;
-                }
-
-            }
-            q.setParameter("pi", pi);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @should return correct rows
-     */
-    @SuppressWarnings({ "unchecked", "unused" })
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForCampaignAndTarget(Campaign campaign, String pi, Integer page) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder("SELECT a FROM CrowdsourcingAnnotation a WHERE a.targetPI = :pi");
-            if (page != null) {
-                sbQuery.append(" AND a.targetPageOrder = :page");
-            } else {
-                sbQuery.append(" AND a.targetPageOrder IS NULL");
-            }
-            if (!campaign.getQuestions().isEmpty()) {
-                sbQuery.append(" AND (");
-                int count = 1;
-                for (Question question : campaign.getQuestions()) {
-                    if (count > 1) {
-                        sbQuery.append(" OR ");
-                    }
-                    sbQuery.append(" a.generatorId = :questionId_").append(count);
-                    count++;
-                }
-                sbQuery.append(" )");
-            }
-            Query q = em.createQuery(sbQuery.toString());
-            int count = 1;
-            for (Question question : campaign.getQuestions()) {
-                q.setParameter("questionId_" + count, question.getId());
-                count++;
-            }
-            q.setParameter("pi", pi);
-            if (page != null) {
-                q.setParameter("page", page);
-            }
-
-            // q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-            return q.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     * 
-     * @should return correct rows
-     * @should throw IllegalArgumentException if sortField unknown
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotationsForUserId(Long userId, Integer maxResults, String sortField, boolean descending)
-            throws DAOException {
-        if (userId == null) {
-            return Collections.emptyList();
-        }
-
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaBuilder cb = em.getCriteriaBuilder();
-            CriteriaQuery<CrowdsourcingAnnotation> cq = cb.createQuery(CrowdsourcingAnnotation.class);
-            Root<CrowdsourcingAnnotation> root = cq.from(CrowdsourcingAnnotation.class);
-            cq.select(root).where(cb.or(cb.equal(root.get("creatorId"), userId), cb.equal(root.get("reviewerId"), userId)));
-            if (StringUtils.isNotEmpty(sortField)) {
-                if (!CrowdsourcingAnnotation.VALID_COLUMNS_FOR_ORDER_BY.contains(sortField)) {
-                    throw new IllegalArgumentException("Sorting field not allowed: " + sortField);
-                }
-                if (descending) {
-                    cq.orderBy(cb.desc(root.get(sortField)));
-                } else {
-                    cq.orderBy(cb.asc(root.get(sortField)));
-                }
-            }
-
-            Query query = em.createQuery(cq);
-            if (maxResults != null) {
-                query.setMaxResults(maxResults);
-            }
-            return query.getResultList();
-        } finally {
-            close(em);
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @should return correct rows
-     * @should return only annotations whose campaign name matches the filter value
-     */
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotations(int first, int pageSize, String sortField, boolean descending,
-            Map<String, String> filters) throws DAOException {
-        Map<String, Object> params = new HashMap<>();
-        String filterString = createAnnotationsFilterQuery(null, filters, params);
-        return getAnnotations(first, pageSize, sortField, descending, filterString, params);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<CrowdsourcingAnnotation> getAnnotations(int first, int pageSize, String sortField, boolean descending,
-            String filterString, final Map<String, Object> params) throws DAOException {
-        final Map<String, Object> useParams = params == null ? new HashMap<>() : params;
-        synchronized (crowdsourcingRequestLock) {
-            preQuery();
-            EntityManager em = getEntityManager();
-            try {
-                StringBuilder sbQuery = new StringBuilder("SELECT DISTINCT a FROM CrowdsourcingAnnotation a");
-                StringBuilder order = new StringBuilder();
-                if (StringUtils.isNotEmpty(sortField)) {
-                    if (!CrowdsourcingAnnotation.VALID_COLUMNS_FOR_ORDER_BY.contains(sortField)) {
-                        throw new IllegalArgumentException("Sorting field not allowed: " + sortField);
-                    }
-                    order.append(" ORDER BY a.").append(sortField);
-                    if (descending) {
-                        order.append(QUERY_ELEMENT_DESC);
-                    }
-                }
-                sbQuery.append(filterString).append(order);
-
-                logger.trace(sbQuery);
-                Query q = em.createQuery(sbQuery.toString());
-                useParams.entrySet().forEach(entry -> q.setParameter(entry.getKey(), entry.getValue()));
-                //            q.setParameter("lang", BeanUtils.getLocale().getLanguage());
-                q.setFirstResult(first);
-                q.setMaxResults(pageSize);
-                q.setFlushMode(FlushModeType.COMMIT);
-                // q.setHint(PARAM_STOREMODE, PARAM_STOREMODE_VALUE_REFRESH);
-                return q.getResultList();
-            } catch (PersistenceException e) {
-                logger.error("Exception \"{}\" when trying to get CS annotations. Returning empty list.", e.toString());
-                return Collections.emptyList();
-            } finally {
-                close(em);
-            }
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public long getAnnotationCount(Map<String, String> filters) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            StringBuilder sbQuery = new StringBuilder("SELECT count(a) FROM CrowdsourcingAnnotation a");
-            Map<String, Object> params = new HashMap<>();
-            Query q = em.createQuery(sbQuery.append(createAnnotationsFilterQuery(null, filters, params)).toString());
-            params.entrySet().forEach(entry -> q.setParameter(entry.getKey(), entry.getValue()));
-
-            return (long) q.getSingleResult();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public CrowdsourcingAnnotation addAnnotation(CrowdsourcingAnnotation annotation) throws DAOException {
-        if (getAnnotation(annotation.getId()) != null) {
-            return null;
-        }
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            em.persist(annotation);
-            commitTransaction(em);
-        } catch (PersistenceException e) {
-            handleException(em);
-            return null;
-        } finally {
-            close(em);
-        }
-        return annotation;
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public CrowdsourcingAnnotation updateAnnotation(CrowdsourcingAnnotation annotation) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            CrowdsourcingAnnotation mergedAnnotation = em.merge(annotation);
-            commitTransaction(em);
-            return mergedAnnotation;
-        } catch (IllegalArgumentException e) {
-            return null;
-        } catch (PersistenceException e) {
-            handleException(em);
-            return null;
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public boolean deleteAnnotation(CrowdsourcingAnnotation annotation) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            startTransaction(em);
-            CrowdsourcingAnnotation o = em.getReference(CrowdsourcingAnnotation.class, annotation.getId());
-            em.remove(o);
-            commitTransaction(em);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
         } catch (PersistenceException e) {
             handleException(em);
             return false;
@@ -6610,22 +5751,6 @@ public class JPADAO implements IDAO {
     }
 
     /** {@inheritDoc} */
-    @Override
-    public Long getNumRecordsWithComments(User user) throws DAOException {
-        preQuery();
-        EntityManager em = getEntityManager();
-        try {
-            Query query =
-                    em.createNativeQuery(
-                            "SELECT COUNT(DISTINCT target_pi) FROM annotations_comments WHERE annotations_comments.creator_id = ?1")
-                            .setParameter(1, user.getId());
-            return (Long) query.getSingleResult();
-        } finally {
-            close(em);
-        }
-    }
-
-    /** {@inheritDoc} */
     @SuppressWarnings("rawtypes")
     @Override
     public List getNativeQueryResults(String query) throws DAOException {
@@ -6805,118 +5930,6 @@ public class JPADAO implements IDAO {
             StringBuilder filterQuery = new StringBuilder(QUERY_ELEMENT_WHERE).append(sbOwner.length() > 0 ? sbOwner.toString() : "");
             if (sbOwner.length() > 0 && sbOtherStatements.length() > 0) {
                 filterQuery.append(QUERY_ELEMENT_AND);
-            }
-            if (sbOtherStatements.length() > 0) {
-                filterQuery.append("(").append(sbOtherStatements.toString()).append(")");
-            }
-            q.append(filterQuery.toString());
-        }
-
-        return q.toString();
-
-    }
-
-    /**
-     *
-     * @param staticFilterQuery optional static where clause prepended to generated query
-     * @param filters filter map of field names to filter values
-     * @param params map populated with named query parameters during query construction
-     * @return Generated query
-     * @should create query correctly
-     */
-    static String createAnnotationsFilterQuery(String staticFilterQuery, Map<String, String> filters, Map<String, Object> params) {
-        StringBuilder q = new StringBuilder();
-        if (StringUtils.isNotEmpty(staticFilterQuery)) {
-            q.append(" ").append(staticFilterQuery);
-        }
-        if (filters == null || filters.isEmpty()) {
-            return q.toString();
-        }
-
-        AlphabetIterator abc = new AlphabetIterator();
-        String mainTableKey = abc.next(); // = a
-        //placeholder keys (a,b,c,...) for all tables to query
-        List<String> whereStatements = new ArrayList<>();
-        for (Entry<String, String> entry : filters.entrySet()) {
-            String key = entry.getKey();
-            String filterValue = entry.getValue();
-            if (StringUtils.isBlank(filterValue)) {
-                continue;
-            }
-            String keyValueParam = key.replaceAll("[" + MULTIKEY_SEPARATOR + KEY_FIELD_SEPARATOR + "]", "");
-            if (!"NULL".equals(filterValue)) {
-                if ("creatorId_reviewerId".equals(key) || "campaignId".equals(key) || "generatorId".equals(key) || "creatorId".equals(key)
-                        || "reviewerId".equals(key)) {
-                    params.put(keyValueParam, Long.valueOf(filterValue));
-                } else {
-                    params.put(keyValueParam, "%" + filterValue.toUpperCase() + "%");
-                }
-            }
-
-            //subkeys = all keys this filter applies to, each of the form [field] or [table]-[field]
-            String[] subKeys = key.split(MULTIKEY_SEPARATOR);
-            for (final String subKey : subKeys) {
-                if (StringUtils.isBlank(subKey)) {
-                    continue;
-                }
-                String sk = mainTableKey + "." + subKey;
-                String where = null;
-                switch (sk) {
-                    case "a.creatorId":
-                    case "a.reviewerId":
-                    case "a.motivation":
-                        if ("NULL".equalsIgnoreCase(filterValue)) {
-                            where = sk + " IS NULL";
-                        } else {
-                            where = sk + "=:" + keyValueParam;
-                        }
-                        break;
-                    case "a.generatorId":
-                        where = mainTableKey + ".generatorId IN (SELECT q.id FROM Question q WHERE q.owner IN "
-                                + "(SELECT c FROM Campaign c WHERE c.id=:" + keyValueParam + "))";
-                        break;
-                    case "a.campaign":
-                        where = mainTableKey + ".generatorId IN (SELECT q.id FROM Question q WHERE q.owner IN "
-                                + "(SELECT t.owner FROM CampaignTranslation t WHERE t.tag='title' AND UPPER(t.translationValue) LIKE :"
-                                + keyValueParam + "))";
-                        break;
-                    default:
-                        where = "UPPER(" + sk + ") LIKE :" + keyValueParam;
-                        break;
-                }
-
-                whereStatements.add(where);
-            }
-        }
-        if (!whereStatements.isEmpty()) {
-            StringBuilder sbCreatorReviewer = new StringBuilder();
-            StringBuilder sbGenerator = new StringBuilder();
-            StringBuilder sbOtherStatements = new StringBuilder();
-            for (String whereStatement : whereStatements) {
-                if (whereStatement.startsWith("a.creatorId")) {
-                    sbCreatorReviewer.append(whereStatement);
-                } else if (whereStatement.startsWith("a.reviewerId")) {
-                    sbCreatorReviewer.append(" OR ").append(whereStatement);
-                } else if (whereStatement.startsWith("a.generatorId")) {
-                    sbGenerator.append(whereStatement);
-                } else {
-                    if (sbOtherStatements.length() != 0) {
-                        sbOtherStatements.append(" OR ");
-                    }
-                    sbOtherStatements.append(whereStatement);
-                }
-            }
-            StringBuilder filterQuery =
-                    new StringBuilder(QUERY_ELEMENT_WHERE).append(sbCreatorReviewer.length() > 0 ? "(" + sbCreatorReviewer.toString() + ")" : "");
-
-            if (sbCreatorReviewer.length() > 0 && (sbGenerator.length() > 0 || sbOtherStatements.length() > 0)) {
-                filterQuery.append(QUERY_ELEMENT_AND);
-            }
-            if (sbGenerator.length() > 0) {
-                filterQuery.append("(").append(sbGenerator.toString()).append(")");
-                if (sbOtherStatements.length() > 0) {
-                    filterQuery.append(QUERY_ELEMENT_AND);
-                }
             }
             if (sbOtherStatements.length() > 0) {
                 filterQuery.append("(").append(sbOtherStatements.toString()).append(")");
@@ -7451,7 +6464,7 @@ public class JPADAO implements IDAO {
      * @param date Messages last updated before this date are deleted
      * @param batchSize Maximum number of messages to delete
      * @return Number of deleted messages
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private int deleteViewerMessagesBeforeBatch(LocalDateTime date, int batchSize) throws DAOException {
         // Synchronized together with add/update/deleteViewerMessage to prevent concurrent DELETE+INSERT deadlocks on mq_message_properties

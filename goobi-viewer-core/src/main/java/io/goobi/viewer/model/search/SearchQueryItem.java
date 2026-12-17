@@ -190,9 +190,9 @@ public class SearchQueryItem implements Serializable {
      * @param language locale language code for label translation
      * @param additionalValues 0-n additional, manually added values
      * @return List&lt;CheckboxSelectable&lt;String&gt;&gt;
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public List<CheckboxSelectable<String>> getCheckboxSelectables(String language, String... additionalValues)
             throws DAOException, PresentationException, IndexUnreachableException {
@@ -569,7 +569,7 @@ public class SearchQueryItem implements Serializable {
                 try {
                     // Fields containing less values than the threshold for this field should be displayed as a drop-down
                     String facetField = SearchHelper.facetifyField(field); // use FACET_ to exclude reversed values from the count
-                    String suffix = SearchHelper.getAllSuffixes();
+                    String suffix = SearchHelper.getScopeSuffixes(false, true, true);
 
                     // Via unique()
                     Map<String, String> params = Collections.singletonMap("json.facet", "{uniqueCount : \"unique(" + facetField + ")\"}");
@@ -624,7 +624,9 @@ public class SearchQueryItem implements Serializable {
             if (SearchHelper.SEARCH_FILTER_ALL.getField().equals(this.field)) {
                 // Search everywhere
                 if (aggregateHits) {
-                    // When doing an aggregated search, make sure to include both SUPER and regular fields (because sub-elements don't have the SUPER)
+                    // When doing an aggregated search, make sure to include both SUPER and regular fields (pages and most sub-elements
+                    // don't have the SUPER fields; sub-elements only get SUPERFULLTEXT if init.aggregateFulltextToDocstructs is enabled
+                    // in the indexer)
                     fields.add(SolrConstants.SUPERDEFAULT);
                     fields.add(SolrConstants.SUPERFULLTEXT);
                     fields.add(SolrConstants.SUPERUGCTERMS);
@@ -634,6 +636,7 @@ public class SearchQueryItem implements Serializable {
                 fields.add(SolrConstants.FULLTEXT);
                 fields.add(SolrConstants.NORMDATATERMS);
                 fields.add(SolrConstants.UGCTERMS);
+                fields.add(SolrConstants.ANNOTATION_TEXT);
                 fields.add(SolrConstants.SEARCHTERMS_ARCHIVE);
                 fields.add(SolrConstants.CMS_TEXT_ALL);
             } else if (SolrConstants.SUPERDEFAULT.equals(field) || SolrConstants.DEFAULT.equals(field)) {
@@ -836,6 +839,7 @@ public class SearchQueryItem implements Serializable {
                                 case SolrConstants.NORMDATATERMS:
                                 case SolrConstants.SUPERUGCTERMS:
                                 case SolrConstants.UGCTERMS:
+                                case SolrConstants.ANNOTATION_TEXT:
                                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                                 case SolrConstants.CMS_TEXT_ALL:
                                     val = val.toLowerCase();

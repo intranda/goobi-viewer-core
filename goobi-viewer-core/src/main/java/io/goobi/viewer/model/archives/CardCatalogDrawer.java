@@ -103,8 +103,8 @@ public class CardCatalogDrawer {
      * @param chunkSize number of cards per register range
      * @param loader computes the ranges on a cache miss
      * @return register ranges for the given chunk size
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load ranges only once for the same chunk size
      * @should reload ranges for a different chunk size
      */

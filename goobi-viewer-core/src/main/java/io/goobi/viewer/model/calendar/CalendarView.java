@@ -158,6 +158,8 @@ public class CalendarView implements Serializable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should only return volume years that have YEARMONTHDAY field
+     * @should list only years of issues the request may list
+     * @should list years of licensed issues for licensed user
      */
     public List<String> getVolumeYears() throws PresentationException, IndexUnreachableException {
         if (volumeYears == null) {

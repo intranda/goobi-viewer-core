@@ -45,7 +45,7 @@ final class JavaSourceScan {
     static final Path MAIN_SOURCES = Path.of("src/main/java");
 
     private static final Pattern METHOD_DECLARATION =
-            Pattern.compile("[\\w\\]>?]\\s+(\\w+)\\s*\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)\\s*(?:throws\\s+[\\w.,\\s]+)?\\{");
+            Pattern.compile("[\\w\\]>?]\\s+(\\w+)\\s*\\((?:[^()]++|\\((?:[^()]++|\\([^()]*+\\))*+\\))*+\\)\\s*(?:throws\\s+[\\w.,\\s]+)?\\{");
     private static final Set<String> NOT_METHOD_NAMES = Set.of("if", "for", "while", "switch", "catch", "synchronized", "try", "return", "new");
     private static final Pattern NEW_BEFORE = Pattern.compile("\\bnew\\s+$");
 

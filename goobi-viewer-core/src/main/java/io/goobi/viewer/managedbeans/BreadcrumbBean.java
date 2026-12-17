@@ -168,13 +168,13 @@ public class BreadcrumbBean implements Serializable {
      * Updates breadcrumbs from the given CMS page (and any breadcrumb predecessor pages).
      *
      * @param cmsPage The CMS page from which to create a breadcrumb
-     * @throws RecordNotFoundException
-     * @throws RecordDeletedException
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws RecordLimitExceededException
-     * @throws NumberFormatException
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws RecordDeletedException if the record has been deleted
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws RecordLimitExceededException if the configured record limit is exceeded
+     * @throws NumberFormatException if a value is not a valid number
      */
     public void updateBreadcrumbs(CMSPage cmsPage)
             throws RecordNotFoundException, RecordDeletedException, DAOException, IndexUnreachableException, ViewerConfigurationException,
@@ -405,9 +405,10 @@ public class BreadcrumbBean implements Serializable {
      * @param viewManager ViewManager for the current record
      * @param name display name for the breadcrumb entry
      * @param url URL to associate with the breadcrumb entry
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @should skip anchor if parent may not be listed
      */
     public void addRecordBreadcrumbs(ViewManager viewManager, IMetadataValue name, URL url)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -428,19 +429,23 @@ public class BreadcrumbBean implements Serializable {
             logger.trace("anchor breadcrumb");
             // Anchor breadcrumb
             StructElement anchorDocument = viewManager.getTopStructElement().getParent();
-            anchorName = anchorDocument.getMultiLanguageDisplayLabel();
-            for (String language : anchorName.getLanguages()) {
-                String translation = anchorName.getValue(language).orElse("");
-                if (translation != null && translation.length() > DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()) {
-                    translation = new StringBuilder(translation.substring(0, DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()))
-                            .append("...")
-                            .toString();
-                    anchorName.setValue(translation, language);
+            // The anchor is missing if the request may not list it
+            if (anchorDocument != null) {
+                anchorName = anchorDocument.getMultiLanguageDisplayLabel();
+                for (String language : anchorName.getLanguages()) {
+                    String translation = anchorName.getValue(language).orElse("");
+                    if (translation != null && translation.length() > DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()) {
+                        translation = new StringBuilder(
+                                translation.substring(0, DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()))
+                                .append("...")
+                                .toString();
+                        anchorName.setValue(translation, language);
+                    }
                 }
+                PageType pageType = PageType.determinePageType(anchorDocument.getDocStructType(), null, true, false, false);
+                String anchorUrl = '/' + DataManager.getInstance().getUrlBuilder().buildPageUrl(anchorDocument.getPi(), 1, null, pageType, true);
+                updateBreadcrumbs(new LabeledLink(anchorName, BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + anchorUrl, weight++));
             }
-            PageType pageType = PageType.determinePageType(anchorDocument.getDocStructType(), null, true, false, false);
-            String anchorUrl = '/' + DataManager.getInstance().getUrlBuilder().buildPageUrl(anchorDocument.getPi(), 1, null, pageType, true);
-            updateBreadcrumbs(new LabeledLink(anchorName, BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + anchorUrl, weight++));
         }
         // If volume name is the same as anchor name, add the volume number, otherwise the volume breadcrumb will be rejected as a duplicate
         Optional<String> nameValue = name.getValue();

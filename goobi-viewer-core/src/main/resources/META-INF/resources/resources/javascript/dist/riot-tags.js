@@ -559,7 +559,7 @@ this.mayEmptyList = function(list) {
 
 this.remove = function(event) {
         let bookmark = event.item.bookmark;
-        this.opts.bookmarks.removeFromBookmarkList(0, bookmark.pi, undefined, undefined, false)
+        this.opts.bookmarks.removeFromBookmarkList(0, bookmark.pi, bookmark.order, bookmark.logId)
 	    .then( () => this.updateLists())
 }.bind(this)
 
@@ -834,20 +834,48 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 			this.refs.draw.style.height = height + "px";
 			this.refs.draw.style.position = "absolute";
 			this.refs.draw.style.top = 0;
+
+			this.refs.draw.style.touchAction = "pan-y";
 			this.refs.container.style.position = "relative";
 
 			let startPoint = undefined;
  			let initialYear = undefined;
 			let drawing = false;
+			let pointerId = undefined;
+			let rangeBefore = undefined;
 
-			this.refs.draw.addEventListener("mousedown", e => {
+			this.refs.draw.addEventListener("pointerdown", e => {
+				if(!e.isPrimary || e.button !== 0 || drawing) {
+					return;
+				}
 				if(!this.refs["button_search"].disabled) {
+
+					e.preventDefault();
+					try {
+						this.refs.draw.setPointerCapture(e.pointerId);
+					} catch(error) {
+
+					}
+					pointerId = e.pointerId;
+					rangeBefore = [this.startYear, this.endYear];
 					initialYear = this.calculateYearFromEvent(e);
 					this.startYear = initialYear;
 					this.endYear = initialYear;
 					startPoint = this.getPointFromEvent(e, this.refs.draw);
 					drawing = true;
 					this.refs.draw.getContext("2d").clearRect(0, 0, this.refs.draw.width, this.refs.draw.height);
+					this.update();
+				}
+			})
+
+			this.refs.draw.addEventListener("pointercancel", e => {
+				if(drawing && e.pointerId === pointerId) {
+					drawing = false;
+					[this.startYear, this.endYear] = rangeBefore;
+					this.refs.draw.getContext("2d").clearRect(0, 0, this.refs.draw.width, this.refs.draw.height);
+					if(this.startYear > this.yearList[0] || this.endYear < this.yearList[this.yearList.length-1]) {
+						this.drawInitialRange();
+					}
 					this.update();
 				}
 			})
@@ -864,8 +892,11 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 				});
 				this.refs.chart.dispatchEvent(event);
 			});
-			this.refs.draw.addEventListener("mousemove", e => {
+			this.refs.draw.addEventListener("pointermove", e => {
 				if(drawing) {
+					if(e.pointerId !== pointerId) {
+						return;
+					}
 					let year = this.calculateYearFromEvent(e);
 					if(!isNaN(year)) {
 						if(year < initialYear) {
@@ -891,8 +922,8 @@ riot.tag2('chronologygraph', '<div class="widget-chronology-slider__item chronol
 					this.refs.chart.dispatchEvent(event);
 				}
 			})
-			this.refs.draw.addEventListener("mouseup", e => {
-				if(drawing) {
+			this.refs.draw.addEventListener("pointerup", e => {
+				if(drawing && e.pointerId === pointerId) {
 					drawing = false;
 					if(this.startYear && this.endYear) {
 						this.setRange();
@@ -1022,6 +1053,9 @@ this.initSlider = function() {
 			min: 0,
 			max: this.yearList.length - 1,
 			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
+
+			handleLabels: [ this.msg.enterYearStart, this.msg.enterYearEnd ],
+			ariaValue: ( value ) => this.yearList[ this.rtl ? this.yearList.length - 1 - value : value ],
 			slide: ( event, ui ) => {
 				let range = this.convertRange( ui.values );
 				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );
@@ -2365,7 +2399,7 @@ riot.tag2('imagepaginator', '<virtual if="{opts.enablePageNavigation}"><li if="{
 
 });
 
-riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__language-tabs"><ul class="nav nav-tabs"><li each="{language, index in this.opts.languages}" class="admin__language-tab {language == this.currentLanguage ? \'active\' : \'\'}"><a onclick="{this.setCurrentLanguage}">{language}</a></li></ul></div><div class="cms__geomap__featureset_panel "><div class="active"><div class="input_form"><div each="{metadata, index in this.metadataList}" class="input_form__option_group"><div class="input_form__option_label"><label for="input-{metadata.property}">{metadata.label}:</label></div><div class="input_form__option_marker {metadata.required ? \'in\' : \'\'}"><label>*</label></div><div class="input_form__option_control"><input tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type != \'longtext\'}" type="{metadata.type}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"><textarea tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type == \'longtext\'}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"></textarea></div><div><button type="button" class="btn btn--clean" data-toggle="helptext" for="help_{metadata.property}"><svg class="admin-cms-media__upload-icon" viewbox="0 0 24 24" width="200" height="200" aria-hidden="true"><use riot-href="{getIconHref(\'help\')}"></use></svg></button></div><div if="{metadata.helptext}" id="help_{metadata.property}" class="input_form__option_control_helptext">{metadata.helptext}</div></div><div class="admin__geomap-edit-delete-wrapper"><a if="{this.opts.deleteListener}" disabled="{this.mayDelete() ? \'\' : \'disabled\'}" class="btn btn--clean -redlink" onclick="{this.notifyDelete}">{this.opts.deleteLabel}</a></div></div></div></div></div>', '', '', function(opts) {
+riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__language-tabs"><ul class="nav nav-tabs"><li each="{language, index in this.opts.languages}" class="admin__language-tab {language == this.currentLanguage ? \'active\' : \'\'}"><a onclick="{this.setCurrentLanguage}">{language}</a></li></ul></div><div class="cms__geomap__featureset_panel "><div class="active"><div class="input_form"><div each="{metadata, index in this.metadataList}" class="input_form__option_group"><div class="input_form__option_label"><label for="input-{metadata.property}">{metadata.label}:</label></div><div class="input_form__option_marker {metadata.required ? \'in\' : \'\'}"><label>*</label></div><div class="input_form__option_control"><input tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type != \'longtext\'}" type="{metadata.type}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"><textarea tabindex="{index+1}" disabled="{this.isEditable(metadata) ? \'\' : \'disabled\'}" ref="input" if="{metadata.type == \'longtext\'}" id="input-{metadata.property}" class="form-control" riot-value="{getValue(metadata)}" oninput="{this.updateMetadata}"></textarea></div><div class="input_form__option_help"><button if="{metadata.helptext}" type="button" class="btn btn--clean" onclick="{toggleHelptext}" aria-controls="help_{metadata.property}" aria-expanded="{metadata.showHelptext ? \'true\' : \'false\'}" aria-label="inline help icon"><span class="icon-wrapper" aria-hidden="true"><svg class="icon-svg" aria-hidden="true" focusable="false"><use riot-href="{getIconHref(\'help\')}"></use></svg></span></button></div><div if="{metadata.helptext}" id="help_{metadata.property}" class="input_form__option_control_helptext {metadata.showHelptext ? \'in\' : \'\'}">{metadata.helptext}</div></div><div class="admin__geomap-edit-delete-wrapper"><a if="{this.opts.deleteListener}" disabled="{this.mayDelete() ? \'\' : \'disabled\'}" class="btn btn--clean -redlink" onclick="{this.notifyDelete}">{this.opts.deleteLabel}</a></div></div></div></div></div>', '', '', function(opts) {
     const ensureTrailingSlash = value => value.endsWith('/') ? value : `${value}/`;
     const viewerConfig = window.viewerConfig || {};
     this.iconBasePath = ensureTrailingSlash(viewerConfig.iconBasePath || viewerConfig.contextPath || '/');
@@ -2426,6 +2460,10 @@ riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__languag
  	    this.update();
  	}.bind(this)
 
+ 	this.toggleHelptext = function(event) {
+ 	    event.item.metadata.showHelptext = !event.item.metadata.showHelptext;
+ 	}.bind(this)
+
  	this.notifyDelete = function() {
  	    this.opts.deleteListener.next();
  	}.bind(this)
@@ -2435,7 +2473,7 @@ riot.tag2('metadataeditor', '<div><h2>Pin content</h2><div class="admin__languag
  	}.bind(this)
 
  	this.mayDelete = function() {
- 	    editable = this.metadataList.find( md => this.isEditable(md));
+ 	    let editable = (this.metadataList || []).find( md => this.isEditable(md));
  	    return editable !== undefined;
  	}.bind(this)
 
@@ -3521,13 +3559,15 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	            min: minYear,
 	            max: maxYear,
 	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
+
+	            handleLabels: [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ],
+	            ariaValue: ( value ) => rtl ? minYear + maxYear - value : value,
 	            slide: function( event, ui ) {
 	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
 	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
 	                this.startYear = parseInt( range[ 0 ] );
 	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
 	                this.endYear = parseInt( range[ 1 ] );
-	                this.setHandleValues( $slider, range, rtl );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();
@@ -3535,30 +3575,10 @@ riot.tag2('timematrix', '<div class="timematrix__subarea"><span class="timematri
 	            }
 	        } );
 
-	        const handleLabels = this.toHandleOrder( [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ], rtl );
-	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'role', 'slider' );
-	            handle.setAttribute( 'aria-label', handleLabels[ index ] );
-	            handle.setAttribute( 'aria-valuemin', minYear );
-	            handle.setAttribute( 'aria-valuemax', maxYear );
-	        } );
-	        this.setHandleValues( $slider, [ startYear, endYear ], rtl );
-
 	        $slider.find( ".ui-slider-handle" ).on( 'mousedown', function() {
 	            $( '.ui-slider-handle' ).removeClass( 'top' );
 	            $( this ).addClass( 'top' );
 	        } );
-	    }.bind(this)
-
-	    this.setHandleValues = function( $slider, values, rtl ) {
-	        const handleValues = this.toHandleOrder( values, rtl );
-	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'aria-valuenow', handleValues[ index ] );
-	        } );
-	    }.bind(this)
-
-	    this.toHandleOrder = function( pair, rtl ) {
-	        return rtl ? [ pair[ 1 ], pair[ 0 ] ] : pair.slice();
 	    }.bind(this)
 
 	    this.translate = function(key) {
@@ -5363,6 +5383,23 @@ this.show = function() {
 }.bind(this)
 
 });
+riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link || undefined}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" ref="image" riot-src="{this.opts.image}" alt=""><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
+		this.on("mount", () => {
+			if(this.refs.description) {
+				   this.refs.description.innerHTML = this.opts.description;
+			}
+			this.setAltText();
+		});
+
+		this.setAltText = function() {
+			this.refs.image.setAttribute('alt', this.opts.alttext || '');
+		}.bind(this)
+});
+
+riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link || undefined}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
+});
+riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link || undefined}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
+});
 
 
 riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}__container slider-{this.sliderInstance}"><div class="swiper-wrapper slider-{this.styleName}__wrapper"><div each="{slide, index in slides}" class="swiper-slide slider-{this.styleName}__slide" ref="slide_{index}"></div></div><div if="{this.showStandardNav}" ref="navigation" class="slider-navigation-wrapper slider-navigation-wrapper-{this.styleName} slider-navigation-wrapper-{this.sliderInstance}"><div ref="navigationLeft" class="swiper-button-prev"></div><div ref="navigationRight" class="swiper-button-next"></div></div><div if="{this.showStandardPaginator}" ref="paginator" class="swiper-pagination swiper-pagination-wrapper slider-paginator-wrapper-{this.styleName} slider-pagination-{this.sliderInstance}"></div><button if="{this.hasAutoplay && this.slides && this.slides.length}" ref="autoplayToggle" type="button" class="slider-autoplay-toggle slider-{this.styleName}__autoplay-toggle" aria-label="{this.opts.autoplaypausemessage || \'Pause\'}" onclick="{toggleAutoplay}"></button></div>', '', '', function(opts) {
@@ -5648,21 +5685,4 @@ riot.tag2('slider', '<div ref="container" class="swiper slider-{this.styleName}_
     	return layout;
     }.bind(this)
 
-});
-riot.tag2('slide_default', '<a class="swiper-link slider-{this.opts.stylename}__link" href="{this.opts.link || undefined}" target="{this.opts.link_target}" rel="noopener"><div class="swiper-heading slider-{this.opts.stylename}__header">{this.opts.label}</div><img class="swiper-image slider-{this.opts.stylename}__image" ref="image" riot-src="{this.opts.image}" alt=""><p class="swiper-description slider-{this.opts.stylename}__description" ref="description"></p></a>', '', '', function(opts) {
-		this.on("mount", () => {
-			if(this.refs.description) {
-				   this.refs.description.innerHTML = this.opts.description;
-			}
-			this.setAltText();
-		});
-
-		this.setAltText = function() {
-			this.refs.image.setAttribute('alt', this.opts.alttext || '');
-		}.bind(this)
-});
-
-riot.tag2('slide_indexslider', '<a class="slider-{this.opts.stylename}__link-wrapper" href="{this.opts.link || undefined}"><div class="swiper-heading slider-mnha__header">{this.opts.label}</div><img class="slider-{this.opts.stylename}__image" loading="lazy" riot-src="{this.opts.image}"><div class="swiper-lazy-preloader"></div></a>', '', '', function(opts) {
-});
-riot.tag2('slide_stories', '<div class="slider-{this.opts.stylename}__image" riot-style="background-image: url({this.opts.image})"></div><a class="slider-{this.opts.stylename}__info-link" href="{this.opts.link || undefined}"><div class="slider-{this.opts.stylename}__info-symbol"><svg width="6" height="13" viewbox="0 0 6 13" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.664 1.21C4.664 2.134 4.092 2.728 3.168 2.728C2.354 2.728 1.936 2.134 1.936 1.474C1.936 0.506 2.706 0 3.454 0C4.136 0 4.664 0.506 4.664 1.21ZM5.258 11.528C4.664 12.1 3.586 12.584 2.42 12.716C1.386 12.496 0.748 11.792 0.748 10.78C0.748 10.362 0.836 9.658 1.1 8.58C1.276 7.81 1.452 6.534 1.452 5.852C1.452 5.588 1.43 5.302 1.408 5.236C1.144 5.17 0.726 5.104 0.198 5.104L0 4.488C0.572 4.07 1.716 3.718 2.398 3.718C3.542 3.718 4.202 4.312 4.202 5.566C4.202 6.248 4.026 7.194 3.828 8.118C3.542 9.328 3.432 10.12 3.432 10.472C3.432 10.802 3.454 11.022 3.542 11.154C3.96 11.066 4.4 10.868 4.928 10.56L5.258 11.528Z" fill="white"></path></svg></div><div class="slider-single-story__info-phrase">{this.opts.label}</div></a>', '', '', function(opts) {
 });

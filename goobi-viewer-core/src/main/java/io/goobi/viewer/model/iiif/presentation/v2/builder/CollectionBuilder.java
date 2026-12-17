@@ -62,6 +62,8 @@ import io.goobi.viewer.model.viewer.collections.BrowseElementInfo;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.model.viewer.collections.HierarchicalBrowseDcElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Builds IIIF Presentation API v2 Collection resources from Solr index data.
@@ -210,11 +212,12 @@ public class CollectionBuilder extends AbstractBuilder {
     /**
      * @param query solr query string to find contained works
      * @return {@link SolrDocumentList}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static SolrDocumentList getContainedWorks(String query) throws PresentationException, IndexUnreachableException {
-        return DataManager.getInstance().getSearchIndex().getDocs(query, Arrays.asList(CONTAINED_WORKS_QUERY_FIELDS));
+        return IndexAccess.filtered().getDocs("+(" + query + ")" + SearchHelper.getScopeSuffixes(false, true, true),
+                Arrays.asList(CONTAINED_WORKS_QUERY_FIELDS));
     }
 
     /**
@@ -340,8 +343,8 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param collectionField the Solr field name identifying the collection
      * @param facetField the Solr field whose values populate the tag list
      * @param label display label for the tag list service
-     * @throws IndexUnreachableException
-     * @throws IllegalRequestException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IllegalRequestException if the request is invalid
      */
     public void addTagListService(Collection2 collection, String collectionField, final String facetField, String label)
             throws IndexUnreachableException, IllegalRequestException {
@@ -377,7 +380,7 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param splittingChar character separating hierarchy levels in collection names
      * @return the CollectionView for the given field, retrieved from session cache or freshly created
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public CollectionView getCollectionView(String collectionField, final String groupingField, final String splittingChar)
             throws IndexUnreachableException, IllegalRequestException {
@@ -395,8 +398,8 @@ public class CollectionBuilder extends AbstractBuilder {
      * @param facetField A SOLR field which values are queried and kept in the collectionView for later use
      * @param splittingChar character used to separate hierarchy levels in collection names
      * @return {@link CollectionView}
-     * @throws IndexUnreachableException
-     * @throws IllegalRequestException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IllegalRequestException if the request is invalid
      */
     public CollectionView createCollectionView(String collectionField, final String facetField, final String splittingChar)
             throws IndexUnreachableException, IllegalRequestException {
@@ -434,7 +437,7 @@ public class CollectionBuilder extends AbstractBuilder {
                 facetField = "MD_" + collectionField;
             }
             try {
-                if (!DataManager.getInstance().getSearchIndex().getAllFieldNames().contains(facetField)) {
+                if (!IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames().contains(facetField)) {
                     facetField = collectionField;
                 }
             } catch (IndexUnreachableException e) {

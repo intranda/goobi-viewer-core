@@ -52,7 +52,7 @@ public class NERTag {
 
         private List<String> labels;
 
-        private Type(String... labels) {
+        Type(String... labels) {
             this.labels = Arrays.asList(labels);
         }
 

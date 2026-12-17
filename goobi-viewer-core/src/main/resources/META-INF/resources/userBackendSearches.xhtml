@@ -7,7 +7,7 @@
     xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
     template="/resources/themes/#{navigationHelper.theme}/template.html"
     xmlns:viewerComponent="http://xmlns.jcp.org/jsf/composite/components"
-    xmlns:widgetComponent="http://xmlns.jcp.org/jsf/composite/components/widgets">
+    xmlns:util="http://goobi.io/util">
     <ui:define name="metadata">
         <f:metadata>
             <f:event
@@ -33,129 +33,137 @@
         <div
             id="mySearches"
             class="my-searches">
-            <!-- NO SEARCHES -->
-            <c:choose>
-                <c:when test="#{userDataBean.getNumSearches(userBean.user) == 0}">
-                    <div
-                        class="alert alert-warning"
-                        role="alert">
-                        #{msg.user_mySearches_noSearchesWarning}
-                    </div>
-                </c:when>
-                <c:otherwise>
-                    <!-- SAVED SEARCHES -->
-                    <h:form
-                        id="mySearchesForm"
-                        prependId="false">
-                        <h:dataTable
-                            id="mySearchesTable"
-                            styleClass="table my-searches__table user-backend-table"
-                            value="#{userDataBean.getSearches(userBean.user, null)}"
-                            var="search">
-                            <!-- NAME -->
-                            <h:column>
-                                <f:facet name="header">
-                                    <h:outputText value="#{msg.name}" />
-                                </f:facet>
-                                <div>#{search.name}</div>
-                                <div class="my-searches__table__actions">
-                                    <h:commandLink
-                                        action="#{searchBean.executeSavedSearchAction(search)}"
-                                        styleClass="my-searches__action">
-                                        <h:outputText
-                                            value="#{msg.show}"
-                                            escape="true" />
-                                    </h:commandLink>
-
-                                    <!-- NEW HITS NOTIFICATION -->
-                                    <ui:fragment rendered="#{search.newHitsNotification}">
-                                        <button
-                                            jsf:action="#{search.toggleNotifications}"
-                                            class="my-searches__action"
-                                            title="#{msg.user_mySearches_disableNotifications}">
-                                            #{msg.user__mySearches__notifications_off}
-                                        </button>
-                                    </ui:fragment>
-                                    <ui:fragment rendered="#{!search.newHitsNotification}">
-                                        <button
-                                            jsf:action="#{search.toggleNotifications}"
-                                            class="my-searches__action"
-                                            title="#{msg.user_mySearches_enableNotifications}">
-                                            #{msg.user__mySearches__notifications_on}
-                                        </button>
-                                    </ui:fragment>
-
-                                    <!-- DELETE SEARCH BUTTON -->
-                                    <button
-                                        type="button"
-                                        class="btn btn--icon my-searches__delete-button"
-                                        data-toggle="modal"
-                                        data-backdrop="false"
-                                        title="#{msg.delete}">
-                                        #{msg.delete}
-                                    </button>
-
-                                    <!-- DELETE SEARCH MODAL -->
+            <div class="data-table">
+                <c:choose>
+                    <!-- NO SEARCHES -->
+                    <c:when test="#{userDataBean.getNumSearches(userBean.user) == 0}">
+                        <p class="data-table__empty">#{msg.user_mySearches_noSearchesWarning}</p>
+                    </c:when>
+                    <c:otherwise>
+                        <!-- SAVED SEARCHES -->
+                        <h:form
+                            id="mySearchesForm"
+                            prependId="false">
+                            <div
+                                id="mySearchesTable"
+                                class="data-table__table"
+                                role="table"
+                                aria-label="#{msg.user_mySearches}: #{msg.aria_label__table__actions}">
+                                <!-- HEADER ROW -->
+                                <div
+                                    class="data-table__row -head"
+                                    role="row">
                                     <div
-                                        class="modal fade my-searches__delete-modal"
-                                        tabindex="-1"
-                                        role="dialog">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <div class="modal-header">
-                                                    <h3 class="modal-title">#{msg.user_mySearches}</h3>
-                                                    <button
-                                                        type="button"
-                                                        class="fancy-close"
-                                                        data-dismiss="modal">
-                                                        <span aria-hidden="true">
-                                                            <h:outputText
-                                                                value="&amp;times;"
-                                                                escape="false" />
-                                                        </span>
-                                                        <span class="sr-only">Close</span>
-                                                    </button>
-                                                </div>
-                                                <div class="modal-body">
-                                                    <p>"#{search.name}" #{msg.delete}?</p>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button
-                                                        type="button"
-                                                        class="btn"
-                                                        data-dismiss="modal">
-                                                        #{msg.cancel}
-                                                    </button>
-                                                    <h:commandLink
-                                                        value="#{msg.delete}"
-                                                        action="#{userDataBean.deleteSearchAction(search)}"
-                                                        styleClass="btn btn--success" />
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div
-                                            class="alt-backdrop"
-                                            data-dismiss="modal" />
+                                        class="data-table__cell"
+                                        role="columnheader">
+                                        #{msg.name}
+                                    </div>
+                                    <div
+                                        class="data-table__cell"
+                                        role="columnheader">
+                                        #{msg.date}
                                     </div>
                                 </div>
-                            </h:column>
-
-                            <!-- DATE -->
-                            <h:column>
-                                <f:facet name="header">
-                                    <h:outputText value="#{msg.MD_DATEOTHER}" />
-                                </f:facet>
-                                <h:outputText value="#{search.dateUpdated}">
-                                    <f:converter converterId="localDateTimeConverter" />
-                                    <f:attribute
-                                        name="pattern"
-                                        value="#{navigationHelper.dateTimePattern}" />
-                                </h:outputText>
-                            </h:column>
-                        </h:dataTable>
-                    </h:form>
-                </c:otherwise>
-            </c:choose>
+                                <!-- ROWS -->
+                                <ui:repeat
+                                    var="search"
+                                    value="#{userDataBean.getSearches(userBean.user, null)}">
+                                    <div
+                                        class="data-table__row"
+                                        role="row">
+                                        <!-- NAME AND ACTIONS -->
+                                        <div
+                                            class="data-table__cell -main"
+                                            role="cell">
+                                            <h:commandLink
+                                                action="#{searchBean.executeSavedSearchAction(search)}"
+                                                styleClass="my-searches__name">
+                                                #{search.name}
+                                            </h:commandLink>
+                                            <div class="my-searches__actions">
+                                                <!-- NEW HITS NOTIFICATION -->
+                                                <button
+                                                    jsf:action="#{search.toggleNotifications}"
+                                                    class="my-searches__action"
+                                                    title="#{search.newHitsNotification ? msg.user_mySearches_disableNotifications : msg.user_mySearches_enableNotifications}">
+                                                    <util:icon
+                                                        icon="#{search.newHitsNotification ? 'bell-off' : 'bell'}"
+                                                        svgClass="my-searches__action-icon-svg" />
+                                                    #{search.newHitsNotification ? msg.user__mySearches__notifications_off : msg.user__mySearches__notifications_on}
+                                                </button>
+                                                <!-- DELETE SEARCH BUTTON -->
+                                                <button
+                                                    type="button"
+                                                    class="my-searches__action -danger my-searches__delete-button"
+                                                    data-toggle="modal"
+                                                    data-backdrop="false">
+                                                    <util:icon
+                                                        icon="trash"
+                                                        svgClass="my-searches__action-icon-svg" />
+                                                    #{msg.delete}
+                                                </button>
+                                            </div>
+                                            <!-- DELETE SEARCH MODAL -->
+                                            <div
+                                                class="modal fade my-searches__delete-modal"
+                                                tabindex="-1"
+                                                role="dialog">
+                                                <div class="modal-dialog">
+                                                    <div class="modal-content">
+                                                        <div class="modal-header">
+                                                            <h3 class="modal-title">#{msg.user_mySearches}</h3>
+                                                            <button
+                                                                type="button"
+                                                                class="fancy-close"
+                                                                data-dismiss="modal"
+                                                                aria-label="#{msg.overlay__close}">
+                                                                <span aria-hidden="true">
+                                                                    <h:outputText
+                                                                        value="&amp;times;"
+                                                                        escape="false" />
+                                                                </span>
+                                                            </button>
+                                                        </div>
+                                                        <div class="modal-body">
+                                                            <p>"#{search.name}" #{msg.delete}?</p>
+                                                        </div>
+                                                        <div class="modal-footer">
+                                                            <button
+                                                                type="button"
+                                                                class="btn"
+                                                                data-dismiss="modal">
+                                                                #{msg.cancel}
+                                                            </button>
+                                                            <h:commandLink
+                                                                value="#{msg.delete}"
+                                                                action="#{userDataBean.deleteSearchAction(search)}"
+                                                                styleClass="btn btn--danger" />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div
+                                                    class="alt-backdrop"
+                                                    data-dismiss="modal" />
+                                            </div>
+                                        </div>
+                                        <!-- DATE -->
+                                        <div
+                                            class="data-table__cell -date"
+                                            role="cell">
+                                            <h:outputText value="#{search.dateUpdated}">
+                                                <f:converter converterId="localDateTimeConverter" />
+                                                <f:attribute
+                                                    name="pattern"
+                                                    value="#{navigationHelper.dateTimePattern}" />
+                                            </h:outputText>
+                                        </div>
+                                    </div>
+                                </ui:repeat>
+                            </div>
+                        </h:form>
+                    </c:otherwise>
+                </c:choose>
+            </div>
         </div>
         <script type="text/javascript">
             $(document).ready(function () {
@@ -177,18 +185,5 @@
         </script>
     </ui:define>
 
-    <ui:define name="sidebar">
-        <h:panelGroup rendered="#{termBrowseBean.browsingMenuEnabled}">
-            <widgetComponent:widget_browsing />
-        </h:panelGroup>
-        <c:forEach
-            var="module"
-            items="#{configurationBean.modules}">
-            <c:forEach
-                var="contribution"
-                items="#{module.sidebarContributions}">
-                <ui:include src="/#{contribution}" />
-            </c:forEach>
-        </c:forEach>
-    </ui:define>
+    <ui:define name="sidebar" />
 </ui:composition>

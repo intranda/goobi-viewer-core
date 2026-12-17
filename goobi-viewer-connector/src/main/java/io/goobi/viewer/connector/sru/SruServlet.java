@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -17,6 +17,7 @@ package io.goobi.viewer.connector.sru;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -90,10 +91,15 @@ public class SruServlet extends HttpServlet {
     private static final String ATTR_VALUE_FALSE = "false";
     private static final String LOG_HTTP_ERROR = "{}: {}";
 
-    /* (non-Javadoc)
-     * @see jakarta.servlet.http.HttpServlet#doGet(jakarta.servlet.http.HttpServletRequest, jakarta.servlet.http.HttpServletResponse)
+    /** Solr syntax that is not part of CQL and could change how the query is parsed: local parameters, nested and function queries. */
+    private static final Pattern PATTERN_FORBIDDEN_QUERY_SYNTAX = Pattern.compile("\\{!|_query_|_val_", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Answers an SRU request with the records the client may download metadata of.
+     *
+     * @should count accessible records for searchRetrieve
+     * @should apply metadata download condition independently of other cached conditions
      */
-    /** {@inheritDoc} */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.setContentType("text/xml;charset=UTF-8");
@@ -157,6 +163,21 @@ public class SruServlet extends HttpServlet {
                     }
                     return;
                 }
+
+                if (!isQueryAllowed(parameter.getQuery())) {
+                    try {
+                        querySyntaxError(parameter, response);
+                    } catch (IOException e) {
+                        try {
+                            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+                        } catch (IOException e1) {
+                            logger.error(e1.getMessage());
+                        }
+                    }
+                    logger.info("cannot process request {}, parameter 'query' contains unsupported syntax.", request.getQueryString());
+                    return;
+                }
+
                 try {
                     String filterQuerySuffix = SolrSearchTools.getAllSuffixes(request);
                     Element searchRetrieve = generateSearchRetrieve(parameter, DataManager.getInstance().getSearchIndex(), filterQuerySuffix);
@@ -243,9 +264,10 @@ public class SruServlet extends HttpServlet {
      * @param solr
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should create element correctly
+     * @should apply access filter if query contains local parameters
      */
     static Element generateSearchRetrieve(SruRequestParameter parameter, SolrSearchIndex solr, String filterQuerySuffix)
             throws SolrServerException, IOException {
@@ -258,9 +280,10 @@ public class SruServlet extends HttpServlet {
         version.setText(parameter.getVersion());
         root.addContent(version);
 
-        String query = generateSearchQuery(parameter.getQuery(), parameter.getRecordSchema(), filterQuerySuffix);
-        QueryResponse queryResponse =
-                solr.search(query, parameter.getStartRecord() - 1, parameter.getStartRecord() - 1 + parameter.getMaximumRecords(), null, null, null);
+        String query = generateSearchQuery(parameter.getQuery());
+        List<String> filterQueries = generateFilterQueries(parameter.getRecordSchema(), filterQuerySuffix);
+        QueryResponse queryResponse = solr.search(query, filterQueries, parameter.getStartRecord() - 1,
+                parameter.getStartRecord() - 1 + parameter.getMaximumRecords(), null, null, null);
         SolrDocumentList solrDocuments = queryResponse.getResults();
         Element numberOfRecords = new Element("numberOfRecords", SRU_NAMESPACE);
         if (solrDocuments == null || solrDocuments.isEmpty()) {
@@ -287,7 +310,7 @@ public class SruServlet extends HttpServlet {
      * @param parameter
      * @param response
      * @param schema
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void wrongSchema(SruRequestParameter parameter, HttpServletResponse response, String schema) throws IOException {
         Document doc = createWrongSchemaDocument(parameter != null ? parameter.getVersion() : "?", schema);
@@ -313,7 +336,7 @@ public class SruServlet extends HttpServlet {
      * @param parameter SRU request parameter object
      * @param response
      * @param missing Name of the missing parameter
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void missingArgument(SruRequestParameter parameter, HttpServletResponse response, String missing) throws IOException {
         Document doc = createMissingArgumentDocument(parameter != null ? parameter.getVersion() : "?", missing);
@@ -341,7 +364,7 @@ public class SruServlet extends HttpServlet {
      * @param parameter
      * @param response
      * @param operation
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     static void unsupportedOperation(SruRequestParameter parameter, HttpServletResponse response, String operation) throws IOException {
         Document doc = createUnsupportedOperationDocument(parameter != null ? parameter.getVersion() : "?", operation);
@@ -360,6 +383,46 @@ public class SruServlet extends HttpServlet {
      */
     static Document createUnsupportedOperationDocument(String version, String operation) {
         return createErrorResponseDocument(version, "info:srw/diagnostic/1/4", "Unsupported operation", operation);
+    }
+
+    /**
+     * @param parameter SRU request parameter object
+     * @param response
+     * @throws IOException if an I/O error occurs
+     */
+    private static void querySyntaxError(SruRequestParameter parameter, HttpServletResponse response) throws IOException {
+        Document doc = createQuerySyntaxErrorDocument(parameter != null ? parameter.getVersion() : "?");
+        Format format = Format.getPrettyFormat();
+        format.setEncoding(StandardCharsets.UTF_8.name().toLowerCase());
+        XMLOutputter xmlOut = new XMLOutputter(format);
+        xmlOut.output(doc, response.getOutputStream());
+    }
+
+    /**
+     * Creates query syntax error {@link Document}.
+     *
+     * @param version SRU protocol version
+     * @return {@link Document}
+     * @should create document correctly
+     */
+    static Document createQuerySyntaxErrorDocument(String version) {
+        return createErrorResponseDocument(version, "info:srw/diagnostic/1/10", "Query syntax error", "query");
+    }
+
+    /**
+     * Checks whether the given SRU query is free of Solr syntax that is not part of CQL and could change how Solr parses the query (local
+     * parameters such as <code>{!lucene v=...}</code>, nested queries and function queries).
+     *
+     * @param query SRU query
+     * @return true if the query may be passed to Solr; false otherwise
+     * @should return false if query null
+     * @should return false for local parameters at the start
+     * @should return false for nested local parameters
+     * @should return false for magic fields
+     * @should return true for cql and dc queries
+     */
+    static boolean isQueryAllowed(String query) {
+        return query != null && !PATTERN_FORBIDDEN_QUERY_SYNTAX.matcher(query).find();
     }
 
     /**
@@ -398,14 +461,15 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
+     * Maps the field names of the given SRU query to Solr fields. The result contains only the client's query; all restrictions are returned
+     * by {@link #generateFilterQueries(Metadata, String)}.
+     *
      * @param sruQuery
-     * @param recordSchema
-     * @param filterQuerySuffix Filter query suffix for the client's session
      * @return Generated query
      * @should throw {@link IllegalArgumentException} if sruQuery null
      * @should create query correctly
      */
-    static String generateSearchQuery(String sruQuery, Metadata recordSchema, String filterQuerySuffix) {
+    static String generateSearchQuery(String sruQuery) {
         if (sruQuery == null) {
             throw new IllegalArgumentException("sruQuery may not be null");
         }
@@ -438,29 +502,44 @@ public class SruServlet extends HttpServlet {
             }
         }
         sbValue.append(initValue);
+        logger.trace(sbValue);
+        return sbValue.toString();
+    }
 
+    /**
+     * Returns the restrictions of an SRU search as separate Solr filter queries: top-level documents only, the source format required by the
+     * record schema and the client's access filter. Filter queries are sent as separate parameters, so the client's query cannot remove them.
+     *
+     * @param recordSchema Requested record schema
+     * @param filterQuerySuffix Filter query suffix for the client's session
+     * @return List of filter queries
+     * @should add work and anchor filter
+     * @should add source format filter for lido
+     * @should add source format filter for mets based schemas
+     * @should add suffix as separate filter query
+     * @should skip blank suffix
+     */
+    static List<String> generateFilterQueries(Metadata recordSchema, String filterQuerySuffix) {
+        List<String> ret = new ArrayList<>(3);
+        ret.add("+(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)");
         if (recordSchema != null) {
             switch (recordSchema) {
                 case LIDO:
-                    sbValue.append(" AND ").append(SolrConstants.SOURCEDOCFORMAT).append(":LIDO");
+                    ret.add("+" + SolrConstants.SOURCEDOCFORMAT + ":LIDO");
                     break;
                 case MARCXML:
                 case MODS:
                 case METS:
-                    sbValue.append(" AND ").append(SolrConstants.SOURCEDOCFORMAT).append(":METS");
+                    ret.add("+" + SolrConstants.SOURCEDOCFORMAT + ":METS");
                     break;
                 default:
                     break;
             }
         }
-        sbValue.append(" AND (")
-                .append(SolrConstants.ISWORK)
-                .append(":true OR ")
-                .append(SolrConstants.ISANCHOR)
-                .append(":true)")
-                .append(filterQuerySuffix != null ? filterQuerySuffix : "");
-        logger.trace(sbValue);
-        return sbValue.toString();
+        if (StringUtils.isNotBlank(filterQuerySuffix)) {
+            ret.add(filterQuerySuffix.trim());
+        }
+        return ret;
     }
 
     /**
@@ -503,8 +582,8 @@ public class SruServlet extends HttpServlet {
      * @param parameter
      * @param solr
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private static void generateRecords(Element records, List<SolrDocument> solrDocuments, SruRequestParameter parameter,
             SolrSearchIndex solr, String filterQuerySuffix) throws SolrServerException, IOException {
@@ -592,8 +671,8 @@ public class SruServlet extends HttpServlet {
      * @param recordData
      * @param solr
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private static void generateDcRecord(SolrDocument doc, Element recordData, SolrSearchIndex solr, String filterQuerySuffix)
             throws SolrServerException, IOException {
@@ -733,8 +812,8 @@ public class SruServlet extends HttpServlet {
      * @param solr
      * @param filterQuerySuffix
      * @return {@link String}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private static String getAnchorTitle(SolrDocument doc, SolrSearchIndex solr, String filterQuerySuffix) throws SolrServerException, IOException {
         String anchorPi = (String) doc.getFieldValue(SolrConstants.PI_PARENT);

@@ -28,6 +28,7 @@ import java.util.Optional;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.goobi.presentation.contentServlet.controller.GetMetsPageCountAction;
 
@@ -35,6 +36,7 @@ import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibPdfException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
+import de.unigoettingen.sub.commons.contentlib.exceptions.LostConnectionException;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.ContentServerConfiguration;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.MetsPdfRequest;
 import de.unigoettingen.sub.commons.contentlib.servlet.model.PdfInformation;
@@ -46,7 +48,6 @@ import io.goobi.viewer.api.rest.bindings.RecordFileDownloadBinding;
 import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.controller.mq.ViewerMessage;
@@ -58,6 +59,7 @@ import io.goobi.viewer.model.job.download.PdfDownloadJob;
 import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.goobi.viewer.model.viewer.Dataset;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -114,6 +116,7 @@ public class ViewerRecordPDFResource {
      *
      * @return streaming output that writes the generated pdf
      * @should deliver open record and deny restricted record
+     * @should not throw when client aborts connection
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_PDF)
@@ -146,7 +149,15 @@ public class ViewerRecordPDFResource {
                 job.create(out);
             } catch (RecordNotFoundException e) {
                 throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
-            } catch (PresentationException | IndexUnreachableException | ContentLibException | IOException | URISyntaxException e) {
+            } catch (LostConnectionException e) {
+                // The client is gone, so there is nobody left to receive an error status
+                logger.debug("Client aborted pdf download of record {}", pi);
+            } catch (ContentLibException e) {
+                // Mostly data problems of the record (missing image files, METS without file references)
+                logger.warn("Could not create pdf of record {}: {}", pi, e.getMessage());
+                logger.debug(e.getMessage(), e);
+                throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
+            } catch (PresentationException | IndexUnreachableException | IOException | URISyntaxException e) {
                 logger.error("Could not create pdf of record {}: {}", pi, e.getMessage(), e);
                 throw new WebApplicationException(Response.status(Response.Status.INTERNAL_SERVER_ERROR).build());
             }
@@ -177,8 +188,7 @@ public class ViewerRecordPDFResource {
         info.setTitle(pi);
         try {
             String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":PAGE";
-            List<SolrDocument> pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
+            List<SolrDocument> pageDocs = IndexAccess.filtered(request)
                     .getDocs(query, List.of(SolrConstants.MDNUM_FILESIZE));
             long totalBytes = 0;
             if (pageDocs != null) {
@@ -200,7 +210,8 @@ public class ViewerRecordPDFResource {
      * Returns epub information (title, page count, size) resolved from the record's METS file.
      *
      * @return epub info DTO
-     * @throws ContentLibException with a 404 status if the record's dataset cannot be resolved
+     * @throws ContentLibException with a 404 status if the record's dataset cannot be resolved or the request may not list the record
+     * @should answer like an unknown record if the request may not list the record
      */
     @GET
     @jakarta.ws.rs.Path(ApiUrls.RECORDS_EPUB_INFO)
@@ -217,6 +228,9 @@ public class ViewerRecordPDFResource {
         // Same as getInfoAsJson(): rethrow ContentLibPdfException (missing METS) as 404.
         try {
             String cleanedPi = StringTools.cleanUserGeneratedData(this.pi);
+            if (IndexAccess.filtered(request).getHitCount("+" + SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(cleanedPi)) == 0) {
+                throw new RecordNotFoundException(cleanedPi);
+            }
             Dataset work = DataFileTools.getDataset(cleanedPi);
             MetsPdfRequest pdfRequest = PdfDownloadJob.createPdfRequest(work, Optional.empty(), false, cleanedPi);
             PdfInformation info = new GetMetsPageCountAction(ContentServerCacheManager.getInstance()).getEpubInfo(pdfRequest);

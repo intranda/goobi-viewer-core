@@ -49,7 +49,7 @@ public class LinkingProperty {
         private final String type;
         private final String profile;
 
-        private LinkingTarget(String type, Format mimeType, String profile) {
+        LinkingTarget(String type, Format mimeType, String profile) {
             this.type = type;
             this.mimeType = mimeType;
             this.profile = profile;

@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -32,8 +32,6 @@ import org.jdom2.Attribute;
 import org.jdom2.Element;
 import org.jdom2.JDOMException;
 import org.jdom2.Namespace;
-
-import com.ctc.wstx.shaded.msv_core.verifier.ErrorInfo.ElementErrorInfo;
 
 import io.goobi.viewer.connector.DataManager;
 import io.goobi.viewer.connector.oai.RequestHandler;
@@ -119,11 +117,11 @@ public class LIDOFormat extends Format {
      * @param recordType "GetRecord" or "ListRecords"
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @return {@link ElementErrorInfo}
-     * @throws IOException
-     * @throws JDOMException
-     * @throws SolrServerException
-     * @throws HTTPException
+     * @return {@link Element}
+     * @throws IOException if an I/O error occurs
+     * @throws JDOMException if the XML cannot be parsed
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws HTTPException if the HTTP request returns an error response
      */
     private static Element generateLidoRecords(List<SolrDocument> records, long totalHits, int firstRow, final int numRows, RequestHandler handler,
             String recordType, List<String> setSpecFields, String filterQuerySuffix) throws SolrServerException {
@@ -181,8 +179,8 @@ public class LIDOFormat extends Format {
      * @param handler
      * @param setSpecFields
      * @param filterQuerySuffix
-     * @return {@link ElementErrorInfo}
-     * @throws SolrServerException
+     * @return {@link Element}
+     * @throws SolrServerException if the Solr server returns an error
      * @should generate element correctly
      * @should return null if xml empty
      */

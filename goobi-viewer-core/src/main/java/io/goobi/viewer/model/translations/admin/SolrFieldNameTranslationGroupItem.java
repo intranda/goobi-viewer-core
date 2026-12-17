@@ -27,9 +27,10 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * A {@link TranslationGroupItem} whose keys are Solr field names, resolved either as a literal
@@ -54,7 +55,7 @@ public class SolrFieldNameTranslationGroupItem extends TranslationGroupItem {
     protected void loadEntries() throws IndexUnreachableException {
         List<String> keys;
         if (regex) {
-            keys = StringTools.filterStringsViaRegex(DataManager.getInstance().getSearchIndex().getAllFieldNames(), key);
+            keys = StringTools.filterStringsViaRegex(IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames(), key);
         } else {
             keys = Collections.singletonList(key);
         }

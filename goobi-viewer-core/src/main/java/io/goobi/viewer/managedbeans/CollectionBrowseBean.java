@@ -99,6 +99,16 @@ public class CollectionBrowseBean implements Serializable {
     }
 
     /**
+     * Drops all collection views of this session, including those of dynamic collections, so that they are built again on next access.
+     *
+     * @should drop collection views and dynamic collection views
+     */
+    public void invalidate() {
+        collections = new HashMap<>();
+        dynamicCollectionViews = new HashMap<>();
+    }
+
+    /**
      * resetDcList.
      */
     public void resetDcList() {
@@ -175,7 +185,7 @@ public class CollectionBrowseBean implements Serializable {
      *
      * @param field Solr field name identifying the collection to populate
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void populateCollection(String field) throws IndexUnreachableException, IllegalRequestException {
         if (collections.containsKey(field)) {
@@ -231,7 +241,7 @@ public class CollectionBrowseBean implements Serializable {
      * Use this method if a certain collection needs to be expanded via URL.
      *
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void expandCollection() throws IndexUnreachableException, IllegalRequestException {
         expandCollection(SolrConstants.DC, null);
@@ -243,7 +253,7 @@ public class CollectionBrowseBean implements Serializable {
      * @param collectionField Solr field name identifying the collection to expand
      * @param facetField Solr field used for grouping or faceting within the collection
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void expandCollection(String collectionField, String facetField) throws IndexUnreachableException, IllegalRequestException {
         synchronized (this) {
@@ -277,10 +287,10 @@ public class CollectionBrowseBean implements Serializable {
      * @return the navigation URL to the first record in the target collection, or null if none found
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws ViewerConfigurationException
-     * @throws DAOException
-     * @throws RecordDeletedException
-     * @throws RecordLimitExceededException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
+     * @throws RecordDeletedException if the record has been deleted
+     * @throws RecordLimitExceededException if the configured record limit is exceeded
      */
     public String openWorkInTargetCollection()
             throws IndexUnreachableException, PresentationException, RecordDeletedException, DAOException, ViewerConfigurationException,

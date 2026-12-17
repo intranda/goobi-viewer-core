@@ -78,6 +78,8 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.authentication.AuthenticationProviderException;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -184,7 +186,7 @@ public class AuthorizationFlowResource {
      *            in an HTML page
      * @param origin Mandatory origin parameter from the client
      * @return {@link Response}; 400 if origin or messageId are malformed
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      * @should return 400 for message id with markup
      * @should return 400 for message id with markup and valid origin
      * @should echo valid message id in invalid request response
@@ -372,7 +374,7 @@ public class AuthorizationFlowResource {
      * @param path resource path used to build auth service links on failure
      * @param accessCheck predicate that evaluates the bearer token against the resource
      * @return {@link Response}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     private Response handleProbeCommon(String origin, String path, Predicate<AuthAccessToken2> accessCheck) throws JsonProcessingException {
         String authHeader = servletRequest.getHeader("Authorization");
@@ -465,7 +467,7 @@ public class AuthorizationFlowResource {
      * @param filename raw, still percent-encoded name of the content file to check access for
      * @param origin value of the HTTP Origin header from the client request
      * @return {@link Response}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      * @should grant restricted image to user of token session with the right
      * @should deny restricted image to anonymous token session
      * @should grant open image to anonymous token session
@@ -548,7 +550,7 @@ public class AuthorizationFlowResource {
      * @param page Page number
      * @param origin HTTP Origin header value for CORS
      * @return {@link Response}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      * @should check requested page
      */
     @GET
@@ -572,7 +574,7 @@ public class AuthorizationFlowResource {
             if (access == null) {
                 Optional<String> fileName;
                 try {
-                    fileName = new MediaIndexLookup(DataManager.getInstance().getSearchIndex()).findFileNameByOrder(pi, page);
+                    fileName = new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)).findFileNameByOrder(pi, page);
                 } catch (IndexUnreachableException | PresentationException e) {
                     logger.error("Page file of a probe cannot be looked up: {}", e.getMessage());
                     return false;
@@ -636,7 +638,7 @@ public class AuthorizationFlowResource {
      * @param pi Record identifier
      * @param origin Client origin
      * @return {@link Response}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST_RESOLVER)
@@ -698,7 +700,7 @@ public class AuthorizationFlowResource {
      * @param privilege The privilege to check
      * @param origin Client origin
      * @return {@link Response}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST_RECORD)
@@ -765,7 +767,7 @@ public class AuthorizationFlowResource {
      * @param privilege The privilege to check
      * @param origin Client origin
      * @return {@link Response}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     @GET
     @jakarta.ws.rs.Path(AUTH_PROBE_REQUEST_SECTION)

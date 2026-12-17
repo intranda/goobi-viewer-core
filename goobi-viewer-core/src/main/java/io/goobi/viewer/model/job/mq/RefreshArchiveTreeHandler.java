@@ -50,7 +50,8 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.model.job.TaskType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Message handler that unloads cached archive trees for a set of record identifiers so that they are reloaded from Solr on next access.
@@ -135,8 +136,8 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
      * Unloads the archive trees associated with the given records, so that they are rebuilt on their next use.
      * 
      * @param identifiers Record identifiers
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static void unloadAssociatedArchiveTrees(Collection<String> identifiers) throws PresentationException, IndexUnreachableException {
         if (identifiers.isEmpty()) {
@@ -189,17 +190,16 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
      * @param query Solr query
      * @param field Field to return
      * @return Matching documents
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocumentList searchAll(String query, String field) throws PresentationException, IndexUnreachableException {
-        long hits = DataManager.getInstance().getSearchIndex().getHitCount(query);
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE);
+        long hits = index.getHitCount(query);
         if (hits == 0) {
             return new SolrDocumentList();
         }
-        return DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, (int) Math.min(hits, SolrSearchIndex.MAX_HITS), null, Collections.singletonList(field));
+        return index.search(query, (int) Math.min(hits, IndexAccess.MAX_HITS), null, Collections.singletonList(field));
     }
 
     /**
@@ -260,8 +260,8 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
      *
      * @param identifiers Record identifiers
      * @return true if at least one of the records is associated with an archive; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static boolean hasArchiveAssociatedRecords(Collection<String> identifiers)
             throws PresentationException, IndexUnreachableException {
@@ -271,7 +271,7 @@ public class RefreshArchiveTreeHandler implements MessageHandler<MessageStatus> 
         String query = "+" + SolrConstants.EAD_NODE_ID + ":* +"
                 + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name()
                 + " +" + SolrConstants.PI_TOPSTRUCT + ":(" + toQueryTerms(identifiers) + ")";
-        return DataManager.getInstance().getSearchIndex().getHitCount(query) > 0;
+        return IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).getHitCount(query) > 0;
     }
 
     @Override

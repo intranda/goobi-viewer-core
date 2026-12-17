@@ -31,7 +31,7 @@ import io.goobi.viewer.model.maps.features.IFeatureDataProvider;
 import io.goobi.viewer.model.maps.features.MetadataDataProvider;
 import io.goobi.viewer.model.maps.features.MetadataDocument;
 import io.goobi.viewer.model.maps.features.RecordDataProvider;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Composite feature data provider that aggregates results from record, docstruct, and metadata
@@ -43,10 +43,10 @@ public class GlobalFeatureDataProvider implements IFeatureDataProvider {
     private final RecordDataProvider recordDataProvider;
     private final MetadataDataProvider metadataDataProvider;
 
-    public GlobalFeatureDataProvider(SolrSearchIndex searchIndex, List<String> requiredFields) {
-        this.docStructProvider = new DocStructDataProvider(searchIndex, requiredFields);
-        this.recordDataProvider = new RecordDataProvider(searchIndex, requiredFields, false);
-        this.metadataDataProvider = new MetadataDataProvider(searchIndex, requiredFields);
+    public GlobalFeatureDataProvider(IndexAccess indexAccess, List<String> requiredFields) {
+        this.docStructProvider = new DocStructDataProvider(indexAccess, requiredFields);
+        this.recordDataProvider = new RecordDataProvider(indexAccess, requiredFields, false);
+        this.metadataDataProvider = new MetadataDataProvider(indexAccess, requiredFields);
     }
 
     @Override

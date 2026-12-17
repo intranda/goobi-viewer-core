@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.managedbeans;
 
+import java.io.IOException;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -50,8 +51,11 @@ import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.comments.CommentGroup;
 import io.goobi.viewer.model.annotation.comments.CommentManager;
+import io.goobi.viewer.model.annotation.serialization.AnnotationConflictException;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.security.user.User;
-import io.goobi.viewer.controller.DateTools;
 
 /**
  * JSF backing bean for admin comment management, providing CRUD operations for user comments in the admin interface.
@@ -64,6 +68,8 @@ public class AdminCommentBean implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(AdminCommentBean.class);
 
+    private static final String MSG_SAVED_INDEX_PENDING = "annotations__saved_index_pending";
+
     @Inject
     private UserBean userBean;
 
@@ -72,6 +78,9 @@ public class AdminCommentBean implements Serializable {
     private CommentGroup commentGroupAll;
     private CommentGroup currentCommentGroup;
     private Comment currentComment = null;
+
+    /** Comment lister; null to use {@link SolrAnnotationLister#comments()}. */
+    private transient SolrAnnotationLister<Comment> commentLister;
 
     /**
      * <p>init.
@@ -101,9 +110,7 @@ public class AdminCommentBean implements Serializable {
                         return Collections.emptyList();
                     }
                     if (currentCommentGroup.isCoreType() && userBean != null && userBean.isAdmin()) {
-                        return DataManager.getInstance()
-                                .getDao()
-                                .getComments(first, pageSize, useSortField, useSortOrder.asBoolean(), filters, null);
+                        return getCommentLister().getAnnotations(first, pageSize, useSortField, useSortOrder.asBoolean(), filters, null);
                     }
                     if (!currentCommentGroup.isIdentifiersQueried()) {
                         CommentManager.queryCommentGroupIdentifiers(currentCommentGroup);
@@ -111,10 +118,9 @@ public class AdminCommentBean implements Serializable {
                     if (currentCommentGroup.getIdentifiers().isEmpty()) {
                         return Collections.emptyList();
                     }
-                    return DataManager.getInstance()
-                            .getDao()
-                            .getComments(first, pageSize, useSortField, useSortOrder.asBoolean(), filters, currentCommentGroup.getIdentifiers());
-                } catch (DAOException | IndexUnreachableException | PresentationException e) {
+                    return getCommentLister().getAnnotations(first, pageSize, useSortField, useSortOrder.asBoolean(), filters,
+                            currentCommentGroup.getIdentifiers());
+                } catch (IndexUnreachableException | PresentationException e) {
                     logger.error(e.getMessage());
                 }
 
@@ -129,7 +135,7 @@ public class AdminCommentBean implements Serializable {
 
                 try {
                     if (currentCommentGroup.isCoreType() && userBean != null && userBean.isAdmin()) {
-                        return DataManager.getInstance().getDao().getCommentCount(filters, null, null);
+                        return getCommentLister().getAnnotationCount(filters, null, null);
                     }
 
                     if (!currentCommentGroup.isIdentifiersQueried()) {
@@ -138,8 +144,8 @@ public class AdminCommentBean implements Serializable {
                     if (currentCommentGroup.getIdentifiers().isEmpty()) {
                         return 0;
                     }
-                    return DataManager.getInstance().getDao().getCommentCount(filters, null, currentCommentGroup.getIdentifiers());
-                } catch (DAOException | IndexUnreachableException | PresentationException e) {
+                    return getCommentLister().getAnnotationCount(filters, null, currentCommentGroup.getIdentifiers());
+                } catch (IndexUnreachableException | PresentationException e) {
                     logger.error(e.getMessage(), e);
                     return 0;
                 }
@@ -190,7 +196,7 @@ public class AdminCommentBean implements Serializable {
      * <p>setUserCommentsEnabled.
      *
      * @param userCommentsEnabled true to enable comments; false to disable
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setUserCommentsEnabled(boolean userCommentsEnabled) throws DAOException {
         if (commentGroupAll != null && commentGroupAll.isEnabled() != userCommentsEnabled) {
@@ -203,7 +209,7 @@ public class AdminCommentBean implements Serializable {
      * <p>getAllCommentGroups.
      *
      * @return All comment groups in the database
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public List<CommentGroup> getAllCommentGroups() throws DAOException {
         return DataManager.getInstance().getDao().getAllCommentGroups();
@@ -214,7 +220,7 @@ public class AdminCommentBean implements Serializable {
      *
      * @param user Current user
      * @return Filtered list of available {@link io.goobi.viewer.model.annotation.comments.CommentGroup}s to the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public List<CommentGroup> getCommentGroupsForUser(User user) throws DAOException {
         if (user == null) {
@@ -257,7 +263,7 @@ public class AdminCommentBean implements Serializable {
      * <p>saveCurentCommentGroupAction.
      *
      * @return Navigation outcome
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public String saveCurentCommentGroupAction() throws DAOException {
         return saveCommentGroupAction(currentCommentGroup);
@@ -324,21 +330,19 @@ public class AdminCommentBean implements Serializable {
      */
     public void saveCommentAction(Comment comment) throws DAOException {
         logger.trace("saveCommentAction");
-        if (comment.getId() != null) {
-            // Set updated timestamp
-            comment.setDateModified(DateTools.now());
-            logger.trace(comment.getContentString());
-            if (DataManager.getInstance().getDao().updateComment(comment) != null) {
-                Messages.info("updatedSuccessfully");
-            } else {
-                Messages.info(StringConstants.MSG_ADMIN_SAVE_ERROR);
+        boolean update = comment.getAnnotationId() != null;
+        try {
+            boolean indexUpToDate = new FileAndSolrAnnotationSaver().save(comment);
+            Messages.info(update ? "updatedSuccessfully" : "addedSuccessfully");
+            if (!indexUpToDate) {
+                Messages.info(MSG_SAVED_INDEX_PENDING);
             }
-        } else {
-            if (DataManager.getInstance().getDao().addComment(comment) != null) {
-                Messages.info("addedSuccessfully");
-            } else {
-                Messages.info(StringConstants.MSG_ADMIN_SAVE_ERROR);
-            }
+        } catch (AnnotationConflictException e) {
+            logger.warn("Comment {} not saved: {}", comment.getAnnotationId(), e.getMessage());
+            Messages.error("annotations__save_conflict");
+        } catch (IOException e) {
+            logger.error("Comment {} not saved: {}", comment.getAnnotationId(), e.getMessage());
+            Messages.info(StringConstants.MSG_ADMIN_SAVE_ERROR);
         }
         resetCurrentCommentAction();
     }
@@ -351,13 +355,31 @@ public class AdminCommentBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
     public String deleteCommentAction(Comment comment) throws DAOException {
-        if (DataManager.getInstance().getDao().deleteComment(comment)) {
+        try {
+            boolean indexUpToDate = new FileAndSolrAnnotationDeleter().delete(comment);
             Messages.info("commentDeleteSuccess");
-        } else {
+            if (!indexUpToDate) {
+                Messages.info(MSG_SAVED_INDEX_PENDING);
+            }
+        } catch (IOException e) {
+            logger.error("Comment {} not deleted: {}", comment.getAnnotationId(), e.getMessage());
             Messages.error("commentDeleteFailure");
         }
 
         return "";
+    }
+
+    private SolrAnnotationLister<Comment> getCommentLister() {
+        return commentLister != null ? commentLister : SolrAnnotationLister.comments();
+    }
+
+    /**
+     * Use the given comment lister instead of {@link SolrAnnotationLister#comments()} (for tests).
+     *
+     * @param commentLister the lister to use; null for the default
+     */
+    void setCommentLister(SolrAnnotationLister<Comment> commentLister) {
+        this.commentLister = commentLister;
     }
 
     /**
@@ -414,7 +436,7 @@ public class AdminCommentBean implements Serializable {
      * Sets <code>currentCommentGroup</code> by loading it from the DB via the given ID.
      *
      * @param id database ID of the comment group to load
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setCurrentCommentGroupId(Long id) throws DAOException {
         logger.trace("setCurrentCommentGroupId: {}", id);

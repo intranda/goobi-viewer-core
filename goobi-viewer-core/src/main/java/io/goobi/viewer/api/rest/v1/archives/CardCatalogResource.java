@@ -109,8 +109,8 @@ public class CardCatalogResource {
      * silently dropped tail of each page.
      *
      * @return card catalog info with drawers and navigation configuration
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })

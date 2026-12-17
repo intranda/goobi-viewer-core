@@ -89,7 +89,9 @@
                                         for="#{cc.clientId}:feedbackModal__feedbackName"
                                         class="col-lg-3 control-label">
                                         <span class="feedback-modal__label-span">#{msg.name}:</span>
-                                        <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                                        <span
+                                            class="feedback-modal__label-required-field"
+                                            aria-hidden="true">(#{msg.form__required_field})</span>
                                     </label>
                                     <div class="col-12 col-lg-9">
                                         <h:inputText
@@ -98,6 +100,7 @@
                                             styleClass="form-control"
                                             value="#{feedbackBean.feedback.name}"
                                             required="true"
+                                            pt:aria-required="true"
                                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             requiredMessage="#{msg.errFeedbackNameRequired}"
                                             aria-labelledby="labelFeedbackName"
@@ -136,7 +139,9 @@
                                         for="#{cc.clientId}:feedbackModal__feedbackEmail"
                                         class="col-lg-3 control-label">
                                         <span class="feedback-modal__label-span">#{msg.email}:</span>
-                                        <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                                        <span
+                                            class="feedback-modal__label-required-field"
+                                            aria-hidden="true">(#{msg.form__required_field})</span>
                                     </label>
                                     <div class="cms-module__option-control col-12 col-lg-9">
                                         <div class="cms-module__option-message">
@@ -163,6 +168,7 @@
                                             pt:type="email"
                                             immediate="true"
                                             required="true"
+                                            pt:aria-required="true"
                                             requiredMessage="#{msg.errFeedbackEmailRequired}"
                                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             pt:data-require-input-text="feedbackInput"
@@ -234,7 +240,9 @@
                                         for="#{cc.clientId}:feedback-modal__feedbackMessage"
                                         class="col-lg-3 control-label">
                                         <span class="feedback-modal__label-span">#{msg.message}:</span>
-                                        <span class="feedback-modal__label-required-field">(#{msg.form__required_field})</span>
+                                        <span
+                                            class="feedback-modal__label-required-field"
+                                            aria-hidden="true">(#{msg.form__required_field})</span>
                                     </label>
                                     <div class="col-12 col-lg-9">
                                         <h:inputTextarea
@@ -242,6 +250,7 @@
                                             styleClass="form-control"
                                             value="#{feedbackBean.feedback.message}"
                                             required="true"
+                                            pt:aria-required="true"
                                             pt:aria-invalid="#{component.valid ? null : 'true'}"
                                             pt:data-require-input-text="feedbackInput"
                                             requiredMessage="#{msg.errFeedbackMessageRequired}">
@@ -255,18 +264,15 @@
                                 <!-- SECURITY QUESTION -->
                                 <ui:fragment rendered="#{feedbackBean.captchaBean.resetSecurityQuestion() and feedbackBean.captchaBean.securityQuestion != null}">
                                     <div class="form-group form-row mb-0">
+                                        <!-- TWO LINES: QUESTION ABOVE THE FULL-WIDTH INPUT ("Sicherheitsfrage:" is too long for the label column) -->
                                         <label
                                             id="feedback-modal__feedbackSecurityQuestion"
                                             for="#{cc.clientId}:feedbackSecurityQuestion"
-                                            class="col-lg-3 control-label">
-                                            #{msg.user__security_question}:
+                                            class="col-12 control-label">
+                                            <span class="feedback-modal__label-span">#{msg.user__security_question}:</span>
+                                            #{msg[feedbackBean.captchaBean.securityQuestion.questionKey]}
                                         </label>
-                                        <div class="col-12 col-12 col-lg-9 composite-control pt-0">
-                                            <span
-                                                id="feedback-modal__feedbackSecurityQuestionText"
-                                                class="control-label d-block pb-1">
-                                                #{msg[feedbackBean.captchaBean.securityQuestion.questionKey]}:
-                                            </span>
+                                        <div class="col-12 composite-control pt-0">
                                             <h:messages
                                                 for="feedbackSecurityQuestion"
                                                 styleClass="m-0 p-0 pb-1 list-unstyled"
@@ -277,10 +283,11 @@
                                                 id="feedbackSecurityQuestion"
                                                 styleClass="form-control"
                                                 pt:data-require-input-text="feedbackInput"
-                                                pt:aria-labelledby="feedback-modal__feedbackSecurityQuestion feedback-modal__feedbackSecurityQuestionText"
+                                                pt:aria-labelledby="feedback-modal__feedbackSecurityQuestion"
                                                 pt:autocomplete="off"
                                                 value="#{feedbackBean.captchaBean.securityAnswer}"
                                                 required="true"
+                                                pt:aria-required="true"
                                                 pt:aria-invalid="#{component.valid ? null : 'true'}"
                                                 requiredMessage="#{msg.user__security_question_required_msg}" />
                                         </div>
@@ -310,6 +317,7 @@
                                     <div
                                         class="col-12 col-md-9 mt-3 mt-sm-0 feedback-modal__accept-terms-radios admin__radio-switch"
                                         role="radiogroup"
+                                        aria-required="true"
                                         aria-labelledby="#{cc.clientId}__acceptTermsLabel"
                                         aria-describedby="#{cc.clientId}__acceptTermsText">
                                         <h:selectOneRadio
@@ -343,10 +351,17 @@
                             <!-- ACTION -->
                             <div class="form-group form-row feedback-modal__action">
                                 <div class="col-sm-12 d-flex justify-content-end">
+                                    <!-- EXPLAINS WHY THE SUBMIT BUTTON IS DISABLED, FOR SCREEN READERS ONLY (see viewerJS.initRequiredInputs) -->
+                                    <p
+                                        id="#{cc.clientId}__feedbackSubmitHint"
+                                        class="sr-only">
+                                        #{msg.form__submit_hint_consent}
+                                    </p>
                                     <h:commandButton
                                         styleClass="btn btn--full"
                                         value="#{msg.submit}"
                                         pt:data-require-input="feedbackInput"
+                                        pt:aria-describedby="#{cc.clientId}__feedbackSubmitHint"
                                         action="#{feedbackBean.submitFeedbackAction(true)}" />
                                 </div>
                             </div>

@@ -90,6 +90,8 @@ import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.StreamingOutput;
 
@@ -173,10 +175,10 @@ public class TextResourceBuilder {
      * @param pi persistent identifier of the work
      * @param request {@link HttpServletRequest}
      * @return {@link StreamingOutput}
-     * @throws IOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentLibException
+     * @throws IOException if an I/O error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ContentLibException if the requested content cannot be processed
      * @should throw ContentNotFoundException if no fulltext files found
      */
     public StreamingOutput getFulltextAsZip(String pi, HttpServletRequest request)
@@ -316,9 +318,9 @@ public class TextResourceBuilder {
      * @param pi persistent identifier of the work
      * @param fileName file name of the ALTO document to retrieve
      * @return StringPair(ALTO,charset)
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentNotFoundException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ContentNotFoundException if the requested content cannot be found
      */
     public StringPair getAltoDocument(String pi, String fileName) throws PresentationException,
             IndexUnreachableException, ContentNotFoundException {
@@ -362,7 +364,7 @@ public class TextResourceBuilder {
     public String getFulltextAsTEI(String pi, Path file)
             throws PresentationException, ContentLibException, IndexUnreachableException {
 
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (solrDoc != null) {
 
             String filename = file.getFileName().toString();
@@ -451,7 +453,7 @@ public class TextResourceBuilder {
             }
         } else {
             // All full-text pages as TEI (permission check for each page required)
-            SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+            SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
             if (solrDoc == null) {
                 throw new ContentNotFoundException(EXCEPTION_NO_DOCUMENT_FOUND + pi);
             }
@@ -507,7 +509,7 @@ public class TextResourceBuilder {
         }
 
         // All full-text pages as TEI
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (solrDoc == null) {
             throw new ContentNotFoundException(EXCEPTION_NO_DOCUMENT_FOUND + pi);
         }
@@ -621,8 +623,8 @@ public class TextResourceBuilder {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException if any.
-     * @throws DAOException
-     * @throws ServiceNotAllowedException
+     * @throws DAOException if a database error occurs
+     * @throws ServiceNotAllowedException if the requested service is not allowed
      */
     public String getFulltext(String pi, String fileName) throws PresentationException, IndexUnreachableException, ContentNotFoundException {
 
@@ -989,7 +991,7 @@ public class TextResourceBuilder {
      * @param contentMap map of file paths to their text content to include in the ZIP
      * @param filename desired name of the resulting ZIP file
      * @return {@link StreamingOutput}
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     private static StreamingOutput writeZipFile(Map<Path, String> contentMap, String filename) throws ContentLibException {
         File tempFile = new File(DataManager.getInstance().getConfiguration().getTempFolder(), filename);
@@ -1025,7 +1027,7 @@ public class TextResourceBuilder {
      * @param files list of file paths to include in the ZIP
      * @param filename desired name of the resulting ZIP file
      * @return {@link StreamingOutput}
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     private static StreamingOutput writeZipFile(List<Path> files, String filename) throws ContentLibException {
         File tempFile = new File(DataManager.getInstance().getConfiguration().getTempFolder(), filename);
@@ -1062,7 +1064,7 @@ public class TextResourceBuilder {
      * @param input the raw text input to convert
      * @param identifier source identifier used in error messages
      * @return Converted input
-     * @throws UncheckedPresentationException
+     * @throws UncheckedPresentationException if an error occurs while loading or presenting record data
      */
     private static String convert(AbstractTEIConvert converter, String input, String identifier) throws UncheckedPresentationException {
         try {

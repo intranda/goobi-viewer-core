@@ -41,7 +41,6 @@ import org.eclipse.persistence.annotations.PrivateOwned;
 
 import de.intranda.metadata.multilanguage.IMetadataValue;
 import de.intranda.metadata.multilanguage.MultiLanguageMetadataValue;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.imaging.ThumbnailHandler;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -63,6 +62,8 @@ import io.goobi.viewer.model.viewer.collections.BrowseElementInfo;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -175,8 +176,7 @@ public class CMSCollection implements Comparable<CMSCollection>, BrowseElementIn
     public CMSCollection loadRepresentativeImage() {
         if (hasRepresentativeWork()) {
             try {
-                SolrDocument doc = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getFirstDoc(SolrConstants.PI + ":\"" + getRepresentativeWorkPI() + '"', null);
                 return loadRepresentativeImage(doc);
             } catch (PresentationException | IndexUnreachableException e) {
@@ -623,7 +623,7 @@ public class CMSCollection implements Comparable<CMSCollection>, BrowseElementIn
     public Optional<StructElement> getRepresentativeWork() {
         if (hasRepresentativeWork()) {
             try {
-                SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(getRepresentativeWorkPI());
+                SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(getRepresentativeWorkPI());
                 if (doc != null) {
                     return Optional.ofNullable(new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc));
                 }

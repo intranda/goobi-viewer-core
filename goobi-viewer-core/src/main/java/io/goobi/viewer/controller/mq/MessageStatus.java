@@ -37,7 +37,7 @@ public enum MessageStatus {
 
     private final String label;
 
-    private MessageStatus(String label) {
+    MessageStatus(String label) {
         this.label = label;
     }
 

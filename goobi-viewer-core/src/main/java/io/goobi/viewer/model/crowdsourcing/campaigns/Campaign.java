@@ -50,6 +50,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.solr.client.solrj.impl.BaseHttpSolrClient.RemoteSolrException;
+import org.apache.solr.common.SolrDocument;
 import org.eclipse.persistence.annotations.PrivateOwned;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -61,6 +62,7 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import io.goobi.viewer.api.rest.serialization.TranslationListSerializer;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.controller.model.CachingMap;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -78,6 +80,8 @@ import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.translations.Translation;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -143,7 +147,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
         private final String label;
 
-        private ReviewMode(String label) {
+        ReviewMode(String label) {
             this.label = label;
         }
 
@@ -161,7 +165,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
         private final String label;
 
-        private StatisticMode(String label) {
+        StatisticMode(String label) {
             this.label = label;
         }
 
@@ -171,6 +175,8 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
     }
 
     private static final Logger logger = LogManager.getLogger(Campaign.class);
+
+    private static final int MAX_CACHED_ACCESS_CONDITIONS = 16;
 
     private static final String URI_ID_TEMPLATE =
             DataManager.getInstance().getConfiguration().getRestApiUrl().replace("/rest", "/api/v1") + "crowdsourcing/campaigns/{id}";
@@ -291,9 +297,13 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
     @JsonIgnore
     private List<String> solrQueryResults = null;
 
+    /**
+     * Records of the campaign that the requesting agents may list, mapped to their access condition. The entity is shared between users, so the
+     * key keeps the results of different access conditions apart.
+     */
     @Transient
     @JsonIgnore
-    private Integer pageCount = null;
+    private transient CachingMap<String, ListableTargets> listableTargets = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
 
     /**
      * Empty constructor.
@@ -325,7 +335,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
         this.selectedLocale = orig.selectedLocale;
         this.solrQuery = orig.solrQuery;
         this.solrQueryResults = orig.solrQueryResults;
-        this.pageCount = orig.pageCount;
+        this.listableTargets = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
         this.visibility = orig.visibility;
         this.statistics = orig.statistics; //no need for deep copy since it can't be changed in campaign editor
         this.showLog = orig.showLog;
@@ -383,65 +393,102 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
     }
 
     /**
-     * getNumRecords.
+     * Returns the number of records (or pages, in page statistic mode) of the campaign that the current request may list.
      *
-     * @return total number of records encompassed by the configured solrQuery
+     * @return total number of records (or pages) encompassed by the configured solrQuery that the current request may list
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should count records matching campaign query
+     * @should count only accessible records
+     * @should count pages only of listable records in page mode
      */
     public long getNumRecords() throws IndexUnreachableException {
-        try {
-            if (StatisticMode.RECORD.equals(getStatisticMode())) {
-                return getSolrQueryResults().size();
-            }
-            return getTotalPageCount();
-        } catch (PresentationException e) {
-            logger.warn("Error getting number of records for campaign: {}", e.toString());
-            return 0;
+        ListableTargets targets = getListableTargets();
+        if (StatisticMode.RECORD.equals(getStatisticMode())) {
+            return targets.pis().size();
         }
+        return targets.pageCount();
     }
 
     /**
-     * @return the total number of pages within the records found by {@link #solrQuery}
+     * Returns the records of the campaign that the current request may list.
+     *
+     * @return {@link ListableTargets}
+     * @throws IndexUnreachableException if any.
      */
-    private long getTotalPageCount() {
-        if (this.pageCount == null) {
-            String query = "+" + SolrConstants.ISWORK + ":true +" + SolrConstants.BOOL_IMAGEAVAILABLE + ":true";
-            // Validate campaign query before adding it
-            try {
-                query += " +(" + solrQuery + ")";
-                int pages = DataManager.getInstance()
-                        .getSearchIndex()
-                        .search(query, Collections.singletonList(SolrConstants.NUMPAGES))
-                        .stream()
-                        .filter(doc -> doc.getFieldValue(SolrConstants.NUMPAGES) != null)
-                        .mapToInt(doc -> (Integer) doc.getFieldValue(SolrConstants.NUMPAGES))
-                        .sum();
-                this.pageCount = pages;
-            } catch (RemoteSolrException | PresentationException | IndexUnreachableException e) {
-                logger.error(e.getMessage());
-                return 0;
-            }
-        }
-        return this.pageCount;
+    ListableTargets getListableTargets() throws IndexUnreachableException {
+        return getListableTargets(IndexAccess.filtered());
     }
 
     /**
-     * getNumRecordsForStatus.
+     * Returns the records of the campaign that the given index access may list, computed once per access condition.
+     *
+     * @param index index access of the requester
+     * @return {@link ListableTargets}; empty if the query fails
+     * @throws IndexUnreachableException if any.
+     * @should query the index once for repeated calls with the same access condition
+     */
+    ListableTargets getListableTargets(IndexAccess index) throws IndexUnreachableException {
+        if (listableTargets == null) {
+            listableTargets = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
+        }
+        String key = index.accessFilterQuery();
+        ListableTargets ret = listableTargets.get(key);
+        if (ret == null) {
+            try {
+                Set<String> pis = new HashSet<>();
+                long pageCount = 0;
+                for (SolrDocument doc : index.search(getTargetQuery(), Arrays.asList(SolrConstants.PI, SolrConstants.NUMPAGES))) {
+                    pis.add(String.valueOf(doc.getFieldValue(SolrConstants.PI)));
+                    if (doc.getFieldValue(SolrConstants.NUMPAGES) instanceof Number numPages) {
+                        pageCount += numPages.longValue();
+                    }
+                }
+                ret = new ListableTargets(Collections.unmodifiableSet(pis), pageCount);
+            } catch (RemoteSolrException | PresentationException e) {
+                logger.warn("Error getting number of records for campaign: {}", e.toString());
+                return new ListableTargets(Collections.emptySet(), 0);
+            }
+            listableTargets.put(key, ret);
+        }
+        return ret;
+    }
+
+    /**
+     * Returns the query for the records of this campaign: works with images matching the campaign query; the campaign query is left out if it
+     * is not valid.
+     *
+     * @return Solr query
+     */
+    private String getTargetQuery() {
+        String query = "+" + SolrConstants.ISWORK + ":true +" + SolrConstants.BOOL_IMAGEAVAILABLE + ":true";
+        try {
+            SolrQueryValidator.getHitCount(solrQuery);
+            query += " +(" + solrQuery + ")";
+        } catch (IOException | RemoteSolrException | SolrServerException e) {
+            logger.error(e.getMessage());
+        }
+        return query;
+    }
+
+    /**
+     * Returns the number of records (or pages, in page statistic mode) with the given status among the records the current request may list.
      *
      * @param status crowdsourcing status name to count records for
      * @return number of records with the given status
+     * @throws IndexUnreachableException if any.
      * @should do record-based count correctly
      * @should do page-based count correctly
      */
-    public long getNumRecordsForStatus(String status) {
+    public long getNumRecordsForStatus(String status) throws IndexUnreachableException {
         if (status == null) {
             return 0;
         }
 
+        Set<String> listablePis = getListableTargets().pis();
         long count = 0;
         for (Entry<String, CampaignRecordStatistic> entry : statistics.entrySet()) {
             CampaignRecordStatistic statistic = entry.getValue();
-            if (statistic == null) {
+            if (statistic == null || !listablePis.contains(entry.getKey())) {
                 continue;
             }
             if (StatisticMode.PAGE.equals(statisticMode)) {
@@ -463,13 +510,18 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
     /**
      * getNumRecordsToAnnotate.
      *
-     * @return Number of records whose status is neither REVIEW nor FINISHED
+     * @return Number of records the current request may list whose status is neither REVIEW nor FINISHED
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should not count records the request may not list
      */
     public long getNumRecordsToAnnotate() throws IndexUnreachableException {
         long all = getNumRecords();
+        Set<String> listablePis = getListableTargets().pis();
         long count = 0;
         for (Entry<String, CampaignRecordStatistic> entry : statistics.entrySet()) {
+            if (!listablePis.contains(entry.getKey())) {
+                continue;
+            }
             CampaignRecordStatistic statistic = entry.getValue();
             switch (statistic.getStatus()) {
                 case REVIEW:
@@ -548,6 +600,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
      * @return percentage of records marked as finished relative to the total number or records
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @should not exceed 100 percent if a finished record is not listable
      */
     public int getProgress() throws IndexUnreachableException, PresentationException {
         float numRecords = getNumRecords();
@@ -697,7 +750,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
      *
      * @param user User for whom to check access
      * @return true if given {@link User} has permission to edit this {@link Campaign}; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return false if user null
      * @should return true if user superuser
      * @should return false if visibility not private
@@ -1088,7 +1141,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
     public void setSolrQuery(String solrQuery) {
         this.solrQuery = solrQuery;
         this.solrQueryResults = null;
-        this.pageCount = null;
+        this.listableTargets = new CachingMap<>(MAX_CACHED_ACCESS_CONDITIONS);
     }
 
     /**
@@ -1296,21 +1349,13 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
     /**
 
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     List<String> getSolrQueryResults() throws PresentationException, IndexUnreachableException {
         if (this.solrQueryResults == null) {
-            String query = "+" + SolrConstants.ISWORK + ":true +" + SolrConstants.BOOL_IMAGEAVAILABLE + ":true";
-            // Validate campaign query before adding it
-            try {
-                SolrQueryValidator.getHitCount(solrQuery);
-                query += " +(" + solrQuery + ")";
-            } catch (IOException | RemoteSolrException | SolrServerException e) {
-                logger.error(e.getMessage());
-            }
-            this.solrQueryResults = DataManager.getInstance()
-                    .getSearchIndex()
+            String query = getTargetQuery();
+            this.solrQueryResults = IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS)
                     .search(query, Collections.singletonList(SolrConstants.PI))
                     .stream()
                     .map(doc -> doc.getFieldValue(SolrConstants.PI).toString())
@@ -1697,4 +1742,12 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
         return getTitle(IPolyglott.getDefaultLocale().getLanguage());
     }
 
+    /**
+     * Records of a campaign that one access condition may list.
+     *
+     * @param pis identifiers of the listable records
+     * @param pageCount total number of pages of the listable records
+     */
+    record ListableTargets(Set<String> pis, long pageCount) {
+    }
 }

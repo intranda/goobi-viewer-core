@@ -32,5 +32,13 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
  */
 public interface AnnotationDeleter {
 
-    public void delete(PersistentAnnotation annotation) throws IOException;
+    /**
+     * Delete the given annotations.
+     *
+     * @param annotations the annotations to delete
+     * @return true if the annotations are deleted and the search index is up to date; false if the annotations are deleted but the search index
+     *         could not be updated and will be updated later
+     * @throws IOException If deleting the annotations fails
+     */
+    boolean delete(PersistentAnnotation... annotations) throws IOException;
 }

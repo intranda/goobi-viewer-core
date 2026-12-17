@@ -43,5 +43,5 @@ public interface IModelUpdate {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws java.sql.SQLException if any.
      */
-    public boolean update(IDAO dao, CMSTemplateManager templateManager) throws DAOException, SQLException;
+    boolean update(IDAO dao, CMSTemplateManager templateManager) throws DAOException, SQLException;
 }

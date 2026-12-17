@@ -51,11 +51,12 @@ import io.goobi.viewer.model.viewer.Dataset;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Utility class for retrieving data folders, data files and source files. Must be instantiated with {@link Configuration}, {@link SolrSearchIndex}
+ * Utility class for retrieving data folders, data files and source files. Must be instantiated with {@link Configuration}, {@link IndexAccess}
  * and {@link RestApiManager} as data sources No-Args constructor creates required data sources from {@link DataManager#getInstance()}
  */
 public class ProcessDataResolver {
@@ -63,17 +64,18 @@ public class ProcessDataResolver {
     private static final Logger logger = LogManager.getLogger(ProcessDataResolver.class);
 
     private final Configuration config;
-    private final SolrSearchIndex searchIndex;
+    private final IndexAccess searchIndex;
     private final RestApiManager restApiManager;
 
-    public ProcessDataResolver(Configuration config, SolrSearchIndex searchIndex, RestApiManager restApiManager) {
+    public ProcessDataResolver(Configuration config, IndexAccess searchIndex, RestApiManager restApiManager) {
         this.config = config;
         this.searchIndex = searchIndex;
         this.restApiManager = restApiManager;
     }
 
     public ProcessDataResolver() {
-        this(DataManager.getInstance().getConfiguration(), DataManager.getInstance().getSearchIndex(), DataManager.getInstance().getRestApiManager());
+        this(DataManager.getInstance().getConfiguration(), IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP),
+                DataManager.getInstance().getRestApiManager());
     }
 
     /**
@@ -451,10 +453,10 @@ public class ProcessDataResolver {
      *
      * @param altoFilePath path to the ALTO XML file
      * @return StringPair(ALTO,charset)
-     * @throws ContentNotFoundException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws FileNotFoundException
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws FileNotFoundException if the file cannot be found
      * @should throw ContentNotFoundException
      */
     public StringPair loadAlto(String altoFilePath)
@@ -504,10 +506,10 @@ public class ProcessDataResolver {
      * 
      * @param pi persistent identifier of the record to build the dataset for
      * @return the Dataset containing all relevant file paths for the given record
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws RecordNotFoundException
-     * @throws IOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws IOException if an I/O error occurs
      */
 
     public Dataset getDataset(String pi) throws PresentationException, IndexUnreachableException, RecordNotFoundException, IOException {

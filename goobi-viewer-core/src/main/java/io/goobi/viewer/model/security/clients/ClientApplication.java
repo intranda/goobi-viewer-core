@@ -25,7 +25,6 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.net.util.SubnetUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -44,6 +43,8 @@ import io.goobi.viewer.model.security.License.AccessType;
 import io.goobi.viewer.model.security.user.AbstractLicensee;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -443,9 +444,9 @@ public class ClientApplication extends AbstractLicensee implements Serializable 
      * @param privilegeName The privilege to check for
      * @param pi PI of a record to check
      * @return true if the privilege should be granted to the client
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public AccessPermission canSatisfyAllAccessConditions(Set<String> requiredAccessConditions, String privilegeName, String pi)
             throws PresentationException, IndexUnreachableException, DAOException {
@@ -500,8 +501,7 @@ public class ClientApplication extends AbstractLicensee implements Serializable 
                         // If PI and Solr condition subquery are present, check via Solr
                         StringBuilder sbQuery = new StringBuilder();
                         sbQuery.append(SolrConstants.PI).append(':').append(pi).append(" AND (").append(license.getConditions()).append(')');
-                        if (DataManager.getInstance()
-                                .getSearchIndex()
+                        if (IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                                 .getFirstDoc(sbQuery.toString(), Collections.singletonList(SolrConstants.IDDOC)) != null) {
                             return AccessPermission.granted()
                                     .setDownloadTicketRequired(license.isTicketRequired())
@@ -534,16 +534,14 @@ public class ClientApplication extends AbstractLicensee implements Serializable 
             ip = NetTools.ADDRESS_LOCALHOST_IPV4;
         }
 
-        // Workaround for single IP ranges (isInRange() doesn't seem to match these)
+        // Shortcut for single-address ranges
         if (subnetMask.endsWith("/32") && subnetMask.substring(0, subnetMask.length() - 3).equals(ip)) {
             // logger.trace("Exact IP match: {}", inIp); //NOSONAR Debug
             return true;
         }
 
         try {
-            SubnetUtils subnetUtils = new SubnetUtils(subnetMask);
-            subnetUtils.setInclusiveHostCount(true);
-            return subnetUtils.getInfo().isInRange(ip);
+            return NetTools.isIpInSubnet(subnetMask, ip);
         } catch (IllegalArgumentException e) {
             return false;
         }

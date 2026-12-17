@@ -169,7 +169,8 @@ var viewerJS = (function (viewer) {
             this.config.buttons.$resetFacets.addClass('active');
             this.config.buttons.$resetFacets.on('click', () => {
                 this.config.buttons.$facetInput.val('');
-                this.config.buttons.$searchWithFacets.click();
+                sessionStorage.removeItem('geoFacet');
+                this.config.search.$searchButton.click();
             });
         }
         return drawLayer;

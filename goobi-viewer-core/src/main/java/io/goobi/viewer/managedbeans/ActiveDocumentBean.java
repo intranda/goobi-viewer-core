@@ -82,8 +82,8 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
-import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.CommentGroup;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.calendar.CalendarView;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
@@ -124,8 +124,9 @@ import io.goobi.viewer.model.viewer.record.relatedgroups.RelatedGroupsResolver;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
@@ -382,13 +383,13 @@ public class ActiveDocumentBean implements Serializable {
      *
      * @param pi persistent identifier of the record to reload
      * @return output of open()
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.RecordNotFoundException
-     * @throws io.goobi.viewer.exceptions.RecordDeletedException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
-     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.RecordNotFoundException if the record cannot be found in the index
+     * @throws io.goobi.viewer.exceptions.RecordDeletedException if the record has been deleted
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if an essential configuration element is missing
+     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException if the configured record limit is exceeded
      */
     public String reload(String pi) throws PresentationException, RecordNotFoundException, RecordDeletedException, IndexUnreachableException,
             DAOException, ViewerConfigurationException, RecordLimitExceededException {
@@ -412,9 +413,9 @@ public class ActiveDocumentBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.RecordDeletedException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws io.goobi.viewer.exceptions.IDDOCNotFoundException
-     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException
-     * @throws java.lang.NumberFormatException
+     * @throws io.goobi.viewer.exceptions.IDDOCNotFoundException if the IDDOC cannot be found in the index
+     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException if the configured record limit is exceeded
+     * @throws java.lang.NumberFormatException if a value is not a valid number
      * @should initialize ViewManager with matching PI and struct elements after update
      * @should create new ViewManager instance when LOGID changes between updates
      * @should not override topDocumentIddoc if LOGID has changed
@@ -481,7 +482,7 @@ public class ActiveDocumentBean implements Serializable {
                     logger.info("IDDOC for the current record '{}' ({}) no longer seems to exist, attempting to retrieve an updated IDDOC...",
                             lookupPi, topDocumentIddoc);
                     topDocumentIddoc = StringUtils.isNotEmpty(lookupPi)
-                            ? DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(lookupPi) : null;
+                            ? IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocFromIdentifier(lookupPi) : null;
                     if (topDocumentIddoc == null) {
                         logger.warn("New IDDOC for the current record '{}' could not be found. Perhaps this record has been deleted?", lookupPi);
                         reset();
@@ -601,8 +602,7 @@ public class ActiveDocumentBean implements Serializable {
                         .append(':')
                         .append(DocType.DOCSTRCT.name())
                         .toString();
-                SolrDocumentList docList = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocumentList docList = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .search(query, 1, null, Collections.singletonList(SolrConstants.IDDOC));
                 String subElementIddoc = null;
                 // TODO check whether creating a new ViewManager can be avoided here
@@ -711,10 +711,10 @@ public class ActiveDocumentBean implements Serializable {
 
     /**
      * @return created {@link TOC}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private TOC createTOC() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         TOC toc = new TOC();
@@ -792,7 +792,7 @@ public class ActiveDocumentBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException
+     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException if the configured record limit is exceeded
      */
     public String open()
             throws RecordNotFoundException, RecordDeletedException, IndexUnreachableException, DAOException, ViewerConfigurationException,
@@ -871,8 +871,8 @@ public class ActiveDocumentBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException
-     * @throws java.lang.NumberFormatException
+     * @throws io.goobi.viewer.exceptions.RecordLimitExceededException if the configured record limit is exceeded
+     * @throws java.lang.NumberFormatException if a value is not a valid number
      */
     public String openFulltext()
             throws RecordNotFoundException, RecordDeletedException, IndexUnreachableException, DAOException, ViewerConfigurationException,
@@ -931,16 +931,16 @@ public class ActiveDocumentBean implements Serializable {
 
     /**
      * 
-     * @throws NumberFormatException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws IDDOCNotFoundException
-     * @throws RecordNotFoundException
-     * @throws RecordDeletedException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
-     * @throws RecordLimitExceededException
-     * @throws IllegalUrlParameterException
+     * @throws NumberFormatException if a value is not a valid number
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws RecordDeletedException if the record has been deleted
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws RecordLimitExceededException if the configured record limit is exceeded
+     * @throws IllegalUrlParameterException if a URL parameter has an invalid value
      */
     public void setCurrentImageOrderPerScript()
             throws NumberFormatException, IndexUnreachableException, PresentationException, IDDOCNotFoundException, RecordNotFoundException,
@@ -960,7 +960,7 @@ public class ActiveDocumentBean implements Serializable {
      * Setter for the field <code>imageToShow</code>.
      *
      * @param imageToShow Single page number (1) or range (2-3)
-     * @throws IllegalUrlParameterException
+     * @throws IllegalUrlParameterException if a URL parameter has an invalid value
      * @should not throw when viewManager is null
      */
     public void setImageToShow(String imageToShow) throws IllegalUrlParameterException {
@@ -993,10 +993,10 @@ public class ActiveDocumentBean implements Serializable {
     /**
      * Sets imageToShow to the representative page found in the search index, or "1" if none found.
      *
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws IllegalUrlParameterException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws IllegalUrlParameterException if a URL parameter has an invalid value
      * @should use default image "1" when no identifier is set
      * @should use default image "1" when identifier is the dash sentinel
      * @should use default image when no identifier set
@@ -1012,8 +1012,7 @@ public class ActiveDocumentBean implements Serializable {
         String identifier = this.lastReceivedIdentifier;
         String image = "1";
         if (StringUtils.isNotEmpty(identifier) && !"-".equals(identifier)) {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getFirstDoc(SolrConstants.PI + ":" + identifier, Collections.singletonList(SolrConstants.THUMBPAGENO));
             if (doc != null && doc.getFieldValue(SolrConstants.THUMBPAGENO) != null) {
                 image = String.valueOf(doc.getFieldValue(SolrConstants.THUMBPAGENO));
@@ -1056,7 +1055,7 @@ public class ActiveDocumentBean implements Serializable {
      * Setter for the field <code>logid</code>.
      *
      * @param logid structural element LOGID to navigate to, or "-" / empty for the top-level document
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
      */
     public void setLogid(String logid) throws IllegalUrlParameterException {
         synchronized (this) {
@@ -1169,7 +1168,7 @@ public class ActiveDocumentBean implements Serializable {
      */
     public String getPIFromFieldValue(String value, String field) throws PresentationException, IndexUnreachableException {
         String query = "{field}:\"{value}\"".replace("{field}", field).replace("{value}", value);
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, List.of(SolrConstants.PI));
+        SolrDocument doc = IndexAccess.filtered().getFirstDoc(query, List.of(SolrConstants.PI));
         return Optional.ofNullable(doc).map(d -> d.getFirstValue(SolrConstants.PI)).map(Object::toString).orElse("");
     }
 
@@ -1200,7 +1199,8 @@ public class ActiveDocumentBean implements Serializable {
         String id = null;
         ViewManager vm = viewManager;
         if (!"-".equals(persistentIdentifier) && (vm == null || !persistentIdentifier.equals(vm.getPi()))) {
-            id = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(persistentIdentifier);
+            // Opening the record checks LIST for the current request
+            id = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocFromIdentifier(persistentIdentifier);
             if (id == null) {
                 // Demoted from WARN to DEBUG: the downstream "Record load failed" WARN in getViewManager
                 // already reports the missing PI via the RecordNotFoundException, so a WARN here produced
@@ -1468,7 +1468,7 @@ public class ActiveDocumentBean implements Serializable {
      *
      * @param order physical page order number
      * @return Page URL for the given page number
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public String getPageUrl(int order) throws IndexUnreachableException {
         return getPageUrl(Integer.toString(order));
@@ -1522,10 +1522,10 @@ public class ActiveDocumentBean implements Serializable {
      * getPreviousDocstructUrl.
      *
      * @return URL to the previous docstruct
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if an essential configuration element is missing
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
      */
     public String getPreviousDocstructUrl() throws IndexUnreachableException, PresentationException, DAOException, ViewerConfigurationException {
         // logger.trace("getPreviousDocstructUrl"); //NOSONAR Debug
@@ -1578,10 +1578,10 @@ public class ActiveDocumentBean implements Serializable {
      * getNextDocstructUrl.
      *
      * @return URL to the next docstruct
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if an essential configuration element is missing
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
      */
     public String getNextDocstructUrl() throws IndexUnreachableException, PresentationException, DAOException, ViewerConfigurationException {
         // logger.trace("getNextDocstructUrl"); //NOSONAR Debug
@@ -1645,7 +1645,7 @@ public class ActiveDocumentBean implements Serializable {
      *
      * @return the absolute URL to the fullscreen image view for the current page
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should not throw NPE when getCurrentPage returns null in double page mode
      * @should not throw NPE when current page is null
      * @should not throw NPE when viewManager is null
@@ -2091,8 +2091,7 @@ public class ActiveDocumentBean implements Serializable {
         }
         try {
             String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + currentPi + " +" + SolrConstants.DOCTYPE + ":PAGE";
-            List<SolrDocument> pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
+            List<SolrDocument> pageDocs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getDocs(query, List.of(SolrConstants.MDNUM_FILESIZE));
             long totalBytes = 0;
             if (pageDocs != null) {
@@ -2235,8 +2234,8 @@ public class ActiveDocumentBean implements Serializable {
      * clearCacheAction.
      *
      * @return empty string
-     * @throws java.io.IOException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws java.io.IOException if an I/O error occurs
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public String clearCacheAction() throws IOException, IndexUnreachableException {
         logger.trace("clearCacheAction: {}", clearCacheMode);
@@ -2527,7 +2526,7 @@ public class ActiveDocumentBean implements Serializable {
             return Collections.emptyList();
         }
 
-        List<SearchHit> ret = SearchHelper.searchWithAggregation(query, 0, SolrSearchIndex.MAX_HITS, null, null, null, null, null, null, null,
+        List<SearchHit> ret = SearchHelper.searchWithAggregation(query, 0, IndexAccess.MAX_HITS, null, null, null, null, null, null, null,
                 navigationHelper.getLocale(), false, 0);
 
         logger.trace("{} related items found", ret.size());
@@ -2909,8 +2908,8 @@ public class ActiveDocumentBean implements Serializable {
      * PI changes
      *
      * @return {@link io.goobi.viewer.model.maps.GeoMap}
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      * @should return GeoMap for loaded record
      * @should return non null geo map when no record loaded
      */
@@ -2924,8 +2923,8 @@ public class ActiveDocumentBean implements Serializable {
      * getRecordGeoMap.
      *
      * @return {@link io.goobi.viewer.model.maps.RecordGeoMap}
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      * @should cache result for same PI
      */
     public RecordGeoMap getRecordGeoMap() throws DAOException, IndexUnreachableException {
@@ -2952,8 +2951,8 @@ public class ActiveDocumentBean implements Serializable {
      *
      * @param pi persistent identifier of the record to map
      * @return {@link io.goobi.viewer.model.maps.GeoMap}
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public GeoMap generateGeoMap(String pi) throws PresentationException, DAOException {
         try {
@@ -2971,7 +2970,8 @@ public class ActiveDocumentBean implements Serializable {
 
             String mainDocQuery = String.format("PI:%s", pi);
             List<String> mainDocFields = PrettyUrlTools.getSolrFieldsToDeterminePageType();
-            SolrDocument mainDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(mainDocQuery, mainDocFields);
+            // Only determines the page type of the feature links
+            SolrDocument mainDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(mainDocQuery, mainDocFields);
             PageType pageType = PrettyUrlTools.getPreferredPageType(mainDoc);
 
             boolean addMetadataFeatures = DataManager.getInstance().getConfiguration().includeCoordinateFieldsFromMetadataDocs();
@@ -2994,11 +2994,10 @@ public class ActiveDocumentBean implements Serializable {
 
             Collection<GeoMapFeature> features = new ArrayList<>();
             CoordinateReaderProvider coordinateReaderProvider = new CoordinateReaderProvider();
-            List<DisplayUserGeneratedContent> annos = DataManager.getInstance()
-                    .getDao()
+            List<DisplayUserGeneratedContent> annos = SolrAnnotationLister.campaignAnnotations()
+                    .publishedOnly()
                     .getAnnotationsForWork(pi)
                     .stream()
-                    .filter(a -> PublicationStatus.PUBLISHED.equals(a.getPublicationStatus()))
                     .filter(a -> StringUtils.isNotBlank(a.getBody()))
                     .map(DisplayUserGeneratedContent::new)
                     .filter(a -> ContentType.GEOLOCATION.equals(a.getType()))
@@ -3012,7 +3011,7 @@ public class ActiveDocumentBean implements Serializable {
                 }
             }
 
-            SolrDocumentList subDocs = DataManager.getInstance().getSearchIndex().getDocs(subDocQuery, subDocFields);
+            SolrDocumentList subDocs = IndexAccess.filtered().getDocs(subDocQuery, subDocFields);
             if (subDocs != null) {
                 for (SolrDocument solrDocument : subDocs) {
                     List<GeoMapFeature> docFeatures = new ArrayList<>();
@@ -3159,7 +3158,7 @@ public class ActiveDocumentBean implements Serializable {
      * Indicates whether user comments are allowed for the current record based on several criteria.
      *
      * @return true if user comments are allowed for the current record, false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should return false when no record is loaded
      * @should return false when comments are disabled globally
      * @should not throw NPE if allowUserComments is reset concurrently
@@ -3190,8 +3189,8 @@ public class ActiveDocumentBean implements Serializable {
             // A concurrent double-init race (two threads both see null) is benign: same Solr
             // query, same result, idempotent write to volatile Boolean in ViewManager.
             try {
-                if (StringUtils.isNotEmpty(commentGroupAll.getSolrQuery()) && DataManager.getInstance()
-                        .getSearchIndex()
+                // Configuration match of the opened record
+                if (StringUtils.isNotEmpty(commentGroupAll.getSolrQuery()) && IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getHitCount(new StringBuilder("+").append(SolrConstants.PI)
                                 .append(':')
                                 .append(vm.getPi())

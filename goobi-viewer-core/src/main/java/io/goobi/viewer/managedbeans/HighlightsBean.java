@@ -137,6 +137,14 @@ public class HighlightsBean implements Serializable {
         }
     }
 
+    /**
+     * Discards the loaded highlights, including the record metadata cached in them, so that they are loaded anew with the access of the current
+     * user.
+     */
+    public void resetProviders() {
+        initProviders(DateTools.now());
+    }
+
     void initProviders(LocalDateTime now) {
         allObjectsProvider = TableDataProvider.initDataProvider(NUM_ITEMS_PER_PAGE, ALL_OBJECTS_SORT_FIELD, ALL_OBJECTS_SORT_ORDER,
                 (first, pageSize, sortField, descending, filters) -> dao
@@ -286,7 +294,7 @@ public class HighlightsBean implements Serializable {
      * Persist the given {@link Highlight} to the database.
      * 
      * @param object the highlight to persist to the database
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void saveObject(Highlight object) throws DAOException {
         boolean saved = false;
@@ -334,7 +342,7 @@ public class HighlightsBean implements Serializable {
      * Get the currently displayed highlight. This highlight is randomly chosen from all highlights valid for the current day which are set to enabled
      *
      * @return a randomly selected currently active highlight, or null if none are active
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public Highlight getCurrentHighlight() throws DAOException {
         List<Highlight> currentObjects = dao.getHighlightsForDate(DateTools.now())
@@ -354,9 +362,9 @@ public class HighlightsBean implements Serializable {
      * record. Otherwise return null
      * 
      * @return A URL to the record for the selected highlight if one exists. Otherwise null
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public URI getRecordRepresentativeURI() throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
         return getRecordRepresentativeURI(DataManager.getInstance().getConfiguration().getThumbnailsWidth(),
@@ -370,9 +378,9 @@ public class HighlightsBean implements Serializable {
      * @param width the desired width of the image. Chose '0' for original image width
      * @param height the desired height of the image. Chose '0' for original image height
      * @return A URL to the record for the selected highlight if one exists. Otherwise null
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public URI getRecordRepresentativeURI(int width, int height)
             throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
@@ -417,7 +425,7 @@ public class HighlightsBean implements Serializable {
      * 
      * @param date the date up to which to return the highlights (exclusively)
      * @return A list of {@link Highlight}s
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return return all enabled previous highlights
      * @should return all enabled previous highlights
      */

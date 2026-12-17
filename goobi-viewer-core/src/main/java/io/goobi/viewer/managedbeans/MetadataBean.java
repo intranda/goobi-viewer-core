@@ -102,6 +102,7 @@ public class MetadataBean {
      * @return navigation outcome string for the metadata view
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should stop at parent that may not be listed
      */
     public String loadMetadata(int index, Locale locale) throws IndexUnreachableException, DAOException {
         // logger.trace("loadMetadata({})", index); //NOSONAR Debug
@@ -122,11 +123,14 @@ public class MetadataBean {
                     .setSelectedRecordLanguage(activeDocumentBean.getSelectedRecordLanguage()));
 
             // Retrieve any struct elements above the current and generate metadata for each of them
+            // An ancestor the request may not list is null and ends the hierarchy
             StructElement se = currentElement;
-            while (se.getParent() != null) {
-                se = se.getParent();
+            StructElement parent = se.getParent();
+            while (parent != null) {
+                se = parent;
                 metadataElementList
                         .add(new MetadataElement().init(se, index, locale).setSelectedRecordLanguage(activeDocumentBean.getSelectedRecordLanguage()));
+                parent = se.getParent();
             }
             Collections.reverse(metadataElementList);
 

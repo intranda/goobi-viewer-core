@@ -55,7 +55,6 @@ import de.intranda.metadata.multilanguage.SimpleMetadataValue;
 import io.goobi.viewer.controller.model.StringMatchConfiguration;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.maps.GeoMapFeature;
 import io.goobi.viewer.model.maps.GeoMapFeatureItem;
 import io.goobi.viewer.model.maps.IArea;
@@ -71,6 +70,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.UriBuilder;
 import mil.nga.sf.geojson.Geometry;
@@ -131,8 +131,8 @@ public class GeoCoordinateConverter {
      * @param markerTitleField solr field containing a title for the coordinates
      * @param aggregateResults if true, group coordinates from child documents under their parent
      * @return a list of {@link GeoMapFeature}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public List<GeoMapFeature> getFeaturesFromSolrQuery(String query, List<String> filterQueries, List<String> coordinateFields,
             String markerTitleField, boolean aggregateResults)
@@ -187,27 +187,30 @@ public class GeoCoordinateConverter {
             throws PresentationException, IndexUnreachableException {
 
         String coordinateFieldsQuery = coordinateFields.stream().map(s -> s + ":*").collect(Collectors.joining(" "));
-        String filterQuery = SearchHelper.getAllSuffixes(BeanUtils.getRequest(), true, true);
+        String filterQuery = SearchHelper.getScopeSuffixes(false, true, true);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
         String useQuery = query;
-        if (!useQuery.startsWith("{!join")) {
-            useQuery = String.format("+(%s)", useQuery);
+        String finalQuery;
+        if (useQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX)) {
+            // The documents that lead to a work must pass the access condition as well, so the join is rebuilt by IndexAccess
+            String joinedQuery = useQuery.substring(SearchHelper.AGGREGATION_QUERY_PREFIX.length());
+            finalQuery = index.aggregatedQuery(String.format("%s +(%s) +(%s *:*)", joinedQuery, coordinateFieldsQuery, filterQuery), false);
+        } else {
+            if (!useQuery.startsWith("{!join")) {
+                useQuery = String.format("+(%s)", useQuery);
+            }
+            finalQuery = String.format("%s +(%s) +(%s *:*)", useQuery, coordinateFieldsQuery, filterQuery);
         }
-        String finalQuery = String.format("%s +(%s) +(%s *:*)", useQuery, coordinateFieldsQuery, filterQuery);
         Map<String, String> params = new HashMap<>();
 
-        QueryResponse response = DataManager.getInstance()
-                .getSearchIndex()
-                .search(finalQuery, 0, MAX_QUERY_RESULTS, null, null, getSolrFieldsForMainQuery(coordinateFields, markerTitleField, aggregateResults),
-                        filterQueries, params);
+        QueryResponse response = index.search(finalQuery, 0, MAX_QUERY_RESULTS, null, null,
+                getSolrFieldsForMainQuery(coordinateFields, markerTitleField, aggregateResults), filterQueries, params);
         SolrDocumentList docs = response.getResults();
 
         if (aggregateResults) {
             String expandQuery = useQuery.replaceAll("\\{\\!join[^}]+}", "");
-            QueryResponse expandResponse = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(expandQuery, 0, MAX_QUERY_RESULTS, null, null, getSolrFieldsForExpandQuery(coordinateFields, markerTitleField),
-                            filterQueries,
-                            params);
+            QueryResponse expandResponse = index.search(expandQuery, 0, MAX_QUERY_RESULTS, null, null,
+                    getSolrFieldsForExpandQuery(coordinateFields, markerTitleField), filterQueries, params);
             SolrDocumentList expandDocs = expandResponse.getResults();
 
             // Group expand results by PI_TOPSTRUCT using computeIfAbsent (O(n)) instead of

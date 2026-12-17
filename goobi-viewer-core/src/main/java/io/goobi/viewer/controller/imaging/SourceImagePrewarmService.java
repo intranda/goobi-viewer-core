@@ -49,6 +49,8 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Asynchronously triggers the ContentServer's source-image cache for the page the user just navigated to, so the OpenSeadragon tile burst that
@@ -216,10 +218,8 @@ public final class SourceImagePrewarmService {
         String query = SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " AND " + SolrConstants.DOCTYPE + ":" + DocType.PAGE
                 + " AND " + SolrConstants.ORDER + ":" + pageOrder;
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
-                .getFirstDoc(query,
-                        Collections.singletonList(SolrConstants.FILENAME));
+        SolrDocument doc =
+                IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).getFirstDoc(query, Collections.singletonList(SolrConstants.FILENAME));
         if (doc == null) {
             return null;
         }
@@ -351,27 +351,37 @@ public final class SourceImagePrewarmService {
         }
     }
 
-    /** @return number of prewarm tasks ever submitted to the executor */
+    /**
+     * @return number of prewarm tasks ever submitted to the executor
+     */
     public long getSubmittedCount() {
         return submitted.get();
     }
 
-    /** @return number of prewarm tasks that ran to a successful decode */
+    /**
+     * @return number of prewarm tasks that ran to a successful decode
+     */
     public long getCompletedCount() {
         return completed.get();
     }
 
-    /** @return number of prewarm submissions rejected by the executor (e.g. saturated queue) */
+    /**
+     * @return number of prewarm submissions rejected by the executor (e.g. saturated queue)
+     */
     public long getDroppedCount() {
         return dropped.get();
     }
 
-    /** @return number of prewarm calls short-circuited because the URI was already cached */
+    /**
+     * @return number of prewarm calls short-circuited because the URI was already cached
+     */
     public long getSkippedAlreadyCachedCount() {
         return skippedAlreadyCached.get();
     }
 
-    /** @return number of prewarm tasks that failed (file missing, decode error, Solr lookup) */
+    /**
+     * @return number of prewarm tasks that failed (file missing, decode error, Solr lookup)
+     */
     public long getFailedCount() {
         return failed.get();
     }

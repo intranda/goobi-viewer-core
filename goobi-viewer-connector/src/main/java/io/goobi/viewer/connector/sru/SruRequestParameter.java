@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -101,7 +101,7 @@ public class SruRequestParameter {
      * </p>
      *
      * @param request a {@link jakarta.servlet.http.HttpServletRequest} object.
-     * @throws io.goobi.viewer.connector.exceptions.MissingArgumentException
+     * @throws io.goobi.viewer.connector.exceptions.MissingArgumentException if a required argument is missing
      */
     public SruRequestParameter(HttpServletRequest request) throws MissingArgumentException {
         if (request.getParameter(PARAM_OPERATION) != null) {

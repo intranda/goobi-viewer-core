@@ -28,6 +28,8 @@ import io.goobi.viewer.controller.mq.MessageQueueManager;
 import io.goobi.viewer.controller.mq.MessageStatus;
 import io.goobi.viewer.controller.mq.ViewerMessage;
 import io.goobi.viewer.model.job.TaskType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Message handler that updates the data repository name mapping for a given record identifier in the Solr index
@@ -38,8 +40,7 @@ public class UpdateDataRepositoryHandler implements MessageHandler<MessageStatus
     @Override
     public MessageStatus call(ViewerMessage message, MessageQueueManager queueManager) {
 
-        DataManager.getInstance()
-                .getSearchIndex()
+        IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
                 .updateDataRepositoryNames(message.getProperties().get("identifier"), message.getProperties().get("dataRepositoryName"));
         // Reset access condition and view limit for record
         DataManager.getInstance().getRecordLockManager().emptyCacheForRecord(message.getProperties().get("identifier"));

@@ -28,6 +28,6 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 public interface UserAvatar {
 
-    public String getIconUrl(int size, HttpServletRequest request);
+    String getIconUrl(int size, HttpServletRequest request);
 
 }

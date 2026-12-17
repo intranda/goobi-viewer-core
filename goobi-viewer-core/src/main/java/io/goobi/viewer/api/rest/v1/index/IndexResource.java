@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -84,8 +85,9 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -154,6 +156,10 @@ public class IndexResource {
      */
     private static final Pattern WKT_REGION_PATTERN = Pattern.compile("^[\\s\\[\\]\",.\\-+0-9()PONLYGITMU]*$");
 
+    /** Matches a WKT range literal such as {@code ["-180 -90" TO "180 90"]}; groups are minX, minY, maxX, maxY. */
+    private static final Pattern WKT_RANGE_PATTERN = Pattern.compile(
+            "^\\s*\\[\\s*\"\\s*([-+]?[0-9.]+)\\s+([-+]?[0-9.]+)\\s*\"\\s+TO\\s+\"\\s*([-+]?[0-9.]+)\\s+([-+]?[0-9.]+)\\s*\"\\s*\\]\\s*$");
+
     @Context
     private HttpServletRequest servletRequest;
     @Context
@@ -167,9 +173,10 @@ public class IndexResource {
      *
      * @param query optional Solr query to filter counted records
      * @return Indexed records statistics as JSON
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @throws IllegalRequestException if the query contains non-ASCII characters or has invalid Solr syntax
+     * @should count accessible works of collection
      */
     @GET
     @Path(INDEX_STATISTICS)
@@ -204,10 +211,10 @@ public class IndexResource {
         }
 
         String finalQuery =
-                new StringBuilder().append(useQuery).append(SearchHelper.getAllSuffixes(servletRequest, true, true)).toString();
+                new StringBuilder().append(useQuery).append(SearchHelper.getScopeSuffixes(false, true, true)).toString();
         long count;
         try {
-            count = DataManager.getInstance().getSearchIndex().search(finalQuery, 0, 0, null, null, null).getResults().getNumFound();
+            count = IndexAccess.filtered(servletRequest).search(finalQuery, 0, 0, null, null, null).getResults().getNumFound();
         } catch (PresentationException e) {
             // Invalid query syntax (e.g. bare ")" or unknown field) causes Solr to reject the request.
             if (SolrTools.isQuerySyntaxError(e)) {
@@ -238,6 +245,14 @@ public class IndexResource {
      * @throws IllegalRequestException if the query is invalid, or facetFields/resultFields is an explicit null or contains an
      *             invalid field name
      * @should limit count to configured maximum
+     * @should sort by year ascending and descending
+     * @should page without overlap
+     * @should not return children without include child hits
+     * @should list only accessible works per scenario
+     * @should return open children with include child hits
+     * @should find expected works for query syntax
+     * @should not return inaccessible work with open section
+     * @should not return inaccessible children
      */
     @POST
     @CORSBinding
@@ -265,8 +280,10 @@ public class IndexResource {
             return ret.toString();
         }
 
-        String query = SearchHelper.buildFinalQuery(params.getQuery(), params.isBoostTopLevelDocstructs(),
-                params.isIncludeChildHits() ? SearchAggregationType.AGGREGATE_TO_TOPSTRUCT : SearchAggregationType.NO_AGGREGATION);
+        IndexAccess index = IndexAccess.filtered(servletRequest);
+        SearchAggregationType aggregationType =
+                params.isIncludeChildHits() ? SearchAggregationType.AGGREGATE_TO_TOPSTRUCT : SearchAggregationType.NO_AGGREGATION;
+        String query = SearchHelper.buildFinalQuery(index, params.getQuery(), params.isBoostTopLevelDocstructs(), aggregationType);
 
         logger.trace("query: {}", query);
 
@@ -325,12 +342,13 @@ public class IndexResource {
 
             Map<String, String> paramMap = null;
             if (params.isIncludeChildHits()) {
-                paramMap = SearchHelper.getExpandQueryParams(params.getQuery());
+                // Child hits must pass the same filters as the main query (e.g. the annotation status filter), so the expand query is built
+                // like in Search; expand.fq is cleared in getExpandQueryParams
+                paramMap = SearchHelper
+                        .getExpandQueryParams(SearchHelper.buildFinalQuery(params.getQuery(), false, SearchAggregationType.NO_AGGREGATION));
             }
-            QueryResponse response =
-                    DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(query, params.getOffset(), count, sortFieldList, facetFields, fieldList, null, paramMap);
+            QueryResponse response = index.search(query, params.getOffset(), count, sortFieldList, facetFields, fieldList,
+                    SearchHelper.getAggregationScopeFilterQueries(aggregationType), paramMap);
 
             JSONObject object = new JSONObject();
             object.put("numFound", response.getResults().getNumFound());
@@ -346,7 +364,7 @@ public class IndexResource {
     /**
      *
      * @return List<SolrFieldInfo>
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should serve repeat requests from cache within ttl
      */
     @GET
@@ -404,6 +422,7 @@ public class IndexResource {
      * @throws IllegalRequestException if solrField, the region parameter, or gridLevel is invalid
      * @throws ContentNotFoundException if the given Solr field does not exist in the index
      * @should return 400 when invalid solr field
+     * @should rebuild every aggregation join with the access condition
      */
     @GET
     @Path(INDEX_SPATIAL_HEATMAP)
@@ -444,6 +463,9 @@ public class IndexResource {
         if (wktRegion != null && !WKT_REGION_PATTERN.matcher(wktRegion).matches()) {
             throw new IllegalRequestException("region parameter contains characters not allowed in WKT syntax");
         }
+        if (isEmptyWktRange(wktRegion)) {
+            throw new IllegalRequestException("region parameter must span an area with positive width and height");
+        }
         servletResponse.setHeader("Cache-Control", "private, max-age=300");
         servletResponse.setHeader("Vary", "Cookie");
 
@@ -456,23 +478,25 @@ public class IndexResource {
                 StringTools.unescapeCriticalUrlChracters(
                         org.apache.commons.lang3.StringUtils.isBlank(filterQuery) ? "*:*" : filterQuery));
 
-        // Exclude polygon docs (otherwise the heatmap saturates) and enforce the access-condition
-        // suffix as a *filter query*. Applying these as a filter rather than concatenating them
-        // into the main query means the constraint holds even when mainQuery is a "{!join ...}".
-        // Concatenating the suffix into the main query instead would let a join query bypass it
-        // entirely and read across access conditions without authentication.
+        // An aggregation join from the request is rebuilt by IndexAccess, which places the access condition inside the join
+        IndexAccess index = IndexAccess.filtered(servletRequest);
+        if (mainQuery.contains(SearchHelper.AGGREGATION_QUERY_PREFIX)) {
+            mainQuery = index.aggregatedQuery(mainQuery, false);
+        }
+
+        // Exclude polygon docs (otherwise the heatmap saturates) and apply the scope suffixes as a
+        // *filter query*. The access condition is a separate filter query added by IndexAccess, so
+        // both constraints hold even when mainQuery is a "{!join ...}".
         // Any user facetQuery is ANDed in as a further filter clause; getHeatMap() runs
         // cleanUpQuery over the whole filter string.
         StringBuilder resultFilter = new StringBuilder()
                 .append("+(*:* -MD_GEOJSON_POLYGON:* -MD_GPS_POLYGON:*)")
-                .append(SearchHelper.getAllSuffixes(servletRequest, true, true));
+                .append(SearchHelper.getScopeSuffixes(false, true, true));
         if (org.apache.commons.lang3.StringUtils.isNotBlank(facetQuery)) {
             resultFilter.append(" +(").append(facetQuery).append(')');
         }
         try {
-            return DataManager.getInstance()
-                    .getSearchIndex()
-                    .getHeatMap(solrField, wktRegion, mainQuery, resultFilter.toString(), gridLevel);
+            return index.getHeatMap(solrField, wktRegion, mainQuery, resultFilter.toString(), gridLevel);
         } catch (IllegalArgumentException e) {
             // HeatmapFacetMap.setGridLevel() throws IllegalArgumentException for out-of-range values
             throw new IllegalRequestException("Invalid heatmap parameters: " + e.getMessage());
@@ -489,6 +513,36 @@ public class IndexResource {
             throw e;
         }
 
+    }
+
+    /**
+     * Checks whether the given region is a WKT range literal whose box has no width or no height.
+     *
+     * <p>A lower-left x greater than the upper-right x is a valid box crossing the antimeridian, so only equality counts as empty for x.
+     *
+     * @param wktRegion region parameter
+     * @return true if wktRegion is a range literal with zero width or zero (or negative) height; false otherwise
+     * @should return true for range with zero area
+     * @should return false for range with positive area
+     * @should return false for non-range region
+     */
+    static boolean isEmptyWktRange(String wktRegion) {
+        if (wktRegion == null) {
+            return false;
+        }
+        Matcher m = WKT_RANGE_PATTERN.matcher(wktRegion);
+        if (!m.matches()) {
+            return false;
+        }
+        try {
+            double minX = Double.parseDouble(m.group(1));
+            double minY = Double.parseDouble(m.group(2));
+            double maxX = Double.parseDouble(m.group(3));
+            double maxY = Double.parseDouble(m.group(4));
+            return maxX == minX || maxY <= minY;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /**
@@ -567,7 +621,7 @@ public class IndexResource {
                     new StringBuilder()
                             .append(finalQuery)
                             .append(" +({wktField}:{wktCoords}) ".replace("{wktField}", solrField).replace("{wktCoords}", wktRegion))
-                            .append(SearchHelper.getAllSuffixes(servletRequest, true, true))
+                            .append(SearchHelper.getScopeSuffixes(false, true, true))
                             .toString();
             if (StringUtils.isNotBlank(facetQuery)) {
                 coordQuery = facetQuery;
@@ -641,7 +695,8 @@ public class IndexResource {
         try {
             IFeatureDataProvider queryGenerator =
                     AbstractFeatureDataProvider.getDataProvider(scope,
-                            ListUtils.union(coordinateFields, ListUtils.union(markerLabels.getFieldsToQuery(), itemLabels.getFieldsToQuery())));
+                            ListUtils.union(coordinateFields, ListUtils.union(markerLabels.getFieldsToQuery(), itemLabels.getFieldsToQuery())),
+                            IndexAccess.filtered(servletRequest));
             hits = queryGenerator.getResults(finalQuery, MAX_RECORD_HITS);
         } catch (SolrException e) {
             throw new IndexUnreachableException("SOLR communication failed:" + e.toString());
@@ -715,10 +770,10 @@ public class IndexResource {
      * @param params original request parameters controlling output format and language
      * @param response Solr query response containing matched documents
      * @return {@link JSONArray} with query results
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private JSONArray getQueryResults(RecordsRequestParameters params, QueryResponse response)
             throws IndexUnreachableException, PresentationException, DAOException, ViewerConfigurationException {
@@ -749,11 +804,11 @@ public class IndexResource {
     /**
      *
      * @return List<SolrFieldInfo>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should create list correctly
      */
     static List<SolrFieldInfo> collectFieldInfo() throws IndexUnreachableException {
-        List<String> fieldNames = DataManager.getInstance().getSearchIndex().getAllFieldNames();
+        List<String> fieldNames = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames();
         if (fieldNames == null) {
             return Collections.emptyList();
         }

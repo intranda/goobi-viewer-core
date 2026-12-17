@@ -60,6 +60,8 @@ import io.goobi.viewer.model.urlresolution.ViewHistory;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.ws.rs.core.UriBuilder;
 
 /**
@@ -123,10 +125,11 @@ public class CollectionView implements Serializable {
      * populateCollectionList.
      *
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      * @should return top elements sorted by size
      * @should sort subcollections ascending and descending
      * @should reattach dynamic collection info when repopulating
+     * @should list collection with count of accessible works
      */
     public void populateCollectionList() throws IndexUnreachableException, IllegalRequestException {
         synchronized (this) {
@@ -388,7 +391,7 @@ public class CollectionView implements Serializable {
 
     /**
      * Loads the top-level Solr documents of the given representative-work PIs in a single batched query, chunking the PI list to keep the query
-     * string bounded (mirrors the paging approach in {@link io.goobi.viewer.solr.SolrSearchIndex#getLabelValuesForFacetField}).
+     * string bounded (mirrors the paging approach in {@link IndexAccess#getLabelValuesForFacetField}).
      *
      * @param pis persistent identifiers of the representative works to load
      * @return map of PI to its top-level Solr document; empty if none could be loaded
@@ -412,7 +415,8 @@ public class CollectionView implements Serializable {
                     sbQuery.append('"').append(pisList.get(j)).append('"');
                 }
                 sbQuery.append(')');
-                SolrDocumentList docs = DataManager.getInstance().getSearchIndex().getDocs(sbQuery.toString(), null);
+                // Representative works; their thumbnails are checked with VIEW_THUMBNAILS
+                SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocs(sbQuery.toString(), null);
                 if (docs != null) {
                     for (SolrDocument doc : docs) {
                         String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
@@ -698,11 +702,11 @@ public class CollectionView implements Serializable {
         return selectedIndex == null ? 0 : selectedIndex;
     }
 
-    public static interface BrowseDataProvider {
+    public interface BrowseDataProvider {
 
         /**
          * @return Map&lt;String, CollectionResult&gt;
-         * @throws IndexUnreachableException
+         * @throws IndexUnreachableException if the index cannot be reached
          */
         Map<String, CollectionResult> getData() throws IndexUnreachableException;
     }
@@ -798,7 +802,7 @@ public class CollectionView implements Serializable {
     /**
      * showAll.
      *
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void showAll() throws IllegalRequestException {
         if (completeCollectionList != null) {
@@ -812,7 +816,7 @@ public class CollectionView implements Serializable {
     /**
      * hideAll.
      *
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void hideAll() throws IllegalRequestException {
         if (completeCollectionList != null) {
@@ -905,7 +909,7 @@ public class CollectionView implements Serializable {
      *
      * @param collection a {@link io.goobi.viewer.model.viewer.collections.HierarchicalBrowseDcElement} object.
      * @return the viewer URL for the given collection element using the default search URL and field
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public String getCollectionUrl(HierarchicalBrowseDcElement collection) {
         return getCollectionUrl(collection, field, true);
@@ -923,7 +927,7 @@ public class CollectionView implements Serializable {
      * @param openInSearch if true, return a search url if no cms page is associated with the collection. In case of single record in collection, the
      *            record may be opened directly
      * @return the viewer URL for the given collection element, directing to a CMS page, search, or single record as applicable
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should return identifier resolver url if single record and pi known
      * @should escape critical url chars in collection name
      */

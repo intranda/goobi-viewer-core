@@ -34,7 +34,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.search.SearchAggregationType;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Feature data provider that retrieves top-level records (works and anchors) from Solr,
@@ -44,8 +44,8 @@ public class RecordDataProvider extends AbstractFeatureDataProvider {
 
     private final boolean includeMetadataGroups;
 
-    public RecordDataProvider(SolrSearchIndex searchIndex, List<String> requiredFields, boolean includeMetadataGroups) {
-        super(searchIndex, requiredFields);
+    public RecordDataProvider(IndexAccess indexAccess, List<String> requiredFields, boolean includeMetadataGroups) {
+        super(indexAccess, requiredFields);
         this.includeMetadataGroups = includeMetadataGroups;
     }
 

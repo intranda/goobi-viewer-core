@@ -296,7 +296,7 @@ public class CMSCollectionContent extends CMSContent {
 
     /**
      * @return Map&lt;String, CollectionResult&gt;
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public Map<String, CollectionResult> getColletionMap() throws IndexUnreachableException {
         if (dcStrings == null) {

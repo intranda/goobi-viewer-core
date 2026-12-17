@@ -79,20 +79,18 @@ public class SearchResultFeatureSet extends SolrFeatureSet {
 
     public String getFeaturesAsString(SearchBean searchBean) throws PresentationException {
         try {
-            this.featuresAsString = createFeaturesAsStringFromSearch(false, searchBean);
+            return createFeaturesAsStringFromSearch(false, searchBean);
         } catch (IndexUnreachableException | DAOException | ViewerConfigurationException e) {
             throw new PresentationException("Error loading features", e);
         }
-        return this.featuresAsString;
     }
 
     public String getFeaturesAsJsonString(SearchBean searchBean) throws PresentationException {
         try {
-            this.featuresAsString = createFeaturesAsStringFromSearch(true, searchBean);
+            return createFeaturesAsStringFromSearch(true, searchBean);
         } catch (IndexUnreachableException | DAOException | ViewerConfigurationException e) {
             throw new PresentationException("Error loading features", e);
         }
-        return this.featuresAsString;
     }
 
     private String createFeaturesAsStringFromSearch(boolean escapeJson, SearchBean searchBean)

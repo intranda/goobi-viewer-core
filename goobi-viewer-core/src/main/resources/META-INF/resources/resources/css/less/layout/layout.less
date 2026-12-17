@@ -131,6 +131,24 @@ html.is-IE {
     display: none;
 }
 
+/* EMPTY SIDEBAR */
+body:has([id='sidebar']):not(:has([id='sidebar'] :not(.sidebar__inner, [id='sidebarGroup']))) {
+    [id='sidebar'] {
+        display: none;
+    }
+
+    [id='main'] {
+        float: none;
+        flex: 1 1 0;
+        width: auto;
+        max-width: none;
+    }
+
+    :has(> [id='main']):has(> [id='sidebar']) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 /* BREAKPOINT FOR LARGE DESKTOPS */
 @media screen and (max-width: @largeBreakpoint) {
 }
@@ -141,6 +159,11 @@ html.is-IE {
 
 /* BREAKPOINT FOR TABLETS */
 @media screen and (max-width: @smallBreakpoint) {
+    /* MOBILE SIDEBAR BELOW THE ADMIN TOPBAR */
+    body:has(.admin__topbar-frontend) [id='sidebar'] {
+        top: @adminTopbarFrontendHeight;
+        max-height: calc(100% - @adminTopbarFrontendHeight);
+    }
 }
 
 /* BREAKPOINT FOR SMARTPHONES */

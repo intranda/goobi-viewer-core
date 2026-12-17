@@ -61,6 +61,7 @@ import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.Document;
@@ -129,6 +130,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.api.rest.filters.AuthorizationFilter;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -313,7 +316,7 @@ public class RecordResource {
             return new OpenAnnotationBuilder(urls).getCrowdsourcingAnnotationCollection(uri, pi, false, servletRequest);
         }
         URI uri = URI.create(apiPath.build());
-        return new WebAnnotationBuilder(urls).getCrowdsourcingAnnotationCollection(uri, pi, false);
+        return new WebAnnotationBuilder(urls).getCrowdsourcingAnnotationCollection(uri, pi, false, servletRequest);
     }
 
     /**
@@ -646,13 +649,14 @@ public class RecordResource {
 
     /**
      * @return the record-wide layout-tag index
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      * @throws ContentNotFoundException if no record exists for the given identifier
      * @param language language code for the tag names; null resolves to the current locale
      * @should return index with page count
      * @should return 404 for unknown record
+     * @should return 404 if record may not be listed
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_LAYOUT_TAGS_INDEX)
@@ -669,7 +673,12 @@ public class RecordResource {
     public LayoutTagIndex getLayoutTagIndex(
             @Parameter(description = "Language of the returned tag names (optional)") @QueryParam("lang") String language)
             throws PresentationException, IndexUnreachableException, DAOException, ContentNotFoundException {
-        StructElement se = getStructElement(pi);
+        // A record the request may not list is answered like an unknown one
+        SolrDocument doc = IndexAccess.filtered(servletRequest).getFirstDoc("+" + SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(pi), null);
+        if (doc == null) {
+            throw new ContentNotFoundException("No record found for PI: " + pi);
+        }
+        StructElement se = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
         Locale locale = StringUtils.isNotBlank(language) ? Locale.forLanguageTag(language) : null;
         return new LayoutTagIndexBuilder(DataManager.getInstance().getConfiguration(), locale).getLayoutTagIndex(se, servletRequest);
     }
@@ -1104,7 +1113,7 @@ public class RecordResource {
                 @Override
                 public void run() {
                     try {
-                        if (DataManager.getInstance().getSearchIndex().getHitCount(SolrConstants.PI_PARENT + ":" + pi) > 0) {
+                        if (IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).getHitCount(SolrConstants.PI_PARENT + ":" + pi) > 0) {
                             ret.put(JsonTools.KEY_STATUS, HttpServletResponse.SC_FORBIDDEN);
                             ret.put(JsonTools.KEY_MESSAGE, ViewerResourceBundle.getTranslation("deleteRecord_failure_volumes_present", null));
                         }
@@ -1158,8 +1167,8 @@ public class RecordResource {
      *
      * @param template JSON configuration template name
      * @return {@link Response}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_JSON)
@@ -1189,8 +1198,7 @@ public class RecordResource {
         String query = "+" + SolrConstants.PI + ":\"" + pi + "\"";
         logger.trace(query);
         SolrDocumentList docs =
-                DataManager.getInstance()
-                        .getSearchIndex()
+                IndexAccess.filtered(servletRequest)
                         .search(SearchHelper.buildFinalQuery(query, false, servletRequest, null), config.getFieldNames());
         logger.trace("{} hits.", docs.size());
         if (docs.isEmpty()) {
@@ -1238,9 +1246,9 @@ public class RecordResource {
      * @return RSS 2.0 feed
      * @throws ContentNotFoundException if no podcast show with this PI exists
      * @throws ServiceNotAllowedException if the show is not accessible for the request
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_PODCAST_FEED)
@@ -1262,13 +1270,14 @@ public class RecordResource {
     /**
      * @param pi persistent identifier of the record
      * @return {@link StructElement} constructed out of given pi
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @throws ContentNotFoundException if no Solr document is found for the given PI
      */
     private static StructElement getStructElement(String pi) throws PresentationException, IndexUnreachableException, ContentNotFoundException {
         // logger.trace("getStructElement: {}", pi); //NOSONAR Debug
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc("PI:" + pi, null);
+        // Each endpoint checks access with its own privilege (access binding or resource builder)
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc("PI:" + pi, null);
         // Guard against missing records: getFirstDoc() returns null when no document matches.
         // Without this check the subsequent field access would throw a NullPointerException
         // and surface as an unhandled HTTP 500.

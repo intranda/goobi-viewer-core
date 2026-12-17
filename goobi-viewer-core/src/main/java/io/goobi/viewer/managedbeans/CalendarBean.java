@@ -49,8 +49,6 @@ import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
-import com.ibm.icu.text.RuleBasedNumberFormat;
-
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -67,6 +65,7 @@ import io.goobi.viewer.model.calendar.CalendarRow;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.controller.DateTools;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
@@ -144,8 +143,8 @@ public class CalendarBean implements Serializable {
      * The method generates the default values for start date and end date for the calendar view and time view. The Solr query is expensive during the
      * first execution so only execute is if MIN or MAX are actually set.
      *
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void getDefaultDates() throws PresentationException, IndexUnreachableException {
         String start = DataManager.getInstance().getConfiguration().getStartYearForTimeline();
@@ -177,8 +176,8 @@ public class CalendarBean implements Serializable {
     /**
      * The method generates the data for the selected year and month for the time based view from solr index.
      *
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void populateMonthData() throws PresentationException, IndexUnreachableException {
         monthRow = new CalendarRow();
@@ -334,8 +333,8 @@ public class CalendarBean implements Serializable {
     /**
      * The method generates the data for the selected year, month and day for the time based view from solr index.
      *
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void populateDayData() throws PresentationException, IndexUnreachableException {
         dayRow = new CalendarRow();
@@ -739,6 +738,15 @@ public class CalendarBean implements Serializable {
         return countMap;
     }
 
+    /**
+     * Returns the facet counts of the given fields for all records with a day value within the configured year range.
+     *
+     * @param fields facet fields to count
+     * @return Solr response holding the facet counts
+     * @throws PresentationException if the query fails
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should count accessible issues per month
+     */
     public QueryResponse getFacetCounts(String... fields) throws PresentationException, IndexUnreachableException {
         StringBuilder sbSearchString = new StringBuilder();
         sbSearchString.append(
@@ -751,7 +759,7 @@ public class CalendarBean implements Serializable {
                     .append("*");
         }
         sbSearchString.append(docstructFilterQuery);
-        sbSearchString.append(SearchHelper.getAllSuffixes());
+        sbSearchString.append(SearchHelper.getScopeSuffixes(false, true, true));
 
         logger.trace("getAllActiveYears query: {}", sbSearchString);
         return SearchHelper.searchCalendar(sbSearchString.toString(), Arrays.asList(fields), 1, false);
@@ -814,6 +822,7 @@ public class CalendarBean implements Serializable {
      * @return a list of CalendarItemMonth objects with day-level hit data populated for the given year
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should mark days with issues accessible to the request
      */
     @SuppressWarnings("fallthrough")
     public static List<CalendarItemMonth> populateMonthsWithDays(String selectYear, String collection, String filterQuery)
@@ -966,8 +975,8 @@ public class CalendarBean implements Serializable {
                         dayItem.setQuery(query);
                         if (count.getCount() == 1) {
                             try {
-                                SolrDocumentList docs = DataManager.getInstance().getSearchIndex()
-                                        .search(query + SearchHelper.getAllSuffixes(),
+                                SolrDocumentList docs = IndexAccess.filtered()
+                                        .search(query + SearchHelper.getScopeSuffixes(false, true, true),
                                                 Arrays.asList(SolrConstants.PI_TOPSTRUCT, SolrConstants.THUMBPAGENO, SolrConstants.LOGID,
                                                         SolrConstants.DOCSTRCT, SolrConstants.MIMETYPE, SolrConstants.ISWORK,
                                                         SolrConstants.ISANCHOR, SolrConstants.DOCTYPE, SolrConstants.ORDER,
@@ -1219,6 +1228,7 @@ public class CalendarBean implements Serializable {
      * @return a int.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should count accessible records without day
      */
     public int getCountOfIncompleteData() throws PresentationException, IndexUnreachableException {
         String year = getActualYear();
@@ -1277,10 +1287,46 @@ public class CalendarBean implements Serializable {
         return "pretty:newSearch5";
     }
 
+    /**
+     * Returns the century as an ordinal number in the given language, e.g. "18th" or "18.".
+     *
+     * @param century century number; negative for centuries before the common era
+     * @param locale language of the label
+     * @return ordinal number as string
+     * @should format English ordinals
+     * @should format French ordinals
+     * @should format ordinals for other viewer languages
+     * @should format negative centuries with minus sign
+     * @should append period for languages without own rule
+     */
     public String getCenturyLabel(Integer century, Locale locale) {
-        RuleBasedNumberFormat format = new RuleBasedNumberFormat(locale, RuleBasedNumberFormat.ORDINAL);
-        return format.format(century);
+        int number = Math.abs(century);
+        // U+2212 MINUS SIGN, as in the CLDR ordinal formats
+        String digits = (century < 0 ? "\u2212" : "") + number;
+        String language = locale != null ? locale.getLanguage() : "";
+        return switch (language) {
+            case "en" -> digits + getEnglishOrdinalSuffix(number);
+            case "fr" -> digits + (number == 1 ? "er" : "e");
+            case "nl" -> digits + "e";
+            case "es" -> digits + ".\u00BA";
+            case "it", "pt" -> digits + "\u00BA";
+            case "ja" -> "\u7B2C" + digits;
+            case "ar", "he", "iw" -> digits;
+            default -> digits + ".";
+        };
+    }
 
+    private static String getEnglishOrdinalSuffix(int number) {
+        int lastTwoDigits = number % 100;
+        if (lastTwoDigits >= 11 && lastTwoDigits <= 13) {
+            return "th";
+        }
+        return switch (number % 10) {
+            case 1 -> "st";
+            case 2 -> "nd";
+            case 3 -> "rd";
+            default -> "th";
+        };
     }
 
 }

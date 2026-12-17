@@ -53,7 +53,7 @@ public class CmsSliderBean implements Serializable {
     /**
      *
      * @return an unfiltered list of all persisted sliders
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSSlider> getAllSliders() throws DAOException {
         return getSliders("");
@@ -62,7 +62,7 @@ public class CmsSliderBean implements Serializable {
     /**
      *
      * @return all persisted sliders filtered by the current {@link filter}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSSlider> getSliders() throws DAOException {
         return getSliders(filter.getValue());

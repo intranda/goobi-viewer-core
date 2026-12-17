@@ -79,6 +79,7 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -107,12 +108,12 @@ public class IIIFPresentation2ResourceBuilder {
      * @param pagesToInclude list of page orders to include; empty means all pages
      * @param mode build mode controlling which resources are included
      * @return {@link IPresentationModelElement}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentNotFoundException
-     * @throws URISyntaxException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      */
     public IPresentationModelElement getManifest(String pi, List<Integer> pagesToInclude, BuildMode mode)
             throws PresentationException, IndexUnreachableException, ContentNotFoundException, URISyntaxException, ViewerConfigurationException,
@@ -147,12 +148,12 @@ public class IIIFPresentation2ResourceBuilder {
      * @param pi persistent identifier of the record to search
      * @param logId logical struct ID identifying the target range
      * @return {@link Range2}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentNotFoundException
-     * @throws URISyntaxException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      */
     public Range2 getRange(String pi, String logId) throws PresentationException, IndexUnreachableException,
             ContentNotFoundException, URISyntaxException, ViewerConfigurationException, DAOException {
@@ -172,13 +173,13 @@ public class IIIFPresentation2ResourceBuilder {
      * @param buildMode build mode controlling which resources are included
      * @param preferedViewName name of the preferred page type for canvas links
      * @return {@link Sequence}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws URISyntaxException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
-     * @throws IllegalRequestException
-     * @throws ContentNotFoundException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
+     * @throws IllegalRequestException if the request is invalid
+     * @throws ContentNotFoundException if the requested content cannot be found
      */
     public Sequence getBaseSequence(String pi, BuildMode buildMode, String preferedViewName)
             throws PresentationException, IndexUnreachableException, URISyntaxException,
@@ -221,14 +222,14 @@ public class IIIFPresentation2ResourceBuilder {
      * @param pi persistent identifier of the record
      * @param typeName annotation type name used to select the layer content
      * @return {@link Layer}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws URISyntaxException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
-     * @throws ContentNotFoundException
-     * @throws IllegalRequestException
-     * @throws IOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws IllegalRequestException if the request is invalid
+     * @throws IOException if an I/O error occurs
      */
     public Layer getLayer(String pi, String typeName) throws PresentationException, IndexUnreachableException,
             URISyntaxException, ViewerConfigurationException, DAOException, ContentNotFoundException, IllegalRequestException, IOException {
@@ -257,12 +258,12 @@ public class IIIFPresentation2ResourceBuilder {
      * @param pi persistent identifier of the record
      * @param pageNo physical page number of the canvas to retrieve
      * @return {@link IPresentationModelElement}
-     * @throws ViewerConfigurationException
-     * @throws URISyntaxException
-     * @throws ContentNotFoundException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public IPresentationModelElement getCanvas(String pi, Integer pageNo) throws URISyntaxException, ViewerConfigurationException,
             ContentNotFoundException, PresentationException, IndexUnreachableException, DAOException {
@@ -397,21 +398,22 @@ public class IIIFPresentation2ResourceBuilder {
      * @param first zero-based offset of the first result to return
      * @param rows maximum number of results to return
      * @return List<IPresentationModelElement>
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws URISyntaxException
-     * @throws ViewerConfigurationException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public List<IPresentationModelElement> getManifestsForQuery(String query, String sortFields, int first, int rows)
             throws DAOException, PresentationException, IndexUnreachableException, URISyntaxException, ViewerConfigurationException {
 
-        String finalQuery = SearchHelper.buildFinalQuery(query, false, request, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        IndexAccess index = IndexAccess.filtered(request);
+        String finalQuery = SearchHelper.buildFinalQuery(index, query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
 
         List<StringPair> sortFieldList = SolrTools.getSolrSortFieldsAsList(sortFields == null ? "" : sortFields, ",", " ");
-        SolrDocumentList queryResults = DataManager.getInstance()
-                .getSearchIndex()
-                .search(finalQuery, first, rows, sortFieldList, null, getContainedRecordsFieldList())
+        SolrDocumentList queryResults = index
+                .search(finalQuery, first, rows, sortFieldList, null, getContainedRecordsFieldList(),
+                        SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT), null)
                 .getResults();
 
         List<IPresentationModelElement> manifests = new ArrayList<>(queryResults.size());

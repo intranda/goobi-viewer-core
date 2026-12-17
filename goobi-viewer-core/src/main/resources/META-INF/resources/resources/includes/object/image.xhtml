@@ -128,7 +128,7 @@
                     type="button"
                     data-popover="close"
                     class="btn btn--full">
-                    #{msg.closeWindow}
+                    #{msg.overlay__close}
                 </button>
             </div>
         </div>
@@ -315,10 +315,6 @@
             highlightUGC(image);
             enableGeoMapHighlighting(image);
         });
-
-        if (window.matchMedia('(max-width: 768px)').matches && page !== 'fullscreen') {
-            $('#imageContainerMobileOverlay').show();
-        }
         //]]>
     </script>
 

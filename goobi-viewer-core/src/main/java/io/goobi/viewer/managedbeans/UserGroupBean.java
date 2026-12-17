@@ -219,8 +219,6 @@ public class UserGroupBean implements Serializable {
         return ret;
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>currentOtherUserGroup</code>.
      *

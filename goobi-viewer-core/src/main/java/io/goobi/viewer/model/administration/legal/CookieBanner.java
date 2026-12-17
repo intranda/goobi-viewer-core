@@ -26,6 +26,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.persistence.annotations.Mutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -61,6 +63,7 @@ public class CookieBanner implements Serializable {
      */
     @Column(name = "text", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText text = new TranslatedText();
 
     /**
@@ -81,6 +84,7 @@ public class CookieBanner implements Serializable {
      */
     @Column(name = "ignore_on")
     @Convert(converter = NumberListConverter.class)
+    @Mutable
     private List<Long> ignoreList = new ArrayList<>();
 
     /**

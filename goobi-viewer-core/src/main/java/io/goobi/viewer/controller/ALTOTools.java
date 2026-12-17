@@ -111,7 +111,7 @@ public final class ALTOTools {
      * @param path path to the ALTO file
      * @param encoding character encoding to use when reading the file
      * @return {@link String} containing plain text from ALTO at the given path
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should return non-empty text from valid ALTO file
      */
     public static String getFulltext(Path path, String encoding) throws IOException {
@@ -319,7 +319,7 @@ public final class ALTOTools {
      * @return the plain text extracted from the ALTO XML document
      * @throws java.io.IOException if any.
      * @throws javax.xml.stream.XMLStreamException if any.
-     * @throws JDOMException
+     * @throws JDOMException if the XML cannot be parsed
      * @should join hyphenated words split across line breaks into complete words
      */
     protected static String alto2Txt(String alto, String charset, boolean mergeLineBreakWords)

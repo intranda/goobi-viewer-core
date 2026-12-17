@@ -585,6 +585,16 @@ public class SearchFunctionality implements Functionality, SearchInterface {
         return getSearchBean().getSearchString();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @should return the query of the search bean
+     */
+    @Override
+    public String getSearchStringInternal() {
+        return getSearchBean().getSearchStringInternal();
+    }
+
     /** {@inheritDoc} */
     @Override
     public List<SearchFilter> getSearchFilters() {

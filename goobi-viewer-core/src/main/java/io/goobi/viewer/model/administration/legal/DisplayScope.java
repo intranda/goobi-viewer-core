@@ -30,7 +30,7 @@ import org.json.JSONObject;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.PageType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Describes the locations in the viewer where a notification should be displayed. This can either be all pages or all record pages which may be
@@ -111,7 +111,7 @@ public class DisplayScope implements Serializable {
         this.filterQuery = filterQuery;
     }
 
-    public boolean appliesToPage(PageType pageType, String pi, SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+    public boolean appliesToPage(PageType pageType, String pi, IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
         if (this.pageScope.equals(PageScope.ALL)) {
             return !pageType.isAdminBackendPage();
         } else if (pageType != null && pageType.isDocumentPage()) {
@@ -125,12 +125,12 @@ public class DisplayScope implements Serializable {
      *
      * @param query Solr query to match the record against
      * @param pi persistent identifier of the record to check
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return true if given pi is found using query; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    private static boolean matchesFilter(String query, String pi, SolrSearchIndex searchIndex)
+    private static boolean matchesFilter(String query, String pi, IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {
         if (StringUtils.isBlank(pi) || "-".matches(pi)) {
             return false;

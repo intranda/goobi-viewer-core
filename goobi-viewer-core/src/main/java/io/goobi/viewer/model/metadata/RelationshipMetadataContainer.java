@@ -37,12 +37,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Extends {@link ComplexMetadataContainer} to support relationship metadata whose filter and sort
@@ -84,7 +83,7 @@ public class RelationshipMetadataContainer extends ComplexMetadataContainer {
         return null;
     }
 
-    public static RelationshipMetadataContainer loadRelationshipMetadata(String pi, SolrSearchIndex searchIndex,
+    public static RelationshipMetadataContainer loadRelationshipMetadata(String pi, IndexAccess searchIndex,
             List<String> recordFields)
             throws PresentationException, IndexUnreachableException {
         ComplexMetadataContainer container = ComplexMetadataContainer.loadMetadataDocuments(pi, searchIndex);
@@ -93,16 +92,16 @@ public class RelationshipMetadataContainer extends ComplexMetadataContainer {
 
     public static RelationshipMetadataContainer loadRelationships(ComplexMetadataContainer container)
             throws PresentationException, IndexUnreachableException {
-        return loadRelationships(container, DataManager.getInstance().getSearchIndex());
+        return loadRelationships(container, IndexAccess.filtered());
     }
 
-    public static RelationshipMetadataContainer loadRelationships(ComplexMetadataContainer container, SolrSearchIndex searchIndex)
+    public static RelationshipMetadataContainer loadRelationships(ComplexMetadataContainer container, IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {
         return loadRelationships(container, RELATED_RECORD_METADATA_FIELDS, searchIndex);
     }
 
     public static RelationshipMetadataContainer loadRelationships(ComplexMetadataContainer container, List<String> recordFields,
-            SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+            IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
         List<ComplexMetadata> relationshipMetadata = container.metadataMap.values()
                 .stream()
                 .map(ComplexMetadataList::getMetadata)
@@ -124,7 +123,7 @@ public class RelationshipMetadataContainer extends ComplexMetadataContainer {
         return new RelationshipMetadataContainer(container.metadataMap, map);
     }
 
-    public static ComplexMetadataContainer loadRelationshipMetadata(String pi, SolrSearchIndex searchIndex)
+    public static ComplexMetadataContainer loadRelationshipMetadata(String pi, IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {
         return loadRelationshipMetadata(pi, searchIndex, RELATED_RECORD_METADATA_FIELDS);
     }

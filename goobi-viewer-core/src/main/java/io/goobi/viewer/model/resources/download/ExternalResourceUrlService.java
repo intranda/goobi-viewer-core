@@ -34,6 +34,8 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.files.external.ExternalFilesDownloader;
 import io.goobi.viewer.model.variables.VariableReplacer;
 import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Resolves the set of permitted download URLs for a given record identifier by expanding admin-configured URL templates with record-specific
@@ -58,7 +60,8 @@ public class ExternalResourceUrlService {
     public ExternalResourceUrlService() {
         this.urlTemplates = DataManager.getInstance().getConfiguration().getExternalResourceUrlTemplates();
         this.factory = pi -> {
-            var doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+            // Callers check the born-digital download privilege of the record (record page, download web socket)
+            var doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
             if (doc == null) {
                 return null;
             }

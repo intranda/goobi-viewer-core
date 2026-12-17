@@ -58,7 +58,7 @@ public class LinkingProperty {
         private final Format mimeType;
         private final DcType type;
 
-        private LinkingTarget(Format mimeType, DcType type) {
+        LinkingTarget(Format mimeType, DcType type) {
             this.mimeType = mimeType;
             this.type = type;
         }

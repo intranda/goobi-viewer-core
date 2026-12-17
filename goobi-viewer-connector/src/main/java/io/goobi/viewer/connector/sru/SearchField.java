@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -52,7 +52,7 @@ public enum SearchField {
      * @param scanable
      * @param sortable
      */
-    private SearchField(String internalName, String dcName, String cqlName, String solrName, boolean seachable, boolean scanable, boolean sortable) {
+    SearchField(String internalName, String dcName, String cqlName, String solrName, boolean seachable, boolean scanable, boolean sortable) {
         this.internalName = internalName;
         this.dcName = dcName;
         this.cqlName = cqlName;

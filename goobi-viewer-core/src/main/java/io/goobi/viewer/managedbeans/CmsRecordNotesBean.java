@@ -58,6 +58,8 @@ import io.goobi.viewer.model.cms.recordnotes.CMSRecordNote;
 import io.goobi.viewer.model.cms.recordnotes.CMSSingleRecordNote;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
@@ -122,9 +124,9 @@ public class CmsRecordNotesBean implements Serializable {
      *
      * @param note Note whose related record's thumbnail is requested
      * @return Thumbnail URL
-     * @throws ViewerConfigurationException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return expected value for given input
      */
     public String getThumbnailUrl(CMSSingleRecordNote note) throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
@@ -141,17 +143,17 @@ public class CmsRecordNotesBean implements Serializable {
      * @param width Desired thumbnail width in pixels
      * @param height Desired thumbnail height in pixels
      * @return Thumbnail URL
-     * @throws ViewerConfigurationException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getThumbnailUrl(CMSSingleRecordNote note, int width, int height)
             throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
         if (note != null && StringUtils.isNotBlank(note.getRecordPi())) {
             // return images.getThumbs().getThumbnailUrl(note.getRecordPi(), width, height);
             if (note.getSolrDoc() == null) {
-                note.setSolrDoc(
-                        DataManager.getInstance().getSearchIndex().getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
+                note.setSolrDoc(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
+                        .getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
             }
             if (note.getSolrDoc() != null) {
                 return BeanUtils.getImageDeliveryBean().getThumbs().getThumbnailUrl(note.getSolrDoc(), width, height);
@@ -172,8 +174,8 @@ public class CmsRecordNotesBean implements Serializable {
      *
      * @param note Note whose related record URL is requested
      * @return Record URL, or the archive URL for a note of an archive
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return the archive url for a note of an archive
      */
     public String getRecordUrl(CMSSingleRecordNote note) throws PresentationException, IndexUnreachableException {
@@ -182,8 +184,8 @@ public class CmsRecordNotesBean implements Serializable {
         }
         if (note != null) {
             if (note.getSolrDoc() == null) {
-                note.setSolrDoc(
-                        DataManager.getInstance().getSearchIndex().getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
+                note.setSolrDoc(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
+                        .getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
             }
             if (note.getSolrDoc() != null) {
                 return navigationHelper.getApplicationUrl() + IdentifierResolver.constructUrl(note.getSolrDoc(), false).substring(1);
@@ -256,7 +258,7 @@ public class CmsRecordNotesBean implements Serializable {
     /**
      * @param note Note of an archive
      * @return URL of the tile image of the archive, or an empty string if it has none
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return an empty string if the archive has no tile image
      */
     public String getArchiveImageUrl(CMSRecordNote note) throws DAOException {

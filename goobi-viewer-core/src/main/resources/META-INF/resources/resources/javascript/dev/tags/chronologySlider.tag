@@ -60,6 +60,9 @@ initSlider() {
 			min: 0,
 			max: this.yearList.length - 1,
 			values: this.convertRange([ this.yearList.indexOf( this.startYear ), this.yearList.indexOf( this.endYear ) ]),
+			// screen readers announce the year a handle stands for, not its index in the slider
+			handleLabels: [ this.msg.enterYearStart, this.msg.enterYearEnd ],
+			ariaValue: ( value ) => this.yearList[ this.rtl ? this.yearList.length - 1 - value : value ],
 			slide: ( event, ui ) => {
 				let range = this.convertRange( ui.values );
 				$( this.refs.inputStart ).val( this.yearList[ range[ 0 ] ] );

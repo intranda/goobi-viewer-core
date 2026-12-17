@@ -41,7 +41,8 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.ws.rs.WebApplicationException;
 
 /**
@@ -56,21 +57,22 @@ public class StatisticsSummaryBuilder {
     /**
      * The SOLR interface from which to query the usage statistics.
      */
-    private final SolrSearchIndex searchIndex;
+    private final IndexAccess searchIndex;
 
     /**
      * Constructor using instances from {@link DataManager}.
      */
     public StatisticsSummaryBuilder() {
-        this(DataManager.getInstance().getSearchIndex());
+        // Usage statistics documents carry no access condition; callers are token-authorized statistics clients
+        this(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION));
     }
 
     /**
      * Default constructor.
      * 
-     * @param searchIndex the {@link SolrSearchIndex} to set
+     * @param searchIndex the {@link IndexAccess} to set
      */
-    public StatisticsSummaryBuilder(SolrSearchIndex searchIndex) {
+    public StatisticsSummaryBuilder(IndexAccess searchIndex) {
         this.searchIndex = searchIndex;
     }
 
@@ -79,8 +81,8 @@ public class StatisticsSummaryBuilder {
      * 
      * @param filter a {@link StatisticsSummaryFilter} to filter results
      * @return a {@link StatisticsSummary}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should filter results
      */
     public StatisticsSummary loadSummary(StatisticsSummaryFilter filter) throws IndexUnreachableException, PresentationException {
@@ -91,8 +93,8 @@ public class StatisticsSummaryBuilder {
      *
      * @param filter filter criteria for the Solr query
      * @return {@link StatisticsSummary}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private StatisticsSummary loadFromSolr(StatisticsSummaryFilter filter) throws IndexUnreachableException, PresentationException {
         List<String> identifiersToInclude = getFilteredIdentifierList(filter);
@@ -197,7 +199,7 @@ public class StatisticsSummaryBuilder {
      *
      * @param filter filter providing the Solr query to resolve record identifiers
      * @return List<String>
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should extract pi from filter correctly
      */
     List<String> getFilteredIdentifierList(StatisticsSummaryFilter filter) throws IndexUnreachableException {

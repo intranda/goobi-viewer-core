@@ -40,6 +40,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.mail.MessagingException;
 
 /**
@@ -116,11 +117,13 @@ public class SearchHitsNotifier {
      *
      * @param search the saved search to execute and compare against last hit count
      * @return A list of new hits (based on {@link Search#getLastHitsCount()}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return new hits when count exceeds last hits count
+     * @should report open work among new hits of saved search with empty hit list
+     * @should not report inaccessible work
      */
     public List<SearchHit> getNewHits(Search search)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
@@ -130,7 +133,9 @@ public class SearchHitsNotifier {
         tempSearch.setOwner(null);
         SearchFacets facets = new SearchFacets();
         facets.setActiveFacetString(tempSearch.getFacetString());
-        tempSearch.execute(facets, null, 0, null);
+        // Notifications go out by mail without a request of their recipient, so they list only what an anonymous agent may list
+        IndexAccess index = IndexAccess.anonymous();
+        tempSearch.execute(index, facets, null, 0, null, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         // TODO what if there're >100 new hits?
         if (tempSearch.getHitsCount() > tempSearch.getLastHitsCount()) {
             int newHitsCount = (int) (tempSearch.getHitsCount() - tempSearch.getLastHitsCount());
@@ -141,7 +146,7 @@ public class SearchHitsNotifier {
             tempSearch.setPage(1);
             //reset hits count to 0 to actually perform search
             tempSearch.setHitsCount(0);
-            tempSearch.execute(facets, null, newHitsCount, null);
+            tempSearch.execute(index, facets, null, newHitsCount, null, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
             List<SearchHit> newHits = tempSearch.getHits();
 
             // Update last count

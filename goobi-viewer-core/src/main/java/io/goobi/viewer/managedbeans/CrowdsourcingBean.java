@@ -75,6 +75,8 @@ import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
@@ -357,7 +359,7 @@ public class CrowdsourcingBean implements Serializable {
      *
      * @param user user to check campaign visibility for, or null for anonymous access
      * @return List of campaigns allowed to the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should return all public campaigns if user not logged in
      * @should return private campaigns within time period if user not logged in
      * @should return private campaigns within time period if user logged in
@@ -399,7 +401,7 @@ public class CrowdsourcingBean implements Serializable {
      *
      * @param user user whose campaign ownership is checked
      * @return true if user owns any existing campaigns; false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public boolean isUserOwnsAnyCampaigns(User user) throws DAOException {
         return CrowdsourcingTools.isUserOwnsAnyCampaigns(user);
@@ -918,6 +920,7 @@ public class CrowdsourcingBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should activate campaign for open work
      */
     public void updateActiveCampaigns() throws DAOException, PresentationException, IndexUnreachableException {
         logger.trace("updateActiveCampaigns");
@@ -942,8 +945,7 @@ public class CrowdsourcingBean implements Serializable {
                 continue;
             }
 
-            QueryResponse qr = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse qr = IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS)
                     .searchFacetsAndStatistics(campaign.getSolrQuery(), null, Collections.singletonList(SolrConstants.PI_TOPSTRUCT), 1, false);
             if (qr.getFacetField(SolrConstants.PI_TOPSTRUCT) != null) {
                 for (Count count : qr.getFacetField(SolrConstants.PI_TOPSTRUCT).getValues()) {

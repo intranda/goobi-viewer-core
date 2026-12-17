@@ -345,9 +345,9 @@ public final class XmlTools {
      * 
      * @param xml XML string to validate
      * @return List<XMLError>
-     * @throws ParserConfigurationException
-     * @throws SAXException
-     * @throws IOException
+     * @throws ParserConfigurationException if the XML parser cannot be configured
+     * @throws SAXException if the XML cannot be parsed
+     * @throws IOException if an I/O error occurs
      */
     public static List<XMLError> checkXMLWellformed(String xml) throws ParserConfigurationException, SAXException, IOException {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();

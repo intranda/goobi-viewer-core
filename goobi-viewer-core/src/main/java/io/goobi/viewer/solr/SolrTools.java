@@ -77,6 +77,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Utility class providing static helpers for constructing Solr queries, parsing responses, and field value extraction.
@@ -845,10 +846,7 @@ public final class SolrTools {
         try {
             String facettifiedField = useFacetField ? SearchHelper.facetifyField(field) : field;
             String fq = SearchHelper.buildFinalQuery(filterQuery, false, SearchAggregationType.NO_AGGREGATION);
-            QueryResponse qr =
-                    DataManager.getInstance()
-                            .getSearchIndex()
-                            .searchFacetsAndStatistics(fq, null, Collections.singletonList(facettifiedField), 1, false);
+            QueryResponse qr = IndexAccess.filtered().searchFacetsAndStatistics(fq, null, Collections.singletonList(facettifiedField), 1, false);
             if (qr != null) {
                 FacetField facet = qr.getFacetField(facettifiedField);
                 if (facet != null) {
@@ -873,8 +871,8 @@ public final class SolrTools {
     /**
      *
      * @return List of existing values for the configured subtheme discriminator field
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct values
      */
     public static List<String> getExistingSubthemes() throws PresentationException, IndexUnreachableException {
@@ -1180,7 +1178,7 @@ public final class SolrTools {
      * @param doc Solr document from which to read the reference ID
      * @return Value of MD_REFID in doc, if available
      */
-    public static final String getReferenceId(SolrDocument doc) {
+    public static String getReferenceId(SolrDocument doc) {
         String refId = getSingleFieldStringValue(doc, "MD_REFID");
         if (StringUtils.isBlank(refId)) {
             return getSingleFieldStringValue(doc, SolrConstants.IDDOC);

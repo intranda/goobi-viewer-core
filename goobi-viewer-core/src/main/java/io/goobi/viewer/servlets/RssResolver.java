@@ -51,6 +51,7 @@ import io.goobi.viewer.model.rss.RSSFeed;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Servlet implementation class RssResolver
@@ -157,19 +158,19 @@ public class RssResolver extends HttpServlet {
 
             // logger.trace("RSS query: {}", query); //NOSONAR Debug
             if (StringUtils.isNotEmpty(query)) {
-                // Pass the access-condition suffix as a separate filter query rather than concatenating it
-                // onto the main query body, so boolean operators inside ?q= cannot make it optional.
+                // Pass the scope suffixes as a separate filter query rather than concatenating them
+                // onto the main query body, so boolean operators inside ?q= cannot make them optional.
                 List<String> filterQueries = new ArrayList<>(2);
-                String accessSuffix = SearchHelper.getAllSuffixes(request, true, true);
-                if (StringUtils.isNotBlank(accessSuffix)) {
-                    filterQueries.add(accessSuffix);
+                String scopeSuffix = SearchHelper.getScopeSuffixes(false, true, true);
+                if (StringUtils.isNotBlank(scopeSuffix)) {
+                    filterQueries.add(scopeSuffix);
                 }
                 if (StringUtils.isNotBlank(filterQuery)) {
                     filterQueries.add(filterQuery);
                 }
                 SyndFeedOutput output = new SyndFeedOutput();
                 output.output(
-                        RSSFeed.createRss(ServletUtils.getServletPathWithHostAsUrlFromRequest(request),
+                        RSSFeed.createRss(IndexAccess.filtered(request), ServletUtils.getServletPathWithHostAsUrlFromRequest(request),
                                 query, filterQueries, language, maxHits, null, true),
                         new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8.name()));
             } else {

@@ -28,13 +28,13 @@ import java.util.Date;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.solr.SolrTools;
 
 /**
@@ -65,13 +65,14 @@ public class MovingWallAnnualStatistics {
     /**
      * @param separator the column separator character for the CSV output
      * @return CSV {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should count expired moving wall record
      */
     public String exportAsCSV(String separator) throws PresentationException, IndexUnreachableException {
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(getQuery(), SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.DATE_PUBLICRELEASEDATE, "asc")),
+        // Statistics for token-authorized administration clients
+        SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
+                .search(getQuery(), IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.DATE_PUBLICRELEASEDATE, "asc")),
                         Arrays.asList(SolrConstants.PI, SolrConstants.DATE_PUBLICRELEASEDATE));
         StringBuilder sb = new StringBuilder();
         sb.append("date").append(separator).append("identifier").append(separator);

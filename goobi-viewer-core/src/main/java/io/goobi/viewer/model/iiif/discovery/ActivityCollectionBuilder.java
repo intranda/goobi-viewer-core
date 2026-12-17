@@ -57,7 +57,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Builder for both {@link de.intranda.api.iiif.discovery.OrderedCollection} and {@link de.intranda.api.iiif.discovery.OrderedCollectionPage} of
@@ -77,11 +77,11 @@ public class ActivityCollectionBuilder {
     private LocalDateTime startDate = null;
     private String filterQuery = "";
     private final AbstractApiUrlManager urls;
-    private final SolrSearchIndex searchIndex;
+    private final IndexAccess indexAccess;
 
-    public ActivityCollectionBuilder(AbstractApiUrlManager apiUrlManager, SolrSearchIndex searchIndex, int itemsPerPage) {
+    public ActivityCollectionBuilder(AbstractApiUrlManager apiUrlManager, IndexAccess indexAccess, int itemsPerPage) {
         this.urls = apiUrlManager;
-        this.searchIndex = searchIndex;
+        this.indexAccess = indexAccess;
     }
 
     /**
@@ -284,12 +284,12 @@ public class ActivityCollectionBuilder {
     private int getNumberOfActivities(LocalDateTime startDate) throws PresentationException, IndexUnreachableException {
         Long millisStart = DateTools.getMillisFromLocalDateTime(startDate, false);
         String query = QUERY_ISWORK;
-        query += SearchHelper.getAllSuffixes();
+        query += SearchHelper.getScopeSuffixes(false, true, true);
         if (startDate != null) {
             query += " +(DATEUPDATED:[" + startDate.toInstant(ZoneOffset.UTC).toEpochMilli() + " TO *] DATECREATED:["
                     + startDate.toInstant(ZoneOffset.UTC).toEpochMilli() + " TO *])";
         }
-        QueryResponse qr = searchIndex.searchFacetsAndStatistics(query, List.of(filterQuery), Arrays.asList(FACET_FIELDS), 1, false);
+        QueryResponse qr = indexAccess.searchFacetsAndStatistics(query, List.of(filterQuery), Arrays.asList(FACET_FIELDS), 1, false);
         if (qr != null) {
             Long count = qr.getFacetFields()
                     .stream()
@@ -311,8 +311,8 @@ public class ActivityCollectionBuilder {
      * @param first zero-based index of the first activity to return
      * @param last zero-based index of the last activity to return (inclusive)
      * @return List<Long>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private List<Long> getActivities(LocalDateTime startDate, int first, int last) throws PresentationException, IndexUnreachableException {
         return getActivities(startDate).stream().skip(first).limit((long) last - first + 1).toList();
@@ -321,12 +321,12 @@ public class ActivityCollectionBuilder {
     private List<Long> getActivities(LocalDateTime startDate) throws PresentationException, IndexUnreachableException {
         Long millisStart = DateTools.getMillisFromLocalDateTime(startDate, false);
         String query = QUERY_ISWORK;
-        query += SearchHelper.getAllSuffixes();
+        query += SearchHelper.getScopeSuffixes(false, true, true);
         if (startDate != null) {
             query += " +(DATEUPDATED:[" + DateTools.getMillisFromLocalDateTime(startDate, false) + " TO *] DATECREATED:["
                     + DateTools.getMillisFromLocalDateTime(startDate, false) + " TO *])";
         }
-        QueryResponse qr = searchIndex.searchFacetsAndStatistics(query, List.of(filterQuery), Arrays.asList(FACET_FIELDS), 1, false);
+        QueryResponse qr = indexAccess.searchFacetsAndStatistics(query, List.of(filterQuery), Arrays.asList(FACET_FIELDS), 1, false);
         if (qr != null) {
             return qr.getFacetFields()
                     .stream()
@@ -354,18 +354,18 @@ public class ActivityCollectionBuilder {
      * @param startDate lower bound timestamp in milliseconds (inclusive); null means no lower bound
      * @param endDate upper bound timestamp in milliseconds (inclusive); null means no upper bound
      * @return {@link SolrDocumentList}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should only return topstructs
      */
     SolrDocumentList getDocs(Long startDate, Long endDate) throws PresentationException, IndexUnreachableException {
         String query = QUERY_ISWORK;
-        query += SearchHelper.getAllSuffixes();
+        query += SearchHelper.getScopeSuffixes(false, true, true);
         if (startDate != null && endDate != null) {
             query = "+(" + query + ") +(DATEUPDATED:[" + startDate + " TO " + endDate + "] DATECREATED:[" + startDate + " TO " + endDate + "])";
         }
 
-        return searchIndex.search(query, 0, Integer.MAX_VALUE, Collections.emptyList(), Collections.emptyList(), Arrays.asList(SOLR_FIELDS),
+        return indexAccess.search(query, 0, Integer.MAX_VALUE, Collections.emptyList(), Collections.emptyList(), Arrays.asList(SOLR_FIELDS),
                 List.of(filterQuery), Collections.emptyMap()).getResults();
     }
 }

@@ -52,9 +52,9 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
@@ -64,6 +64,7 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.RequiredPrivileges;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -84,7 +85,7 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     private static final String SERVER_PATH = "/opt/digiverso/viewer/data/1/media/mediatest_open/x.jpg";
     private static final String SOLR_QUERY = "+PI_TOPSTRUCT:mediatest_open +FILENAME:x.jpg";
 
-    private MockHttpServletRequest servletRequest;
+    private HttpServletRequest servletRequest;
     private ResourceInfo resourceInfo;
     private MediaFileResolver resolver;
     private MediaIndexLookup lookup;
@@ -218,7 +219,7 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     @Override
     public void setUp() throws Exception {
         super.setUp();
-        servletRequest = new MockHttpServletRequest();
+        servletRequest = TestUtils.mockHttpServletRequest();
         resourceInfo = mock(ResourceInfo.class);
         resolver = mock(MediaFileResolver.class);
         lookup = mock(MediaIndexLookup.class);
@@ -390,10 +391,10 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     void filter_shouldResolveExternalImageWithoutTheHostOfTheRequest() throws Exception {
         route("externalInfo");
         param("filename", "http:U002FU002Fexample.orgU002Fa%20b.jpg", "http:U002FU002Fexample.orgU002Fa b.jpg");
-        servletRequest.setScheme("https");
-        servletRequest.setServerName("attacker.example");
-        servletRequest.setServerPort(443);
-        servletRequest.setContextPath("/viewer");
+        when(servletRequest.getScheme()).thenReturn("https");
+        when(servletRequest.getServerName()).thenReturn("attacker.example");
+        when(servletRequest.getServerPort()).thenReturn(443);
+        when(servletRequest.getContextPath()).thenReturn("/viewer");
         URI url = URI.create("http://example.org/a%20b.jpg");
         ResolvedMediaFile granted = new ResolvedMediaFile(null, MediaFileKind.EXTERNAL_IMAGE, List.of(url.toString()), List.of(), url,
                 AccessPermission.granted(), RequiredPrivileges.of(), true);
@@ -967,7 +968,7 @@ class MediaFileResolutionFilterTest extends AbstractTest {
     void filter_shouldTakeLanguageFromPathThenQueryThenLocale() throws Exception {
         MultivaluedMap<String, String> queryParams = new MultivaluedHashMap<>();
         when(ctx.getUriInfo().getQueryParameters(true)).thenReturn(queryParams);
-        servletRequest.addPreferredLocale(Locale.FRENCH);
+        when(servletRequest.getLocale()).thenReturn(Locale.FRENCH);
         when(resolver.resolve(any())).thenReturn(
                 new ResolvedMediaFile(PI, MediaFileKind.TEI, List.of(), List.of(), null, AccessPermission.granted(), RequiredPrivileges.of(), true));
         ArgumentCaptor<MediaRequest> captor = ArgumentCaptor.forClass(MediaRequest.class);

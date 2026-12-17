@@ -35,7 +35,7 @@ public interface CMSMediaMultiHolder extends CMSMediaHolder {
      * @param index Index of the media item
      * @param item a {@link io.goobi.viewer.model.cms.media.CMSMediaItem} object.
      */
-    public void setMediaItem(int index, CMSMediaItem item);
+    void setMediaItem(int index, CMSMediaItem item);
 
     /**
      * getMediaItem.
@@ -43,7 +43,7 @@ public interface CMSMediaMultiHolder extends CMSMediaHolder {
      * @param index Index of the media item
      * @return the CMS media item at the given index, or null if none is set
      */
-    public CMSMediaItem getMediaItem(int index);
+    CMSMediaItem getMediaItem(int index);
 
     /**
      * A regular expression determining which filenames are shown in the media list and may be uploaded.
@@ -51,7 +51,7 @@ public interface CMSMediaMultiHolder extends CMSMediaHolder {
      * @param index Index of the media item
      * @return the regex pattern used to filter acceptable media filenames for the item at the given index
      */
-    public String getMediaFilter(int index);
+    String getMediaFilter(int index);
 
     /**
      * A string representing the allowed media formats for a user. Should be a comma separated list of format names or filename suffixes
@@ -59,7 +59,7 @@ public interface CMSMediaMultiHolder extends CMSMediaHolder {
      * @param index Index of the media item
      * @return {@link String}
      */
-    public String getMediaTypes(int index);
+    String getMediaTypes(int index);
 
     /**
      * hasMediaItem.
@@ -67,7 +67,7 @@ public interface CMSMediaMultiHolder extends CMSMediaHolder {
      * @param index Index of the media item
      * @return true if this holder has an associated CMS media item at the given index, false otherwise
      */
-    public boolean hasMediaItem(int index);
+    boolean hasMediaItem(int index);
 
     /**
      * getMediaItemWrapper.
@@ -75,5 +75,5 @@ public interface CMSMediaMultiHolder extends CMSMediaHolder {
      * @param index Index of the media item
      * @return the CMS media item at the given index wrapped with category and selection state information
      */
-    public CategorizableTranslatedSelectable<CMSMediaItem> getMediaItemWrapper(int index);
+    CategorizableTranslatedSelectable<CMSMediaItem> getMediaItemWrapper(int index);
 }

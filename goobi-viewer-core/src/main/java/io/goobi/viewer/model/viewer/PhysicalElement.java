@@ -51,7 +51,6 @@ import org.jdom2.JDOMException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import de.intranda.api.annotation.oa.Motivation;
 import de.intranda.metadata.multilanguage.IMetadataValue;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
@@ -80,8 +79,8 @@ import io.goobi.viewer.managedbeans.ActiveDocumentBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
@@ -93,7 +92,8 @@ import io.goobi.viewer.model.toc.TocMaker;
 import io.goobi.viewer.model.viewer.StructElement.ShapeMetadata;
 import io.goobi.viewer.model.viewer.record.views.FileType;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -404,9 +404,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
             if (Strings.CI.startsWith(text, WATERMARK_TEXT_TYPE_SOLR)) {
                 String field = text.substring(WATERMARK_TEXT_TYPE_SOLR.length());
                 try {
-                    SolrDocumentList res = DataManager.getInstance()
-                            .getSearchIndex()
-                            .search(new StringBuilder(SolrConstants.PI).append(":").append(pi).toString(), SolrSearchIndex.MAX_HITS, null,
+                    SolrDocumentList res = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                            .search(new StringBuilder(SolrConstants.PI).append(":").append(pi).toString(), IndexAccess.MAX_HITS, null,
                                     Collections.singletonList(field));
                     if (res != null && !res.isEmpty() && res.get(0).getFirstValue(field) != null) {
                         // logger.debug("{}:{}", field, res.get(0).getFirstValue(field)); //NOSONAR Debug
@@ -492,8 +491,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @param privilegeName access privilege name to look up
      * @param locale locale for the description text
      * @return Description text if found; otherwise null
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private String getAccessDeniedDescriptionText(String privilegeName, Locale locale) throws IndexUnreachableException, DAOException {
         AccessPermission accessPermission = getAccessPermission(privilegeName);
@@ -546,8 +545,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      * @param privilegeName Access privilege name to check
      * @return the access permission result for the given privilege
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public AccessPermission getAccessPermission(String privilegeName) throws IndexUnreachableException, DAOException {
         return getAccessPermission(privilegeName, null);
@@ -557,8 +556,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * @param privilegeName Access privilege name to check
      * @param user The User requesting access. If null, it is fetched from the jsfContext if one exists
      * @return the access permission result for the given privilege and user
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public AccessPermission getAccessPermission(String privilegeName, User user) throws IndexUnreachableException, DAOException {
         if (accessPermissionMap.get(privilegeName) == null) {
@@ -817,8 +816,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return true if page has an indexed image file name and user has access permission; false otherwise
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isDisplayImage() throws IndexUnreachableException, DAOException {
         if (!hasImage) {
@@ -907,7 +906,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
 
     /**
      * @return true if fulltext access is permitted for this page, false otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return true if access allowed for this page
      * @should return false if access denied for this page
      */
@@ -1083,7 +1082,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return The probable mimeType of the fulltext. If the fulltext is not yet loaded, it is loaded first
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getFulltextMimeType() throws ViewerConfigurationException {
         if (textContentType == null) {
@@ -1105,9 +1104,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * Loads full-text data for this page via the REST service, if not yet loaded.
      *
      * @return true if fulltext loaded successfully false otherwise
-     * @throws AccessDeniedException
-     * @throws IOException
-     * @throws IndexUnreachableException
+     * @throws AccessDeniedException if the user lacks permission to access the resource
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load full-text correctly if not yet loaded
      * @should return null if already loaded
      */
@@ -1335,6 +1334,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * 
      * @param type audio or video
      * @return List of supported formats for the given type
+     * @should return mp4 for audio with mp4 file
+     * @should list mp4 after mpeg and ogg for audio
      */
     public List<String> getMediaFormats(String type) {
         logger.trace("getMediaFormats: {}", type);
@@ -1351,6 +1352,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
                 if (fileNames.get("mpeg") != null || fileNames.get("mp3") != null) {
                     ret.add("mpeg");
                     ret.add("mp3");
+                }
+                if (fileNames.get("mp4") != null) {
+                    ret.add("mp4");
                 }
                 break;
             case "video":
@@ -1707,8 +1711,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      * 
      * @return true if a download ticket requirement is present and not yet satisfied; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isBornDigitalDownloadTicketRequired() throws IndexUnreachableException, DAOException {
         isAccessPermissionBornDigital();
@@ -1728,8 +1732,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return true if user has access permission; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      * @should return true if access allowed for this page
      * @should return false if access denied for this page
      */
@@ -1813,23 +1817,10 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * 
      * @param pageType name of the page type for image configuration lookup
      * @return an integer
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public int getMaxImageZoom(String pageType) throws ViewerConfigurationException {
         return DataManager.getInstance().getConfiguration().getMaxZoom(new ViewAttributes(this, PageType.getByName(pageType)));
-    }
-
-    /**
-     * getComments.
-     *
-     * @return a list of crowdsourcing comment annotations for this page, sorted by creation date
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getComments() throws DAOException {
-        List<CrowdsourcingAnnotation> comments =
-                DataManager.getInstance().getDao().getAnnotationsForTarget(this.pi, this.order, Motivation.COMMENTING);
-        Collections.sort(comments, (c1, c2) -> c1.getDateCreated().compareTo(c2.getDateCreated()));
-        return comments;
     }
 
     /**
@@ -1840,9 +1831,14 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      */
     public void deleteCommentAction(Comment comment) throws DAOException {
         logger.trace("deleteCommentAction");
-        if (DataManager.getInstance().getDao().deleteComment(comment)) {
+        try {
+            boolean indexUpToDate = new FileAndSolrAnnotationDeleter().delete(comment);
             Messages.info("commentDeleteSuccess");
-        } else {
+            if (!indexUpToDate) {
+                Messages.info("annotations__saved_index_pending");
+            }
+        } catch (IOException e) {
+            logger.error("Comment {} not deleted: {}", comment.getAnnotationId(), e.getMessage());
             Messages.error("commentDeleteFailure");
         }
     }
@@ -1869,7 +1865,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      *
      * @param load If true, ALTO will be loaded if altoText is null
      * @return ALTO document for this page
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getAltoText(boolean load) throws ViewerConfigurationException {
         if (altoText == null && fulltextAccessPermission == null && load) {
@@ -1982,8 +1978,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * (using coordinates), this method can be used to get all shape coordinates for these elemets for visualization.
      *
      * @return List of <code>StructElement</code>s
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should initialize the list only once
      * @should be safe against concurrent invocation with getContainedStructElementsAsJson
      */
@@ -1997,7 +1993,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
         synchronized (lock) {
             if (containedStructElements == null) {
                 String query = '+' + SolrConstants.PI_TOPSTRUCT + ':' + pi + " +" + SolrConstants.THUMBPAGENO + ':' + order;
-                SolrDocumentList docstructDocs = DataManager.getInstance().getSearchIndex().search(query);
+                SolrDocumentList docstructDocs = IndexAccess.filtered().search(query);
                 buildContainedStructElements(docstructDocs, null);
             }
 
@@ -2048,9 +2044,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     /**
      *
      * @return {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws JsonProcessingException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     public String getContainedStructElementsAsJson() throws PresentationException, IndexUnreachableException, JsonProcessingException {
         synchronized (lock) {

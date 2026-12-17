@@ -38,6 +38,8 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * A {@link TranslationGroupItem} whose keys are Solr field values, loaded via facet queries
@@ -65,8 +67,7 @@ public class SolrFieldValueTranslationGroupItem extends TranslationGroupItem {
     @Override
     protected void loadEntries() throws PresentationException, IndexUnreachableException {
         // logger.trace("loadEntries"); //NOSONAR Debug
-        QueryResponse qr = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse qr = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
                 .searchFacetsAndStatistics("*:*", null, Collections.singletonList(key), 1, false);
         FacetField ff = qr.getFacetField(key);
         List<String> keys = new ArrayList<>(ff.getValueCount());

@@ -54,11 +54,12 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Annotation status of a record in the context of a particular campaign.
@@ -371,7 +372,8 @@ public class CampaignRecordStatistic implements Serializable {
     private Integer calculateTotalPages() {
         String query = String.format("PI:\"%s\"", pi);
         try {
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, Collections.singletonList(SolrConstants.NUMPAGES));
+            SolrDocument doc =
+                    IndexAccess.unrestricted(UnrestrictedUse.CAMPAIGN_TARGETS).getFirstDoc(query, Collections.singletonList(SolrConstants.NUMPAGES));
             if (doc != null && doc.containsKey(SolrConstants.NUMPAGES)) {
                 return (Integer) doc.getFieldValue(SolrConstants.NUMPAGES);
             }

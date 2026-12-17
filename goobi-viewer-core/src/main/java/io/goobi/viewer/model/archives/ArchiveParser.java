@@ -36,15 +36,15 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocumentList;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.exceptions.HTTPException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Abstract base class for parsing EAD archive structures and resolving associated Goobi viewer
@@ -68,7 +68,7 @@ public abstract class ArchiveParser implements Serializable {
     }
 
     public void updateAssociatedRecordMap() throws PresentationException, IndexUnreachableException {
-        SolrSearchIndex searchIndex = DataManager.getInstance().getSearchIndex();
+        IndexAccess searchIndex = associatedRecordIndex();
         String fingerprint = getAssociatedRecordsFingerprint(searchIndex);
         this.associatedRecordMap = getAssociatedRecordPis(searchIndex);
         this.associatedRecordMapFingerprint = fingerprint;
@@ -77,25 +77,33 @@ public abstract class ArchiveParser implements Serializable {
     /**
      * Loads the map of records linked to archive nodes, unless it is already loaded and no linked record was added, removed or reindexed since.
      *
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public void updateAssociatedRecordMapIfChanged() throws PresentationException, IndexUnreachableException {
-        updateAssociatedRecordMapIfChanged(DataManager.getInstance().getSearchIndex());
+        updateAssociatedRecordMapIfChanged(associatedRecordIndex());
+    }
+
+    /**
+     * Returns the index access for the map of linked records, which is shared by all users and holds every link; archive views show a link only
+     * if the requester may list the record ({@link ArchiveManager#findListableRecordPis}).
+     */
+    private static IndexAccess associatedRecordIndex() {
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
     }
 
     /**
      * Loads the map of records linked to archive nodes, unless it is already loaded and no linked record was added, removed or reindexed since.
      *
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return true if the map was (re)loaded; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load map if not yet loaded
      * @should not reload map if linked records are unchanged
      * @should reload map if linked records changed
      */
-    boolean updateAssociatedRecordMapIfChanged(SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+    boolean updateAssociatedRecordMapIfChanged(IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
         String fingerprint = getAssociatedRecordsFingerprint(searchIndex);
         if (associatedRecordMap != null && fingerprint.equals(associatedRecordMapFingerprint)) {
             return false;
@@ -110,12 +118,12 @@ public abstract class ArchiveParser implements Serializable {
      * Returns the number of records linked to archive nodes and the latest time one of them was indexed. Unlike loading the records
      * themselves, this needs only a single document from the index.
      *
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return Fingerprint that changes whenever a linked record is added, removed or reindexed
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    static String getAssociatedRecordsFingerprint(SolrSearchIndex searchIndex) throws PresentationException, IndexUnreachableException {
+    static String getAssociatedRecordsFingerprint(IndexAccess searchIndex) throws PresentationException, IndexUnreachableException {
         SolrDocumentList docs = searchIndex.search(ASSOCIATED_RECORDS_QUERY, 1,
                 Collections.singletonList(new StringPair(SolrConstants.DATEINDEXED, "desc")), Collections.singletonList(SolrConstants.DATEINDEXED));
         long latest = 0;
@@ -134,13 +142,13 @@ public abstract class ArchiveParser implements Serializable {
 
     /**
      * 
-     * @param searchIndex Solr search index to query
+     * @param searchIndex index access to query
      * @return Map&lt;String, Entry&lt;String, Boolean&gt;&gt;
      * @should keep first record if several records are linked to the same node
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    protected static Map<String, Entry<String, Boolean>> getAssociatedRecordPis(SolrSearchIndex searchIndex)
+    protected static Map<String, Entry<String, Boolean>> getAssociatedRecordPis(IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {
         if (searchIndex != null) {
             return searchIndex
@@ -164,10 +172,10 @@ public abstract class ArchiveParser implements Serializable {
      * Gets the database names and file names.
      *
      * @return List<ArchiveResource>
-     * @throws HTTPException
-     * @throws IndexUnreachableException
-     * @throws IOException
-     * @throws PresentationException
+     * @throws HTTPException if the HTTP request returns an error response
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if an I/O error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public abstract List<ArchiveResource> getPossibleDatabases() throws PresentationException, IndexUnreachableException, IOException, HTTPException;
 
@@ -177,11 +185,11 @@ public abstract class ArchiveParser implements Serializable {
      * @param database archive resource to load
      * @param lazyLoadingThreshold Number of total archive nodes from which to no longer eager load the entire tree
      * @return Root element of the loaded tree
-     * @throws HTTPException
-     * @throws IllegalStateException
-     * @throws IndexUnreachableException
-     * @throws IOException
-     * @throws PresentationException
+     * @throws HTTPException if the HTTP request returns an error response
+     * @throws IllegalStateException if called in an invalid state
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws IOException if an I/O error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public abstract ArchiveEntry loadDatabase(ArchiveResource database, int lazyLoadingThreshold)
             throws PresentationException, IndexUnreachableException, IllegalStateException, IOException, HTTPException;
@@ -217,8 +225,8 @@ public abstract class ArchiveParser implements Serializable {
      *
      * @param entry the parent entry whose children are to be loaded
      * @return true if children were loaded by this call; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean loadChildren(ArchiveEntry entry) throws PresentationException, IndexUnreachableException {
         return false;
@@ -231,8 +239,8 @@ public abstract class ArchiveParser implements Serializable {
      * @param root Root node of the tree
      * @param nodeId EAD node ID of the requested node
      * @return Loaded {@link ArchiveEntry} with the given ID; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public ArchiveEntry loadEntryPath(ArchiveEntry root, String nodeId) throws PresentationException, IndexUnreachableException {
         return null;

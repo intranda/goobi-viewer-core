@@ -111,7 +111,7 @@ public class CmsSliderEditBean implements Serializable {
      * Sets the selected slider via id string.
      * 
      * @param idString string representation of the slider's database ID
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setSliderId(String idString) throws DAOException {
         Long id = Long.parseLong(idString);
@@ -122,7 +122,7 @@ public class CmsSliderEditBean implements Serializable {
      * Sets the selected slider via id.
      * 
      * @param id database ID of the slider to select
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setSliderId(long id) throws DAOException {
         setSelectedSlider(DataManager.getInstance().getDao().getSlider(id));

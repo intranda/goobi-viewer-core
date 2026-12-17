@@ -54,11 +54,13 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Loads and parses EAD documents from the Solr index.
@@ -103,14 +105,13 @@ public class SolrEADParser extends ArchiveParser {
      * Gets the database names.
      *
      * @return List<ArchiveResource>
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return all resources
      */
     @Override
     public List<ArchiveResource> getPossibleDatabases() throws PresentationException, IndexUnreachableException {
-        List<SolrDocument> docs = DataManager.getInstance()
-                .getSearchIndex()
+        List<SolrDocument> docs = treeIndex()
                 .search("+" + SolrConstants.PI + ":* +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name(), SOLR_FIELDS_DATABASES);
 
         List<ArchiveResource> ret = new ArrayList<>();
@@ -163,8 +164,8 @@ public class SolrEADParser extends ArchiveParser {
      * @param database the archive resource to load
      * @param lazyLoadingThreshold minimum tree size to switch to on-demand loading
      * @return Root element of the loaded tree
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should load entire tree if below threshold
      * @should only load root and its children if at or above threshold
      */
@@ -178,7 +179,7 @@ public class SolrEADParser extends ArchiveParser {
         logger.trace("loadDatabase: {}", pi);
         seenNodeIds.clear();
         List<String> solrFields = getSolrFields();
-        SolrDocument topDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + quote(pi), solrFields);
+        SolrDocument topDoc = treeIndex().getFirstDoc(SolrConstants.PI + ":" + quote(pi), solrFields);
         if (topDoc == null) {
             return null;
         }
@@ -186,8 +187,7 @@ public class SolrEADParser extends ArchiveParser {
         String query = getArchiveNodesQuery(pi);
 
         // Count the nodes and determine which nodes have children (and how many) without fetching any node documents
-        QueryResponse facetResponse = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse facetResponse = treeIndex()
                 .searchFacetsAndStatistics(query, null, Collections.singletonList(SolrConstants.IDDOC_PARENT), 1, false);
         long nodeCount = facetResponse.getResults().getNumFound();
         if (nodeCount >= lazyLoadingThreshold) {
@@ -206,9 +206,8 @@ public class SolrEADParser extends ArchiveParser {
         }
 
         logger.trace("archive query: {}", query); //NOSONAR Debug
-        SolrDocumentList archiveDocs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, SolrSearchIndex.MAX_HITS,
+        SolrDocumentList archiveDocs = treeIndex()
+                .search(query, IndexAccess.MAX_HITS,
                         Arrays.asList(new StringPair(SolrConstants.IDDOC_PARENT, "asc"), new StringPair(FIELD_ARCHIVE_ORDER, "asc")), solrFields);
         logger.trace("Loaded {} archive docs.", archiveDocs.size());
 
@@ -254,8 +253,8 @@ public class SolrEADParser extends ArchiveParser {
      * @param doc Solr document representing this archive entry
      * @param loadChildrenRecursively if true, child nodes are loaded recursively
      * @return {@link ArchiveEntry}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public ArchiveEntry loadNode(int order, int hierarchy, SolrDocument doc, boolean loadChildrenRecursively)
             throws PresentationException, IndexUnreachableException {
@@ -347,8 +346,8 @@ public class SolrEADParser extends ArchiveParser {
      *
      * @param entry the parent entry whose children are to be loaded
      * @return true if children were loaded by this call; false if they were already loaded or the entry has no children
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load only immediate children
      * @should not load children twice
      */
@@ -365,8 +364,8 @@ public class SolrEADParser extends ArchiveParser {
      * @param entry the parent entry whose children are to be loaded
      * @param loadChildrenRecursively if true, child nodes are loaded recursively
      * @return true if children were loaded by this call; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private boolean loadChildren(ArchiveEntry entry, boolean loadChildrenRecursively) throws PresentationException, IndexUnreachableException {
         if (entry == null) {
@@ -407,8 +406,8 @@ public class SolrEADParser extends ArchiveParser {
      *
      * @param entry Parent entry
      * @return Child docs of the given entry, sorted by archive order; empty list if none found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private List<SolrDocument> getChildDocs(ArchiveEntry entry) throws PresentationException, IndexUnreachableException {
         String pi = entry.getTopstructPi();
@@ -437,16 +436,15 @@ public class SolrEADParser extends ArchiveParser {
      * @param iddoc Parent IDDOC
      * @param rows Maximum number of child docs to return
      * @return List of child docs, sorted by archive order
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     static List<SolrDocument> getChildDocsForIddoc(String pi, String iddoc, int rows)
             throws PresentationException, IndexUnreachableException {
         logger.trace("getChildDocsForIddoc: {}", iddoc);
         String query = "+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":" + quote(pi) + " +"
                 + SolrConstants.IDDOC_PARENT + ":" + quote(iddoc);
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return treeIndex()
                 .search(query, rows, Collections.singletonList(new StringPair(FIELD_ARCHIVE_ORDER, "asc")), getSolrFields());
     }
 
@@ -456,8 +454,8 @@ public class SolrEADParser extends ArchiveParser {
      * @param root Root node of the tree
      * @param nodeId EAD node ID of the requested node
      * @return Loaded {@link ArchiveEntry} with the given ID; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load path to deep node
      * @should return null if node not found
      */
@@ -467,8 +465,7 @@ public class SolrEADParser extends ArchiveParser {
             return null;
         }
 
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = treeIndex()
                 .getFirstDoc("+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":"
                         + quote(root.getTopstructPi()) + " +" + SolrConstants.EAD_NODE_ID + ":" + quote(nodeId), SOLR_FIELDS_PATH);
         if (doc == null) {
@@ -488,8 +485,8 @@ public class SolrEADParser extends ArchiveParser {
      * @param parentIddocCache Cache of already resolved parent IDDOCs
      * @return IDDOCs from the first level below the root down to the requested node; empty list if the doc is the root itself; null if the node
      *         does not belong to the tree
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static List<String> getPathIddocs(ArchiveEntry root, SolrDocument doc, Map<String, String> parentIddocCache)
             throws PresentationException, IndexUnreachableException {
@@ -554,8 +551,8 @@ public class SolrEADParser extends ArchiveParser {
      * @param path IDDOCs from the first level below the root down to the requested node
      * @param childrenLoaded Set to true if any children were loaded
      * @return Loaded {@link ArchiveEntry} at the end of the path; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private ArchiveEntry loadPath(ArchiveEntry root, List<String> path, MutableBoolean childrenLoaded)
             throws PresentationException, IndexUnreachableException {
@@ -596,14 +593,14 @@ public class SolrEADParser extends ArchiveParser {
      * @param iddoc IDDOC of the child node
      * @param parentIddocCache Cache of already resolved parent IDDOCs
      * @return IDDOC_PARENT value of the node with the given IDDOC; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static String getParentIddoc(String iddoc, Map<String, String> parentIddocCache) throws PresentationException, IndexUnreachableException {
         if (parentIddocCache.containsKey(iddoc)) {
             return parentIddocCache.get(iddoc);
         }
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.IDDOC + ":" + quote(iddoc), SOLR_FIELDS_PATH);
+        SolrDocument doc = treeIndex().getFirstDoc(SolrConstants.IDDOC + ":" + quote(iddoc), SOLR_FIELDS_PATH);
         String ret = doc != null ? SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC_PARENT) : null;
         parentIddocCache.put(iddoc, ret);
         return ret;
@@ -672,13 +669,13 @@ public class SolrEADParser extends ArchiveParser {
         }
 
         String query = getArchiveNodesQuery(pi) + " +(" + SolrConstants.EAD_NODE_ID + ":" + quote(searchValue.trim()) + " " + SolrConstants.TITLE
-                + ":(" + buildTitleQuery(searchValue) + "))" + SearchHelper.getAllSuffixes();
+                + ":(" + buildTitleQuery(searchValue) + "))" + SearchHelper.getScopeSuffixes(false, true, true);
         // logger.trace("Unparsed node search query: {}", query); //NOSONAR Debug
 
         MutableBoolean childrenLoaded = new MutableBoolean();
         boolean incomplete = false;
         try {
-            SolrDocumentList result = DataManager.getInstance().getSearchIndex().search(query, maxHits, null, SOLR_FIELDS_PATH);
+            SolrDocumentList result = IndexAccess.filtered().search(query, maxHits, null, SOLR_FIELDS_PATH);
             if (result.getNumFound() > maxHits) {
                 logger.debug("Archive search for '{}' found {} nodes, loading only the first {}.", searchValue, result.getNumFound(), maxHits);
                 incomplete = true;
@@ -764,9 +761,17 @@ public class SolrEADParser extends ArchiveParser {
         return ret;
     }
 
+    /**
+     * Returns the index access for loading archive trees. The trees are shared by all users; each node is checked with
+     * {@link IPrivilegeHolder#PRIV_ARCHIVE_DISPLAY_NODE} when it is displayed.
+     */
+    private static IndexAccess treeIndex() {
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+    }
+
     @Override
     public String getUrl() {
-        return DataManager.getInstance().getSearchIndex().getSolrServerUrl();
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getSolrServerUrl();
     }
 
     @Override

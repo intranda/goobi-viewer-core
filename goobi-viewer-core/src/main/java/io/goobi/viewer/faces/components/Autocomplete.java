@@ -49,7 +49,7 @@ public class Autocomplete extends UINamingContainer {
     /**
      * Retrieves the request parameter 'term' from a commandscript call and return the result of a call to the method given in attribute 'items'.
      *
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public void handleAutocomplete() throws IOException {
         FacesContext facesContext = FacesContext.getCurrentInstance();

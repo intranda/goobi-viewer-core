@@ -137,9 +137,9 @@
 
         <!-- RECORD DATA FOR JS -->
         <h:inputHidden
-            value="#{archiveEntry.associatedRecordPi}"
+            value="#{archiveBean.getListableRecordPi(archiveEntry, null)}"
             pt:data-name="recordPi"
-            pt:data-contains-image="#{archiveEntry.containsImage}"
+            pt:data-contains-image="#{archiveEntry.containsImage and archiveBean.getListableRecordPi(archiveEntry, null) != ''}"
             pt:data-image-mode="#{archiveBean.linkedRecordImageMode}"
             pt:data-image-access="#{archiveEntry.imageAccessAllowed}"
             pt:data-label-images="#{msg.archives__linked_record_images}"
@@ -149,8 +149,8 @@
         <div class="archives__object-image">
             <h:outputLink
                 styleClass="archives__object-image-link"
-                rendered="#{archiveEntry != null and archiveEntry.associatedRecordPi != ''}"
-                value="#{navigationHelper.objectUrl}/#{archiveEntry.associatedRecordPi}/1/">
+                rendered="#{archiveEntry != null and archiveBean.getListableRecordPi(archiveEntry, null) != ''}"
+                value="#{navigationHelper.objectUrl}/#{archiveBean.getListableRecordPi(archiveEntry, null)}/1/">
                 <div class="archives__object-image-overlay" />
 
                 <!-- THUMBNAIL, SRC SET BY JS -->
@@ -172,7 +172,7 @@
             </div>
             <div
                 class="archives__object-thumbnails"
-                source="#{request.contextPath}/api/v2/records/#{archiveEntry.associatedRecordPi}/manifest" />
+                source="#{request.contextPath}/api/v2/records/#{archiveBean.getListableRecordPi(archiveEntry, null)}/manifest" />
         </div>
     </div>
 

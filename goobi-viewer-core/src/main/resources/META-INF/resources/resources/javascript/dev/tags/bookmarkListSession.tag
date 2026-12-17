@@ -123,7 +123,7 @@ mayEmptyList(list) {
 
 remove(event) {
         let bookmark = event.item.bookmark;
-        this.opts.bookmarks.removeFromBookmarkList(0, bookmark.pi, undefined, undefined, false)
+        this.opts.bookmarks.removeFromBookmarkList(0, bookmark.pi, bookmark.order, bookmark.logId)
 	    .then( () => this.updateLists())
 }
 

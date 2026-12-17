@@ -50,8 +50,7 @@ import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.annotation.serialization.AnnotationLister;
-import io.goobi.viewer.model.annotation.serialization.SqlAnnotationLister;
-import io.goobi.viewer.model.annotation.serialization.SqlCommentLister;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.bookmark.Bookmark;
 import io.goobi.viewer.model.bookmark.BookmarkList;
 import io.goobi.viewer.model.search.Search;
@@ -81,6 +80,12 @@ public class UserDataBean implements Serializable {
     /** Cache user comment count to avoid multiple DB calls. */
     private Long commentCount = null;
 
+    /** Comment lister; null to use {@link SolrAnnotationLister#comments()}. */
+    private transient SolrAnnotationLister<Comment> commentLister;
+
+    /** Campaign annotation lister; null to use {@link SolrAnnotationLister#campaignAnnotations()}. */
+    private transient SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister;
+
     /**
      * Required setter for ManagedProperty injection.
      *
@@ -93,20 +98,27 @@ public class UserDataBean implements Serializable {
     /**
      * Initializes all campaigns as lazily loaded list.
      *
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     @PostConstruct
     public void init() throws DAOException {
         if (lazyModelAnnotations == null) {
-            lazyModelAnnotations = initLazyModel(new SqlAnnotationLister());
+            // annotation ids are UUIDs, so sort by creation date to show the newest annotations first
+            lazyModelAnnotations = initLazyModel(getCampaignAnnotationLister(), "dateCreated");
         }
         if (lazyModelComments == null) {
-            lazyModelComments = initLazyModel(new SqlCommentLister());
+            // comment ids are UUIDs, so sort by creation date to show the newest comments first
+            lazyModelComments = initLazyModel(SolrAnnotationLister.comments(), "dateCreated");
         }
     }
 
+    /**
+     * @param lister lister providing the entries
+     * @param defaultSortField field to sort by (descending) if no sort field is selected
+     * @return the table data provider
+     */
     @SuppressWarnings("rawtypes")
-    private TableDataProvider<PersistentAnnotation> initLazyModel(AnnotationLister lister) {
+    private TableDataProvider<PersistentAnnotation> initLazyModel(AnnotationLister lister, String defaultSortField) {
         TableDataProvider<PersistentAnnotation> model = new TableDataProvider<>(new TableDataSource<PersistentAnnotation>() {
 
             private Optional<Long> numCreatedPages = Optional.empty();
@@ -118,7 +130,7 @@ public class UserDataBean implements Serializable {
                 String useSortField = sortField;
                 SortOrder useSortOrder = sortOrder;
                 if (StringUtils.isBlank(useSortField)) {
-                    useSortField = "id";
+                    useSortField = defaultSortField;
                     useSortOrder = SortOrder.DESCENDING;
                 }
                 return lister.getAnnotations(first, pageSize, filters.get("targetPI_body_campaign_dateCreated"), null, null,
@@ -145,6 +157,32 @@ public class UserDataBean implements Serializable {
         return model;
     }
 
+    private SolrAnnotationLister<Comment> getCommentLister() {
+        return commentLister != null ? commentLister : SolrAnnotationLister.comments();
+    }
+
+    private SolrAnnotationLister<CrowdsourcingAnnotation> getCampaignAnnotationLister() {
+        return campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.campaignAnnotations();
+    }
+
+    /**
+     * Use the given campaign annotation lister instead of {@link SolrAnnotationLister#campaignAnnotations()} (for tests).
+     *
+     * @param campaignAnnotationLister the lister to use; null for the default
+     */
+    void setCampaignAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister) {
+        this.campaignAnnotationLister = campaignAnnotationLister;
+    }
+
+    /**
+     * Use the given comment lister instead of {@link SolrAnnotationLister#comments()} (for tests).
+     *
+     * @param commentLister the lister to use; null for the default
+     */
+    void setCommentLister(SolrAnnotationLister<Comment> commentLister) {
+        this.commentLister = commentLister;
+    }
+
     /**
      * Returns saved searches for the logged in user.
      *
@@ -169,14 +207,15 @@ public class UserDataBean implements Serializable {
      * <p>getAnnotations.
      *
      * @return List of annotations for the logged in user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @should return annotations of logged in user from lister
      */
     public List<CrowdsourcingAnnotation> getAnnotations() throws DAOException {
         if (userBean == null || userBean.getUser() == null) {
             return Collections.emptyList();
         }
 
-        return DataManager.getInstance().getDao().getAnnotationsForUserId(userBean.getUser().getId(), null, null, false);
+        return getCampaignAnnotationLister().getAnnotationsForUser(userBean.getUser().getId(), null, null, false);
     }
 
     /**
@@ -248,12 +287,12 @@ public class UserDataBean implements Serializable {
      *
      * @param user owner whose comments are counted
      * @return Number of comments in the DB for the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public long getNumComments(User user) throws DAOException {
         // TODO filter via PI whitelist here?
         logger.trace("getNumComments");
-        return DataManager.getInstance().getDao().getCommentCount(null, user, null);
+        return getCommentLister().getAnnotationCount(null, user.getId(), null);
     }
 
     /**
@@ -264,9 +303,7 @@ public class UserDataBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
     public long getNumAnnotations(User user) throws DAOException {
-        return DataManager.getInstance()
-                .getDao()
-                .getAnnotationCount(Collections.singletonMap("creatorId", String.valueOf(user.getId())));
+        return getCampaignAnnotationLister().getAnnotationCount(null, user.getId(), null);
     }
 
     /**
@@ -277,7 +314,7 @@ public class UserDataBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
     public Long getNumRecordsWithComments(User user) throws DAOException {
-        return DataManager.getInstance().getDao().getNumRecordsWithComments(user);
+        return getCommentLister().getNumRecordsWithAnnotations(user.getId());
     }
 
     /**
@@ -319,12 +356,12 @@ public class UserDataBean implements Serializable {
      * @param user owner whose comments to retrieve
      * @param numEntries maximum number of comments to return
      * @return List of comments for the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should return the latest comments
      */
     public List<Comment> getLatestComments(User user, int numEntries) throws DAOException {
-        List<Comment> lastCreatedComments = DataManager.getInstance().getDao().getCommentsOfUser(user, numEntries, "dateCreated", true);
-        List<Comment> lastUpdatedComments = DataManager.getInstance().getDao().getCommentsOfUser(user, numEntries, "dateModified", true);
+        List<Comment> lastCreatedComments = getCommentLister().getAnnotationsForUser(user.getId(), numEntries, "dateCreated", true);
+        List<Comment> lastUpdatedComments = getCommentLister().getAnnotationsForUser(user.getId(), numEntries, "dateModified", true);
 
         return CollectionUtils.union(lastCreatedComments, lastUpdatedComments)
                 .stream()
@@ -374,18 +411,16 @@ public class UserDataBean implements Serializable {
                 .sorted((bm1, bm2) -> bm1.getDateAdded().compareTo(bm2.getDateAdded()))
                 .limit(numEntries)
                 .toList();
-        List<Comment> lastCreatedComments = DataManager.getInstance().getDao().getCommentsOfUser(user, numEntries, "dateCreated", true);
-        List<Comment> lastUpdatedComments = DataManager.getInstance()
-                .getDao()
-                .getCommentsOfUser(user, numEntries, "dateModified", true)
+        List<Comment> lastCreatedComments = getCommentLister().getAnnotationsForUser(user.getId(), numEntries, "dateCreated", true);
+        List<Comment> lastUpdatedComments = getCommentLister()
+                .getAnnotationsForUser(user.getId(), numEntries, "dateModified", true)
                 .stream()
                 .filter(c -> c.getDateModified() != null)
                 .toList();
         List<CrowdsourcingAnnotation> lastCreatedCrowdsourcingAnnotations =
-                DataManager.getInstance().getDao().getAnnotationsForUserId(user.getId(), numEntries, "dateCreated", true);
-        List<CrowdsourcingAnnotation> lastUpdatedCrowdsourcingAnnotations = DataManager.getInstance()
-                .getDao()
-                .getAnnotationsForUserId(user.getId(), numEntries, "dateModified", true)
+                getCampaignAnnotationLister().getAnnotationsForUser(user.getId(), numEntries, "dateCreated", true);
+        List<CrowdsourcingAnnotation> lastUpdatedCrowdsourcingAnnotations = getCampaignAnnotationLister()
+                .getAnnotationsForUser(user.getId(), numEntries, "dateModified", true)
                 .stream()
                 .filter(c -> c.getDateModified() != null)
                 .toList();

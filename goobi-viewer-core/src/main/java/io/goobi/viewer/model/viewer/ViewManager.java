@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -58,6 +59,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -172,6 +174,8 @@ import io.goobi.viewer.model.viewer.pageloader.SelectPageItem;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.faces.event.ValueChangeEvent;
 import jakarta.faces.model.SelectItem;
@@ -357,6 +361,30 @@ public class ViewManager implements Serializable {
 
     public Pair<Optional<String>, Optional<String>> getArchiveTreeNeighbours() {
         return archiveTreeNeighbours;
+    }
+
+    /**
+     * Returns the PI of the record preceding this one in the linked archive.
+     *
+     * @return PI of the previous neighbour; null if there is none
+     * @should return null when no neighbour exists
+     * @should return neighbour PI when present
+     * @should return null when neighbour is blank
+     */
+    public String getArchiveTreeNeighbourLeft() {
+        return archiveTreeNeighbours.getLeft().filter(StringUtils::isNotBlank).orElse(null);
+    }
+
+    /**
+     * Returns the PI of the record following this one in the linked archive.
+     *
+     * @return PI of the next neighbour; null if there is none
+     * @should return null when no neighbour exists
+     * @should return neighbour PI when present
+     * @should return null when neighbour is blank
+     */
+    public String getArchiveTreeNeighbourRight() {
+        return archiveTreeNeighbours.getRight().filter(StringUtils::isNotBlank).orElse(null);
     }
 
     /**
@@ -622,12 +650,12 @@ public class ViewManager implements Serializable {
      * @param page physical page to retrieve image info for
      * @param pageType page type determining the image delivery context
      * @return Image URL
-     * @throws ViewerConfigurationException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws URISyntaxException
-     * @throws ContentLibException
-     * @throws JsonProcessingException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     private String getImageInfo(PhysicalElement page, PageType pageType) {
         try {
@@ -848,7 +876,7 @@ public class ViewManager implements Serializable {
      * @return the download URL for the given page in the requested format and size
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return empty string if page is null
      * @should return expected value for given input
      */
@@ -947,9 +975,9 @@ public class ViewManager implements Serializable {
      * 
      * @param page physical page to retrieve download options for
      * @return List<DownloadOption>
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public List<DownloadOption> getDownloadOptionsForPage(PhysicalElement page)
             throws IndexUnreachableException, DAOException, ViewerConfigurationException {
@@ -1012,7 +1040,7 @@ public class ViewManager implements Serializable {
      * 
      * @param currentImg physical page to retrieve word coordinates for
      * @return List<String>
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private List<String> getSearchResultCoords(PhysicalElement currentImg) throws ViewerConfigurationException {
         if (currentImg == null) {
@@ -1118,9 +1146,9 @@ public class ViewManager implements Serializable {
      * @param width desired thumbnail width in pixels
      * @param height desired thumbnail height in pixels
      * @return URL to the representative image as {@link String}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public String getRepresentativeImageUrl(int width, int height) throws IndexUnreachableException, PresentationException, DAOException {
         if (getRepresentativePage() == null) {
@@ -1293,7 +1321,7 @@ public class ViewManager implements Serializable {
 
     private List<PhysicalResource> loadDownloadResources() throws PresentationException, IndexUnreachableException {
         String query = "+PI_TOPSTRUCT:%s +DOCTYPE:DOWNLOAD_RESOURCE".formatted(pi);
-        List<SolrDocument> docs = DataManager.getInstance().getSearchIndex().getDocs(query, null);
+        List<SolrDocument> docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocs(query, null);
         if (docs != null) {
             return docs.stream().map(PhysicalResource::create).filter(Objects::nonNull).toList();
         } else {
@@ -1361,7 +1389,7 @@ public class ViewManager implements Serializable {
     /**
      * @param step positive or negative offset from the current image order
      * @return {@link PhysicalElement}
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public PhysicalElement getNextPrevPage(int step) throws IndexUnreachableException {
         int index = currentImageOrder + step;
@@ -1445,7 +1473,7 @@ public class ViewManager implements Serializable {
      * @param currentImageOrder one-based page order number to navigate to
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public void setCurrentImageOrderForPaginator(int currentImageOrder)
             throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
@@ -1478,9 +1506,9 @@ public class ViewManager implements Serializable {
      * @param currentImageOrder the 1-based order number of the page to navigate to
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws RecordNotFoundException
-     * @throws PresentationException
-     * @throws IDDOCNotFoundException
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public void setCurrentImageOrder(final int currentImageOrder) throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         logger.trace("setCurrentImageNo: {}", currentImageOrder);
@@ -1508,7 +1536,7 @@ public class ViewManager implements Serializable {
         } else {
             // If a specific LOGID has been requested, look up its IDDOC
             logger.trace("Selecting currentElementIddoc by LOGID: {} ({})", logId, pi);
-            String iddoc = DataManager.getInstance().getSearchIndex().getIddocByLogid(getPi(), logId);
+            String iddoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocByLogid(getPi(), logId);
             if (iddoc != null) {
                 currentStructElementIddoc = iddoc;
             } else {
@@ -1538,9 +1566,9 @@ public class ViewManager implements Serializable {
      * set to 1
      *
      * @param currentImageOrderString A string containing a single page number or a range of two pages
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws IDDOCNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      * @should return non null result
      */
     public void setCurrentImageOrderString(String currentImageOrderString)
@@ -1578,7 +1606,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String nextImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         //        logger.debug("currentImageNo: {}", currentImageOrder);
@@ -1595,7 +1623,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String prevImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         if (currentImageOrder > 0) {
@@ -1611,7 +1639,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String firstImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         setCurrentImageOrder(pageLoader.getFirstPageOrder());
@@ -1625,7 +1653,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String lastImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         setCurrentImageOrder(pageLoader.getLastPageOrder());
@@ -1883,7 +1911,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws java.lang.NumberFormatException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public void dropdownAction(ValueChangeEvent event)
             throws NumberFormatException, IndexUnreachableException, PresentationException, IDDOCNotFoundException {
@@ -2038,7 +2066,7 @@ public class ViewManager implements Serializable {
      * 
      * @param language language code for which to return the TEI URL
      * @return TEI URL for given language
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getTeiUrlForAllPages(String language) throws IndexUnreachableException {
         String localPi = getPi();
@@ -2054,7 +2082,7 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return true if record has MEI URL; false otherwise
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isHasMeiDocument() throws IndexUnreachableException {
         return StringUtils.isNotEmpty(getMeiUrl());
@@ -2063,7 +2091,7 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return MEI file URL for this record
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getMeiUrl() throws IndexUnreachableException {
         if (meiUrl == null) {
@@ -2238,7 +2266,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should return non null result
      */
     public String getPdfDownloadLink() throws IndexUnreachableException, PresentationException, ViewerConfigurationException, URISyntaxException {
@@ -2253,7 +2281,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public String getPdfDownloadLink(List<List<String>> queryParams)
             throws IndexUnreachableException, PresentationException, ViewerConfigurationException, URISyntaxException {
@@ -2416,8 +2444,8 @@ public class ViewManager implements Serializable {
      *
      * @param privilege Privilege name to check
      * @return true if current user has the privilege for this record; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isAccessPermission(String privilege) throws IndexUnreachableException, DAOException {
         // logger.trace("isAccessPermission: {}", privilege); //NOSONAR Debug
@@ -2430,13 +2458,6 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Record-level VIEW_IMAGES permission, carrying the admin-configured placeholder (image + text) of the record's access condition when denied.
-     * Resolved independent of the current page so the immersive view can show the configured placeholder on pages the user may not view even when it
-     * entered on a viewable page. Returns a granted permission for open records (no placeholder), or null only when the record cannot be resolved.
-     *
-     * @return the {@link AccessPermission} (denied ones carry placeholder info), or null if the record is not found
-     */
-    /**
      * Reset the record-level VIEW_IMAGES access permission. It will be evaluated again on the next call to
      * {@link #getRecordViewImagesAccessPermission()}.
      */
@@ -2445,6 +2466,13 @@ public class ViewManager implements Serializable {
         this.recordViewImagesAccessResolved = false;
     }
 
+    /**
+     * Record-level VIEW_IMAGES permission, carrying the admin-configured placeholder (image + text) of the record's access condition when denied.
+     * Resolved independent of the current page so the immersive view can show the configured placeholder on pages the user may not view even when it
+     * entered on a viewable page. Returns a granted permission for open records (no placeholder), or null only when the record cannot be resolved.
+     *
+     * @return the {@link AccessPermission} (denied ones carry placeholder info), or null if the record is not found
+     */
     private AccessPermission getRecordViewImagesAccessPermission() throws IndexUnreachableException, DAOException {
         // Memoized for this ViewManager's lifetime (mirrors PhysicalElement.getAccessPermission): the XHTML resolves the image URL + text separately
         // and via rendered conditions, which would otherwise repeat the Solr/DB access check several times.
@@ -2549,9 +2577,9 @@ public class ViewManager implements Serializable {
      * met).
      *
      * @return true if loaded record only contains metadata and doesn't support over views; false otherwise
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public boolean isMetadataViewOnly() throws IndexUnreachableException, DAOException, PresentationException {
         if (metadataViewOnly == null) {
@@ -2598,8 +2626,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if object view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isDisplayObjectViewLink() throws IndexUnreachableException, DAOException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetObjectViewLinkVisible() && isHasPages();
@@ -2608,8 +2636,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if calendar view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @deprecated Calendar view has been combined with TOC view
      */
     @Deprecated(since = "26.03")
@@ -2620,8 +2648,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if TOC view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isDisplayTocViewLink() throws IndexUnreachableException, DAOException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetTocViewLinkVisible() && topStructElement != null
@@ -2632,8 +2660,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if thumbnail view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isDisplayThumbnailViewLink() throws IndexUnreachableException, DAOException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetThumbsViewLinkVisible() && isHasPages();
@@ -2651,9 +2679,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if full-text view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public boolean isDisplayFulltextViewLink() throws IndexUnreachableException, DAOException, PresentationException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetFulltextLinkVisible() && topStructElement != null
@@ -2676,8 +2704,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if NER view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public boolean isDisplayNerViewLink() throws IndexUnreachableException, PresentationException {
         return topStructElement != null && topStructElement.isNerAvailable();
@@ -2786,8 +2814,8 @@ public class ViewManager implements Serializable {
      *
      * @param threshold minimum percentage below which a warning is shown
      * @return true if percentage of pages with full-text is below given threshold; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return true if there are no pages
      */
     boolean isBelowFulltextThreshold(double threshold) throws PresentationException, IndexUnreachableException {
@@ -2808,8 +2836,7 @@ public class ViewManager implements Serializable {
         // so repeated calls (e.g. from isBelowFulltextThreshold and FileType.getTypesForRecord)
         // reuse the cached value instead of issuing a new Solr query each time.
         if (pagesWithFulltext == null) {
-            pagesWithFulltext = DataManager.getInstance()
-                    .getSearchIndex()
+            pagesWithFulltext = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                             .append(':')
                             .append(pi)
@@ -2851,8 +2878,8 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return true if record full-text is generated from TEI documents; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isFulltextFromTEI() throws IndexUnreachableException, PresentationException {
         return isRecordHasTEIFiles();
@@ -2861,9 +2888,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if any of this record's pages has an image and user has access rights; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     public boolean isRecordHasImages() throws IndexUnreachableException, DAOException, RecordNotFoundException {
         if (topStructElement == null || !topStructElement.isHasImages()) {
@@ -2900,13 +2927,12 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return true if there are any TEI files associated directly with the top document
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isRecordHasTEIFiles() throws IndexUnreachableException, PresentationException {
         if (workHasTEIFiles == null) {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getFirstDoc(new StringBuilder("+").append(SolrConstants.PI)
                             .append(':')
                             .append(pi)
@@ -2936,10 +2962,10 @@ public class ViewManager implements Serializable {
      *
      * @param groupIdField Solr field holding the group identifier (GROUPID_*)
      * @return TOC of the group; null if the record does not belong to a group via this field or the group is not found or not accessible
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return toc of group for member
      * @should return null if record is no member
      * @should return cached toc
@@ -2966,9 +2992,9 @@ public class ViewManager implements Serializable {
                 .append(SolrConstants.DOCTYPE)
                 .append(':')
                 .append(DocType.GROUP)
-                .append(SearchHelper.getAllSuffixes())
+                .append(SearchHelper.getScopeSuffixes(false, true, true))
                 .toString();
-        SolrDocument groupDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        SolrDocument groupDoc = IndexAccess.filtered().getFirstDoc(query, null);
         if (groupDoc == null) {
             logger.debug("Group {} referenced in {} of {} not found or not accessible", groupPi, groupIdField, pi);
             return null;
@@ -3018,15 +3044,14 @@ public class ViewManager implements Serializable {
      * 
      * @param localFilesOnly if true, excludes remote HTTP/HTTPS file paths
      * @return Map with mime type and file names for each
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public Map<String, List<String>> getFilenamesByMimeType(boolean localFilesOnly) throws IndexUnreachableException, PresentationException {
         // Fetch both FILENAME and MIMETYPE from Solr — using the pre-indexed MIMETYPE
         // field avoids calling getMimeTypeViaFileName() for every page, which would invoke
         // Files.probeContentType() (potentially filesystem I/O per file) 7000+ times.
-        List<SolrDocument> pageDocs = DataManager.getInstance()
-                .getSearchIndex()
+        List<SolrDocument> pageDocs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getDocs(new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                         .append(':')
                         .append(pi)
@@ -3129,8 +3154,7 @@ public class ViewManager implements Serializable {
         // so repeated calls (e.g. from isAltoAvailableForWork and FileType.getTypesForRecord)
         // reuse the cached value instead of issuing a new Solr query each time.
         if (pagesWithAlto == null) {
-            pagesWithAlto = DataManager.getInstance()
-                    .getSearchIndex()
+            pagesWithAlto = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(new StringBuilder("+").append(SolrConstants.PI_TOPSTRUCT)
                             .append(':')
                             .append(pi)
@@ -3148,9 +3172,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return the probable mimeType of the fulltext of the current page. Loads the fulltext of that page if necessary
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getFulltextMimeType() throws ViewerConfigurationException {
         return getFulltextMimeType(null);
@@ -3160,7 +3184,7 @@ public class ViewManager implements Serializable {
      * 
      * @param language language code to check for TEI availability
      * @return TEI mime type if TEI files are indexed; mime type from the loaded full-text of the current page otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getFulltextMimeType(String language) throws ViewerConfigurationException {
         logger.trace("getFulltextMimeType: {}", language);
@@ -3208,10 +3232,10 @@ public class ViewManager implements Serializable {
      * List all files in {@link Configuration#getOrigContentFolder()} for which accecss is granted and which are not hidden per config.
      *
      * @return the list of downloadable filenames. If no downloadable resources exists, an empty list is returned
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws IOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws IOException if an I/O error occurs
      */
     private List<String> listDownloadableContent() throws PresentationException, IndexUnreachableException, DAOException, IOException {
         List<String> downloadFilenames = Collections.emptyList();
@@ -3256,7 +3280,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should list download links for work
      */
     public List<LabeledLink> getContentDownloadLinksForWork() throws IOException, PresentationException, IndexUnreachableException, DAOException {
@@ -3316,7 +3340,7 @@ public class ViewManager implements Serializable {
      * <code>topDocument</code> is reloaded.
      *
      * 
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private StructElement loadTopStructElement() throws IndexUnreachableException {
         if (topStructElement == null || !Objects.equals(topStructElement.getLuceneId(), topStructElementIddoc)) {
@@ -3393,6 +3417,8 @@ public class ViewManager implements Serializable {
     /**
      * getCurrentDocumentHierarchy.
      *
+     * @should drop the work of a monograph without anchor
+     * @should keep the volume if its anchor is missing from the hierarchy
      * @return a list of struct element stubs from the top-level ancestor down to the currently displayed struct element
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
@@ -3412,11 +3438,20 @@ public class ViewManager implements Serializable {
         }
 
         logger.trace("docHierarchy size: {}", docHierarchy.size());
-        if (!DataManager.getInstance().getConfiguration().getIncludeAnchorInTitleBreadcrumbs() && !docHierarchy.isEmpty()) {
+        if (!DataManager.getInstance().getConfiguration().getIncludeAnchorInTitleBreadcrumbs() && !docHierarchy.isEmpty()
+                && !isAnchorMissingFromHierarchy()) {
             // Return a defensive copy to avoid exposing the internal list to callers.
             return new ArrayList<>(docHierarchy.subList(1, docHierarchy.size()));
         }
         return new ArrayList<>(docHierarchy);
+    }
+
+    /**
+     * Checks whether the record is a volume whose anchor is not at the top of the hierarchy because the request may not list the anchor. The
+     * volume then takes the place of the anchor, so that the hierarchy has the same shape as for a volume with a listed anchor.
+     */
+    private boolean isAnchorMissingFromHierarchy() {
+        return topStructElement != null && topStructElement.getMetadataValue(SolrConstants.PI_PARENT) != null && !docHierarchy.get(0).isAnchor();
     }
 
     /**
@@ -3523,6 +3558,8 @@ public class ViewManager implements Serializable {
      * Getter for the field <code>versionHistory</code>.
      *
      * @should create create history correctly
+     * @should skip versions that may not be listed and continue behind them
+     * @should stop on cyclic version references
      * @return a list of version identifier strings representing the version history of this record
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
@@ -3535,35 +3572,14 @@ public class ViewManager implements Serializable {
             // concurrently writing into the same non-thread-safe ArrayList when versionHistory
             // was assigned before population was complete.
             List<String> result = new ArrayList<>();
-
             String versionLabelField = DataManager.getInstance().getConfiguration().getVersionLabelField();
+            Set<String> visited = new HashSet<>();
+            visited.add(getPi());
 
             String nextVersionIdentifierField = DataManager.getInstance().getConfiguration().getNextVersionIdentifierField();
             if (StringUtils.isNotEmpty(nextVersionIdentifierField)) {
-                List<String> next = new ArrayList<>();
-                String identifier = topStructElement.getMetadataValue(nextVersionIdentifierField);
-                while (identifier != null) {
-                    SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
-                    if (doc != null) {
-                        JSONObject jsonObj = new JSONObject();
-                        String versionLabel =
-                                versionLabelField != null ? SolrTools.getSingleFieldStringValue(doc, versionLabelField) : null;
-                        if (StringUtils.isNotEmpty(versionLabel)) {
-                            jsonObj.put("label", versionLabel);
-                        }
-                        jsonObj.put("id", identifier);
-                        if (doc.getFieldValues(SolrConstants.MD_YEARPUBLISH) != null) {
-                            jsonObj.put("year", doc.getFieldValues(SolrConstants.MD_YEARPUBLISH).iterator().next());
-                        }
-                        jsonObj.put("order", "1"); // "1" means this is a
-                                                   // succeeding version
-                        next.add(jsonObj.toString());
-                        identifier = null;
-                        if (doc.getFieldValues(nextVersionIdentifierField) != null) {
-                            identifier = (String) doc.getFieldValues(nextVersionIdentifierField).iterator().next();
-                        }
-                    }
-                }
+                List<String> next = collectVersions(topStructElement.getMetadataValue(nextVersionIdentifierField), nextVersionIdentifierField,
+                        versionLabelField, "1", visited);
                 Collections.reverse(next);
                 result.addAll(next);
             }
@@ -3581,34 +3597,8 @@ public class ViewManager implements Serializable {
 
             String prevVersionIdentifierField = DataManager.getInstance().getConfiguration().getPreviousVersionIdentifierField();
             if (StringUtils.isNotEmpty(prevVersionIdentifierField)) {
-                List<String> previous = new ArrayList<>();
-                String identifier = topStructElement.getMetadataValue(prevVersionIdentifierField);
-                while (identifier != null) {
-                    SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + identifier, null);
-                    if (doc != null) {
-                        jsonObj = new JSONObject();
-                        versionLabel =
-                                versionLabelField != null ? SolrTools.getSingleFieldStringValue(doc, versionLabelField) : null;
-                        if (StringUtils.isNotEmpty(versionLabel)) {
-                            jsonObj.put("label", versionLabel);
-                        }
-                        jsonObj.put("id", identifier);
-                        if (doc.getFieldValues(SolrConstants.MD_YEARPUBLISH) != null) {
-                            jsonObj.put("year", doc.getFieldValues(SolrConstants.MD_YEARPUBLISH).iterator().next());
-                        }
-                        jsonObj.put("order", "-1"); // "-1" means this is a
-                                                    // preceding version
-                        previous.add(jsonObj.toString());
-                        identifier = null;
-                        if (doc.getFieldValues(prevVersionIdentifierField) != null) {
-                            identifier = (String) doc.getFieldValues(prevVersionIdentifierField).iterator().next();
-                        }
-                    } else {
-                        //Identifier has no matching document. break while-loop
-                        break;
-                    }
-                }
-                result.addAll(previous);
+                result.addAll(collectVersions(topStructElement.getMetadataValue(prevVersionIdentifierField), prevVersionIdentifierField,
+                        versionLabelField, "-1", visited));
             }
 
             versionHistory = result;
@@ -3616,6 +3606,50 @@ public class ViewManager implements Serializable {
 
         //		logger.trace("Version history size: {}", versionHistory.size()); //NOSONAR Debug
         return versionHistory;
+    }
+
+    /**
+     * Follows the chain of version references starting at the given identifier and returns the versions the request may list, in chain order.
+     * Versions the request may not list are left out, but the chain is followed through them; an identifier seen before ends the chain.
+     *
+     * @param firstIdentifier identifier of the first version in the chain; may be null
+     * @param identifierField field that holds the identifier of the following version
+     * @param versionLabelField field with the version label; may be null
+     * @param order order value of the JSON entries ("1" succeeding, "-1" preceding)
+     * @param visited identifiers already in the history; extended by this method
+     * @return JSON strings of the listed versions
+     */
+    private static List<String> collectVersions(String firstIdentifier, String identifierField, String versionLabelField, String order,
+            Set<String> visited) throws PresentationException, IndexUnreachableException {
+        List<String> ret = new ArrayList<>();
+        IndexAccess listable = IndexAccess.filtered();
+        // The chain is followed through versions the request may not list; only their next reference is read
+        IndexAccess chain = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+        String identifier = firstIdentifier;
+        while (identifier != null && visited.add(identifier)) {
+            String query = SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(identifier);
+            SolrDocument doc = listable.getFirstDoc(query, null);
+            if (doc != null) {
+                JSONObject jsonObj = new JSONObject();
+                String versionLabel = versionLabelField != null ? SolrTools.getSingleFieldStringValue(doc, versionLabelField) : null;
+                if (StringUtils.isNotEmpty(versionLabel)) {
+                    jsonObj.put("label", versionLabel);
+                }
+                jsonObj.put("id", identifier);
+                if (doc.getFieldValues(SolrConstants.MD_YEARPUBLISH) != null) {
+                    jsonObj.put("year", doc.getFieldValues(SolrConstants.MD_YEARPUBLISH).iterator().next());
+                }
+                jsonObj.put("order", order);
+                ret.add(jsonObj.toString());
+            } else {
+                doc = chain.getFirstDoc(query, List.of(identifierField));
+                if (doc == null) {
+                    break;
+                }
+            }
+            identifier = doc.getFieldValues(identifierField) != null ? (String) doc.getFieldValues(identifierField).iterator().next() : null;
+        }
+        return ret;
     }
 
     /**
@@ -4202,7 +4236,7 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return Citation URL for the current structure element
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct url
      */
     public String getCiteLinkDocstruct() throws IndexUnreachableException {
@@ -4298,9 +4332,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return HTML-formatted citation text
-     * @throws IOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public String getCitationStringHtml() throws IOException, IndexUnreachableException, PresentationException {
         return getCitationString("html");
@@ -4309,9 +4343,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return Plain citation text
-     * @throws IOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public String getCitationStringPlain() throws IOException, IndexUnreachableException, PresentationException {
         return getCitationString("text");
@@ -4321,9 +4355,9 @@ public class ViewManager implements Serializable {
      *
      * @param outputFormat Output format (html or text)
      * @return Generated citation string for the selected style
-     * @throws IOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IOException if an I/O error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return apa html citation correctly
      * @should return apa html plaintext correctly
      */
@@ -4382,8 +4416,8 @@ public class ViewManager implements Serializable {
     /**
      * @param levelName citation link level name, e.g. "record" or "docstruct"
      * @return List of configured citation links for the given levelName, populated with values
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should update cite links on page change
      */
     public List<CitationLink> getSidebarWidgetUsageCitationLinksForLevel(String levelName) throws PresentationException, IndexUnreachableException {
@@ -4418,8 +4452,8 @@ public class ViewManager implements Serializable {
                 displayArchivesWidget = false;
             } else {
                 try {
-                    displayArchivesWidget = DataManager.getInstance()
-                            .getSearchIndex()
+                    // Archive nodes are checked with ARCHIVE_DISPLAY_NODE when the archive view displays them
+                    displayArchivesWidget = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                             .getHitCount("+" + SolrConstants.EAD_NODE_ID + ":" + getArchiveEntryIdentifier() + " +" + SolrConstants.DOCTYPE + ":"
                                     + DocType.ARCHIVE.name()) > 0;
                 } catch (IndexUnreachableException | PresentationException e) {
@@ -4451,11 +4485,11 @@ public class ViewManager implements Serializable {
      * @param pi Record identifier
      * @param loadPages if true, pages are loaded into the page loader
      * @return Created {@link ViewManager}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     public static ViewManager createViewManager(String pi, boolean loadPages)
             throws PresentationException, IndexUnreachableException, DAOException, RecordNotFoundException {
@@ -4463,7 +4497,8 @@ public class ViewManager implements Serializable {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + pi, null);
+        // Callers check access to the record
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(SolrConstants.PI + ":" + pi, null);
         if (doc == null) {
             throw new RecordNotFoundException(pi);
         }
@@ -4687,9 +4722,9 @@ public class ViewManager implements Serializable {
      * (using coordinates), this method can be used to get all shape coordinates for these elemets for visualization.
      *
      * @return List of <code>StructElement</code>s
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      * @should initialize the list only once
      */
     public List<StructElement> getContainedStructElements() throws PresentationException, IndexUnreachableException, DAOException {
@@ -4718,8 +4753,8 @@ public class ViewManager implements Serializable {
         }
 
         // Query 1: all SHAPE docs for this work — gives us the set of DOCSTRCT IDDOCs that have shapes
-        List<SolrDocument> shapeDocs =
-                DataManager.getInstance().getSearchIndex().search('+' + SolrConstants.PI_TOPSTRUCT + ':' + this.pi + " +METADATATYPE:SHAPE");
+        List<SolrDocument> shapeDocs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .search('+' + SolrConstants.PI_TOPSTRUCT + ':' + this.pi + " +METADATATYPE:SHAPE");
 
         Map<String, List<SolrDocument>> shapeDocsByIddocOwner = new HashMap<>();
         for (SolrDocument shapeDoc : shapeDocs) {
@@ -4734,7 +4769,7 @@ public class ViewManager implements Serializable {
         if (!shapeDocsByIddocOwner.isEmpty()) {
             String iddocClause = String.join(" ", shapeDocsByIddocOwner.keySet());
             List<SolrDocument> docstructDocs =
-                    DataManager.getInstance().getSearchIndex().search('+' + SolrConstants.IDDOC + ":(" + iddocClause + ')');
+                    IndexAccess.filtered().search('+' + SolrConstants.IDDOC + ":(" + iddocClause + ')');
             for (SolrDocument doc : docstructDocs) {
                 Number thumbPageNo = (Number) doc.getFieldValue(SolrConstants.THUMBPAGENO);
                 if (thumbPageNo != null) {
@@ -4752,10 +4787,10 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws JsonProcessingException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
+     * @throws DAOException if a database error occurs
      */
     public String getContainedStructElementsAsJson() throws PresentationException, IndexUnreachableException, JsonProcessingException, DAOException {
 

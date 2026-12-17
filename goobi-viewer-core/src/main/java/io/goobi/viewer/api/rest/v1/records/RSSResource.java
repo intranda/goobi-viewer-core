@@ -72,6 +72,8 @@ public class RSSResource {
      * @param sortDescending set to 'false' to sort entries in ascending order. Default is 'true' (optional)
      * @return the RSS feed as an XML string
      * @throws ContentLibException if the Solr query is malformed or the index cannot be reached
+     * @should contain accessible works only
+     * @should not contain inaccessible work with open section
      */
     @GET
     @Produces({ MediaType.TEXT_XML })

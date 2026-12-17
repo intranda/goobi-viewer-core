@@ -27,7 +27,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -35,6 +34,8 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.toc.TOC;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * CMS item functionality that displays a table of contents for a specified record.
@@ -131,12 +132,13 @@ public class TocFunctionality implements Functionality {
 
     /**
      * @return Created {@link StructElement}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private StructElement createDocStruct() throws IndexUnreachableException, PresentationException {
         if (StringUtils.isNotBlank(getPi())) {
-            String topDocumentIddoc = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(getPi());
+            // Only the entry point of the TOC; the TOC builder decides which entries are listed
+            String topDocumentIddoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocFromIdentifier(getPi());
             return new StructElement(topDocumentIddoc);
         }
 
@@ -145,10 +147,10 @@ public class TocFunctionality implements Functionality {
 
     /**
      * @return Created {@link TOC}
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws ViewerConfigurationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private TOC createToc() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         TOC ret = new TOC();

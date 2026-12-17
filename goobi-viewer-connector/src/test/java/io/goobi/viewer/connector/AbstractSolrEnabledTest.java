@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -28,7 +28,8 @@ import io.goobi.viewer.connector.utils.SolrSearchIndex;
  */
 public abstract class AbstractSolrEnabledTest extends AbstractTest {
 
-    public static final String SOLR_TEST_URL = "https://viewer-testing-index.goobi.io/solr/collection1";
+    /** Local test index (see DOCKER.md); the system property test.solr.url points the tests at another one, e.g. in CI. */
+    public static final String SOLR_TEST_URL = System.getProperty("test.solr.url", "http://localhost:18983/solr/current");
 
     @BeforeAll
     public static void setUpClass() throws IOException {
@@ -37,6 +38,8 @@ public abstract class AbstractSolrEnabledTest extends AbstractTest {
 
     @BeforeEach
     public void setUp() {
+        // The index detects a changed Solr URL by comparing its client against the configuration, so both point at the test index
+        DataManager.getInstance().getConfiguration().overrideValue("solr.solrUrl", SOLR_TEST_URL);
         SolrClient client = SolrSearchIndex.getNewSolrClient(SOLR_TEST_URL);
         DataManager.getInstance().injectSearchIndex(new SolrSearchIndex(client, true));
     }

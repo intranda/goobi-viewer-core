@@ -95,18 +95,10 @@ var viewerJS = (function (viewer) {
                 _nameDialogAfter('.user-login-modal__header-title');
             });
 
-            // accept terms for account creation
-            $('#createAccountAcceptTerms input:nth-of-type(1)').prop('checked', true);
-
-            if ($('.user-login-modal__terms').length === 1) {
-                $('.user-login-modal__create-account-submit').prop('disabled', true);
-            }
-
-            $('#createAccountAcceptTerms input').change(function () {
-                if ($('#createAccountAcceptTerms input:nth-of-type(2)').is(':checked')) {
-                    $('.user-login-modal__create-account-submit').prop('disabled', false);
-                } else if ($('#createAccountAcceptTerms input:nth-of-type(1)').is(':checked')) $('.user-login-modal__create-account-submit').prop('disabled', true);
-            });
+            // terms of use for account creation: preselect "no"
+            // (enabling the submit button is handled by viewerJS.initRequiredInputs via data-require-input;
+            // the change event lets it re-check, in case the page came back with "yes" checked)
+            $('#createAccountAcceptTerms input:nth-of-type(1)').prop('checked', true).trigger('change');
         },
     };
 

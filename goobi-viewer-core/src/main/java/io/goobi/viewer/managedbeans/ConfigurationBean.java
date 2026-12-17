@@ -52,7 +52,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.faces.annotation.FacesConfig;
 import jakarta.faces.model.SelectItem;
@@ -138,7 +138,7 @@ public class ConfigurationBean implements Serializable {
      * @param pageType get settings for this pageType
      * @param viewManager provides context (work/MIME type) for resolving conditional image view settings
      * @return true if navigator should be shown
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean showImageNavigator(String pageType, ViewManager viewManager) throws ViewerConfigurationException {
         return DataManager.getInstance()
@@ -628,7 +628,7 @@ public class ConfigurationBean implements Serializable {
     public int getTimeMatrixHits() {
         String value = DataManager.getInstance().getConfiguration().getTimelineHits();
         if ("MAX".equals(value)) {
-            return SolrSearchIndex.MAX_HITS;
+            return IndexAccess.MAX_HITS;
         }
         try {
             return Integer.valueOf(value);

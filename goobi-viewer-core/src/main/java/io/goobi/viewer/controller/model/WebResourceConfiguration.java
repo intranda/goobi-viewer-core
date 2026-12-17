@@ -45,7 +45,7 @@ public class WebResourceConfiguration {
      * 
      * @param uri URI of the web resource
      * @param label display label of the web resource
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public WebResourceConfiguration(String uri, String label) throws PresentationException {
         if (uri == null) {
@@ -61,7 +61,7 @@ public class WebResourceConfiguration {
     /**
      * 
      * @param config XML configuration node for the web resource
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public WebResourceConfiguration(HierarchicalConfiguration<ImmutableNode> config) throws PresentationException {
         this(config, new NoopVariableReplacer());
@@ -71,7 +71,7 @@ public class WebResourceConfiguration {
      * 
      * @param config XML configuration node for the web resource
      * @param vr variable replacer for resolving placeholders in config values
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public WebResourceConfiguration(HierarchicalConfiguration<ImmutableNode> config, VariableReplacer vr) throws PresentationException {
         this(vr.replaceFirst(config.getString("url", null)), vr.replaceFirst(config.getString("label", null)));

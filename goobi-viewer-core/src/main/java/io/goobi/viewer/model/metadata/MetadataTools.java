@@ -65,8 +65,9 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Utility class providing helpers for processing, formatting, and normalising metadata values.
@@ -580,8 +581,8 @@ public final class MetadataTools {
      * @param replaceRules List of <code>MetadataReplaceRule</code> objects
      * @param pi Record identifier to whose context the value belongs; used for checking conditions
      * @return the metadata value after all applicable replace rules have been applied
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should apply conditional replace rule only when PI matches the condition
      * @should apply char string and regex replace rules to transform the input value
      */
@@ -600,7 +601,8 @@ public final class MetadataTools {
             if (StringUtils.isNotEmpty(replaceRule.getConditions()) && StringUtils.isNotEmpty(pi)) {
                 String conditions = SolrTools.getProcessedConditions(replaceRule.getConditions());
                 String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +(" + conditions + ")";
-                long count = DataManager.getInstance().getSearchIndex().getHitCount(query);
+                // Condition on the record whose own metadata value is formatted
+                long count = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getHitCount(query);
                 if (count == 0) {
                     continue;
                 }
@@ -694,8 +696,8 @@ public final class MetadataTools {
      * @param subQuery Optional additional subQuery for filtering
      * @param sortFields Optional field/order pairs for sorting
      * @return SolrDocumentList
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return grouped metadata docs correctly
      */
     public static SolrDocumentList getGroupedMetadata(String ownerIddoc, String subQuery, List<StringPair> sortFields)
@@ -718,7 +720,7 @@ public final class MetadataTools {
         }
 
         // logger.trace("getGroupedMetadata query: {}", sbQuery.toString()); //NOSONAR Debug
-        return DataManager.getInstance().getSearchIndex().search(sbQuery.toString(), SolrSearchIndex.MAX_HITS, sortFields, null);
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(sbQuery.toString(), IndexAccess.MAX_HITS, sortFields, null);
     }
 
     /**
@@ -726,8 +728,8 @@ public final class MetadataTools {
      *
      * @param ownerIddocs IDDOC values of the owner documents
      * @return map of owner IDDOC to its SHAPE documents; owners without shapes map to an empty list
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should map shape docs to their owners
      * @should map owners without shapes to empty list
      * @should return empty map for empty input
@@ -749,7 +751,7 @@ public final class MetadataTools {
             String query = "+" + SolrConstants.DOCTYPE + ':' + DocType.METADATA.name() + " +" + SolrConstants.METADATATYPE + ':'
                     + MetadataGroupType.SHAPE.name() + " +" + SolrConstants.IDDOC_OWNER + ":("
                     + chunk.stream().map(iddoc -> '"' + iddoc + '"').collect(Collectors.joining(" OR ")) + ')';
-            for (SolrDocument doc : DataManager.getInstance().getSearchIndex().search(query, SolrSearchIndex.MAX_HITS, null, null)) {
+            for (SolrDocument doc : IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, IndexAccess.MAX_HITS, null, null)) {
                 List<SolrDocument> shapeDocs = ret.get(String.valueOf(doc.getFirstValue(SolrConstants.IDDOC_OWNER)));
                 if (shapeDocs != null) {
                     shapeDocs.add(doc);

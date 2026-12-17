@@ -82,6 +82,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -457,7 +459,7 @@ public class SearchHit implements Comparable<SearchHit> {
                             continue;
                         }
                         // fallthrough
-                    case METADATA, UGC, EVENT:
+                    case METADATA, ANNOTATION, EVENT:
                         handleMetadataHit(childDoc, fulltext, docType, acccessDeniedType);
                         break;
                     case DOCSTRCT:
@@ -486,8 +488,7 @@ public class SearchHit implements Comparable<SearchHit> {
                             if (StringUtils.isNotEmpty(entryId)) {
                                 childHit.url = "archives/" + pi + "/?selected=" + entryId + "#selected";
                                 SolrDocument relatedRecordDoc =
-                                        DataManager.getInstance()
-                                                .getSearchIndex()
+                                        factory.getIndexAccess()
                                                 .getFirstDoc(
                                                         '+' + SolrConstants.DOCTYPE + ':' + DocType.DOCSTRCT.name() + " +" + SolrConstants.EAD_NODE_ID
                                                                 + ":\"" + entryId + '"',
@@ -523,16 +524,17 @@ public class SearchHit implements Comparable<SearchHit> {
      * @param fulltext full-text content for page hits, may be null
      * @param docType document type of the child document
      * @param acccessDeniedType true if access to this document was denied
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public void handleMetadataHit(SolrDocument childDoc, String fulltext, DocType docType, boolean acccessDeniedType)
             throws DAOException, IndexUnreachableException, PresentationException {
         String ownerIddoc = (String) childDoc.getFieldValue(SolrConstants.IDDOC_OWNER);
         SearchHit ownerHit = ownerHits.get(ownerIddoc);
         if (ownerHit == null) {
-            SolrDocument ownerDoc = DataManager.getInstance().getSearchIndex().getDocumentByIddoc(ownerIddoc);
+            // Owner section of a child hit of the expand query, which decides which child hits are listed
+            SolrDocument ownerDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByIddoc(ownerIddoc);
             if (ownerDoc != null) {
                 ownerHit = factory.createSearchHit(ownerDoc, null, fulltext, null);
                 ownerHit.containsSearchTerms = false;
@@ -560,7 +562,7 @@ public class SearchHit implements Comparable<SearchHit> {
             // Skip grouped metadata child hits that have no additional (unique) metadata to display
             if (!(DocType.METADATA.equals(docType) && childHit.getFoundMetadata().isEmpty()
                     && ownerHit.getFoundMetadata().isEmpty())) {
-                if (!DocType.UGC.equals(docType)) {
+                if (!DocType.ANNOTATION.equals(docType)) {
                     // Add all found additional metadata to the owner doc (minus duplicates) so it can be displayed
                     for (StringPair metadata : childHit.getFoundMetadata()) {
                         // Found metadata lists will usually be very short, so it's ok to iterate through the list on every check
@@ -972,11 +974,13 @@ public class SearchHit implements Comparable<SearchHit> {
      * @param count sequential position of this hit in the notification list
      * @return the HTML table row fragment for this search hit in a notification email
      * @should generate HTML table row fragment with count, thumbnail image, and title
+     * @should escape html in label
      */
     public String generateNotificationFragment(int count) {
-        return "<tr><td>" + count + ".</td><td><img src=\"" + browseElement.getThumbnailUrl() + "\" alt=\"" + browseElement.getLabel()
-                + "\" /></td><td>" + browseElement.getLabel()
-                + "</td></tr>";
+        // Labels are plain text (e.g. the text of a user comment) and must be escaped before being embedded in HTML
+        String label = StringEscapeUtils.escapeHtml4(browseElement.getLabel());
+        return "<tr><td>" + count + ".</td><td><img src=\"" + StringEscapeUtils.escapeHtml4(browseElement.getThumbnailUrl()) + "\" alt=\""
+                + label + "\" /></td><td>" + label + "</td></tr>";
     }
 
     /**

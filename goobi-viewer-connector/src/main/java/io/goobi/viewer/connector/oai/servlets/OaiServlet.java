@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -75,7 +75,18 @@ public class OaiServlet extends HttpServlet {
     private static final Set<String> PROTOCOL_ARGUMENTS =
             Set.of("identifier", "metadataPrefix", "from", "until", "set", PARAM_RESUMPTION_TOKEN);
 
-    /** {@inheritDoc} */
+    /**
+     * Answers an OAI-PMH request with the records the client may download metadata of.
+     *
+     * @should return open record for GetRecord
+     * @should return idDoesNotExist for inaccessible record anonymously
+     * @should list accessible identifiers of set
+     * @should apply metadata download privilege for licensed user
+     * @should withhold record with metadata download but without list privilege for licensed user
+     * @should withhold ip only record without metadata download privilege for ip range
+     * @should apply metadata download condition independently of other cached conditions
+     * @should withhold record without list privilege even if metadata download is permitted
+     */
     @Override
     public void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.setContentType("text/xml;charset=UTF-8");
@@ -266,7 +277,8 @@ public class OaiServlet extends HttpServlet {
                         break;
                     case LISTSETS:
                         try {
-                            root.addContent(Format.createListSets(DataManager.getInstance().getConfiguration().getDefaultLocale()));
+                            root.addContent(
+                                    Format.createListSets(DataManager.getInstance().getConfiguration().getDefaultLocale(), filterQuerySuffix));
                         } catch (IOException | SolrServerException e) {
                             logger.error(e.getMessage(), e);
                             try {

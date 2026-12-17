@@ -26,7 +26,7 @@ package io.goobi.viewer.model.job;
  */
 public interface ITaskType {
 
-    public String name();
+    String name();
 
-    public String getDefaultCronExpression();
+    String getDefaultCronExpression();
 }

@@ -87,6 +87,8 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
@@ -141,7 +143,6 @@ public class NavigationHelper implements Serializable {
     protected static final String KEY_CURRENT_VIEW = "currentView";
     /** Constant <code>KEY_PREFERRED_VIEW="preferredView"</code>. */
     protected static final String KEY_PREFERRED_VIEW = "preferredView";
-    /** Constant <code>KEY_CURRENT_PARTNER_PAGE="preferredView"</code> */
     /** Constant <code>KEY_SELECTED_NEWS_ARTICLE="selectedNewsArticle"</code>. */
     protected static final String KEY_SELECTED_NEWS_ARTICLE = "selectedNewsArticle";
     /** Constant <code>KEY_MENU_PAGE="menuPage"</code>. */
@@ -2070,7 +2071,7 @@ public class NavigationHelper implements Serializable {
     }
 
     public boolean isSolrIndexOnline() {
-        return DataManager.getInstance().getSearchIndex().isSolrIndexOnline();
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).isSolrIndexOnline();
     }
 
     /**

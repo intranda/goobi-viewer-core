@@ -35,26 +35,26 @@ public interface TagGroup extends Comparable<TagGroup> {
      *
      * @return the page order of the first (or only) page in this group
      */
-    public Integer getPageOrder();
+    Integer getPageOrder();
 
     /**
      * getPages.
      *
      * @return the number of pages in this group
      */
-    public int getPages();
+    int getPages();
 
     /**
      * addTags.
      *
      * @param tags list of tag counts to add to this group
      */
-    public void addTags(List<TagCount> tags);
+    void addTags(List<TagCount> tags);
 
     /**
      * getTags.
      *
      * @return a list of NER tag counts contained in this group
      */
-    public List<TagCount> getTags();
+    List<TagCount> getTags();
 }

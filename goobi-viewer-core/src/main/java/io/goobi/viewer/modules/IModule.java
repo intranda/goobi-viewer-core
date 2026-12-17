@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import io.goobi.viewer.controller.AbstractConfiguration;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.job.ITaskType;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.modules.interfaces.IURLBuilder;
@@ -45,54 +46,54 @@ public interface IModule extends IndexAugmenter {
      *
      * @return the unique identifier of this module
      */
-    public String getId();
+    String getId();
 
     /**
      * getName.
      *
      * @return the display name of this module
      */
-    public String getName();
+    String getName();
 
     /**
      * getVersion.
      *
      * @return the version string of this module
      */
-    public String getVersion();
+    String getVersion();
 
     /**
      * @return JSON object with version data
      */
-    public String getVersionJson();
+    String getVersionJson();
 
     /**
      * isLoaded.
      *
      * @return true if this module has been successfully loaded and is active, false otherwise
      */
-    public boolean isLoaded();
+    boolean isLoaded();
 
     /**
      * Module configuration object.
      *
      * @return the configuration object for this module
      */
-    public AbstractConfiguration getConfiguration();
+    AbstractConfiguration getConfiguration();
 
     /**
      * URLs for the CMS menu.
      *
      * @return a map of display labels to URLs for this module's CMS menu contributions
      */
-    public Map<String, String> getCmsMenuContributions();
+    Map<String, String> getCmsMenuContributions();
 
     /**
      * URLs to sidebar widgets.
      *
      * @return a list of sidebar widget URLs contributed by this module
      */
-    public List<String> getSidebarContributions();
+    List<String> getSidebarContributions();
 
     /**
      * Contributions to widget_usage.xhtml (no longer available).
@@ -119,14 +120,14 @@ public interface IModule extends IndexAugmenter {
      *
      * @return a list of admin widget URLs contributed by this module
      */
-    public List<String> getAdminContributions();
+    List<String> getAdminContributions();
 
     /**
      * URLs to widgets containing navigation menu links.
      *
      * @return a list of login navigation widget URLs contributed by this module
      */
-    public List<String> getLoginNavigationContributions();
+    List<String> getLoginNavigationContributions();
 
     /**
      * Generic widget URLs than can be used from virtually anywhere. The URLs are configured in the config file.
@@ -134,21 +135,21 @@ public interface IModule extends IndexAugmenter {
      * @param type widget type identifier from configuration
      * @return a list of widget URLs of the given type contributed by this module
      */
-    public List<String> getWidgets(String type);
+    List<String> getWidgets(String type);
 
     /**
      * Returns available quartz types.
      * 
      * @return List<ITaskType>
      */
-    public List<ITaskType> getTaskTypes();
+    List<ITaskType> getTaskTypes();
 
     /**
      * Any clean-up the module might want to do when resetting the currently loaded record.
      *
      * @return true if successful; false otherwise
      */
-    public boolean augmentResetRecord();
+    boolean augmentResetRecord();
 
     /**
      * Removes content created by the given user.
@@ -156,7 +157,7 @@ public interface IModule extends IndexAugmenter {
      * @param user User whose content to delete
      * @return Number of deleted contributions
      */
-    public int deleteUserContributions(User user);
+    int deleteUserContributions(User user);
 
     /**
      * Moves all content created by the given user to a different user.
@@ -165,7 +166,7 @@ public interface IModule extends IndexAugmenter {
      * @param toUser Destination user
      * @return Number of updated rows
      */
-    public int moveUserContributions(User fromUser, User toUser);
+    int moveUserContributions(User fromUser, User toUser);
 
     /**
      * getURLBuilder.
@@ -191,5 +192,18 @@ public interface IModule extends IndexAugmenter {
      */
     default Optional<URL> getCmsComponentFolderUrl() {
         return Optional.empty();
+    }
+
+    /**
+     * Updates the database content of this module. Called once per application start, after the {@link io.goobi.viewer.dao.update.IModelUpdate}s
+     * of the viewer core have run (or at registration of the module, if they have already run). Exceptions are logged by the caller and never stop
+     * the viewer start.
+     *
+     * @param dao DAO of the viewer; modules which use their own DAO may ignore it
+     * @return true if data was changed; false otherwise
+     * @should return false by default
+     */
+    default boolean updateDatabase(IDAO dao) {
+        return false;
     }
 }

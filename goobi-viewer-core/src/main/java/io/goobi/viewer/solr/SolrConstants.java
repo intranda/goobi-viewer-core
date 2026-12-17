@@ -23,6 +23,7 @@ package io.goobi.viewer.solr;
 
 import java.util.Locale;
 
+import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 
 /**
@@ -40,7 +41,7 @@ public final class SolrConstants {
         PAGE,
         METADATA, // grouped metadata
         EVENT, // LIDO event
-        UGC, // user-generated content
+        ANNOTATION, // web annotation (file + Solr document)
         GROUP, // convolute/series
         DOWNLOAD_RESOURCE;
 
@@ -156,6 +157,8 @@ public final class SolrConstants {
     public static final String IDDOC = "IDDOC";
     /** Constant <code>IDDOC_OWNER="IDDOC_OWNER"</code>. */
     public static final String IDDOC_OWNER = "IDDOC_OWNER";
+    /** Constant <code>IDDOC_OWNERS="IDDOC_OWNERS"</code>. IDDOCs of all structure elements whose page range contains a page. */
+    public static final String IDDOC_OWNERS = "IDDOC_OWNERS";
     /** Constant <code>IDDOC_PARENT="IDDOC_PARENT"</code>. */
     public static final String IDDOC_PARENT = "IDDOC_PARENT";
     /** Constant <code>IDDOC_TOPSTRUCT="IDDOC_TOPSTRUCT"</code>. */
@@ -276,12 +279,8 @@ public final class SolrConstants {
     public static final String THUMBPAGENO = "THUMBPAGENO";
     /** Constant <code>THUMBPAGENOLABEL="THUMBPAGENOLABEL"</code>. */
     public static final String THUMBPAGENOLABEL = "THUMBPAGENOLABEL";
-    /** Constant <code>UGCCOORDS="UGCCOORDS"</code>. */
-    public static final String UGCCOORDS = "UGCCOORDS";
     /** Constant <code>UGCTERMS="UGCTERMS"</code>. */
     public static final String UGCTERMS = "UGCTERMS";
-    /** Constant <code>UGCTYPE="UGCTYPE"</code>. */
-    public static final String UGCTYPE = "UGCTYPE";
     /** Constant <code>URN="URN"</code>. */
     public static final String URN = "URN";
     /** Constant <code>WIDTH="WIDTH"</code>. */
@@ -318,9 +317,9 @@ public final class SolrConstants {
     public static final String SOURCEDOCFORMAT_METS_MARC = "METS_MARC";
     /** Constant <code>SOURCEDOCFORMAT_LIDO="LIDO"</code>. */
     public static final String SOURCEDOCFORMAT_LIDO = "LIDO";
-    /** Constant <code>SOURCEDOCFORMAT_DENKXWEB="DENKXWEB"</code> */
     /** Constant <code>SOURCEDOCFORMAT_EAD="EAD"</code>. */
     public static final String SOURCEDOCFORMAT_EAD = "EAD";
+    /** Constant <code>SOURCEDOCFORMAT_DENKXWEB="DENKXWEB"</code>. */
     public static final String SOURCEDOCFORMAT_DENKXWEB = "DENKXWEB";
     /** Constant <code>SOURCEDOCFORMAT_DUBLINCORE="DUBLINCORE"</code>. */
     public static final String SOURCEDOCFORMAT_DUBLINCORE = "DUBLINCORE";
@@ -340,12 +339,32 @@ public final class SolrConstants {
     /** Constant <code>FACET_DC="FACET_DC"</code>. */
     public static final String FACET_DC = "FACET_DC";
 
+    /** Constant <code>ANNOTATION_ID</code>. */
+    public static final String ANNOTATION_ID = AnnotationIndexFields.ANNOTATION_ID;
+    /** Constant <code>ANNOTATION_STATUS</code>. */
+    public static final String ANNOTATION_STATUS = AnnotationIndexFields.ANNOTATION_STATUS;
+    /** Constant <code>ANNOTATION_MOTIVATION</code>. */
+    public static final String ANNOTATION_MOTIVATION = AnnotationIndexFields.ANNOTATION_MOTIVATION;
+    /** Constant <code>ANNOTATION_GENERATOR</code>. */
+    public static final String ANNOTATION_GENERATOR = AnnotationIndexFields.ANNOTATION_GENERATOR;
+    /** Constant <code>ANNOTATION_CREATOR</code>. */
+    public static final String ANNOTATION_CREATOR = AnnotationIndexFields.ANNOTATION_CREATOR;
+    /** Constant <code>ANNOTATION_CREATOR_ID</code>. */
+    public static final String ANNOTATION_CREATOR_ID = AnnotationIndexFields.ANNOTATION_CREATOR_ID;
+    /** Constant <code>ANNOTATION_CAMPAIGN_ID</code>. */
+    public static final String ANNOTATION_CAMPAIGN_ID = AnnotationIndexFields.ANNOTATION_CAMPAIGN_ID;
+    /** Constant <code>ANNOTATION_QUESTION_ID</code>. */
+    public static final String ANNOTATION_QUESTION_ID = AnnotationIndexFields.ANNOTATION_QUESTION_ID;
+    /** Constant <code>ANNOTATION_TEXT</code>. */
+    public static final String ANNOTATION_TEXT = AnnotationIndexFields.ANNOTATION_TEXT;
+    /** Constant <code>ANNOTATION_COORDS</code>. */
+    public static final String ANNOTATION_COORDS = AnnotationIndexFields.ANNOTATION_COORDS;
+    /** Constant <code>ANNOTATION_JSON</code>. */
+    public static final String ANNOTATION_JSON = AnnotationIndexFields.ANNOTATION_JSON;
     /** Multi-valued field holding the ALTO layout-tag LABELs occurring on a page. */
     public static final String MD_LAYOUTTAG = "MD_LAYOUTTAG";
     /** Constant <code>MD_TEXT="MD_TEXT"</code>. */
-    public static final String MD_TEXT = "MD_TEXT"; //content of UGC docs
-    /** Constant <code>MD_BODY="MD_BODY"</code>. */
-    public static final String MD_BODY = "MD_BODY"; //body of UGC docs from json annotations
+    public static final String MD_TEXT = "MD_TEXT";
     /** Field containing true if a page contains a double image. */
     public static final String BOOL_DOUBLE_IMAGE = "BOOL_DOUBLE_IMAGE";
     /** Field containing true if a record has a right-to-left reading direction. */
@@ -360,8 +379,6 @@ public final class SolrConstants {
     public static final String WKT_COORDS = "WKT_COORDS";
     /** Constant <code>BOOL_WKT_COORDS="BOOL_WKT_COORDS"</code>. */
     public static final String BOOL_WKT_COORDS = "BOOL_WKT_COORDS";
-    /** Constant <code>MD_ANNOTATION_ID="MD_ANNOTATION_ID"</code>. */
-    public static final String MD_ANNOTATION_ID = "MD_ANNOTATION_ID";
     /** Constant <code>MD_WEBARCHIVE_IDENTIFIER="MD_WEBARCHIVE_IDENTIFIER"</code>. */
     public static final String MD_WEBARCHIVE_IDENTIFIER = "MD_WEBARCHIVE_IDENTIFIER";
 

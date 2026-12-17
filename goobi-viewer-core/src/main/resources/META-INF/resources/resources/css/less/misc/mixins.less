@@ -113,6 +113,30 @@
     border: 0;
 }
 
+/* POINTER TARGET */
+// Invisible hit area on a pseudo-element, centred on the element: at least @min, and at least
+// @targetSizeTouch on touch screens; never smaller than the element itself. Pointer events on a
+// pseudo-element reach its element. The element must be positioned; pass the pseudo-element that
+// is still free (before or after).
+.mx-touch-target(@pseudo: before; @min: @targetSizeMin) {
+    @hitArea: ~'::@{pseudo}';
+    &@{hitArea} {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 100%;
+        height: 100%;
+        min-width: @min;
+        min-height: @min;
+        transform: translate(-50%, -50%);
+        @media (pointer: coarse) {
+            min-width: @targetSizeTouch;
+            min-height: @targetSizeTouch;
+        }
+    }
+}
+
 /* LINE CLAMP */
 .mx-line-clamp(@lines: 2) {
     overflow: hidden;

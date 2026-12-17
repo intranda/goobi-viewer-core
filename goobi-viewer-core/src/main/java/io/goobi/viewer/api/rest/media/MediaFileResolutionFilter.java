@@ -45,7 +45,6 @@ import io.goobi.viewer.api.rest.bindings.MediaFileBinding;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.filters.ImageRequestFilter;
 import io.goobi.viewer.api.rest.model.ErrorMessage;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -53,6 +52,8 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.Priority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Path;
@@ -200,7 +201,7 @@ public class MediaFileResolutionFilter implements ContainerRequestFilter, Contai
      */
     public MediaFileResolutionFilter() {
         this.resolver = MediaFileResolver::new;
-        this.lookup = () -> new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        this.lookup = () -> new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP));
         this.viewLimitCheck = FilterTools::checkForConcurrentViewLimit;
     }
 

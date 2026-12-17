@@ -42,7 +42,6 @@ import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetAction;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.imaging.ThumbnailHandler;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
@@ -54,6 +53,7 @@ import io.goobi.viewer.servlets.oembed.OEmbedRecord;
 import io.goobi.viewer.servlets.oembed.OEmbedResponse;
 import io.goobi.viewer.servlets.oembed.PhotoOEmbedResponse;
 import io.goobi.viewer.servlets.oembed.RichOEmbedResponse;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Servlet for original content file download.
@@ -73,7 +73,12 @@ public class OEmbedServlet extends HttpServlet implements Serializable {
         super();
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should embed open record
+     * @should reject inaccessible record
+     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         String url = null;
@@ -124,7 +129,7 @@ public class OEmbedServlet extends HttpServlet implements Serializable {
 
         OEmbedRecord rec = null;
         try {
-            rec = parseUrl(url);
+            rec = parseUrl(url, request);
         } catch (URISyntaxException e) {
             logger.error(e.getMessage());
             try {
@@ -209,15 +214,17 @@ public class OEmbedServlet extends HttpServlet implements Serializable {
     /**
      * 
      * @param origUrl original URL string to parse
-     * @return {@link OEmbedRecord}
-     * @throws URISyntaxException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @param request request whose access condition the record must meet; records it may not list are treated as unknown
+     * @return {@link OEmbedRecord}; null if the URL names no record or an unknown or inaccessible one
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should parse url with page number correctly
      * @should parse url without page number correctly
      * @should return null if url contains no pi
      */
-    static OEmbedRecord parseUrl(String origUrl) throws URISyntaxException, PresentationException, IndexUnreachableException {
+    static OEmbedRecord parseUrl(String origUrl, HttpServletRequest request)
+            throws URISyntaxException, PresentationException, IndexUnreachableException {
         if (origUrl == null) {
             return null;
         }
@@ -251,7 +258,7 @@ public class OEmbedServlet extends HttpServlet implements Serializable {
                 return null;
             }
         }
-        String iddoc = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(pi);
+        String iddoc = IndexAccess.filtered(request).getIddocFromIdentifier(pi);
         if (iddoc == null) {
             return null;
         }

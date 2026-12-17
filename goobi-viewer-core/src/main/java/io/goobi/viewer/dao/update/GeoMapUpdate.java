@@ -46,6 +46,11 @@ import io.goobi.viewer.model.maps.SolrSearchScope;
  */
 public class GeoMapUpdate implements IModelUpdate {
 
+    /**
+     * {@inheritDoc}
+     *
+     * @should set search scope only for the respective feature set
+     */
     @Override
     public boolean update(IDAO dao, CMSTemplateManager templateManager) throws DAOException, SQLException {
         return convertToFeatureSets(dao) || createSearchScope(dao);
@@ -73,7 +78,7 @@ public class GeoMapUpdate implements IModelUpdate {
     }
 
     private static void setSearchScopeForFeatureSet(Long featureSetId, SolrSearchScope scope, IDAO dao) throws DAOException {
-        dao.executeUpdate("UPDATE cms_geomap_featureset SET search_scope = \"%s\";".formatted(scope.name()));
+        dao.executeUpdate("UPDATE cms_geomap_featureset SET search_scope = \"%s\" WHERE featureset_id = %d;".formatted(scope.name(), featureSetId));
     }
 
     @SuppressWarnings("unchecked")
@@ -121,8 +126,8 @@ public class GeoMapUpdate implements IModelUpdate {
      * 
      * @param featureSets the map of GeoMap ID to feature set to add
      * @param dao data access object
-     * @return List<GeoMap>
-     * @throws DAOException
+     * @return {@code List<GeoMap>}
+     * @throws DAOException if a database error occurs
      */
     @SuppressWarnings("unchecked")
     List<GeoMap> addToGeomap(Map<Long, FeatureSet> featureSets, IDAO dao) throws DAOException {
@@ -146,8 +151,8 @@ public class GeoMapUpdate implements IModelUpdate {
     /**
      * 
      * @param dao data access object
-     * @return Map<Long, FeatureSet>
-     * @throws DAOException
+     * @return {@code Map<Long, FeatureSet>}
+     * @throws DAOException if a database error occurs
      */
     @SuppressWarnings("unchecked")
     Map<Long, FeatureSet> createFeatureSets(IDAO dao) throws DAOException {

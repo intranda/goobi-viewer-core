@@ -48,6 +48,8 @@ import io.goobi.viewer.model.security.LicenseTypePlaceholderInfo.LicenseTypeImag
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -307,17 +309,17 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
     }
 
     /**
-     * Checks whether only Solr documents of the UGC type have the access condition upon which this license type is based.
+     * Checks whether only Solr documents of the ANNOTATION type have the access condition upon which this license type is based.
      *
-     * @return true if only UGC documents carry this license type's access condition, false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @return true if only annotation documents carry this license type's access condition, false otherwise
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @should count annotation documents as ugc
      */
     public boolean isUgcType() {
         if (ugcType == null) {
             try {
-                ugcType = DataManager.getInstance()
-                        .getSearchIndex()
+                ugcType = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .getHitCount(
                                 "+"
                                         + SolrConstants.DOCTYPE
@@ -328,13 +330,11 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
                                         + ":\""
                                         + name
                                         + "\"") == 0
-                        && DataManager.getInstance()
-                                .getSearchIndex()
+                        && IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                                 .getHitCount(
                                         "+"
                                                 + SolrConstants.DOCTYPE
-                                                + ":"
-                                                + DocType.UGC
+                                                + ":" + DocType.ANNOTATION
                                                 + " +"
                                                 + SolrConstants.ACCESSCONDITION
                                                 + ":\""
@@ -781,7 +781,7 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
      * Returns list of {@link LicenseType}s that contain this object in their overridden LicenseTypes.
      * 
      * @return List<LicenseType>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<LicenseType> getLicenseTypesOverridingThis() throws DAOException {
         return DataManager.getInstance().getDao().getOverridingLicenseType(this);
@@ -953,7 +953,7 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
      * @param licenseTypeName Name of the core license type to add
      * @param licenseTypeDesc Description key of the core license type
      * @param privNames Privilege names to assign to the license type
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static void addCoreLicenseType(String licenseTypeName, String licenseTypeDesc, String... privNames) throws DAOException {
         LicenseType licenseType = DataManager.getInstance().getDao().getLicenseType(licenseTypeName);
@@ -1003,7 +1003,7 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
                 .append(name)
                 .append("\" +")
                 .append(SearchHelper.getMovingWallQuery())
-                /**
+                /*
                  * The following line is necessary if negateFilterQuery is true. In this case you get a query '(-CONDITION)' which never yields any
                  * results because queries MUST contain a positive expression in order to do so. So the '*:*' acts as a all-encompassing positive
                  * expression which has no logical effect (it's equivalent to 'or true') Source:

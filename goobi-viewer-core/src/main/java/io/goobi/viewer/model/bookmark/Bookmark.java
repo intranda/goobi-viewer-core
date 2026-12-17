@@ -54,6 +54,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -321,16 +322,17 @@ public class Bookmark implements Serializable {
     @JsonIgnore
     public String getDocumentTitle() throws IndexUnreachableException, PresentationException {
         logger.trace("getDocumentTitle: {}/{}", pi, logId);
+        IndexAccess index = IndexAccess.filtered();
         String iddoc = null;
         if (StringUtils.isNotBlank(logId)) {
-            iddoc = DataManager.getInstance().getSearchIndex().getIddocByLogid(pi, logId);
+            iddoc = index.getIddocByLogid(pi, logId);
         } else if (StringUtils.isNotBlank(pi)) {
-            iddoc = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(pi);
+            iddoc = index.getIddocFromIdentifier(pi);
         }
 
         String title = "";
         if (iddoc != null) {
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByIddoc(iddoc.toString());
+            SolrDocument doc = index.getDocumentByIddoc(iddoc.toString());
             if (doc != null) {
                 StructElement se = new StructElement(iddoc, doc);
                 title = se.getDisplayLabel();
@@ -340,8 +342,6 @@ public class Bookmark implements Serializable {
         }
         throw new PresentationException("No iddoc found for pi = " + pi + " and logId = " + logId);
     }
-
-    /*********************************** Getter and Setter ***************************************/
 
     /**
      * Getter for the field <code>id</code>.
@@ -513,6 +513,9 @@ public class Bookmark implements Serializable {
     @JsonIgnore
     public MetadataElement getMetadataElement() throws IndexUnreachableException {
         SolrDocument doc = retrieveSolrDocument();
+        if (doc == null) {
+            return null;
+        }
         String iddoc = (String) doc.getFirstValue(SolrConstants.IDDOC);
         StructElement se = new StructElement(iddoc, doc);
         Locale sessionLocale = BeanUtils.getLocale();
@@ -526,13 +529,13 @@ public class Bookmark implements Serializable {
 
     /**
      * @return SolrDocument
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private SolrDocument retrieveSolrDocument() throws IndexUnreachableException {
         try {
             String query = getSolrQueryForDocument();
-            return DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+            return IndexAccess.filtered().getFirstDoc(query, null);
         } catch (PresentationException e) {
             throw new IndexUnreachableException(e.toString());
         }
@@ -608,8 +611,7 @@ public class Bookmark implements Serializable {
     }
 
     private boolean isHasImagesFromSolr() throws IndexUnreachableException, PresentationException {
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.filtered()
                 .getFirstDoc(getSolrQueryForDocument(), Arrays.asList(SolrConstants.THUMBNAIL, SolrConstants.FILENAME));
         return SolrTools.isHasImages(doc);
     }

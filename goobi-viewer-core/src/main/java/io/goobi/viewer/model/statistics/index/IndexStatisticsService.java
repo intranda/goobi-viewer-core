@@ -29,7 +29,7 @@ import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -42,18 +42,19 @@ import io.goobi.viewer.api.rest.model.statistics.index.ImportTrendBucket;
 import io.goobi.viewer.api.rest.model.statistics.index.LanguageStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationCenturyStatistic;
 import io.goobi.viewer.api.rest.model.statistics.index.PublicationTypeStatistic;
-import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.controller.model.CachingMap;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
- * Aggregations over the Solr index for index-level statistic charts. Constructor takes a {@link SolrSearchIndex}
- * dependency so unit tests can mock it; production callers use the no-arg constructor that pulls the singleton.
+ * Aggregations over the Solr index for index-level statistic charts. Every aggregation runs on the {@link IndexAccess} instance the
+ * constructor's supplier returns at call time, so unit tests can mock it; production callers use the no-arg constructor, which
+ * filters by the listing access condition of the current request.
  *
  * <p>
  * Each method caches its result for one day and throws {@link StatisticsUnavailableException} when the upstream is
@@ -67,38 +68,59 @@ public class IndexStatisticsService {
 
     private static final long CACHE_TTL_MS = 24L * 60L * 60L * 1000L;
 
-    private final SolrSearchIndex searchIndex;
+    /** Maximum number of entries of each cache; the oldest entry is evicted first. */
+    static final int MAX_CACHED_ENTRIES = 256;
 
-    // Each method caches per filter (and additionally per locale or per (days, dataPoints) configuration). Separator
-    // between key components is a literal space because BCP-47 language tags never contain whitespace, so the
+    private final Supplier<IndexAccess> indexAccess;
+
+    // Each method caches per access condition and filter (and additionally per locale or per (days, dataPoints) configuration).
+    // The access condition comes first with its length (see accessKey), so it cannot run into the other components. Separator
+    // between the other key components is a literal space because BCP-47 language tags never contain whitespace, so the
     // composition is unambiguous and stays human-readable in log output.
-    private final Map<String, CachedSnapshot<List<PublicationTypeStatistic>>> publicationTypesCachePerLocale = new ConcurrentHashMap<>();
-    private final Map<String, CachedTrend> importTrendCache = new ConcurrentHashMap<>();
-    private final Map<String, CachedSnapshot<ImportSummary>> importSummaryCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedSnapshot<List<PublicationTypeStatistic>>> publicationTypesCachePerLocale = new CachingMap<>(MAX_CACHED_ENTRIES);
+    private final Map<String, CachedTrend> importTrendCache = new CachingMap<>(MAX_CACHED_ENTRIES);
+    private final Map<String, CachedSnapshot<ImportSummary>> importSummaryCache = new CachingMap<>(MAX_CACHED_ENTRIES);
     // Centuries: keyed by filter only (no locale-specific labels — the JS renderer formats the X-axis tick).
-    private final Map<String, CachedSnapshot<List<PublicationCenturyStatistic>>> publicationCenturiesCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedSnapshot<List<PublicationCenturyStatistic>>> publicationCenturiesCache = new CachingMap<>(MAX_CACHED_ENTRIES);
     // Languages and top-collections both translate labels server-side, so the cache key includes the locale tag.
-    private final Map<String, CachedSnapshot<List<LanguageStatistic>>> languagesCache = new ConcurrentHashMap<>();
-    private final Map<String, CachedSnapshot<List<CollectionStatistic>>> topCollectionsCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedSnapshot<List<LanguageStatistic>>> languagesCache = new CachingMap<>(MAX_CACHED_ENTRIES);
+    private final Map<String, CachedSnapshot<List<CollectionStatistic>>> topCollectionsCache = new CachingMap<>(MAX_CACHED_ENTRIES);
 
     public IndexStatisticsService() {
-        this(DataManager.getInstance().getSearchIndex());
+        this(IndexAccess::filtered);
     }
 
-    public IndexStatisticsService(SolrSearchIndex searchIndex) {
-        this.searchIndex = searchIndex;
+    /**
+     * Creates a new IndexStatisticsService instance.
+     *
+     * @param indexAccess supplies the index access for each aggregation
+     */
+    public IndexStatisticsService(Supplier<IndexAccess> indexAccess) {
+        this.indexAccess = indexAccess;
     }
 
     /**
      * Wraps an admin-supplied Solr filter in a MUST clause so it can only narrow the surrounding query. This is a
      * security-relevant invariant: even a clever filter like {@code "*:* OR -DC:hidden"} cannot escape the surrounding
-     * {@code "+(...)"} envelope and broaden access rules established by {@link SearchHelper#getAllSuffixes()}.
+     * {@code "+(...)"} envelope and broaden the scope established by {@link SearchHelper#getScopeSuffixes(boolean, boolean, boolean)}.
      *
      * @param filter raw Solr sub-query supplied by a CMS admin; may be null or blank
      * @return either an empty string or {@code " +(<filter>)"} ready to splice into an existing query
      */
     private static String appendFilter(String filter) {
         return (filter != null && !filter.isBlank()) ? " +(" + filter + ")" : "";
+    }
+
+    /**
+     * Returns the cache-key prefix for the access condition of the given index access. The length prefix keeps the composition
+     * unambiguous although the condition may contain spaces.
+     */
+    private static String accessKey(IndexAccess index) {
+        String condition = index.accessFilterQuery();
+        if (condition == null) {
+            condition = "";
+        }
+        return condition.length() + ":" + condition + " ";
     }
 
     /** Canonical cache-key fragment for a filter. Treats null and blank as the same "no filter" slot. */
@@ -117,13 +139,16 @@ public class IndexStatisticsService {
      * @should issue exact docstruct facet query and map facet values to dtos
      * @should append filter to solr query when non-blank
      * @should treat null and empty filter as same cache slot
+     * @should evict oldest entry when cache is full
      * @should return cached snapshot on solr error if cache available
      * @should throw StatisticsUnavailableException on solr error if no cache
+     * @should count accessible works
      */
     public List<PublicationTypeStatistic> getPublicationTypes(Locale locale, String filter) throws StatisticsUnavailableException {
         // Key composition: BCP-47 language tag (or "") plus a space plus the canonical filter slot. Whitespace is
         // never part of a language tag, so the two halves are always cleanly separable.
-        String key = (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
         CachedSnapshot<List<PublicationTypeStatistic>> snap = publicationTypesCachePerLocale.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
@@ -133,8 +158,8 @@ public class IndexStatisticsService {
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
                     + " +" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name()
                     + appendFilter(filter)
-                    + SearchHelper.getAllSuffixes();
-            QueryResponse resp = searchIndex.search(query, 0, 0, null,
+                    + SearchHelper.getScopeSuffixes(false, true, true);
+            QueryResponse resp = index.search(query, 0, 0, null,
                     Collections.singletonList(SolrConstants.DOCSTRCT), "count",
                     Collections.singletonList(SolrConstants.DOCSTRCT), null, null);
             if (resp == null || resp.getFacetField(SolrConstants.DOCSTRCT) == null
@@ -176,13 +201,14 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public List<ImportTrendBucket> getImportTrend(int days, int dataPoints, String filter) throws StatisticsUnavailableException {
-        String key = cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + cacheKey(filter);
         CachedTrend snap = importTrendCache.get(key);
         if (snap != null && snap.matches(days, dataPoints) && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
         try {
-            List<ImportTrendBucket> out = computeImportTrend(days, dataPoints, filter);
+            List<ImportTrendBucket> out = computeImportTrend(index, days, dataPoints, filter);
             importTrendCache.put(key, new CachedTrend(days, dataPoints, out, System.currentTimeMillis()));
             return out;
         } catch (PresentationException | IndexUnreachableException e) {
@@ -195,10 +221,10 @@ public class IndexStatisticsService {
     }
 
     /** Solr-query body, separated so the public method can wrap it in cache+throw logic. */
-    private List<ImportTrendBucket> computeImportTrend(int days, int dataPoints, String filter)
+    private static List<ImportTrendBucket> computeImportTrend(IndexAccess index, int days, int dataPoints, String filter)
             throws PresentationException, IndexUnreachableException {
-        String query = "+" + SolrConstants.PI + ":*" + appendFilter(filter) + SearchHelper.getAllSuffixes();
-        QueryResponse resp = searchIndex.search(query, 0, 0, null,
+        String query = "+" + SolrConstants.PI + ":*" + appendFilter(filter) + SearchHelper.getScopeSuffixes(false, true, true);
+        QueryResponse resp = index.search(query, 0, 0, null,
                 Collections.singletonList(SolrConstants.DATECREATED), "count",
                 Collections.singletonList(SolrConstants.DATECREATED), null, null);
         List<String> dateList = new ArrayList<>();
@@ -251,21 +277,22 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public ImportSummary getImportSummary(String filter) throws StatisticsUnavailableException {
-        String key = cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + cacheKey(filter);
         CachedSnapshot<ImportSummary> snap = importSummaryCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
         }
         try {
-            long pages = searchIndex.getHitCount(
+            long pages = index.getHitCount(
                     "+" + SolrConstants.DOCTYPE + ":" + DocType.PAGE.name()
                             + appendFilter(filter)
-                            + SearchHelper.getAllSuffixes());
-            long fulltexts = searchIndex.getHitCount(
+                            + SearchHelper.getScopeSuffixes(false, true, true));
+            long fulltexts = index.getHitCount(
                     "+" + SolrConstants.DOCTYPE + ":" + DocType.PAGE.name()
                             + " +" + SolrConstants.FULLTEXTAVAILABLE + ":true"
                             + appendFilter(filter)
-                            + SearchHelper.getAllSuffixes());
+                            + SearchHelper.getScopeSuffixes(false, true, true));
             ImportSummary summary = new ImportSummary(pages, fulltexts);
             importSummaryCache.put(key, new CachedSnapshot<>(summary, System.currentTimeMillis()));
             return summary;
@@ -293,7 +320,8 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public List<PublicationCenturyStatistic> getPublicationCenturies(String filter) throws StatisticsUnavailableException {
-        String key = cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + cacheKey(filter);
         CachedSnapshot<List<PublicationCenturyStatistic>> snap = publicationCenturiesCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
@@ -302,8 +330,8 @@ public class IndexStatisticsService {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
                     + appendFilter(filter)
-                    + SearchHelper.getAllSuffixes();
-            QueryResponse resp = searchIndex.search(query, 0, 0, null,
+                    + SearchHelper.getScopeSuffixes(false, true, true);
+            QueryResponse resp = index.search(query, 0, 0, null,
                     Collections.singletonList(SolrConstants.SORTNUM_YEAR), "count",
                     Collections.singletonList(SolrConstants.SORTNUM_YEAR), null, null);
             // Group facet rows by floor-divided century. Empty values, BCE/garbage years and pre-modern centuries are
@@ -355,7 +383,8 @@ public class IndexStatisticsService {
      * @should throw StatisticsUnavailableException on solr error if no cache
      */
     public List<LanguageStatistic> getLanguages(Locale locale, String filter) throws StatisticsUnavailableException {
-        String key = (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
         CachedSnapshot<List<LanguageStatistic>> snap = languagesCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
@@ -364,12 +393,12 @@ public class IndexStatisticsService {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
                     + appendFilter(filter)
-                    + SearchHelper.getAllSuffixes();
+                    + SearchHelper.getScopeSuffixes(false, true, true);
             // FACET_LANGUAGE is the indexer's facet-enabled twin of MD_LANGUAGE — same convention as FACET_DC for
             // collections (see SolrConstants.FACET_DC). The bare "LANGUAGE" / "MD_LANGUAGE" fields are stored but
             // not necessarily docValues-enabled, so faceting on them comes back empty on real instances.
             String facetField = "FACET_LANGUAGE";
-            QueryResponse resp = searchIndex.search(query, 0, 0, null,
+            QueryResponse resp = index.search(query, 0, 0, null,
                     Collections.singletonList(facetField), "count",
                     Collections.singletonList(facetField), null, null);
             List<LanguageStatistic> out = new ArrayList<>();
@@ -408,9 +437,12 @@ public class IndexStatisticsService {
      * @should append filter to solr query when non-blank
      * @should use separate cache slot per size
      * @should throw StatisticsUnavailableException on solr error if no cache
+     * @should count accessible works
+     * @should not share results between access filters
      */
     public List<CollectionStatistic> getTopCollections(int size, Locale locale, String filter) throws StatisticsUnavailableException {
-        String key = size + " " + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
+        IndexAccess index = indexAccess.get();
+        String key = accessKey(index) + size + " " + (locale != null ? locale.toLanguageTag() : "") + " " + cacheKey(filter);
         CachedSnapshot<List<CollectionStatistic>> snap = topCollectionsCache.get(key);
         if (snap != null && snap.isFresh(CACHE_TTL_MS)) {
             return snap.getValue();
@@ -419,11 +451,11 @@ public class IndexStatisticsService {
             String query = "+" + SolrConstants.PI + ":*"
                     + " +(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true)"
                     + appendFilter(filter)
-                    + SearchHelper.getAllSuffixes();
-            // SolrSearchIndex.search hardcodes setFacetLimit(-1); the params map runs after that and overrides it,
+                    + SearchHelper.getScopeSuffixes(false, true, true);
+            // The index search hardcodes setFacetLimit(-1); the params map runs after that and overrides it,
             // letting Solr return only the top {@code size} buckets directly instead of post-filtering in Java.
             Map<String, String> params = Map.of("facet.limit", String.valueOf(size));
-            QueryResponse resp = searchIndex.search(query, 0, 0, null,
+            QueryResponse resp = index.search(query, 0, 0, null,
                     Collections.singletonList(SolrConstants.DC), "count",
                     Collections.singletonList(SolrConstants.DC), null, params);
             List<CollectionStatistic> out = new ArrayList<>();

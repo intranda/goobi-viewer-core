@@ -87,6 +87,8 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Builds IIIF Presentation API v2 Manifest resources from Solr index data and content files.
@@ -175,7 +177,7 @@ public class ManifestBuilder extends AbstractBuilder {
     private static PhysicalElement getPhysicalElement(Integer pageNo, StructElement struct) {
         if (pageNo != null && struct != null) {
             try {
-                return DataManager.getInstance().getSearchIndex().getPage(struct, pageNo);
+                return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(struct, pageNo);
             } catch (IndexUnreachableException | PresentationException | DAOException e) {
                 logger.error("error loading page no {} in {}: {}", pageNo, struct.getPi(), e.toString());
                 return null;
@@ -358,7 +360,7 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param manifest the manifest to add rendering links to
      * @param ele the top-level structure element of the record
      * @param page optional single page; if present, page-level rendering URLs are used
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should add viewer rendering with correct url
      */
     public void addRenderings(AbstractPresentationModelElement2 manifest, StructElement ele, Optional<PhysicalElement> page) {
@@ -441,8 +443,8 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param page optional physical page to check access restrictions for
      * @param target linking target type determining which resource is checked
      * @return AuthProbeService2 (and other auth services) if access to resource is restricted; empty list otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static List<Service> getAuthServicesIfResourceRestricted(Optional<PhysicalElement> page, LinkingTarget target)
             throws IndexUnreachableException, DAOException {
@@ -483,9 +485,9 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param ele the structure element for which to build the URI
      * @param target the type of linking resource to resolve
      * @return {@link URISyntaxException}
-     * @throws URISyntaxException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private URI getLinkingPropertyUri(StructElement ele, LinkingTarget target)
             throws URISyntaxException, PresentationException, IndexUnreachableException {
@@ -577,7 +579,7 @@ public class ManifestBuilder extends AbstractBuilder {
     }
 
     /**
-     * addAnchor.
+     * Adds the anchor record to the given volume manifest as <code>within</code>, if the request may list the anchor.
      *
      * @param manifest volume manifest to add the anchor reference to
      * @param anchorPI persistent identifier of the anchor record
@@ -585,12 +587,16 @@ public class ManifestBuilder extends AbstractBuilder {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws java.net.URISyntaxException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should add anchor if it may be listed
+     * @should omit anchor if it may not be listed
      */
     public void addAnchor(Manifest2 manifest, String anchorPI)
             throws PresentationException, IndexUnreachableException, URISyntaxException, DAOException {
 
         /*ANCHOR*/
-        if (StringUtils.isNotBlank(anchorPI)) {
+        // The anchor is a different record, so it is shown only if the request may list it
+        if (StringUtils.isNotBlank(anchorPI)
+                && IndexAccess.filtered().getHitCount(SolrConstants.PI + ":\"" + anchorPI + '"') > 0) {
             manifest.addWithin(new Collection2(getManifestURI(anchorPI), anchorPI));
         }
 
@@ -618,7 +624,7 @@ public class ManifestBuilder extends AbstractBuilder {
      * the static images folder of the viewer theme and the appropriate url will be returned.
      *
      * @return An optional containing the configured logo url, or an empty optional if no logo was configured
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private List<String> getLogoUrl() throws ViewerConfigurationException {
         List<String> urlStrings = DataManager.getInstance().getConfiguration().getIIIFLogo();

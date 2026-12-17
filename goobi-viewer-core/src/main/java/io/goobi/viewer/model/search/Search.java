@@ -68,6 +68,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -291,7 +292,7 @@ public class Search implements Serializable {
      * 
      * @param facets active search facets
      * @return Generated Solr query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String generateFinalSolrQuery(SearchFacets facets) {
         return generateFinalSolrQuery(facets, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
@@ -302,7 +303,7 @@ public class Search implements Serializable {
      * @param facets active search facets
      * @param aggregationType controls how results are aggregated
      * @return Generated Solr query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String generateFinalSolrQuery(SearchFacets facets, SearchAggregationType aggregationType) {
         String currentQuery = SearchHelper.prepareQuery(this.query);
@@ -355,9 +356,45 @@ public class Search implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @should list only works accessible to the request
+     * @should count as many works as are listed
+     * @should list accessible sections without aggregation
+     * @should count collection facet for accessible works
+     * @should count docstruct facet for accessible works
+     * @should exclude hidden record for every scenario
+     * @should return open sections and pages as child hits
+     * @should return open pages of work with inaccessible section as child hits
+     * @should find expected works for configured queries
+     * @should sort works by sort title ascending and descending
+     * @should sort works by year ascending and descending
+     * @should not list work matched only in inaccessible section
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale, boolean keepSolrDoc,
             SearchAggregationType aggregationType)
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        execute(IndexAccess.filtered(), facets, searchTerms, hitsPerPage, locale, keepSolrDoc, aggregationType);
+    }
+
+    /**
+     * Executes the search through the given index access.
+     *
+     * <p>All queries of the search, including those that build the hits and their child hits, use the given index access, so a search
+     * executed on behalf of an agent other than the one of the current thread (or without a request) lists what that agent may list.
+     *
+     * @param index index access of the agent the search is executed for
+     * @param facets active search facets to apply during execution
+     * @param searchTerms map of search terms per field for highlighting
+     * @param hitsPerPage number of hits to return per page
+     * @param locale Selected locale
+     * @param keepSolrDoc if true, retains the raw Solr document in each hit
+     * @param aggregationType controls how results are aggregated
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     */
+    public void execute(IndexAccess index, SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale,
+            boolean keepSolrDoc, SearchAggregationType aggregationType)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         logger.trace("execute");
         if (facets == null) {
@@ -397,22 +434,23 @@ public class Search implements Serializable {
         }
 
         String finalQuery =
-                SearchHelper.buildFinalQuery(currentQuery + subElementQueryFilterSuffix, true, aggregationType);
+                SearchHelper.buildFinalQuery(index, currentQuery + subElementQueryFilterSuffix, true, aggregationType);
         logger.debug("Final main query: {}", finalQuery);
 
-        populateRanges(finalQuery, facets, resultGroups.size() == 1 ? resultGroups.get(0) : null, params);
-        populateUnfilteredFacets(finalQuery, facets, resultGroups.size() == 1 ? resultGroups.get(0) : null, params, locale);
-        populateDynamicCollectionFacets(finalQuery, facets, resultGroups.size() == 1 ? resultGroups.get(0) : null, params, locale);
+        populateRanges(index, finalQuery, facets, resultGroups.size() == 1 ? resultGroups.get(0) : null, params);
+        populateUnfilteredFacets(index, finalQuery, facets, resultGroups.size() == 1 ? resultGroups.get(0) : null, params, locale);
+        populateDynamicCollectionFacets(index, finalQuery, facets, resultGroups.size() == 1 ? resultGroups.get(0) : null, params, locale);
 
         logger.trace("result groups: {}", this.resultGroups.size());
         for (SearchResultGroup resultGroup : this.resultGroups) {
-            searchResultGroup(resultGroup, currentQuery, finalQuery, subElementQueryFilterSuffix, activeFacetFilterQueries, params, searchTerms,
-                    facets, this.resultGroups.size() == 1, hitsPerPage, locale, keepSolrDoc, aggregationType);
+            searchResultGroup(index, resultGroup, currentQuery, finalQuery, subElementQueryFilterSuffix, activeFacetFilterQueries, params,
+                    searchTerms, facets, this.resultGroups.size() == 1, hitsPerPage, locale, keepSolrDoc, aggregationType);
         }
     }
 
     /**
      * 
+     * @param index index access of the agent the search is executed for
      * @param resultGroup result group to search
      * @param currentQuery prepared user query string
      * @param finalQuery fully assembled Solr query with aggregation suffix
@@ -426,13 +464,14 @@ public class Search implements Serializable {
      * @param locale locale used for facet label translation
      * @param keepSolrDoc if true, retains the raw Solr document in each hit
      * @param aggregationType controls how results are aggregated
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
-    void searchResultGroup(SearchResultGroup resultGroup, String currentQuery, String finalQuery, String subElementQueryFilterSuffix,
-            List<String> activeFacetFilterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, SearchFacets facets,
+    void searchResultGroup(IndexAccess index, SearchResultGroup resultGroup, String currentQuery, String finalQuery,
+            String subElementQueryFilterSuffix, List<String> activeFacetFilterQueries, Map<String, String> params,
+            Map<String, Set<String>> searchTerms, SearchFacets facets,
             boolean generateAvailableFacets, final int hitsPerPage, Locale locale, boolean keepSolrDoc, SearchAggregationType aggregationType)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         logger.trace("Result group: {}", resultGroup.getName());
@@ -475,8 +514,7 @@ public class Search implements Serializable {
                             .append(subElementQueryFilterSuffix)
                             .toString();
             logger.trace("extra query: {}", extraQuery);
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse resp = index
                     .search(extraQuery, 0, 0, null, facets.getConfiguredSubelementFacetFields(),
                             Collections.singletonList(SolrConstants.IDDOC),
                             allFilterQueries, params);
@@ -521,8 +559,7 @@ public class Search implements Serializable {
         }
 
         // Search for hit count + facets
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = index
                 .search(finalQuery, 0, maxResults, null, allFacetFields, fieldList, allFilterQueries, params);
         if (resp.getResults() != null) {
             resultGroup.setHitsCount(resp.getResults().getNumFound());
@@ -609,9 +646,12 @@ public class Search implements Serializable {
 
         // Expand query (child hits)
         String useExpandQuery = "";
-        if (StringUtils.isNotEmpty(expandQuery)) {
+        // Precise expand queries get the current user's filter suffix inside their nested join (or are dropped if the index lacks IDDOC_OWNERS)
+        String preparedExpandQuery = SearchHelper.prepareExpandQuery(expandQuery);
+        if (StringUtils.isNotEmpty(preparedExpandQuery)) {
             // Search for child hits only if initial search query is not empty (empty query means collection listing)
-            useExpandQuery = SearchHelper.buildFinalQuery(expandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
+            useExpandQuery =
+                    SearchHelper.buildFinalQuery(preparedExpandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
         } else if (!allFilterQueries.isEmpty() && DataManager.getInstance().getConfiguration().isUseFacetsAsExpandQuery()) {
             // If explicitly configured to use facets for expand query to produce child hits
             useExpandQuery = SearchHelper.buildFinalQuery(SearchHelper.buildExpandQueryFromFacets(allFilterQueries,
@@ -630,11 +670,11 @@ public class Search implements Serializable {
         List<SearchHit> foundHits = Collections.emptyList();
         // Actual hits for listing
         if (SearchAggregationType.AGGREGATE_TO_TOPSTRUCT.equals(aggregationType)) {
-            foundHits = SearchHelper.searchWithAggregation(finalQuery, from,
+            foundHits = SearchHelper.searchWithAggregation(index, finalQuery, from,
                     useHitsPerPage, useSortFields, null, allFilterQueries, params,
                     searchTerms, null, metadataListType, BeanUtils.getLocale(), keepSolrDoc, proximitySearchDistance, this.owner);
         } else if (SearchAggregationType.NO_AGGREGATION.equals(aggregationType)) {
-            foundHits = SearchHelper.searchWithFulltext(finalQuery, from, useHitsPerPage, useSortFields, null, allFilterQueries, params,
+            foundHits = SearchHelper.searchWithFulltext(index, finalQuery, from, useHitsPerPage, useSortFields, null, allFilterQueries, params,
                     searchTerms, null, BeanUtils.getLocale(), keepSolrDoc, proximitySearchDistance, this.owner);
         }
 
@@ -645,14 +685,15 @@ public class Search implements Serializable {
      * Populates absolute min/max values for range-facet sliders. Active non-range facets are included
      * in the filter queries so that the slider range reflects the currently filtered result set.
      *
+     * @param index index access of the agent the search is executed for
      * @param finalQuery fully assembled Solr query with aggregation suffix
      * @param facets active search facets to populate range values into
      * @param resultGroup optional result group for additional filter query
      * @param params additional Solr query parameters
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    private void populateRanges(String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
+    private void populateRanges(IndexAccess index, String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
             Map<String, String> params) throws PresentationException, IndexUnreachableException {
         logger.trace("populateRanges");
         List<String> rangeFacetFields = collectRangeFacetFields();
@@ -669,8 +710,7 @@ public class Search implements Serializable {
         }
 
         logger.trace("final query: {}", finalQuery);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = index
                 .search(finalQuery, 0, 0, null, rangeFacetFields, Collections.singletonList(SolrConstants.IDDOC),
                         activeFilterQueries, params);
         if (resp == null || resp.getFacetFields() == null) {
@@ -685,15 +725,16 @@ public class Search implements Serializable {
      * Populates permanently-displayed facet lists from an unfiltered search (active facets are intentionally
      * excluded from the filter queries so that counts reflect the full result set).
      *
+     * @param index index access of the agent the search is executed for
      * @param finalQuery fully assembled Solr query with aggregation suffix
      * @param facets active search facets to populate unfiltered values into
      * @param resultGroup optional result group for additional filter query
      * @param params additional Solr query parameters
      * @param locale locale used for facet label translation
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    private void populateUnfilteredFacets(String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
+    private void populateUnfilteredFacets(IndexAccess index, String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
             Map<String, String> params, Locale locale) throws PresentationException, IndexUnreachableException {
         logger.trace("populateUnfilteredFacets");
         List<String> unfilteredFacetFields = collectUnfilteredFacetFields();
@@ -711,8 +752,7 @@ public class Search implements Serializable {
         }
 
         logger.trace("final query: {}", finalQuery);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = index
                 .search(finalQuery, 0, 0, null, unfilteredFacetFields, Collections.singletonList(SolrConstants.IDDOC),
                         activeFilterQueries, params);
         if (resp == null || resp.getFacetFields() == null) {
@@ -729,6 +769,7 @@ public class Search implements Serializable {
      * reserved {@link SolrConstants#DC_DYNAMIC} pseudo field. Counts are computed independently of active facets, consistent with other always-
      * available facets.
      *
+     * @param index index access of the agent the search is executed for
      * @param finalQuery fully assembled main Solr query
      * @param facets active search facets to populate
      * @param resultGroup single result group, or null when multiple/none
@@ -737,7 +778,7 @@ public class Search implements Serializable {
      * @throws PresentationException if any
      * @throws IndexUnreachableException if any
      */
-    private void populateDynamicCollectionFacets(String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
+    private void populateDynamicCollectionFacets(IndexAccess index, String finalQuery, SearchFacets facets, SearchResultGroup resultGroup,
             Map<String, String> params, Locale locale) throws PresentationException, IndexUnreachableException {
         if (!DataManager.getInstance().getConfiguration().isQueryFacetField(SolrConstants.DC_DYNAMIC)) {
             return;
@@ -772,8 +813,7 @@ public class Search implements Serializable {
             activeFilterQueries.add(resultGroup.getQuery());
         }
 
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = index
                 .search(finalQuery, 0, 0, null, null, facetQueries, null, Collections.singletonList(SolrConstants.IDDOC), activeFilterQueries,
                         params);
         if (resp == null || resp.getFacetQuery() == null) {
@@ -1432,6 +1472,7 @@ public class Search implements Serializable {
      *
      * @param hitsPerPage number of hits displayed per page
      * @return a int.
+     * @should match hit count and page size
      */
     public int getLastPage(int hitsPerPage) {
         long hitsCount = resultGroups.isEmpty() ? 0 : resultGroups.get(0).getHitsCount();

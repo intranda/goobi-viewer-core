@@ -126,9 +126,7 @@ public class RecordFileResource {
         this.servletRequest = request;
         this.servletResponse = response;
         this.pi = pi;
-        /**
-         * Required to count download statistics in {@link RecordFileDownloadFilter}
-         */
+        // Required to count download statistics in RecordFileDownloadFilter
         servletRequest.setAttribute("pi", pi);
     }
 

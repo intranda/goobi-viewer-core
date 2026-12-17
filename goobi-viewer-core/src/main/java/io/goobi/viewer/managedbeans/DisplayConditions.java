@@ -187,7 +187,7 @@ public class DisplayConditions implements Serializable {
      * @throws DAOException An exception occurred communicating with the viewer SQL database
      * @throws RecordNotFoundException The current record could not be found in the viewer data index when checking access conditions
      * @throws PresentationException Any other exception encountered while checking file system resources or the Solr database
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean matchRecord(String json)
             throws IOException, IndexUnreachableException, DAOException, RecordNotFoundException, PresentationException,

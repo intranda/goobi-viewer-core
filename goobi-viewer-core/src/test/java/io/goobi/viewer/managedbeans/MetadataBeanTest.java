@@ -24,13 +24,16 @@ package io.goobi.viewer.managedbeans;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.metadata.MetadataElement;
+import io.goobi.viewer.model.viewer.StructElement;
 
 class MetadataBeanTest extends AbstractTest {
 
@@ -150,5 +153,25 @@ class MetadataBeanTest extends AbstractTest {
         bean.setMetadataViewUrl("<img src=x onerror=alert(1)>'\"");
         Assertions.assertEquals("", bean.getMetadataViewUrl());
         Assertions.assertNull(bean.getActiveMetadataView());
+    }
+
+    /**
+     * @see MetadataBean#loadMetadata(int,Locale)
+     * @verifies stop at parent that may not be listed
+     */
+    @Test
+    void loadMetadata_shouldStopAtParentThatMayNotBeListed() throws Exception {
+        StructElement volume = Mockito.mock(StructElement.class);
+        Mockito.when(volume.getParent()).thenReturn(null);
+        Mockito.when(volume.getLabel()).thenReturn("Volume 1");
+        ActiveDocumentBean adb = Mockito.mock(ActiveDocumentBean.class);
+        Mockito.when(adb.getCurrentElement()).thenReturn(volume);
+        MetadataBean bean = new MetadataBean();
+        bean.setActiveDocumentBean(adb);
+
+        Assertions.assertEquals("viewMetadata", bean.loadMetadata(0, Locale.ENGLISH));
+
+        Assertions.assertEquals(1, bean.getMetadataElementMap().get(0).size());
+        Mockito.verify(volume, Mockito.times(1)).getParent();
     }
 }

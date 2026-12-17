@@ -34,11 +34,12 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.intranda.metadata.multilanguage.MultiLanguageMetadataValue.ValuePair;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -125,8 +126,7 @@ public class CMSMultiRecordNote extends CMSRecordNote {
 
         List<String> pis = new ArrayList<>();
 
-        SolrDocumentList solrDocs = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocumentList solrDocs = IndexAccess.filtered()
                 .search(solrQuery, 0, Integer.MAX_VALUE, null, null, Arrays.asList(SolrConstants.PI))
                 .getResults();
         for (SolrDocument doc : solrDocs) {
@@ -185,8 +185,8 @@ public class CMSMultiRecordNote extends CMSRecordNote {
         String singleRecordQuery = "+({1}) +{2}".replace("{1}", solrQuery).replace("{2}", "PI:" + pi);
 
         try {
-            return DataManager.getInstance()
-                    .getSearchIndex()
+            // The record is the one being viewed, whose access the record view checks
+            return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(singleRecordQuery) > 0;
         } catch (PresentationException | IndexUnreachableException e) {
             logger.error("Failed to test match for record note '{}': {}", this, e.toString());

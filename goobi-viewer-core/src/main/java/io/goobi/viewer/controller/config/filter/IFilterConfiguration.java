@@ -35,17 +35,17 @@ import io.goobi.viewer.model.variables.VariableReplacer;
  */
 public interface IFilterConfiguration {
 
-    public boolean passes(String value, VariableReplacer vr);
+    boolean passes(String value, VariableReplacer vr);
 
-    public String getMatchRegex();
+    String getMatchRegex();
 
-    public FilterAction getAction();
+    FilterAction getAction();
 
-    public boolean passesOnMatch();
+    boolean passesOnMatch();
 
-    public List<AbstractFilterConfiguration> getFilterConditions();
+    List<AbstractFilterConfiguration> getFilterConditions();
 
-    public static IFilterConfiguration fromConfiguration(HierarchicalConfiguration<ImmutableNode> config) throws ConfigurationException {
+    static IFilterConfiguration fromConfiguration(HierarchicalConfiguration<ImmutableNode> config) throws ConfigurationException {
 
         if (config.containsKey("[@value]")) {
             return ConfiguredValueFilter.fromConfiguration(config);

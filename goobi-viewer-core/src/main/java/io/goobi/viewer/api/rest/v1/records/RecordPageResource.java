@@ -353,11 +353,11 @@ public class RecordPageResource {
      * @param format annotation format of the response ('oa' or W3C web annotations)
      * @param granularity OCR annotation granularity, 'word', 'block' or 'line'; unknown values are treated as 'line'
      * @return annotation list containing the page text
-     * @throws URISyntaxException
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_PAGES_TEXT)
@@ -433,9 +433,9 @@ public class RecordPageResource {
      * @param language language of the returned author names; blank falls back to English (no request locale in REST calls)
      * @return the layout annotations of the page; empty lists when the page has no ALTO, no layout tags, or fulltext
      *         access to the page is denied
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      * @should return empty layout annotations for alto without layout tags
      * @should check fulltext access of the requested page
      */

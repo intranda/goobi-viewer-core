@@ -105,6 +105,8 @@ import io.goobi.viewer.model.viewer.collections.BrowseDcElement;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.FacesContext;
@@ -294,10 +296,10 @@ public class SearchBean implements SearchInterface, Serializable {
      * Dummy method for component cross-compatibility with CMS searches.
      *
      * @return Navigation outcome
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if an essential configuration element is missing
      */
     public String search() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         return search(getEffectiveFilterQuery());
@@ -341,6 +343,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * Action method for search buttons (simple search).
      * 
      * @should not reset facets
+     * @should find expected works for query syntax
      */
     @Override
     public String searchSimple() {
@@ -514,7 +517,12 @@ public class SearchBean implements SearchInterface, Serializable {
         return searchSimple(true, false);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     *
+     * @should list only accessible works in advanced search
+     * @should find expected works for query syntax
+     */
     @Override
     public String searchAdvanced() {
         return searchAdvanced(true);
@@ -692,8 +700,7 @@ public class SearchBean implements SearchInterface, Serializable {
 
     /**
      * Resets general search options and type specific options for currently unused types.
-     */
-    /**
+     *
      * @should clear advancedSearchOrigin
      */
     public void resetSearchParameters() {
@@ -818,7 +825,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * Generates a Solr query string out of advancedQueryItems (does not contains facets or blacklists).
      *
      * @return Generated query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should construct query correctly
      * @should construct query info correctly
      * @should include both range bounds in query info
@@ -1012,8 +1019,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 if (SearchItemOperator.NOT == line.getOperator() && itemQuery.startsWith("-")) {
                     // Strip the leading '-' to get the positive "(body)"; reuses generateQuery's field/phrase/escape logic.
                     String positiveBody = itemQuery.substring(1);
-                    // Escape for embedding inside a _query_:"..." string literal: backslashes first, then double quotes.
-                    String escapedBody = positiveBody.replace("\\", "\\\\").replace("\"", "\\\"");
+                    String escapedBody = SearchHelper.escapeForNestedQuery(positiveBody);
                     if (sbNegation.length() == 0) {
                         // Positive base so the resulting filter query is not purely negative (which would match nothing).
                         sbNegation.append("*:*");
@@ -1625,11 +1631,13 @@ public class SearchBean implements SearchInterface, Serializable {
     }
 
     /**
-     * For unit tests.
-     * 
-     * 
+     * Returns the parsed Solr query of the current search, as the search export endpoint expects it.
+     *
+     * @return the parsed Solr query of the current search
+     * @should return the query parsed from the exact search string
      */
-    String getSearchStringInternal() {
+    @Override
+    public String getSearchStringInternal() {
         return searchStringInternal;
     }
 
@@ -2426,7 +2434,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public List<StringPair> getAdvancedSearchSelectItems(String field, String language, boolean hierarchical)
             throws PresentationException, IndexUnreachableException, DAOException {
@@ -2515,7 +2523,7 @@ public class SearchBean implements SearchInterface, Serializable {
                 throw new PresentationException(e.toString(), e);
             }
         } else {
-            String suffix = SearchHelper.getAllSuffixes();
+            String suffix = SearchHelper.getScopeSuffixes(false, true, true);
             if (activeResultGroup != null) {
                 suffix = suffix + " +(" + activeResultGroup.getQuery() + ")";
             }
@@ -2872,7 +2880,7 @@ public class SearchBean implements SearchInterface, Serializable {
      */
     public long getTotalNumberOfVolumes() throws IndexUnreachableException, PresentationException {
         String query = SearchHelper.buildFinalQuery(SearchHelper.ALL_RECORDS_QUERY, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        return DataManager.getInstance().getSearchIndex().getHitCount(query);
+        return IndexAccess.filtered().getHitCount(query);
     }
 
     /**
@@ -2917,7 +2925,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
     public StructElement getStructElement(String pi) throws IndexUnreachableException, PresentationException {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument doc = IndexAccess.filtered().getDocumentByPI(pi);
         return new StructElement((String) doc.getFirstValue(SolrConstants.IDDOC), doc);
     }
 
@@ -3028,14 +3036,13 @@ public class SearchBean implements SearchInterface, Serializable {
             throws PresentationException, IndexUnreachableException {
         StringBuilder sbQuery = new StringBuilder(100);
         sbQuery.append(SearchHelper.ALL_RECORDS_QUERY)
-                .append(SearchHelper.getAllSuffixes(BeanUtils.getRequest(), true, true));
+                .append(SearchHelper.getScopeSuffixes(false, true, true));
 
         if (StringUtils.isNotEmpty(subQuery)) {
             sbQuery.append(" AND (").append(subQuery.startsWith(SolrConstants.SOLR_QUERY_AND) ? subQuery.substring(5) : subQuery).append(')');
         }
         String useField = SearchHelper.facetifyField(field);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(sbQuery.toString(), 0, 0, null, Collections.singletonList(useField), Collections.singletonList(SolrConstants.IDDOC));
         if (resp == null || resp.getFacetField(useField) == null || resp.getFacetField(useField).getValues() == null) {
             return Collections.emptyList();
@@ -3323,16 +3330,18 @@ public class SearchBean implements SearchInterface, Serializable {
      * @return true if Solr ping successful; false otherwise
      */
     public boolean isSolrIndexReachable() {
-        return DataManager.getInstance().getSearchIndex().pingSolrIndex();
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).pingSolrIndex();
     }
 
     /**
      * hasGeoLocationHits.
      *
      * @return true if the current search results contain records with geo-location data, false otherwise
+     * @should return true if current search has geo location hits
+     * @should return false if current search has no geo location hits
      */
     public boolean hasGeoLocationHits() {
-        return this.currentSearch != null && !this.currentSearch.isHasGeoLocationHits();
+        return this.currentSearch != null && this.currentSearch.isHasGeoLocationHits();
     }
 
     /**
@@ -3406,7 +3415,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @param field Solr field name to retrieve facet values for
      * @param num maximum number of facet values to return; 0 for unlimited
      * @return List of facet values for the given field
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public List<FacetItem> getFieldFacetValues(String field, int num) throws IndexUnreachableException {
         return getFieldFacetValues(field, num, "");
@@ -3419,20 +3428,18 @@ public class SearchBean implements SearchInterface, Serializable {
      * @param num maximum number of facet values to return; 0 for unlimited
      * @param filterQuery additional Solr filter query to restrict the facet base set
      * @return List of facet values for the given field
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public List<FacetItem> getFieldFacetValues(String field, final int num, String filterQuery) throws IndexUnreachableException {
         try {
             int useNum = num <= 0 ? Integer.MAX_VALUE : num;
-            String query = "+(ISWORK:* OR ISANCHOR:*) " + SearchHelper.getAllSuffixes();
+            String query = "+(ISWORK:* OR ISANCHOR:*) " + SearchHelper.getScopeSuffixes(false, true, true);
             if (StringUtils.isNotBlank(filterQuery)) {
                 query += " +(" + filterQuery + ")";
             }
             String facetField = SearchHelper.facetifyField(field);
             QueryResponse response =
-                    DataManager.getInstance()
-                            .getSearchIndex()
-                            .searchFacetsAndStatistics(query, null, Collections.singletonList(facetField), 1, false);
+                    IndexAccess.filtered().searchFacetsAndStatistics(query, null, Collections.singletonList(facetField), 1, false);
             return response.getFacetField(facetField)
                     .getValues()
                     .stream()
@@ -3476,12 +3483,15 @@ public class SearchBean implements SearchInterface, Serializable {
      *
      * @param query Solr query to count results for
      * @return Number of hits for the given query
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @should not count work matched only in inaccessible section
+     * @should not count inaccessible work with open section
      */
     public long getQueryResultCount(String query) throws IndexUnreachableException, PresentationException {
-        String finalQuery = SearchHelper.buildFinalQuery(query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        return DataManager.getInstance().getSearchIndex().getHitCount(finalQuery);
+        IndexAccess index = IndexAccess.filtered();
+        String finalQuery = SearchHelper.buildFinalQuery(index, query, false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
+        return index.getHitCount(finalQuery, SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
     }
 
     /**

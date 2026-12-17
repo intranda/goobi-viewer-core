@@ -21,7 +21,6 @@
  */
 package io.goobi.viewer.controller;
 
-import java.io.BufferedInputStream;
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -69,9 +68,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.ibm.icu.text.CharsetDetector;
-import com.ibm.icu.text.CharsetMatch;
-
 import de.unigoettingen.sub.commons.util.PathConverter;
 
 /**
@@ -80,6 +76,9 @@ import de.unigoettingen.sub.commons.util.PathConverter;
 public final class FileTools {
 
     private static final Logger logger = LogManager.getLogger(FileTools.class);
+
+    /** Number of leading bytes inspected for charset detection. */
+    private static final int CHARSET_DETECTION_SAMPLE_SIZE = 8000;
 
     /** Private constructor. */
     private FileTools() {
@@ -157,7 +156,7 @@ public final class FileTools {
     /**
      * @param file Path to the file whose charset should be detected
      * @return Charset of the given file
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should return UTF-8 for a UTF-8 encoded file input stream
      */
     public static String getCharset(Path file) throws IOException {
@@ -167,26 +166,22 @@ public final class FileTools {
     }
 
     /**
-     * Uses ICU4J to determine the charset of the given InputStream. Clients are responsible for closing the input stream. Do not re-use this stream
-     * for any other operations.
+     * Determines the charset of the given InputStream from its first bytes, see {@link StringTools#getCharset(byte[])}. Clients are responsible for
+     * closing the input stream. Do not re-use this stream for any other operations.
      *
      * @param input open stream whose charset should be detected
-     * @return Detected charset name; null if not detected.
+     * @return Detected charset name
      * @throws java.io.IOException if any.
      * @should detect charset correctly
      * @should not close stream
+     * @should detect UTF-8 with byte order mark
+     * @should detect UTF-16 by byte order mark
+     * @should detect UTF-16LE without byte order mark
+     * @should detect ISO-8859-1 for Latin-1 text
+     * @should detect windows-1252 if C1 range bytes present
      */
     static String getCharset(InputStream input) throws IOException {
-        CharsetDetector cd = new CharsetDetector();
-        try (BufferedInputStream bis = new BufferedInputStream(input)) {
-            cd.setText(bis);
-            CharsetMatch cm = cd.detect();
-            if (cm != null) {
-                return cm.getName();
-            }
-        }
-
-        return null;
+        return StringTools.getCharset(input.readNBytes(CHARSET_DETECTION_SAMPLE_SIZE));
     }
 
     /**
@@ -456,7 +451,7 @@ public final class FileTools {
      *
      * @param uri uri of the resource. May be a file uri, a relative uri (then assumed to be a relative file path) or a http(s) uri
      * @return The most likely mimeType of the resource found at the given uri
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public static String probeContentType(URI uri) throws IOException {
         String type = URLConnection.guessContentTypeFromName(uri.toString());
@@ -646,7 +641,7 @@ public final class FileTools {
      *
      * @param pathString Path or URL string from which to extract the file name
      * @return The filename, or an empty String if it could not be determined
-     * @throws FileNotFoundException
+     * @throws FileNotFoundException if the file cannot be found
      * @should extract filename from a full path string
      */
     public static String getFilenameFromPathString(String pathString) throws FileNotFoundException {

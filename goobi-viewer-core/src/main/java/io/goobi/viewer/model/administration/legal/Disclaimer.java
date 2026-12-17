@@ -23,6 +23,8 @@ package io.goobi.viewer.model.administration.legal;
 
 import java.time.LocalDateTime;
 
+import org.eclipse.persistence.annotations.Mutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -58,6 +60,7 @@ public class Disclaimer {
      */
     @Column(name = "text", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText text = new TranslatedText();
 
     /**
@@ -78,6 +81,7 @@ public class Disclaimer {
      */
     @Column(name = "acceptance_scope", nullable = false)
     @Convert(converter = ConsentScopeConverter.class)
+    @Mutable
     private ConsentScope acceptanceScope = new ConsentScope();
 
     /**
@@ -85,6 +89,7 @@ public class Disclaimer {
      */
     @Column(name = "display_scope", nullable = true)
     @Convert(converter = DisplayScopeConverter.class)
+    @Mutable
     private DisplayScope displayScope = new DisplayScope(PageScope.RECORD, "");
 
     /**

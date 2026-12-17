@@ -48,7 +48,7 @@ public class PhotoOEmbedResponse extends OEmbedResponse {
      *
      * @param rec the OEmbed record containing the image source
      * @param size the desired image size in pixels
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private void generateUrl(OEmbedRecord rec, int size) {
         if (rec == null) {

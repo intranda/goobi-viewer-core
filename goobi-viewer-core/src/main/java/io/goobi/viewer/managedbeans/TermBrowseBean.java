@@ -52,7 +52,7 @@ import io.goobi.viewer.model.termbrowsing.BrowseTerm;
 import io.goobi.viewer.model.termbrowsing.BrowseTermComparator;
 import io.goobi.viewer.model.termbrowsing.BrowsingMenuFieldConfig;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -115,23 +115,21 @@ public class TermBrowseBean implements Serializable {
      * Resets all lists for term browsing.
      */
     public void resetTerms() {
-        // Assign null rather than calling clear() on the existing list instances.
+        // Assign null or a new instance rather than calling clear() on the existing instances.
         // Calling clear() on a live reference while a JSF render thread holds an iterator
-        // to the same list causes ConcurrentModificationException.
+        // to the same collection causes ConcurrentModificationException.
         browseTermList = null;
         browseTermListEscaped = null;
         browseTermHitCountList = null;
-        if (availableStringFilters != null) {
-            availableStringFilters.clear();
-        }
+        availableStringFilters = new HashMap<>();
     }
 
     /**
      * Action method for JSF.
      *
      * @return Navigation outcome
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String searchTermsAction() throws PresentationException, IndexUnreachableException {
         try {
@@ -151,7 +149,7 @@ public class TermBrowseBean implements Serializable {
      * @return the navigation outcome after executing the term browse search
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws RedirectException
+     * @throws RedirectException if a redirect to another URL is required
      */
     public String searchTerms() throws PresentationException, IndexUnreachableException, RedirectException {
         synchronized (this) {
@@ -180,7 +178,7 @@ public class TermBrowseBean implements Serializable {
                 }
             }
             if (currentBmfc == null) {
-                logger.error("No configuration found for term field '{}'.", browsingMenuField);
+                logger.warn("No configuration found for term field '{}'.", browsingMenuField);
                 resetTerms();
                 Messages.error(ViewerResourceBundle.getTranslation(MSG_ERR_FIELDS_NOT_CONFIGURED, null).replace("{0}", browsingMenuField));
                 throw new RedirectException(MSG_ERR_FIELDS_NOT_CONFIGURED);
@@ -234,7 +232,7 @@ public class TermBrowseBean implements Serializable {
 
             // Get terms for the current page
             logger.trace("Fetching terms for page {} ({} - {})", currentPage, start, end - 1);
-            terms = SearchHelper.getFilteredTerms(currentBmfc, currentStringFilter, useFilterQuery, 0, SolrSearchIndex.MAX_HITS,
+            terms = SearchHelper.getFilteredTerms(currentBmfc, currentStringFilter, useFilterQuery, 0, IndexAccess.MAX_HITS,
                     new BrowseTermComparator(locale), locale.getLanguage());
 
             for (int i = start; i < end; ++i) {

@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -38,8 +38,6 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.jdom2.Element;
 import org.jdom2.Namespace;
-
-import com.ctc.wstx.shaded.msv_core.verifier.ErrorInfo.ElementErrorInfo;
 
 import io.goobi.viewer.connector.DataManager;
 import io.goobi.viewer.connector.oai.RequestHandler;
@@ -156,8 +154,8 @@ public class OAIDCFormat extends Format {
      * @param requestedVersion
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     Element generateDC(List<SolrDocument> records, long totalVirtualHits, long totalRawHits, int firstVirtualRow, int firstRawRow,
             final int numRows, RequestHandler handler, String recordType, String versionDiscriminatorField, String requestedVersion,
@@ -215,9 +213,9 @@ public class OAIDCFormat extends Format {
      * @param nsOaiDoc
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @return {@link ElementErrorInfo}
-     * @throws SolrServerException
-     * @throws IOException
+     * @return {@link Element}
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should generate element correctly
      */
     Element generateSingleDCRecord(SolrDocument doc, RequestHandler handler, String requestedVersion, Namespace xmlns, Namespace nsOaiDoc,
@@ -335,7 +333,7 @@ public class OAIDCFormat extends Format {
                                 continue;
                             }
                             for (Element eleOaiFullText : generateFulltextUrls((String) topstructDoc.getFieldValue(SolrConstants.PI_TOPSTRUCT),
-                                    DC_NS)) {
+                                    DC_NS, filterQuerySuffix)) {
                                 eleOaiDc.addContent(eleOaiFullText);
                             }
                             break;
@@ -597,18 +595,19 @@ public class OAIDCFormat extends Format {
      * </p>
      *
      * @param namespace a {@link org.jdom2.Namespace} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      * @param pi a {@link java.lang.String} object.
+     * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.List} object.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
-    protected static List<Element> generateFulltextUrls(String pi, Namespace namespace)
+    protected static List<Element> generateFulltextUrls(String pi, Namespace namespace, String filterQuerySuffix)
             throws SolrServerException, IOException {
         if (pi == null) {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        Map<Integer, String> fulltextFilePaths = DataManager.getInstance().getSearchIndex().getFulltextFileNames(pi);
+        Map<Integer, String> fulltextFilePaths = DataManager.getInstance().getSearchIndex().getFulltextFileNames(pi, filterQuerySuffix);
         if (fulltextFilePaths.isEmpty()) {
             return Collections.emptyList();
         }

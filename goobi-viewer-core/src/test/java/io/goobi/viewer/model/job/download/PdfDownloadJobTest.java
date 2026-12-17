@@ -29,68 +29,36 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.unigoettingen.sub.commons.contentlib.exceptions.ContentLibException;
-import io.goobi.viewer.AbstractSolrEnabledTest;
-import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.exceptions.RecordNotFoundException;
-import io.goobi.viewer.model.viewer.Dataset;
-
-class PdfDownloadJobTest extends AbstractSolrEnabledTest {
-
-    private static final String PI = "02008031921530";
+class PdfDownloadJobTest {
 
     /**
-     * @verifies return true if folder contains pdf
+     * @see PdfDownloadJob#removeFilesForRecord(String,Path)
+     * @verifies delete only files of the given record
      */
     @Test
-    void containsPdfs_shouldReturnTrueIfFolderContainsPdf(@TempDir Path directory) throws IOException {
+    void removeFilesForRecord_shouldDeleteOnlyFilesOfTheGivenRecord(@TempDir Path folder) throws IOException {
+        Path own1 = Files.createFile(folder.resolve("PPN123_ignorePdfSources_default.pdf"));
+        Path own2 = Files.createFile(folder.resolve("PPN123_LOG_0001_ignorePdfSources_default.pdf"));
+        Path otherPrefix = Files.createFile(folder.resolve("PPN1234_ignorePdfSources_default.pdf"));
+        Path otherRecord = Files.createFile(folder.resolve("PPN999_ignorePdfSources_default.pdf"));
 
-        Files.createFile(directory.resolve("file1.pdf"));
-        Files.createFile(directory.resolve("file2.pdf"));
-        Files.createFile(directory.resolve("file3.tif"));
-
-        Assertions.assertTrue(PdfDownloadJob.containsPdfs(directory));
-
+        Assertions.assertEquals(2, PdfDownloadJob.removeFilesForRecord("PPN123", folder));
+        Assertions.assertFalse(Files.exists(own1));
+        Assertions.assertFalse(Files.exists(own2));
+        Assertions.assertTrue(Files.exists(otherPrefix));
+        Assertions.assertTrue(Files.exists(otherRecord));
     }
 
     /**
-     * @verifies return false if folder contains no pdf
+     * @see PdfDownloadJob#removeFilesForRecord(String,Path)
+     * @verifies not delete locked files
      */
     @Test
-    void containsPdfs_shouldReturnFalseIfFolderContainsNoPdf(@TempDir Path directory) throws IOException {
+    void removeFilesForRecord_shouldNotDeleteLockedFiles(@TempDir Path folder) throws IOException {
+        Path locked = Files.createFile(folder.resolve("PPN123_ignorePdfSources_default.pdf"));
+        Files.createFile(folder.resolve("PPN123_ignorePdfSources_default" + DownloadJob.FILE_EXTENSION_CREATING_LOCK));
 
-        Files.createFile(directory.resolve("file1.jpg"));
-        Files.createFile(directory.resolve("file2.txt"));
-        Files.createFile(directory.resolve("file3.tif"));
-
-        Assertions.assertFalse(PdfDownloadJob.containsPdfs(directory));
-
+        Assertions.assertEquals(0, PdfDownloadJob.removeFilesForRecord("PPN123", folder));
+        Assertions.assertTrue(Files.exists(locked));
     }
-
-    /**
-     * @verifies create pdf
-     */
-    @Test
-    void create_shouldCreatePdf(@TempDir Path targetDir)
-            throws PresentationException, IndexUnreachableException, RecordNotFoundException, IOException, ContentLibException {
-
-        Path mediaFolder = Path.of(DataManager.getInstance().getConfiguration().getViewerHome()).resolve("data/1/media").resolve(PI);
-        Path metsPath = Path.of(DataManager.getInstance().getConfiguration().getViewerHome()).resolve("data/1/indexed_mets").resolve(PI + ".xml");
-
-        //        Dataset work = Mockito.mock(Dataset.class);
-        //        Mockito.when(work.getMediaFolderPath()).thenReturn(mediaFolder);
-        //        Mockito.when(work.getMetadataFilePath()).thenReturn(metsPath);
-
-        Dataset work = DataFileTools.getDataset(PI);
-
-        PdfDownloadJob job = new PdfDownloadJob(PI, null, null, false, targetDir);
-        job.create(work);
-        Path pdfFile = targetDir.resolve(job.getFilename());
-        Assertions.assertTrue(Files.exists(pdfFile));
-        Assertions.assertTrue(Files.size(pdfFile) > 0);
-    }
-
 }

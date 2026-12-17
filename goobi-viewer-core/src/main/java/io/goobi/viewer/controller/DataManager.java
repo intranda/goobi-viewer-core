@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -37,6 +38,7 @@ import de.intranda.monitoring.timer.TimeAnalysis;
 import io.goobi.viewer.api.rest.model.tasks.TaskManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.dao.impl.JPADAO;
+import io.goobi.viewer.dao.update.ModuleDatabaseUpdater;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.ModuleMissingException;
 import io.goobi.viewer.model.archives.ArchiveManager;
@@ -70,7 +72,11 @@ public final class DataManager {
 
     private static DataManager instance = null;
 
-    private final List<IModule> modules = new ArrayList<>();
+    /** Thread safe: modules register from their own context listeners while the core may read the list (e.g. for database updates) */
+    private final List<IModule> modules = new CopyOnWriteArrayList<>();
+
+    /** Calls the database updates of the modules once the core updates have run, see {@link #registerModule(IModule)} */
+    private final ModuleDatabaseUpdater moduleDatabaseUpdater = new ModuleDatabaseUpdater(this::getModules);
 
     private final RecordLockManager recordLockManager = new RecordLockManager();
 
@@ -157,6 +163,7 @@ public final class DataManager {
      * a new module via {@link #registerModule(IModule)}.</p>
      *
      * @return a snapshot of all registered viewer modules
+     * @should return a copy
      */
     public List<IModule> getModules() {
         return new ArrayList<>(modules);
@@ -224,7 +231,7 @@ public final class DataManager {
      * @return true if the module was successfully registered, false if a module with the same ID is already registered
      * @should not add module if it's already registered
      */
-    public boolean registerModule(IModule module) {
+    public synchronized boolean registerModule(IModule module) {
         if (module == null) {
             throw new IllegalArgumentException("module may not be null");
         }
@@ -241,7 +248,16 @@ public final class DataManager {
 
         modules.add(module);
         logger.info("Module registered: {} ({}) v{}", module.getId(), module.getName(), module.getVersion());
+        // Runs the database update of the module if the core updates have already run, otherwise it runs after them
+        moduleDatabaseUpdater.moduleRegistered(module);
         return true;
+    }
+
+    /**
+     * @return the updater which calls {@link IModule#updateDatabase(IDAO)} of the registered modules
+     */
+    public ModuleDatabaseUpdater getModuleDatabaseUpdater() {
+        return moduleDatabaseUpdater;
     }
 
     /**
@@ -285,6 +301,8 @@ public final class DataManager {
 
     /**
      * Getter for the field <code>searchIndex</code>.
+     *
+     * <p>Use {@link io.goobi.viewer.solr.access.IndexAccess}; direct use is reserved for the access layer and external modules.
      *
      * @return the Solr search index instance, initialised lazily on first access
      */

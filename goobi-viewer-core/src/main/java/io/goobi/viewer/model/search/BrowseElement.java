@@ -228,10 +228,10 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
      * @param fulltext full-text content for the element
      * @param searchTerms map of field names to sets of search terms for highlighting
      * @param thumbs thumbnail handler for generating thumbnail URLs
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     BrowseElement(StructElement structElement, Map<String, List<Metadata>> metadataListMap, Locale locale, String fulltext,
             Map<String, Set<String>> searchTerms, ThumbnailHandler thumbs) throws PresentationException, IndexUnreachableException, DAOException {
@@ -248,10 +248,10 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
      * @param searchTerms map of field names to sets of search terms for highlighting
      * @param thumbs thumbnail handler for generating thumbnail URLs
      * @param user The user for whom the thumbnail accessCondition is calculated. If null, it is fetched from the jsfContext if one exists
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should skip thumbnail access check if no placeholder image is configured
      * @should check thumbnail access if a placeholder image is configured
      */
@@ -272,9 +272,9 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
      * @param thumbs thumbnail handler for generating thumbnail URLs
      * @param user The user for whom the thumbnail accessCondition is calculated. If null, it is fetched from the jsfContext if one exists
      * @param citationProcessorWrapper citation processors to reuse across the elements of one search
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     BrowseElement(StructElement structElement, Map<String, List<Metadata>> metadataListMap, Locale locale, String fulltext,
             Map<String, Set<String>> searchTerms, ThumbnailHandler thumbs, User user, CitationProcessorWrapper citationProcessorWrapper)
@@ -492,6 +492,8 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
 
     /**
      * Resolves the thumbnail URL and, if access denied placeholder images are configured, checks thumbnail access permissions.
+     *
+     * @should not change image number of anchor in first volume thumbnail mode
      */
     private void initThumbnail(StructElement structElement, ThumbnailHandler thumbs, User user)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -506,6 +508,9 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
 
         String thumbnailPi = pi;
         StructElement thumbnailSource = structElement;
+        // Page number of the thumbnail, only for the access check below. Do not write it to imageNo: the hit URL would then point to
+        // the first volume's page while carrying the anchor's PI.
+        int thumbnailPageNo = imageNo;
         if ((isAnchor() || isGroup()) && StringConstants.ANCHOR_THUMBNAIL_MODE_FIRSTVOLUME
                 .equals(DataManager.getInstance().getConfiguration().getAnchorThumbnailMode())) {
             StructElement firstVolume = structElement.getFirstVolume(new ArrayList<>(ThumbnailHandler.REQUIRED_SOLR_FIELDS));
@@ -513,8 +518,15 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
                 thumbnailPi = firstVolume.getPi();
                 thumbnailSource = firstVolume;
                 logger.trace("Using first volume for thumbnail: {}", thumbnailPi);
+                thumbnailPageNo = 1;
                 String thumbPageNo = firstVolume.getMetadataValue(SolrConstants.THUMBPAGENO);
-                imageNo = StringUtils.isNotBlank(thumbPageNo) ? Integer.parseInt(thumbPageNo) : 1;
+                if (StringUtils.isNotBlank(thumbPageNo)) {
+                    try {
+                        thumbnailPageNo = Integer.parseInt(thumbPageNo);
+                    } catch (NumberFormatException e) {
+                        logger.debug("No valid thumbnail page number found for first volume {}, using 1", thumbnailPi);
+                    }
+                }
             }
         }
 
@@ -532,7 +544,7 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
             return;
         }
 
-        PhysicalElement pe = ThumbnailHandler.getPage(thumbnailPi, imageNo);
+        PhysicalElement pe = ThumbnailHandler.getPage(thumbnailPi, thumbnailPageNo);
         if (pe != null) {
             accessPermissionThumbnail = pe.getAccessPermission(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS, user);
         }
@@ -559,8 +571,8 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
      * @param searchTerms map of field names to sets of search terms for highlighting
      * @param length maximum length of individual metadata values
      * @param locale locale for translations
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     void populateMetadataList(List<Metadata> metadataList, StructElement structElement, StructElement anchorStructElement,
             Map<String, Set<String>> searchTerms, int length, Locale locale) throws IndexUnreachableException, PresentationException {
@@ -580,7 +592,7 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
      *
      * @param topStructElement Top structure element of the LIDO record
      * @param searchTerms Map containing all generated search terms
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private void populateEvents(StructElement topStructElement, Map<String, Set<String>> searchTerms) throws IndexUnreachableException {
         if (topStructElement == null || !topStructElement.isLidoRecord()) {
@@ -775,7 +787,7 @@ public class BrowseElement implements IAccessDeniedThumbnailOutput, Serializable
                     }
                     ret = ViewerResourceBundle.getTranslation(ret, locale);
                     break;
-                case UGC:
+                case ANNOTATION:
                     // User-generated content
                     ret = DisplayUserGeneratedContent.generateUgcLabel(se);
                     ret = ViewerResourceBundle.getTranslation(ret, locale);

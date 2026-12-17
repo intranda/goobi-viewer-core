@@ -1,22 +1,43 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
 
+    <!-- Every <suppress> entry starts its <notes> with one analysis line in the CycloneDX
+         vulnerability-analysis vocabulary, followed by the human-readable description:
+
+           analysis: false_positive
+               The scanner matched the wrong component or version.
+           analysis: not_affected / <justification>
+               The component is ours, but the vulnerability does not apply. Justification is one of
+               code_not_present, code_not_reachable, requires_configuration, requires_dependency,
+               requires_environment, protected_by_compiler, protected_at_runtime,
+               protected_at_perimeter, protected_by_mitigating_control.
+           analysis: exploitable / accepted until YYYY-MM-DD
+               The vulnerability applies and is accepted for a limited time. The <suppress> element
+               then also carries until="YYYY-MM-DDZ" with the same date, so the finding returns
+               automatically once the date has passed.
+
+         The line is checked by the check-suppressions goal of intranda-sbom-maven-plugin,
+         which runs in every Maven build. The comment above each entry keeps the full reasoning. -->
+
     <!-- CVE-2006-0197 is an X.Org vulnerability from 2006, incorrectly matched against jbibtex (a Java BibTeX parser) -->
     <suppress>
         <notes><![CDATA[
+        analysis: false_positive
         file name: jbibtex-1.0.20.jar
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.jbibtex/jbibtex@.*$</packageUrl>
         <cve>CVE-2006-0197</cve>
     </suppress>
 
-    <!-- CVE-2026-23907 and CVE-2026-33929 only affect the ExtractEmbeddedFiles example program, not the PDFBox library itself -->
+    <!-- CVE-2026-33929 only affects the ExtractEmbeddedFiles example program, not the PDFBox library itself.
+         The NVD matches it against the library CPE anyway (fixed in 3.0.8). PDFBox reaches the tree
+         transitively via ICS. -->
     <suppress>
         <notes><![CDATA[
-        file name: pdfbox-3.0.7.jar / pdfbox-io-3.0.7.jar
+        analysis: not_affected / code_not_present
+        file name: pdfbox-3.0.7.jar - path traversal in the ExtractEmbeddedFiles example, not in the library
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.apache\.pdfbox/pdfbox.*@.*$</packageUrl>
-        <cve>CVE-2026-23907</cve>
         <cve>CVE-2026-33929</cve>
     </suppress>
 
@@ -28,6 +49,7 @@
          dependencies still reports it. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_present
         file name: braces:2.3.2 - build-time only, via gulp@4/glob-watcher and via riot@3.12.0/riot-cli/chokidar
         ]]></notes>
         <packageUrl regex="true">^pkg:npm/braces@.*$</packageUrl>
@@ -38,11 +60,59 @@
          glob-watcher, gulp-cli and matchdep, and riot@3.12.0 via riot-cli/chokidar. Not deployed. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_present
         file name: micromatch:3.1.10 - build-time only, via gulp@4 and via riot@3.12.0/riot-cli/chokidar
         ]]></notes>
         <packageUrl regex="true">^pkg:npm/micromatch@.*$</packageUrl>
         <cve>CVE-2024-4067</cve>
         <vulnerabilityName>GHSA-952p-6rrq-rcjv</vulnerabilityName>
+    </suppress>
+
+    <!-- decode-uri-component 0.2.2 arrives only through build tools: gulp-sourcemaps (css/source-map-resolve)
+         and gulp@4 (glob-watcher/micromatch/snapdragon/source-map-resolve). It is not among the libraries
+         copied into the web application and node_modules is never deployed. npm audit offers no fix within
+         the current major versions of gulp and gulp-sourcemaps. Sonatype OSS Index reports the same two
+         advisories under their CVE ids (CVE-2026-118664 = GHSA-qr28-fpjm-wq7f, CVE-2026-45822 =
+         GHSA-vcc3-ghjq-m6fr), so both spellings are listed. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_present
+        file name: decode-uri-component:0.2.2 - build-time only, via gulp-sourcemaps and gulp@4
+        ]]></notes>
+        <packageUrl regex="true">^pkg:npm/decode-uri-component@.*$</packageUrl>
+        <vulnerabilityName>GHSA-qr28-fpjm-wq7f</vulnerabilityName>
+        <vulnerabilityName>GHSA-vcc3-ghjq-m6fr</vulnerabilityName>
+        <cve>CVE-2026-118664</cve>
+        <cve>CVE-2026-45822</cve>
+    </suppress>
+
+    <!-- glob 7.2.3 is used only by build and test tools: @stoplight/spectral-cli (OpenAPI lint), gulp@4
+         (vinyl-fs/glob-stream) and jest. The advisory concerns the glob command line, which none of them
+         calls; the package is not copied into the web application. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_present
+        file name: glob:7.2.3 - build- and test-time only, via spectral-cli, gulp@4 and jest
+        ]]></notes>
+        <packageUrl regex="true">^pkg:npm/glob@.*$</packageUrl>
+        <vulnerabilityName>GHSA-c6wh-w8c3-cv3g</vulnerabilityName>
+    </suppress>
+
+    <!-- pdfjs-dist 2.10.377 is declared in package.json, but its entry in gulp/depsPaths.js is commented
+         out, so nothing from it is copied into the web application (it is also absent from the npm SBOM).
+         The pdf.js the viewer ships is the hand-placed 2.0.943 under libs/pdfjs; the scanner reports that
+         copy separately as pkg:javascript/pdf.js and it is deliberately NOT covered here.
+         CVE-2026-16633 additionally only affects pdfjs-dist 5.6.83 up to 6.2.108. Pinned to 2.10.377 so
+         that a version change - or re-enabling the copy - is evaluated again. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_present
+        file name: package-lock.json?pdfjs-dist:2.10.377 - declared but not copied into the web application
+        ]]></notes>
+        <packageUrl regex="true">^pkg:npm/pdfjs\-dist@2\.10\.377$</packageUrl>
+        <cve>CVE-2024-4367</cve>
+        <cve>CVE-2026-16633</cve>
+        <vulnerabilityName>GHSA-wgrm-67xf-hhpq</vulnerabilityName>
     </suppress>
 
 
@@ -64,10 +134,16 @@
              jetty-io-10.0.26.jar nor http2-client-10.0.26.jar contains that class. The NVD names 10.0.31
              as the fixed version, but the highest published 10.0.x on Maven Central is 10.0.26, so there
              is no upgrade path within the 10 line at all.
+           - CVE-2025-1948: an HTTP/2 client can make the Jetty HTTP/2 server allocate a huge buffer
+             (SETTINGS_MAX_HEADER_LIST_SIZE); server-side, and the advisory names Jetty 12.0.0-12.0.16 only.
+           - CVE-2026-12611: race in the HTTP/2 server handling RST_STREAM/GOAWAY frames - server-side.
+           - CVE-2026-19203: lone LF accepted in chunked request parsing (request smuggling) - concerns a
+             server parsing inbound requests, see CVE-2026-2332.
          CVE-2025-11143 remains suppressed as before because Jetty is transitive of solr-solrj and cannot
          be upgraded independently; re-evaluate all five once Solr ships a version with a fixed Jetty. -->
     <suppress>
         <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
         file name: jetty-*.jar / http2-client-10.0.26.jar - client-only usage transitive of solr-solrj, cannot be upgraded independently
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.eclipse\.jetty.*@.*$</packageUrl>
@@ -76,6 +152,110 @@
         <cve>CVE-2026-5795</cve>
         <cve>CVE-2026-6790</cve>
         <cve>CVE-2026-10050</cve>
+        <cve>CVE-2025-1948</cve>
+        <cve>CVE-2026-12611</cve>
+        <cve>CVE-2026-19203</cve>
+    </suppress>
+
+    <!-- Two Jetty HttpClient issues concern the client side that solr-solrj does use, but both need an
+         attacker in control of the other end of the connection:
+           - CVE-2026-76184: a redirect like /secure/../evil makes HttpClient send the Authorization header
+             meant for /secure to /evil. Requires the Solr server to answer with crafted redirects.
+           - CVE-2026-77711: a 407 from the server is taken for a proxy challenge and answered with the
+             forward proxy's credentials. Requires a forward proxy with credentials between viewer and
+             Solr, and a hostile Solr server.
+         Solr is the viewer's own, operator-run backend reached over the internal network; no forward
+         proxy is configured for it. No fixed 10.0.x exists (10.0.26 is the last release); re-evaluate
+         with the Jetty entries above once Solr ships a fixed Jetty. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / requires_environment
+        file name: jetty-client-10.0.26.jar - only exploitable through a hostile Solr server or forward proxy
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.eclipse\.jetty.*@.*$</packageUrl>
+        <cve>CVE-2026-76184</cve>
+        <cve>CVE-2026-77711</cve>
+    </suppress>
+
+    <!-- OW2 ASM 9.2 (asm, asm-commons, asm-analysis) arrives via ICS -> imageio-openjpeg -> jnr-ffi, which
+         uses ASM to generate its own native-call stub classes from Java interface definitions at runtime.
+         All listed CVEs need crafted class files to be read, transformed or analysed (memory allocation,
+         recursion and CPU exhaustion in ClassReader, ClassWriter, MethodWriter, SignatureReader,
+         AdviceAdapter, JSRInlinerAdapter and Analyzer). Neither module nor jnr-ffi reads class files from
+         outside; fixed in ASM 9.11. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
+        file name: asm*-9.2.jar - used by jnr-ffi only to generate its own stubs, no foreign class files are read
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.ow2\.asm/asm.*@.*$</packageUrl>
+        <cve>CVE-2026-110257</cve>
+        <cve>CVE-2026-110258</cve>
+        <cve>CVE-2026-110259</cve>
+        <cve>CVE-2026-110260</cve>
+        <cve>CVE-2026-110261</cve>
+        <cve>CVE-2026-110262</cve>
+        <cve>CVE-2026-110263</cve>
+        <cve>CVE-2026-110270</cve>
+        <cve>CVE-2026-110591</cve>
+    </suppress>
+
+    <!-- CVE-2026-145564: ClassGraph inflates archive entries without a size limit when read through
+         Resource.load()/open()/getContentAsString(). ClassGraph arrives via swagger-jaxrs2-jakarta, which
+         scans the web application's own classpath for the OpenAPI description; neither module calls
+         ClassGraph directly or hands it archives from outside. Fixed in 4.8.201. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
+        file name: classgraph-4.8.192.jar - only scans the application's own classpath (swagger)
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/io\.github\.classgraph/classgraph@.*$</packageUrl>
+        <cve>CVE-2026-145564</cve>
+    </suppress>
+
+    <!-- Both commons-codec 1.22.0 CVEs are in classes nobody here uses: CVE-2026-119078 in Blake3 (key
+         derivation output does not change on repeated doFinalize calls), CVE-2026-124077 in GitIdentifiers
+         (NUL bytes in tree entry names). A grep over the viewer, the connector and ICS (which pulls the
+         library in) finds neither class. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
+        file name: commons-codec-1.22.0.jar - affected classes Blake3 and GitIdentifiers are not used
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/commons\-codec/commons\-codec@.*$</packageUrl>
+        <cve>CVE-2026-119078</cve>
+        <cve>CVE-2026-124077</cve>
+    </suppress>
+
+    <!-- CVE-2026-113602: json-smart's strict-mode validation (JSONValue.parseStrict, isValidJsonStrict) can
+         be bypassed with a 0x1A character. json-smart arrives via normdataimporter -> json-path, which parses
+         with json-smart's permissive parser; neither module uses json-smart directly or relies on strict
+         validation. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
+        file name: json-smart-2.6.0.jar - strict-mode validation is not used (json-path, permissive parsing)
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/net\.minidev/json\-smart@.*$</packageUrl>
+        <cve>CVE-2026-113602</cve>
+    </suppress>
+
+    <!-- Two runtime dependencies of solr-solrj that the viewer never reaches:
+           - t-digest 3.3 (via solr-solrj-streaming), CVE-2026-87962: MergingDigest.fromBytes trusts length
+             fields of serialized digests. Only Solr streaming expressions deserialize digests; neither module
+             uses them.
+           - dnsjava 3.5.1 (via solr-solrj-zookeeper/zookeeper), CVE-2024-25638: DNS answers not checked for
+             relevance (DNSSEC bypass). dnsjava is only used for ZooKeeper connections of SolrCloud clients;
+             the viewer talks to Solr over plain HTTP clients (Http2SolrClient), never through ZooKeeper.
+         A source grep for streaming and ZooKeeper client classes finds nothing in either module. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / code_not_reachable
+        file name: t-digest-3.3.jar, dnsjava-3.5.1.jar - solr-solrj streaming and ZooKeeper parts are not used
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/(com\.tdunning/t\-digest|dnsjava/dnsjava)@.*$</packageUrl>
+        <cve>CVE-2026-87962</cve>
+        <cve>CVE-2024-25638</cve>
     </suppress>
 
     <!-- CVE-2025-7962 is an SMTP injection in Jakarta Mail affecting angus-mail < 2.0.4. It is matched
@@ -89,12 +269,27 @@
          above stays valid and would otherwise have to be redone when the match returns. -->
     <suppress>
         <notes><![CDATA[
+        analysis: false_positive
         file name: angus-activation-2.0.3.jar - JAF implementation mismatched against the angus_mail CPE, no SMTP code
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/org\.eclipse\.angus/angus\-activation@.*$</packageUrl>
         <cve>CVE-2025-7962</cve>
     </suppress>
 
+
+    <!-- Both CVEs are matched against xercesImpl 2.12.2 by Sonatype OSS Index only: CVE-2017-7503 concerns the
+         TransformerFactory of Red Hat JBoss EAP 7.0.5, CVE-2017-10355 the networking component of Oracle Java
+         SE. Neither the NVD nor the GitHub advisories (GHSA-2f38-5w6m-7c6f, GHSA-c7m6-53c4-386j) list
+         Apache Xerces as affected. Pinned to 2.12.2 so that a version change is evaluated again. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: false_positive
+        file name: xercesImpl-2.12.2.jar - CVEs concern JBoss EAP and Oracle Java SE, not Apache Xerces
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/xerces/xercesImpl@2\.12\.2$</packageUrl>
+        <cve>CVE-2017-7503</cve>
+        <cve>CVE-2017-10355</cve>
+    </suppress>
 
     <!-- CVE-2025-48734 is matched against rewrite-config-prettyfaces because its JAR contains an embedded
          pom.xml referencing commons-beanutils 1.9.4 as metadata. The actual commons-beanutils runtime
@@ -103,21 +298,38 @@
          again instead of silently inheriting this suppression. -->
     <suppress>
         <notes><![CDATA[
+        analysis: false_positive
         file name: rewrite-config-prettyfaces-10.0.2.Final.jar - embedded pom.xml references commons-beanutils 1.9.4 as metadata only, not a runtime dependency
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/commons\-beanutils/commons\-beanutils@1\.9\.4$</packageUrl>
         <cve>CVE-2025-48734</cve>
     </suppress>
 
-    <!-- CVE-2026-44825 is hardcoded credentials in the "bin/solr auth enable" setup CLI script of the
-         Solr server distribution. goobi-viewer only consumes solr-api/solr-solrj as a Java client
-         library against an externally run Solr server; it never ships or invokes bin/solr. -->
+    <!-- CVE-2025-69993: Leaflet's bindPopup() renders string content as HTML, by design and in every
+         version up to 1.9.4; there is no fixed 1.x release. The viewer calls bindPopup() in two places,
+         neither passes record data as a string: viewerJS.leaflet.js passes a configured message text,
+         viewerJS.geoMap.featureGroup.js passes a DOM element built by createPopup(). Whatever reaches
+         that element is the viewer's own escaping concern, not Leaflet's. Pinned to 1.9.4 so that an
+         upgrade is evaluated again. -->
     <suppress>
         <notes><![CDATA[
-        file name: solr-api-9.10.1.jar / solr-solrj-zookeeper-9.10.1.jar - client library only, bin/solr CLI is not part of this project
+        analysis: not_affected / code_not_reachable
+        file name: leaflet:1.9.4 - bindPopup() HTML rendering, only trusted strings or DOM elements are passed
         ]]></notes>
-        <packageUrl regex="true">^pkg:maven/org\.apache\.solr/solr.*@.*$</packageUrl>
-        <cve>CVE-2026-44825</cve>
+        <packageUrl regex="true">^pkg:npm/leaflet@1\.9\.4$</packageUrl>
+        <cve>CVE-2025-69993</cve>
+    </suppress>
+
+    <!-- CVE-2026-17495 is a path traversal through a crafted locale name when moment loads locale files
+         via require(), which only happens under Node.js. The affected copy is bundled into the third-party
+         Voyager story build and runs in the browser only; it can only be replaced together with Voyager. -->
+    <suppress>
+        <notes><![CDATA[
+        analysis: not_affected / requires_environment
+        file name: voyager-story.min.js (bundled moment.js 2.29.4) - locale path traversal is Node.js-only
+        ]]></notes>
+        <filePath regex="true">.*/libs/voyager/.*$</filePath>
+        <cve>CVE-2026-17495</cve>
     </suppress>
 
 </suppressions>

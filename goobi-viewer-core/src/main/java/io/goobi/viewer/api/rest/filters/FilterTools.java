@@ -41,6 +41,8 @@ import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.recordlock.LockRecordResult;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
@@ -91,8 +93,7 @@ public final class FilterTools {
 
             // Retrieve from Solr if record limits and access conditions not yet in cache
             if (limits == null || accessConditions == null) {
-                SolrDocument doc = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .getFirstDoc(SolrConstants.PI + ":" + pi,
                                 Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.ACCESSCONDITION_CONCURRENTUSE));
                 if (doc == null) {
@@ -142,9 +143,9 @@ public final class FilterTools {
         /**
          * @param privilege privilege name to check
          * @return {@link AccessPermission} for privilege
-         * @throws IndexUnreachableException
-         * @throws DAOException
-         * @throws RecordNotFoundException
+         * @throws IndexUnreachableException if the index cannot be reached
+         * @throws DAOException if a database error occurs
+         * @throws RecordNotFoundException if the record cannot be found in the index
          */
         AccessPermission check(String privilege) throws IndexUnreachableException, DAOException, RecordNotFoundException;
     }
@@ -155,9 +156,9 @@ public final class FilterTools {
      * @param privileges privileges which must all be granted
      * @param check access check to perform for each privilege
      * @return true if privileges is not empty and all privileges are granted; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      * @should deny if only last privilege is granted
      * @should deny if only first privilege is granted
      * @should grant if all privileges are granted

@@ -54,6 +54,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -110,6 +111,12 @@ public class RecordsListResource {
      * @param sort Solr field name to sort by
      * @return the ordered collection page of matching record manifests
      * @throws IllegalRequestException if the query or sort field is invalid
+     * @should list accessible works with first rows and sort
+     * @should respect start and end date
+     * @should filter by subtheme
+     * @should not list inaccessible work with open section
+     * @should not list hidden work for query without work filter
+     * @should list open works for request without criteria
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -169,8 +176,9 @@ public class RecordsListResource {
      *
      * @param template JSON configuration template name
      * @return {@link Response}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @should render configured template
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_LIST_JSON)
@@ -207,8 +215,7 @@ public class RecordsListResource {
             }
 
             SolrDocumentList docs =
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.filtered(servletRequest)
                             .search(SearchHelper.buildFinalQuery(config.getQuery(), false, servletRequest, null), config.getFieldNames());
             logger.trace("{} hits.", docs.size());
             for (SolrDocument doc : docs) {
@@ -229,6 +236,7 @@ public class RecordsListResource {
      * @param subtheme subtheme discriminator value for filtering
      * @return Generated query
      * @should escape solr special chars in subtheme value
+     * @should match all records if no criteria given
      */
     String createQuery(String query, final String start, final String end, String subtheme) {
         String finalQuery = "";
@@ -246,7 +254,11 @@ public class RecordsListResource {
             // and to handle legitimate field values containing whitespace, colons, parentheses, etc.
             finalQuery += " +" + discriminatorField + ":" + ClientUtils.escapeQueryChars(subtheme);
         }
-        finalQuery += SearchHelper.getAllSuffixes(servletRequest, true, true);
+        if (finalQuery.isEmpty()) {
+            // The aggregation join groups the query, and a group of negative clauses alone (the scope suffixes) matches nothing
+            finalQuery = "+*:*";
+        }
+        finalQuery += SearchHelper.getScopeSuffixes(false, true, true);
 
         return finalQuery;
     }

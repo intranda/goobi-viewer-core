@@ -51,7 +51,6 @@ import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundExcepti
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.ServiceNotAllowedException;
 import io.goobi.viewer.api.rest.AbstractApiUrlManager;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.imaging.MediaHandler;
@@ -70,7 +69,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -142,14 +142,14 @@ public class PodloveEpisodeResourceBuilder {
      * @return Podlove episode configuration as JSON
      * @throws ContentNotFoundException if the record does not exist, is not visible to the caller or has no audio
      * @throws ServiceNotAllowedException if the caller may not listen to the audio of the record
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public JSONObject build(String pi)
             throws ContentNotFoundException, ServiceNotAllowedException, PresentationException, IndexUnreachableException, DAOException {
         String query = SearchHelper.buildFinalQuery("+" + SolrConstants.PI + ":\"" + pi + "\"", false, request, null);
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        SolrDocument doc = IndexAccess.filtered(request).getFirstDoc(query, null);
         if (doc == null) {
             throw new ContentNotFoundException("No record found for PI: " + pi);
         }
@@ -211,8 +211,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param episode episode record
      * @param locale locale for group titles and metadata values
      * @return Podlove contributors
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static JSONArray buildContributors(StructElement episode, Locale locale) throws PresentationException, IndexUnreachableException {
         ComplexMetadataContainer mdDocs = episode.getMetadataDocuments();
@@ -294,6 +294,7 @@ public class PodloveEpisodeResourceBuilder {
      * @param pi persistent identifier of the record
      * @param page page holding the audio file
      * @return audio sources with url, mimeType, size and title
+     * @should include mp4 audio source
      */
     static JSONArray buildAudio(AbstractApiUrlManager urls, String pi, PhysicalElement page) {
         MediaHandler mediaHandler = new MediaHandler(urls);
@@ -326,10 +327,10 @@ public class PodloveEpisodeResourceBuilder {
      *
      * @param episode episode record
      * @return series record; null if the episode does not belong to a series or the series record does not exist
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    private static StructElement loadSeries(StructElement episode) throws PresentationException, IndexUnreachableException {
+    private StructElement loadSeries(StructElement episode) throws PresentationException, IndexUnreachableException {
         String seriesPi = episode.getMetadataValue(FIELD_SERIES_ID);
         if (StringUtils.isBlank(seriesPi)) {
             return null;
@@ -343,7 +344,7 @@ public class PodloveEpisodeResourceBuilder {
                 .append(':')
                 .append(DocType.GROUP)
                 .toString();
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        SolrDocument doc = IndexAccess.filtered(request).getFirstDoc(query, null);
         if (doc == null) {
             logger.warn("Series {} referenced by {} not found", seriesPi, episode.getPi());
             return null;
@@ -358,8 +359,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param pi persistent identifier of the record
      * @param order order of the page
      * @return Solr document of the page; null if not found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocument loadPageDoc(String pi, int order) throws PresentationException, IndexUnreachableException {
         String query = new StringBuilder().append('+')
@@ -375,7 +376,8 @@ public class PodloveEpisodeResourceBuilder {
                 .append(':')
                 .append(order)
                 .toString();
-        return DataManager.getInstance().getSearchIndex().getFirstDoc(query, Arrays.asList(FIELD_FILENAME_VTT, SolrConstants.FILENAME_JSON));
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .getFirstDoc(query, Arrays.asList(FIELD_FILENAME_VTT, SolrConstants.FILENAME_JSON));
     }
 
     /**
@@ -385,8 +387,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param pi persistent identifier of the record
      * @param pageDoc Solr document of the page
      * @return transcript URL; null if the page has no accessible transcript
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private String getTranscriptUrl(String pi, SolrDocument pageDoc) throws IndexUnreachableException, DAOException {
         String vttFileName = getTranscriptFileName(pageDoc, FIELD_FILENAME_VTT, "vtt");
@@ -445,10 +447,10 @@ public class PodloveEpisodeResourceBuilder {
      *
      * @param pi persistent identifier of the record
      * @return Solr documents of the chapters
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
-    private static List<SolrDocument> loadChapterDocs(String pi) throws PresentationException, IndexUnreachableException {
+    private List<SolrDocument> loadChapterDocs(String pi) throws PresentationException, IndexUnreachableException {
         String query = new StringBuilder().append('+')
                 .append(SolrConstants.PI_TOPSTRUCT)
                 .append(":\"")
@@ -461,9 +463,8 @@ public class PodloveEpisodeResourceBuilder {
                 .append(FIELD_CHAPTER_START)
                 .append(":*")
                 .toString();
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.LABEL, FIELD_TITLE, FIELD_CHAPTER_START));
+        SolrDocumentList docs = IndexAccess.filtered(request)
+                .search(query, IndexAccess.MAX_HITS, null, Arrays.asList(SolrConstants.LABEL, FIELD_TITLE, FIELD_CHAPTER_START));
         return docs != null ? docs : new ArrayList<>();
     }
 
@@ -599,8 +600,8 @@ public class PodloveEpisodeResourceBuilder {
      * @param fileName name of the file to check
      * @param privilege privilege to check
      * @return true if the request has the given privilege for the file
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     static boolean hasPermission(HttpServletRequest request, String pi, String fileName, String privilege)
             throws IndexUnreachableException, DAOException {

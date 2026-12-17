@@ -46,8 +46,8 @@
 		<!-- Gates offline OpenAPI generation + Spectral validation. Defaults to the JS-test
 		     gate so it runs in CI (-DskipTests=false) and is skipped in default local builds. -->
 		<skipOpenApiValidation>${skipJsTests}</skipOpenApiValidation>
-		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and in-memory H2
-		     database, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
+		<!-- Number of parallel surefire test JVMs. Each fork has its own DataManager singleton and its own
+		     database on the test-mariadb sidecar, so the DB/Solr based tests can run side by side. Use -Dtest.forkCount=1 for a serial run. -->
 		<test.forkCount>2</test.forkCount>
 		<frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
 		<frontend.node.version>v22.13.1</frontend.node.version>
@@ -98,7 +98,7 @@
 		<alto.version>1.9.0</alto.version>
 		<tei-conversion.version>1.4.0</tei-conversion.version>
 		<intranda-content-view.version>0.7.2</intranda-content-view.version>
-		<iiif-api-model.version>3.3.1</iiif-api-model.version>
+		<iiif-api-model.version>3.4.0</iiif-api-model.version>
 		<normdataimporter.version>2.1.7</normdataimporter.version>
 
 		<!-- other libraries -->
@@ -107,14 +107,10 @@
 		<citationstyles.version>26.11</citationstyles.version>
 		<citeproc-java.version>3.5.3</citeproc-java.version>
 		<commons-collections4.version>4.6.0</commons-collections4.version>
-		<commons-net.version>3.13.0</commons-net.version>
 		<commons-text.version>1.15.0</commons-text.version>
 		<cron-expression-descriptor.version>1.2.10</cron-expression-descriptor.version>
-		<dbunit.version>3.5.3</dbunit.version>
 		<eclipselink.version>4.0.10</eclipselink.version>
-		<h2.version>2.4.240</h2.version>
 		<httpmime.version>4.5.14</httpmime.version>
-		<icu.version>79.1</icu.version>
 		<jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
 		<jakarta.el.version>6.0.1</jakarta.el.version>
 		<jakarta.enterprise.version>4.1.0</jakarta.enterprise.version>
@@ -132,7 +128,6 @@
 		<jakarta.ws.rs-api.version>3.1.0</jakarta.ws.rs-api.version>
 		<jakarta.xml.bind-api.version>4.0.5</jakarta.xml.bind-api.version>
 		<java-jwt.version>4.6.2</java-jwt.version>
-		<jwks-rsa.version>0.24.2</jwks-rsa.version>
 		<jaxen.version>2.0.6</jaxen.version>
 		<jaxb-runtime.version>4.0.9</jaxb-runtime.version>
 		<jersey.version>3.1.12</jersey.version>
@@ -143,12 +138,11 @@
 		<netty.version>4.2.21.Final</netty.version>
 		<omnifaces.version>4.7.13</omnifaces.version>
 		<openpdf.version>2.2.4</openpdf.version>
-		<poi.version>6.0.0</poi.version>
+		<poi.version>6.0.1</poi.version>
 		<prettyfaces.version>10.0.2.Final</prettyfaces.version>
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
-		<rome.version>2.1.0</rome.version>
-		<spring.version>7.1.0</spring.version>
+		<rome.version>2.1.2</rome.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<swagger.version>2.2.56</swagger.version>
 		<tomcat.version>10.1.31</tomcat.version>
@@ -363,11 +357,6 @@
 			<artifactId>commons-lang3</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>commons-net</groupId>
-			<artifactId>commons-net</artifactId>
-			<version>${commons-net.version}</version>
-		</dependency>
-		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-text</artifactId>
 			<version>${commons-text.version}</version>
@@ -385,12 +374,6 @@
 			</exclusions>
 		</dependency>
 		<dependency>
-			<groupId>com.h2database</groupId>
-			<artifactId>h2</artifactId>
-			<version>${h2.version}</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
 			<groupId>org.apache.httpcomponents</groupId>
 			<artifactId>httpclient</artifactId>
 		</dependency>
@@ -404,11 +387,6 @@
 			<version>${httpmime.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>com.ibm.icu</groupId>
-			<artifactId>icu4j</artifactId>
-			<version>${icu.version}</version>
-		</dependency>
-		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-core</artifactId>
 		</dependency>
@@ -419,10 +397,6 @@
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>com.fasterxml.jackson.dataformat</groupId>
-			<artifactId>jackson-dataformat-xml</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>com.fasterxml.jackson.dataformat</groupId>
@@ -494,12 +468,6 @@
 			<groupId>com.auth0</groupId>
 			<artifactId>java-jwt</artifactId>
 			<version>${java-jwt.version}</version>
-			<scope>compile</scope>
-		</dependency>
-		<dependency>
-			<groupId>com.auth0</groupId>
-			<artifactId>jwks-rsa</artifactId>
-			<version>${jwks-rsa.version}</version>
 			<scope>compile</scope>
 		</dependency>
 		<dependency>
@@ -733,18 +701,6 @@
 			</exclusions>
 		</dependency>
 		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-test</artifactId>
-			<version>${spring.version}</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-web</artifactId>
-			<version>${spring.version}</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
 			<groupId>org.jboss.weld.servlet</groupId>
 			<artifactId>weld-servlet-shaded</artifactId>
 			<version>${weld-servlet-shaded.version}</version>
@@ -796,7 +752,6 @@
 			<groupId>org.apache.activemq</groupId>
 			<artifactId>activemq-kahadb-store</artifactId>
 			<version>${activemq.version}</version>
-			<scope>runtime</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.activemq</groupId>
@@ -814,43 +769,6 @@
 			<groupId>org.apache.activemq</groupId>
 			<artifactId>activemq-stomp</artifactId>
 			<version>${activemq.version}</version>
-			<scope>runtime</scope>
-		</dependency>
-		<!-- FIXME SPRING -->
-		<dependency>
-			<groupId>org.apache.activemq</groupId>
-			<artifactId>activemq-spring</artifactId>
-			<version>${activemq.version}</version>
-			<scope>runtime</scope>
-			<exclusions>
-				<exclusion>
-					<groupId>org.slf4j</groupId>
-					<artifactId>slf4j-api</artifactId>
-				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-beans</artifactId>
-			<version>${spring.version}</version>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-context</artifactId>
-			<version>${spring.version}</version>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-core</artifactId>
-			<version>${spring.version}</version>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework</groupId>
-			<artifactId>spring-expression</artifactId>
-			<version>${spring.version}</version>
 			<scope>runtime</scope>
 		</dependency>
 		<dependency>
@@ -935,6 +853,40 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-dependency-plugin</artifactId>
 				<executions>
+					<!-- runtime classpath for TomcatJarScanFilterTest, which checks the JarScanFilter in the shipped context.xml -->
+					<execution>
+						<id>runtime-classpath</id>
+						<phase>generate-test-resources</phase>
+						<goals>
+							<goal>build-classpath</goal>
+						</goals>
+						<configuration>
+							<includeScope>runtime</includeScope>
+							<outputFile>${project.build.directory}/runtime-classpath.txt</outputFile>
+						</configuration>
+					</execution>
+					<!-- data folders of the records in the Solr test index; the tests set dataRepositoriesHome to this folder -->
+					<execution>
+						<id>unpack-test-data</id>
+						<phase>generate-test-resources</phase>
+						<goals>
+							<goal>unpack</goal>
+						</goals>
+						<configuration>
+							<skip>${skipTests}</skip>
+							<!-- Marker inside the unpacked folder, so that deleting the folder unpacks it again -->
+							<markersDirectory>${project.build.directory}/viewer-test-data/.markers</markersDirectory>
+							<artifactItems>
+								<artifactItem>
+									<groupId>io.goobi.viewer</groupId>
+									<artifactId>viewer-test-data</artifactId>
+									<version>${test-data.version}</version>
+									<type>zip</type>
+									<outputDirectory>${project.build.directory}/viewer-test-data</outputDirectory>
+								</artifactItem>
+							</artifactItems>
+						</configuration>
+					</execution>
 					<execution>
 						<id>analyze</id>
 						<goals>
@@ -971,7 +923,7 @@
 								<ignoredUnusedDeclaredDependency>jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api</ignoredUnusedDeclaredDependency>
 
 								<!-- jakarta.transaction is needed for EclipseLink 4.0.6 and later -->
-								<ignoredUnusedDeclaredDependency>jakarta.transaction:jakarta.transaction-api</ignoredUnusedDeclaredDependency>>
+								<ignoredUnusedDeclaredDependency>jakarta.transaction:jakarta.transaction-api</ignoredUnusedDeclaredDependency>
 
 								<!-- Jaxen ist used during runtime from jdom2.XPathExpression -->
 								<ignoredUnusedDeclaredDependency>jaxen:jaxen</ignoredUnusedDeclaredDependency>
@@ -1018,9 +970,6 @@
 								<ignoredUnusedDeclaredDependency>org.ocpsoft.rewrite:rewrite-integration-faces</ignoredUnusedDeclaredDependency>
 								<ignoredUnusedDeclaredDependency>org.ocpsoft.rewrite:rewrite-servlet</ignoredUnusedDeclaredDependency>
 
-								<!-- H2 is used as database for unit tests -->
-								<ignoredUnusedDeclaredDependency>com.h2database:h2</ignoredUnusedDeclaredDependency>
-
 								<!-- SLF4J nop is needed to get rid of logging spam like this
 									SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
 									SLF4J: Defaulting to no-operation (NOP) logger implementation
@@ -1031,28 +980,17 @@
 								<!-- angus-mail is the implementation of the jakarta.mail specification and used for sending emails -->
 								<ignoredUnusedDeclaredDependency>org.eclipse.angus:jakarta.mail</ignoredUnusedDeclaredDependency>
 
-								<!-- spring-web: MediaType class needed for some unit test -->
-								<ignoredUnusedDeclaredDependency>org.springframework:spring-web</ignoredUnusedDeclaredDependency>
 
 								<!-- junit-jupiter is used to run the tests, otherwise it will fail in maven -->
 								<ignoredUnusedDeclaredDependency>org.junit.jupiter:junit-jupiter</ignoredUnusedDeclaredDependency>
 
 								<!-- activemq libs -->
-									<!-- KahaDB is the used file based persistence database and declared in the config file  -->
-									<ignoredUnusedDeclaredDependency>org.apache.activemq:activemq-kahadb-store</ignoredUnusedDeclaredDependency>
-
 									<!-- JAAS, Java Authentication and Authorization Service is used for the authentication defined in the config_activemq.xml -->
 									<ignoredUnusedDeclaredDependency>org.apache.activemq:activemq-jaas</ignoredUnusedDeclaredDependency>
 
 									<!-- FIXME STOMP, Simple Text Oriented Messaging Protocol, configured together with openwire as transportConnector in the config_activemq.xml, to be clarified if needed -->
 									<ignoredUnusedDeclaredDependency>org.apache.activemq:activemq-stomp</ignoredUnusedDeclaredDependency>
 
-									<!-- FIXME -->
-									<ignoredUnusedDeclaredDependency>org.apache.activemq:activemq-spring</ignoredUnusedDeclaredDependency>
-									<ignoredUnusedDeclaredDependency>org.springframework:spring-beans</ignoredUnusedDeclaredDependency>
-									<ignoredUnusedDeclaredDependency>org.springframework:spring-context</ignoredUnusedDeclaredDependency>
-									<ignoredUnusedDeclaredDependency>org.springframework:spring-core</ignoredUnusedDeclaredDependency>
-									<ignoredUnusedDeclaredDependency>org.springframework:spring-expression</ignoredUnusedDeclaredDependency>
 									<!-- xml-apis imports org.xml or org.w3c packages that is used for xml handling in several classes -->
 									<ignoredUnusedDeclaredDependency>xml-apis:xml-apis</ignoredUnusedDeclaredDependency>
 									<!-- only used in Javascript -->
@@ -1089,6 +1027,26 @@
 						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
 						<!-- Random free port for the Jersey/Grizzly test containers, so REST tests in parallel forks don't collide on 9998 -->
 						<jersey.config.test.container.port>0</jersey.config.test.container.port>
+						<!-- Each fork gets its own database on the test-mariadb sidecar -->
+						<test.db.name>viewer_test_${surefire.forkNumber}</test.db.name>
+					</systemPropertyVariables>
+					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<skipITs>${skipTests}</skipITs>
+					<forkCount>${test.forkCount}</forkCount>
+					<reuseForks>true</reuseForks>
+					<excludes>
+						<exclude>**/Abstract*.java</exclude>
+					</excludes>
+					<systemPropertyVariables>
+						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
+						<jersey.config.test.container.port>0</jersey.config.test.container.port>
+						<test.db.name>viewer_test_${surefire.forkNumber}</test.db.name>
 					</systemPropertyVariables>
 					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
 				</configuration>
@@ -1353,12 +1311,31 @@
 				<artifactId>versions-maven-plugin</artifactId>
 			</plugin>
 			<plugin>
+				<groupId>org.cyclonedx</groupId>
+				<artifactId>cyclonedx-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>io.goobi.build</groupId>
+				<artifactId>intranda-sbom-maven-plugin</artifactId>
+				<configuration>
+					<additionalBoms>
+						<additionalBom>${project.basedir}/src/main/sbom/bom-npm.cdx.json</additionalBom>
+					</additionalBoms>
+					<inheritVexFrom>
+						<inheritVexFrom>de.intranda.contentserver:ics</inheritVexFrom>
+					</inheritVexFrom>
+				</configuration>
+			</plugin>
+			<plugin>
 				<groupId>org.owasp</groupId>
 				<artifactId>dependency-check-maven</artifactId>
                 <configuration>
-					<!--failBuildOnCVSS>5.0</failBuildOnCVSS-->
+					<failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
 					<assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
-					<knownExploitedEnabled>false</knownExploitedEnabled>
+					<knownExploitedEnabled>true</knownExploitedEnabled>
+					<!-- CISA's own GitHub copy of the Known Exploited Vulnerabilities catalog: the default
+						 cisa.gov feed URL answers the plugin with 403 Forbidden, which aborts the analysis. -->
+					<knownExploitedUrl>https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json</knownExploitedUrl>
 					<!-- Enabled on purpose: without the npm audit API the ~1500 packages from
 						 package-lock.json are only matched via CPE against the NVD, which almost
 						 never hits for npm. A comparison run found 1 npm issue with the analyzer

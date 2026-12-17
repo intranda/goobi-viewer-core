@@ -75,6 +75,7 @@ import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Metadata field configuration.
@@ -899,8 +900,8 @@ public class Metadata implements MetadataListElement, Serializable {
      * @param sortFields field/order pairs used for sorting grouped metadata
      * @param locale locale used for value translation and formatting
      * @return true if at least one value was populated successfully, false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should store pi and logid from struct element
      * @should resolve numvolumes param to the live member count for a group
      */
@@ -923,6 +924,8 @@ public class Metadata implements MetadataListElement, Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @should use default value of no value found
+     * @should use anchorfield values from anchor struct element
+     * @should not fail if anchor struct element has no topstruct
      */
     public boolean populate(StructElement se, StructElement anchorSe, String ownerIddoc, List<StringPair> sortFields,
             Map<String, Set<String>> searchTerms, int truncateLength, Locale locale)
@@ -1004,7 +1007,8 @@ public class Metadata implements MetadataListElement, Serializable {
             } else if (MetadataParameterType.ANCHORFIELD.equals(param.getType())) {
                 // Use anchor value, if the parameter has the type "anchorfield"
                 if (anchorSe != null) {
-                    vals = getMetadata(anchorSe.getTopStruct().getMetadataFields(), param.getKey(), locale);
+                    // anchorSe is the anchor itself; its getTopStruct() would be null for an element that failed to load
+                    vals = getMetadata(anchorSe.getMetadataFields(), param.getKey(), locale);
                 } else {
                     // Add empty parameter if there is no anchor
                     setParamValue(0, getParams().indexOf(param), Collections.singletonList(""), null, null, null, null,
@@ -1058,7 +1062,7 @@ public class Metadata implements MetadataListElement, Serializable {
                         // If a conditional query is configured, check for match first
                         if (StringUtils.isNotEmpty(param.getCondition())) {
                             String query = param.getCondition().replace("{0}", value);
-                            if (DataManager.getInstance().getSearchIndex().getHitCount(query) == 0) {
+                            if (IndexAccess.filtered().getHitCount(query) == 0) {
                                 continue;
                             }
                         }
@@ -1130,7 +1134,7 @@ public class Metadata implements MetadataListElement, Serializable {
      * @param truncateLength maximum character length before truncation; 0 to disable
      * @param locale locale used for value translation and formatting
      * @return true if successful; false otherwise
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should populate group correctly
      * @should apply default value if none found
      */
@@ -1147,9 +1151,7 @@ public class Metadata implements MetadataListElement, Serializable {
             if (groupedMdList == null || groupedMdList.isEmpty()) {
                 return false;
             }
-            /**
-             * Loads data of related documents if any params are of type "related". Otherwise generate an empty RelationshipMetadataContainer
-             */
+            // Loads data of related documents if any params are of type "related". Otherwise generate an empty RelationshipMetadataContainer
             RelationshipMetadataContainer relatedDocuments = new RelationshipMetadataContainer(Collections.emptyList(),
                     Collections.emptyMap());
             if (hasRelationshipMetadata()) {
@@ -1217,7 +1219,7 @@ public class Metadata implements MetadataListElement, Serializable {
                             // If a conditional query is configured, check for match first
                             if (StringUtils.isNotEmpty(param.getCondition())) {
                                 String query = param.getCondition().replace("{0}", value);
-                                if (DataManager.getInstance().getSearchIndex().getHitCount(query) == 0) {
+                                if (IndexAccess.filtered().getHitCount(query) == 0) {
                                     continue;
                                 }
                                 logger.trace("conditional value added: {}", value);

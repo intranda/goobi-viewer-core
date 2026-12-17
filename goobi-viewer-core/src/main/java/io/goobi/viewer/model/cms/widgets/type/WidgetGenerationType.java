@@ -42,7 +42,7 @@ public enum WidgetGenerationType {
 
     private final String label;
 
-    private WidgetGenerationType(String label) {
+    WidgetGenerationType(String label) {
         this.label = label;
     }
 

@@ -94,6 +94,8 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Abstract base class for IIIF Presentation API v2 resource builders, providing shared URI construction and metadata helpers.
@@ -441,7 +443,7 @@ public abstract class AbstractBuilder {
             displayFields.add(SolrConstants.EVENTTYPE);
         }
 
-        List<SolrDocument> docs = DataManager.getInstance().getSearchIndex().getDocs(query, null);
+        List<SolrDocument> docs = IndexAccess.filtered().getDocs(query, null);
         List<StructElement> eles = new ArrayList<>();
         List<SolrDocument> events = new ArrayList<>();
         if (docs != null) {
@@ -530,7 +532,8 @@ public abstract class AbstractBuilder {
         // logger.trace("getDocument: {}", pi); //NOSONAR Debug
         String query = "PI:" + pi;
         // List<String> displayFields = addLanguageFields(getSolrFieldList(), ViewerResourceBundle.getAllLocales());
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        // Access to the record is checked by the caller (IIIF presentation request filter or the privilege of the requested resource)
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, null);
         if (doc != null) {
             StructElement ele = new StructElement((String) doc.getFieldValue(SolrConstants.IDDOC), doc);
             ele.setImageNumber(1);
@@ -669,7 +672,7 @@ public abstract class AbstractBuilder {
     private Optional<URI> readURIFromSolr(String pi) throws URISyntaxException, PresentationException, IndexUnreachableException {
         String solrField = this.config.getExternalManifestSolrField();
         if (StringUtils.isNotBlank(solrField)) {
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(String.format("PI:%s", pi), List.of(solrField));
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(String.format("PI:%s", pi), List.of(solrField));
             if (doc != null && doc.containsKey(solrField)) {
                 String uriString = SolrTools.getMetadataValues(doc, solrField).stream().findAny().orElse("");
                 if (StringUtils.isNotBlank(uriString)) {
@@ -823,10 +826,10 @@ public abstract class AbstractBuilder {
     /**
      * getCommentAnnotationURI.
      *
-     * @param id database ID of the comment annotation
+     * @param id identifier of the comment annotation
      * @return the URI identifying the comment annotation with the given ID
      */
-    public URI getCommentAnnotationURI(long id) {
+    public URI getCommentAnnotationURI(String id) {
         String urlString = this.urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(id).build();
 
         return URI.create(urlString);

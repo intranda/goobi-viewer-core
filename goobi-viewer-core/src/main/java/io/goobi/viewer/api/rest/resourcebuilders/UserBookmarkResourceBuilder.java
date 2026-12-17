@@ -401,9 +401,9 @@ public class UserBookmarkResourceBuilder extends AbstractBookmarkResourceBuilder
      * @param user the user whose bookmark lists are checked
      * @param name the bookmark list name to look for
      * @return true if given user has bookmark list with given name; false otherwise
-     * @throws RestApiException
-     * @throws IOException
-     * @throws DAOException
+     * @throws RestApiException if the REST request cannot be processed
+     * @throws IOException if an I/O error occurs
+     * @throws DAOException if a database error occurs
      */
     private boolean userHasBookmarkList(User user, String name) throws DAOException, IOException, RestApiException {
         return getAllBookmarkLists().stream().anyMatch(bs -> bs.getName() != null && bs.getName().equals(name));
@@ -413,7 +413,7 @@ public class UserBookmarkResourceBuilder extends AbstractBookmarkResourceBuilder
      * @param user the owner whose bookmark lists are searched
      * @param id the bookmark list ID to find
      * @return Optional<BookmarkList>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static Optional<BookmarkList> getBookmarkList(User user, Long id) throws DAOException {
         List<BookmarkList> bookmarkLists = DataManager.getInstance().getDao().getBookmarkLists(user);

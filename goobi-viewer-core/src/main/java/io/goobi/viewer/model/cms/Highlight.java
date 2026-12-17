@@ -60,6 +60,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
 import io.goobi.viewer.controller.DateTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Wraps a {@link HighlightData} entity to provide a view-layer object for a highlighted content
@@ -175,9 +177,9 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
      * @param height desired image height in pixels
      * @return true if {@link #hasImageURI()} returns true and, if the image is taken from the record identifier, the record identifier points to a
      *         records which has a representative image
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws ViewerConfigurationException if an essential configuration element is missing
       * @should get correct image uri for uploaded image
       * @should get correct image uri for record representative
      */
@@ -189,8 +191,7 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
                         .map(URI::create)
                         .orElse(null);
             case RECORD_REPRESENTATIVE:
-                SolrDocument solrDoc = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getFirstDoc("PI:" + this.data.getRecordIdentifier(), List.of(SolrConstants.MIMETYPE));
                 if (solrDoc != null) {
                     String mimeType = SolrTools.getSingleFieldStringValue(solrDoc, SolrConstants.MIMETYPE);
@@ -317,8 +318,8 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
      *
      * @param locale locale for which to retrieve the metadata list
      * @return List<Metadata>
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return empty list when solr unreachable
      */
     public List<Metadata> getMetadataList(Locale locale) throws IndexUnreachableException, PresentationException {
@@ -335,8 +336,8 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
      * @param field Solr field name to filter metadata entries by
      * @param locale locale used for language-specific field suffixes and metadata retrieval
      * @return List<Metadata>
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public List<Metadata> getMetadataForField(String field, Locale locale) throws IndexUnreachableException, PresentationException {
         List<Metadata> ret = new ArrayList<>();
@@ -356,8 +357,8 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
      *
      * @param locale locale used to load and populate the metadata entries
      * @return List<Metadata>
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private List<Metadata> initMetadataList(Locale locale) throws IndexUnreachableException, PresentationException {
         if (TargetType.RECORD == this.data.getTargetType()) {
@@ -421,9 +422,9 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
      * @param solrDoc Solr document used to build the struct element
      * @param index Metadata view index
      * @return MetadataElement
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private MetadataElement loadMetadataElement(SolrDocument solrDoc, int index) throws PresentationException, IndexUnreachableException {
         StructElement structElement = new StructElement(solrDoc);
@@ -436,15 +437,15 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
      *
      * @param recordPi persistent identifier of the record to load
      * @return Loaded SolrDocument
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static SolrDocument loadSolrDocument(String recordPi) throws IndexUnreachableException, PresentationException {
         if (StringUtils.isBlank(recordPi)) {
             return null;
         }
 
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(recordPi);
+        SolrDocument solrDoc = IndexAccess.filtered().getDocumentByPI(recordPi);
         if (solrDoc == null) {
             return null;
         }

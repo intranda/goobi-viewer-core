@@ -299,8 +299,13 @@
             border-style: solid;
             border-color: transparent transparent transparent var(--color-chart-ner);
         }
+        /* ::AFTER HOLDS THE ARROW */
+        .mx-touch-target(before);
         &:focus {
             outline: none;
+        }
+        &:focus-visible {
+            .mx-focus-visible();
         }
         .page-bubble {
             position: absolute;

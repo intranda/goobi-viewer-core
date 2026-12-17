@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,6 +54,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Loads and holds archive tree models. This class should have an application wide scope
@@ -69,6 +72,8 @@ public class ArchiveManager implements Serializable {
     private static final int NEIGHBOR_SCAN_PAGE_SIZE = 100;
     /** Maximum number of linked record pages checked when looking for the neighbors of an archive node. */
     private static final int NEIGHBOR_SCAN_MAX_PAGES = 10;
+    /** Maximum number of record identifiers per query when checking linked records; stays below the Solr boolean clause limit. */
+    static final int LISTABLE_RECORDS_PER_QUERY = 500;
 
     private final ArchiveParser eadParser;
 
@@ -137,11 +142,11 @@ public class ArchiveManager implements Serializable {
      * @param eadParser archive parser used to retrieve the list of available databases
      * @return true if the internal list of databases was updated, either because a database was outdated, didn't exist before or doesn't exist
      *         anymore
-     * @throws ClientProtocolException
-     * @throws IOException
-     * @throws HTTPException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws ClientProtocolException if an HTTP protocol error occurs
+     * @throws IOException if an I/O error occurs
+     * @throws HTTPException if the HTTP request returns an error response
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private boolean initArchives(ArchiveParser eadParser) throws IOException, HTTPException, PresentationException, IndexUnreachableException {
         logger.trace("initArchives");
@@ -206,9 +211,9 @@ public class ArchiveManager implements Serializable {
      * 
      * @param resourceId identifier of the archive resource to load
      * @return {@link ArchiveTree}
-     * @throws IllegalStateException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should update database
      */
     public ArchiveTree getArchiveTree(String resourceId) throws IllegalStateException, PresentationException, IndexUnreachableException {
@@ -245,7 +250,7 @@ public class ArchiveManager implements Serializable {
     /**
      * If only one archive database exists and database status is {@link DatabaseState#ARCHIVES_LOADED}, redirect to the matching url.
      * 
-     * @return Optional<ArchiveResource>
+     * @return {@code Optional<ArchiveResource>}
      */
     public Optional<ArchiveResource> getOnlyDatabaseResource() {
         if (this.databaseState == DatabaseState.ARCHIVES_LOADED && this.archives.size() == 1) {
@@ -261,9 +266,9 @@ public class ArchiveManager implements Serializable {
      *
      * @param identifier EAD node ID used to locate the containing archive
      * @return ArchiveResource
-     * @throws IllegalStateException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should resolve the archive without loading its tree when it is shown as catalog
      */
     public ArchiveResource loadArchiveForEntry(String identifier) throws IllegalStateException, PresentationException, IndexUnreachableException {
@@ -300,7 +305,7 @@ public class ArchiveManager implements Serializable {
 
     /**
      * 
-     * @return List<ArchiveResource>
+     * @return {@code List<ArchiveResource>}
      * @should return 2 for given input
      */
     public List<ArchiveResource> getDatabases() {
@@ -314,8 +319,8 @@ public class ArchiveManager implements Serializable {
      *
      * @param entryId EAD node ID for which neighbours are to be found
      * @return the neighboring entry id if it exists
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return neighbors correctly
      * @should return pair of optional neighbor IDs with empty optional when no neighbor exists
      */
@@ -327,8 +332,7 @@ public class ArchiveManager implements Serializable {
 
         // Determine main archive PI for the given node ID
         String query1 = "+" + SolrConstants.EAD_NODE_ID + ":\"" + entryId + "\" +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name();
-        SolrDocument archiveRootDoc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument archiveRootDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc(query1, Collections.singletonList(SolrConstants.PI_TOPSTRUCT));
         if (archiveRootDoc == null) {
             logger.trace("No indexed EAD parent archive found");
@@ -351,8 +355,8 @@ public class ArchiveManager implements Serializable {
      * @param entryId EAD node ID of the current entry
      * @param following If true, look for the next record; otherwise for the previous one
      * @return PI of the neighboring record; null if none found
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static String findLinkedRecordNeighbor(String archivePi, String entryId, boolean following)
             throws PresentationException, IndexUnreachableException {
@@ -364,8 +368,7 @@ public class ArchiveManager implements Serializable {
                 + ":" + range + " -" + SolrConstants.EAD_NODE_ID + ":" + quotedEntryId;
         List<StringPair> sortFields = Collections.singletonList(new StringPair(SolrConstants.EAD_NODE_ID, following ? "asc" : "desc"));
         for (int page = 0; page < NEIGHBOR_SCAN_MAX_PAGES; page++) {
-            SolrDocumentList linkedRecordDocs = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList linkedRecordDocs = IndexAccess.filtered()
                     .search(query, page * NEIGHBOR_SCAN_PAGE_SIZE, NEIGHBOR_SCAN_PAGE_SIZE, sortFields, null,
                             Arrays.asList(SolrConstants.PI, SolrConstants.EAD_NODE_ID))
                     .getResults();
@@ -381,8 +384,8 @@ public class ArchiveManager implements Serializable {
             String archiveNodesQuery = "+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":"
                     + quote(archivePi) + " +" + SolrConstants.EAD_NODE_ID + ":("
                     + nodeIds.stream().map(ArchiveManager::quote).collect(Collectors.joining(" ")) + ")";
-            Set<String> archiveNodeIds = DataManager.getInstance()
-                    .getSearchIndex()
+            // Archive nodes are displayed with their own privilege; here they only decide which linked records belong to the archive
+            Set<String> archiveNodeIds = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .search(archiveNodesQuery, nodeIds.size(), null, Collections.singletonList(SolrConstants.EAD_NODE_ID))
                     .stream()
                     .map(doc -> SolrTools.getSingleFieldStringValue(doc, SolrConstants.EAD_NODE_ID))
@@ -402,6 +405,35 @@ public class ArchiveManager implements Serializable {
                 NEIGHBOR_SCAN_MAX_PAGES * NEIGHBOR_SCAN_PAGE_SIZE);
 
         return null;
+    }
+
+    /**
+     * Returns those of the given record identifiers whose records the given index access returns, i.e. that its caller may list. The identifiers
+     * are queried in batches of {@link #LISTABLE_RECORDS_PER_QUERY}, so a typical page of archive entries needs a single query.
+     *
+     * @param pis record identifiers; blank values are ignored
+     * @param indexAccess index access of the caller
+     * @return listable record identifiers
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should return only listable record identifiers
+     * @should query identifiers in batches
+     */
+    public static Set<String> findListableRecordPis(Collection<String> pis, IndexAccess indexAccess)
+            throws PresentationException, IndexUnreachableException {
+        List<String> distinctPis = pis.stream().filter(StringUtils::isNotBlank).distinct().toList();
+        Set<String> ret = new HashSet<>();
+        for (int start = 0; start < distinctPis.size(); start += LISTABLE_RECORDS_PER_QUERY) {
+            List<String> batch = distinctPis.subList(start, Math.min(start + LISTABLE_RECORDS_PER_QUERY, distinctPis.size()));
+            String query = "+" + SolrConstants.PI + ":(" + batch.stream().map(ArchiveManager::quote).collect(Collectors.joining(" ")) + ")";
+            for (SolrDocument doc : indexAccess.search(query, batch.size(), null, Collections.singletonList(SolrConstants.PI))) {
+                String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
+                if (pi != null) {
+                    ret.add(pi);
+                }
+            }
+        }
+        return ret;
     }
 
     /**
@@ -471,13 +503,12 @@ public class ArchiveManager implements Serializable {
      * 
      * @param identifier EAD node ID
      * @return {@link ArchiveResource}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private ArchiveResource getArchiveForEntrySolr(String identifier) throws PresentationException, IndexUnreachableException {
         // logger.trace("getArchiveForEntrySolr: {}", identifier); //NOSONAR Debug
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc("+" + SolrConstants.EAD_NODE_ID + ":\"" + identifier + "\" +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name(),
                         Collections.singletonList(SolrConstants.PI_TOPSTRUCT));
         if (doc != null) {
@@ -503,9 +534,9 @@ public class ArchiveManager implements Serializable {
     /**
      * 
      * @param resource {@link ArchiveResource} to initialize
-     * @throws IllegalStateException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private void initializeArchiveTree(final ArchiveResource resource)
             throws IllegalStateException, PresentationException, IndexUnreachableException {
@@ -548,8 +579,8 @@ public class ArchiveManager implements Serializable {
      * @param resource currently cached archive resource to check for staleness
      * @return Updated resource, if newer than given; null otherwise
      * @throws IOException if the the database server is not reachable
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private ArchiveResource isOutdated(ArchiveResource resource) throws IOException, PresentationException, IndexUnreachableException {
         logger.trace("isOutdated: {}", resource.getResourceId());
@@ -574,11 +605,11 @@ public class ArchiveManager implements Serializable {
      * @param eadParser archive parser used to load the EAD data
      * @param archive archive resource to load into a tree
      * @return {@link ArchiveTree}
-     * @throws IllegalStateException
-     * @throws IOException
-     * @throws HTTPException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IllegalStateException if called in an invalid state
+     * @throws IOException if an I/O error occurs
+     * @throws HTTPException if the HTTP request returns an error response
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should update linked records before building the tree
      */
     ArchiveTree loadDatabase(ArchiveParser eadParser, ArchiveResource archive)
@@ -621,7 +652,7 @@ public class ArchiveManager implements Serializable {
     /**
      * 
      * @param archiveNodeTypes map of node type names to icon values from the configuration
-     * @return Map<String, NodeType>
+     * @return {@code Map<String, NodeType>}
      */
     private static Map<String, NodeType> loadNodeTypes(Map<String, String> archiveNodeTypes) {
         if (archiveNodeTypes != null) {

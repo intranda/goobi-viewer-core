@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.model.metadata.ComplexMetadata;
+import io.goobi.viewer.model.viewer.PhysicalElement;
+import io.goobi.viewer.model.viewer.PhysicalElementBuilder;
 import io.goobi.viewer.solr.SolrConstants;
 
 class PodloveEpisodeResourceBuilderTest {
@@ -128,6 +130,24 @@ class PodloveEpisodeResourceBuilderTest {
         Assertions.assertEquals("audio/mpeg", PodloveEpisodeResourceBuilder.getAudioMimeType("mp3"));
         Assertions.assertEquals("audio/mpeg", PodloveEpisodeResourceBuilder.getAudioMimeType("mpeg"));
         Assertions.assertEquals("audio/ogg", PodloveEpisodeResourceBuilder.getAudioMimeType("ogg"));
+        Assertions.assertEquals("audio/mp4", PodloveEpisodeResourceBuilder.getAudioMimeType("mp4"));
+    }
+
+    /**
+     * @see PodloveEpisodeResourceBuilder#buildAudio(io.goobi.viewer.api.rest.AbstractApiUrlManager, String, PhysicalElement)
+     * @verifies include mp4 audio source
+     */
+    @Test
+    void buildAudio_shouldIncludeMp4AudioSource() {
+        PhysicalElement page = new PhysicalElementBuilder().setPi("PPN123").setFilePath("episode.m4a").setMimeType("audio/mp4").build();
+        page.getFileNames().put("mp4", "episode.m4a");
+
+        JSONArray audio = PodloveEpisodeResourceBuilder.buildAudio(new ApiUrls("http://localhost/api/v1"), "PPN123", page);
+
+        Assertions.assertEquals(1, audio.length());
+        Assertions.assertEquals("audio/mp4", audio.getJSONObject(0).getString("mimeType"));
+        Assertions.assertTrue(audio.getJSONObject(0).getString("url").contains("/audio/mp4/episode.m4a"),
+                audio.getJSONObject(0).getString("url"));
     }
 
     /**

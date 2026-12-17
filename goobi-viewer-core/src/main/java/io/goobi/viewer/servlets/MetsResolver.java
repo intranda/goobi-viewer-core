@@ -37,7 +37,6 @@ import org.jdom2.output.XMLOutputter;
 
 import de.unigoettingen.sub.commons.contentlib.servlet.controller.GetAction;
 import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.MetsFilter;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringConstants;
@@ -50,6 +49,8 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
@@ -85,6 +86,7 @@ public class MetsResolver extends HttpServlet {
      * @should return 409 if more than one record matched
      * @should return 400 if record identifier bad
      * @should return 500 if METS filter fails
+     * @should deny inaccessible mets
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -115,7 +117,7 @@ public class MetsResolver extends HttpServlet {
         }
         SolrDocumentList hits = null;
         try {
-            hits = DataManager.getInstance().getSearchIndex().search(query, Arrays.asList(FIELDS));
+            hits = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, Arrays.asList(FIELDS));
         } catch (PresentationException | IndexUnreachableException e) {
             try {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
@@ -181,7 +183,7 @@ public class MetsResolver extends HttpServlet {
 
         response.setContentType(StringConstants.MIMETYPE_TEXT_XML);
         File file = new File(filePath);
-        response.setHeader("Content-Disposition", "filename=\"" + file.getName() + "\"");
+        response.setHeader("Content-Disposition", "inline; filename=\"" + file.getName() + "\"");
 
         try (FileInputStream fis = new FileInputStream(file); ServletOutputStream out = response.getOutputStream()) {
             if (MetsFilter.isFilterRequired(format, request)) {
