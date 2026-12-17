@@ -71,7 +71,7 @@ class SearchHelperAnnotationQueryTest extends AbstractTest {
     @Test
     void buildFinalQuery_shouldApplyStatusFilterInsideJoinWithoutBoosting() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + FILTER), finalQuery);
+        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + FILTER + ")"), finalQuery);
     }
 
     /**
@@ -81,7 +81,7 @@ class SearchHelperAnnotationQueryTest extends AbstractTest {
     @Test
     void buildFinalQuery_shouldApplyStatusFilterInsideEmbeddedJoinWhenBoosting() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", true, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        String embedded = "_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + FILTER + "\"";
+        String embedded = "_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + FILTER + ")";
         Assertions.assertTrue(finalQuery.startsWith("+(" + embedded), finalQuery);
     }
 

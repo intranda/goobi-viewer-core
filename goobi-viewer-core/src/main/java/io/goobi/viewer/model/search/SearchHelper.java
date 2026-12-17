@@ -4172,7 +4172,10 @@ public final class SearchHelper {
             if (index == null) {
                 throw new IllegalArgumentException("index may not be null for an aggregated query");
             }
-            sbQuery.append(index.aggregatedQuery(rawQuery, boostTopLevelDocstructs));
+            // The status filter must be part of the join, otherwise unpublished annotations make their record findable
+            String innerQuery = StringUtils.isBlank(rawQuery) ? rawQuery
+                    : "+(" + rawQuery.replace(AGGREGATION_QUERY_PREFIX, "") + ")" + ANNOTATION_STATUS_FILTER_SUFFIX;
+            sbQuery.append(index.aggregatedQuery(innerQuery, boostTopLevelDocstructs));
         } else {
             if (StringUtils.isNotBlank(rawQuery)) {
                 sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(")");
@@ -4181,9 +4184,6 @@ public final class SearchHelper {
                 sbQuery = new StringBuilder("+(" + IndexAccess.embeddedQuery(sbQuery.toString()) + ")");
             }
         }
-        // The status filter must be part of the (possibly embedded) join expression, otherwise unpublished annotations make their record findable
-        sbQuery.append(ANNOTATION_STATUS_FILTER_SUFFIX);
-
         sbQuery.append(getScopeSuffixes(false, true, true));
 
         return sbQuery.toString();
