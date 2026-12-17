@@ -142,16 +142,16 @@ public class OAIDCFormat extends Format {
     /**
      * generates oai_dc records
      * 
-     * @param records
-     * @param totalVirtualHits
-     * @param totalRawHits
-     * @param firstVirtualRow
-     * @param firstRawRow
-     * @param numRows
-     * @param handler
-     * @param recordType
-     * @param versionDiscriminatorField
-     * @param requestedVersion
+     * @param records Solr documents of the current batch
+     * @param totalVirtualHits total number of OAI records (including additional versions) for the request
+     * @param totalRawHits total number of Solr documents for the request
+     * @param firstVirtualRow index of the first OAI record of the current batch
+     * @param firstRawRow index of the first Solr document of the current batch
+     * @param numRows maximum number of records per batch
+     * @param handler OAI-PMH request handler
+     * @param recordType "GetRecord" or "ListRecords"
+     * @param versionDiscriminatorField if not null, each value of this field will be created as an individual record
+     * @param requestedVersion if not null, only the record with the exact value will be added
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
      * @throws SolrServerException if the Solr server returns an error
@@ -206,12 +206,12 @@ public class OAIDCFormat extends Format {
 
     /**
      * 
-     * @param doc
-     * @param handler
-     * @param requestedVersion
-     * @param xmlns
-     * @param nsOaiDoc
-     * @param setSpecFields
+     * @param doc Solr document of the record
+     * @param handler OAI-PMH request handler
+     * @param requestedVersion version (ISO-3 language code) appended to the OAI identifier of records without URN; may be null
+     * @param xmlns OAI-PMH namespace for the record element
+     * @param nsOaiDoc oai_dc namespace for the dc element
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
      * @throws SolrServerException if the Solr server returns an error

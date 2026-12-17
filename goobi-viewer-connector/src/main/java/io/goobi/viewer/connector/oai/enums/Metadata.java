@@ -51,10 +51,10 @@ public enum Metadata {
     /**
      * Constructor.
      * 
-     * @param metadataPrefix
-     * @param schema
-     * @param metadataNamespacePrefix
-     * @param metadataNamespaceUri
+     * @param metadataPrefix OAI metadataPrefix parameter value
+     * @param schema URL of the XML schema
+     * @param metadataNamespacePrefix namespace prefix of the metadata format
+     * @param metadataNamespaceUri namespace URI of the metadata format
      * @param oaiSet Use format for SRU
      * @param sruSet Use format for OAI-PMH
      */

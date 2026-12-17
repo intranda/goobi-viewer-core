@@ -258,7 +258,7 @@ public interface IDAO {
     /**
      * Deletes all expired tokens for the given user.
      *
-     * @param user
+     * @param user user whose expired tokens are deleted
      * @throws DAOException if a database error occurs
      */
     void deleteExpiredUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
@@ -266,7 +266,7 @@ public interface IDAO {
     /**
      * Deletes all tokens for the given user (active and expired).
      *
-     * @param user
+     * @param user user whose tokens are deleted
      * @throws DAOException if a database error occurs
      * @should delete all tokens for given user
      */
@@ -275,7 +275,7 @@ public interface IDAO {
     /**
      * Returns all active (non-expired) tokens for the given user, ordered by creation date ascending.
      *
-     * @param user
+     * @param user user whose active tokens are returned
      * @return list of active tokens, oldest first
      * @throws DAOException if a database error occurs
      * @should return active tokens ordered by creation date

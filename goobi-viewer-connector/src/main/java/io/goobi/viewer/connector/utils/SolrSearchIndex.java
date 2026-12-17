@@ -148,7 +148,7 @@ public class SolrSearchIndex implements Closeable {
 
     /**
      * 
-     * @param solrUrl
+     * @param solrUrl URL of the Solr core
      * @return New {@link SolrClient}
      */
     public static SolrClient getNewSolrClient(String solrUrl) {

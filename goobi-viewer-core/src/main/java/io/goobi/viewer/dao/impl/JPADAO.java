@@ -4321,7 +4321,7 @@ public class JPADAO implements IDAO {
      * Helper method to get the only result of a query. In contrast to {@link jakarta.persistence.Query#getSingleResult()} this does not throw an
      * exception if no results are found. Instead, it returns an empty Optional
      * 
-     * @param <T>
+     * @param <T> type of the query result
      * @param q the query to perform
      * @return an Optional containing the query result, or an empty Optional if no results are present
      * @throws ClassCastException if the first result cannot be cast to the expected type

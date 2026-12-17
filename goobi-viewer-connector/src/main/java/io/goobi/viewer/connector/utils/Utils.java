@@ -223,7 +223,7 @@ public final class Utils {
 
     /**
      * 
-     * @param timestamp
+     * @param timestamp ISO 8601 timestamp; may be empty
      * @return {@link String}
      * @should clean up timestamp correctly
      */

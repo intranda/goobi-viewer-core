@@ -189,21 +189,21 @@ public class SruRequestParameter {
 
     /**
      * 
-     * @param operation
-     * @param version
-     * @param query
-     * @param startRecord
-     * @param maximumRecords
-     * @param recordPacking
-     * @param recordSchema
-     * @param recordXPath
-     * @param resultSetTTL
-     * @param sortKeys
-     * @param stylesheet
-     * @param extraRequestData
-     * @param scanClause
-     * @param responsePosition
-     * @param maximumTerms
+     * @param operation requested SRU operation
+     * @param version SRU protocol version
+     * @param query CQL query
+     * @param startRecord position of the first record to return (1-based)
+     * @param maximumRecords maximum number of records to return
+     * @param recordPacking record packing (string or xml)
+     * @param recordSchema metadata format of the returned records
+     * @param recordXPath XPath applied to the returned records
+     * @param resultSetTTL requested lifetime of the result set
+     * @param sortKeys sort keys
+     * @param stylesheet URL of an XSL stylesheet for the response
+     * @param extraRequestData extra request data
+     * @param scanClause scan clause for the scan operation
+     * @param responsePosition position of the scan term within the returned term list
+     * @param maximumTerms maximum number of terms to return for the scan operation
      * @should set params correctly
      */
     public SruRequestParameter(SruOperation operation, String version, String query, int startRecord, int maximumRecords, String recordPacking,

@@ -44,13 +44,13 @@ public enum SearchField {
 
     /**
      * 
-     * @param internalName
-     * @param dcName
-     * @param cqlName
-     * @param solrName
-     * @param seachable
-     * @param scanable
-     * @param sortable
+     * @param internalName internal field name, also used as index ID in the explain response
+     * @param dcName Dublin Core name, or null if none
+     * @param cqlName CQL index name, or null if none
+     * @param solrName Solr field name, or null if none
+     * @param seachable whether the field is searchable
+     * @param scanable whether the field supports the scan operation
+     * @param sortable whether the field is sortable
      */
     SearchField(String internalName, String dcName, String cqlName, String solrName, boolean seachable, boolean scanable, boolean sortable) {
         this.internalName = internalName;

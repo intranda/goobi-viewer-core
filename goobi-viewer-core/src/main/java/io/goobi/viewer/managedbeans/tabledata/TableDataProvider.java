@@ -42,7 +42,7 @@ import io.goobi.viewer.exceptions.DAOException;
 /**
  * Generic data provider for paginated, filterable, and sortable admin data tables.
  *
- * @param <T>
+ * @param <T> type of the table rows
  */
 public class TableDataProvider<T> implements Serializable {
 

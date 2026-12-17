@@ -31,7 +31,7 @@ public enum SruOperation {
     private final String title;
 
     /**
-     * @param title
+     * @param title SRU operation name as used in the operation request parameter
      */
     SruOperation(String title) {
         this.title = title;

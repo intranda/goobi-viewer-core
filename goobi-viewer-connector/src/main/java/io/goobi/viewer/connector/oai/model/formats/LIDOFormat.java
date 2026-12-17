@@ -109,13 +109,13 @@ public class LIDOFormat extends Format {
     /**
      * Creates LIDO records
      * 
-     * @param records
-     * @param totalHits
-     * @param firstRow
-     * @param numRows
-     * @param handler
+     * @param records Solr documents of the current batch
+     * @param totalHits total number of hits for the request
+     * @param firstRow index of the first record of the current batch
+     * @param numRows maximum number of records per batch
+     * @param handler OAI-PMH request handler
      * @param recordType "GetRecord" or "ListRecords"
-     * @param setSpecFields
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
      * @throws IOException if an I/O error occurs
@@ -174,11 +174,11 @@ public class LIDOFormat extends Format {
 
     /**
      * 
-     * @param xml
-     * @param doc
-     * @param handler
-     * @param setSpecFields
-     * @param filterQuerySuffix
+     * @param xml LIDO XML of the record
+     * @param doc Solr document of the record
+     * @param handler OAI-PMH request handler
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
+     * @param filterQuerySuffix filter query suffix for the client's session
      * @return {@link Element}
      * @throws SolrServerException if the Solr server returns an error
      * @should generate element correctly

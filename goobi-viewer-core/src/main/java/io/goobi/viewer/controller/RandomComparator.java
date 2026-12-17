@@ -28,7 +28,7 @@ import java.util.Map;
 
 /**
  * @author Florian Alpers
- * @param <T>
+ * @param <T> type of the compared objects
  */
 public class RandomComparator<T> implements Comparator<T> {
     private final Map<T, Integer> map = new IdentityHashMap<>();

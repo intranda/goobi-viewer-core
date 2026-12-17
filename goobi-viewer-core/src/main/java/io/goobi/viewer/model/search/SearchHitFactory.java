@@ -399,8 +399,8 @@ public class SearchHitFactory {
      * @param index index access used for the query
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should query through given index access
      */
     static Map<String, SolrDocument> loadDocsByPi(IndexAccess index, Collection<String> pis)
