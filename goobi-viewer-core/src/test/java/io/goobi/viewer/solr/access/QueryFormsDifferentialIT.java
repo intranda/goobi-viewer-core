@@ -211,7 +211,11 @@ class QueryFormsDifferentialIT extends AbstractDatabaseAndSolrEnabledTest {
                 }
                 accepted++;
                 compare(client, query, Map.of(), false, parsedCondition, "q", failures);
-                compare(client, query, edismax, false, parsedCondition, "q edismax", failures);
+                // edismax reads local parameters at the start of q, and queries the standard parser rejects, as text; the server sends edismax
+                // only with embedded joins, whose nested queries the standard parser reads
+                if (!query.startsWith("{!") && parsed(client, query, Map.of(), false) != null) {
+                    compare(client, query, edismax, false, parsedCondition, "q edismax", failures);
+                }
                 compare(client, query, Map.of(), true, parsedCondition, "fq", failures);
             }
         }
