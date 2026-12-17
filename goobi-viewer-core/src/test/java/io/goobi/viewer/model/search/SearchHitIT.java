@@ -544,10 +544,24 @@ class SearchHitIT extends AbstractDatabaseAndSolrEnabledTest {
 
         int count = 3;
         String fragment = hit.generateNotificationFragment(count);
+        String escapedTitle = org.apache.commons.text.StringEscapeUtils.escapeHtml4(title);
         Assertions.assertEquals("<tr><td>" + count + ".</td><td><img src=\""
-                + "/api/v1/records/PPN517154005/files/images/00000001.tif/full/!10,11/0/default.jpg" + "\" alt=\"" + title
-                + "\" /></td><td>" + title
+                + "/api/v1/records/PPN517154005/files/images/00000001.tif/full/!10,11/0/default.jpg" + "\" alt=\"" + escapedTitle
+                + "\" /></td><td>" + escapedTitle
                 + "</td></tr>", fragment);
+    }
+
+    /**
+     * @see SearchHit#generateNotificationFragment(int)
+     * @verifies escape html in label
+     */
+    @Test
+    void generateNotificationFragment_shouldEscapeHtmlInLabel() {
+        BrowseElement be = new BrowseElement("PPN1", 1, "<script>alert(1)</script> & \"x\"", null, Locale.ENGLISH, null, null);
+        SearchHit hit = new SearchHit(HitType.COMMENT, be, null, null, Locale.ENGLISH, null);
+        String fragment = hit.generateNotificationFragment(1);
+        Assertions.assertFalse(fragment.contains("<script>"), fragment);
+        Assertions.assertTrue(fragment.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;"), fragment);
     }
 
     /**

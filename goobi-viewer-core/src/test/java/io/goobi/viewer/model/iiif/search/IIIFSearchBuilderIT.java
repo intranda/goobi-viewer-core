@@ -24,6 +24,10 @@ package io.goobi.viewer.model.iiif.search;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
 
 import java.util.List;
 
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
+import de.intranda.api.annotation.IAnnotation;
 import de.intranda.api.annotation.wa.Motivation;
 import de.intranda.api.iiif.search.AutoSuggestResult;
 import de.intranda.api.iiif.search.SearchResult;
@@ -41,6 +46,9 @@ import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessPermission;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
@@ -83,6 +91,43 @@ class IIIFSearchBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
             Assertions.assertTrue(denied.getResources() == null || denied.getResources().isEmpty(),
                     "Fulltext search must not return hits when VIEW_FULLTEXT is denied");
         }
+    }
+
+    private static Comment comment(String pi, String id, String text, PublicationStatus status) {
+        Comment comment = new Comment();
+        comment.setAnnotationId(id);
+        comment.setTargetPI(pi);
+        comment.setTargetPageOrder(1);
+        comment.setText(text);
+        comment.setPublicationStatus(status);
+        return comment;
+    }
+
+    /**
+     * @see IIIFSearchBuilder#build()
+     * @verifies only find published comments
+     */
+    @Test
+    void build_shouldOnlyFindPublishedComments() throws Exception {
+        String pi = "PI_WITHOUT_INDEX_DOCS";
+        @SuppressWarnings("unchecked")
+        SolrAnnotationLister<Comment> lister = mock(SolrAnnotationLister.class);
+        @SuppressWarnings("unchecked")
+        SolrAnnotationLister<Comment> published = mock(SolrAnnotationLister.class);
+        when(lister.publishedOnly()).thenReturn(published);
+        Comment pub = comment(pi, "c1", "hello published world", PublicationStatus.PUBLISHED);
+        Comment review = comment(pi, "c2", "hello review world", PublicationStatus.REVIEW);
+        // the unrestricted lister would also return the comment in review
+        when(lister.getAnnotationsForWork(pi)).thenReturn(List.of(pub, review));
+        when(published.getAnnotationsForWork(pi)).thenReturn(List.of(pub));
+
+        IIIFSearchBuilder builder = new IIIFSearchBuilder(urls, "hello", pi, null).setMotivation(Motivation.DESCRIBING);
+        builder.setCommentLister(lister);
+        SearchResult result = builder.build();
+
+        List<String> ids = result.getResources().stream().map(IAnnotation::getId).map(Object::toString).toList();
+        Assertions.assertEquals(1, ids.size(), "Expected exactly one comment hit, got " + ids);
+        Assertions.assertTrue(ids.get(0).contains("/annotations/comment/c1/"), ids.get(0));
     }
 
     /**

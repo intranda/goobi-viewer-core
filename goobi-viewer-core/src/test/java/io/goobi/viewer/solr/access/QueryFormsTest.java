@@ -117,6 +117,8 @@ class QueryFormsTest extends AbstractTest {
                 "+(" + dateItem + ")",
                 aggregated("+(" + dateItem + ")", CONDITION),
                 "+DC:a -" + nestedJoin("PI_TOPSTRUCT", "PI", "DC:b", CONDITION),
+                " +((+DOCTYPE:DOCSTRCT +(MD_TITLE:a)) (+(FULLTEXT:(foo)) +"
+                        + nestedJoin("IDDOC", "IDDOC_OWNERS", "+DOCTYPE:DOCSTRCT +(MD_TITLE:a) -BOOL_HIDE:true", CONDITION) + "))",
                 "+{!terms f=PI_TOPSTRUCT}PPN1,PPN2 +DOCTYPE:DOCSTRCT",
                 "{!cache=false}+PI_TOPSTRUCT:PPN1",
                 "+(_query_:\"+(DEFAULT:x)\")",
@@ -168,6 +170,9 @@ class QueryFormsTest extends AbstractTest {
         assertRejected("+(" + IndexAccess.embeddedQuery(JOIN + "+(" + TITLE + ")") + ")", CONDITION);
         assertRejected("+DC:x " + nestedJoin("PI_TOPSTRUCT", "PI", TITLE, ""), CONDITION);
         assertRejected("{!join from=IDDOC to=IDDOC_OWNER}" + TITLE, CONDITION);
+        assertRejected("+" + nestedJoin("IDDOC", "IDDOC_OWNERS", "+DOCTYPE:DOCSTRCT +(" + TITLE + ")", ""), CONDITION);
+        // The form in which precise expand queries are persisted, before the index access builds their join
+        assertRejected("+_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}+DOCTYPE:DOCSTRCT +(" + TITLE + ") _NESTED_FILTER_SUFFIX_\"", CONDITION);
     }
 
     /**

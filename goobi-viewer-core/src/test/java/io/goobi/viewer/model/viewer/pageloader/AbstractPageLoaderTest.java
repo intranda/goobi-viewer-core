@@ -25,11 +25,14 @@ import java.util.Locale;
 
 import jakarta.faces.model.SelectItem;
 
+import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.solr.SolrConstants;
 
 class AbstractPageLoaderTest extends AbstractTest {
 
@@ -75,5 +78,46 @@ class AbstractPageLoaderTest extends AbstractTest {
         Assertions.assertNotNull(si);
         Assertions.assertEquals("1-2: one - two", si.getLabel());
         Assertions.assertEquals("1-2", si.getValue());
+    }
+
+    /**
+     * @see AbstractPageLoader#getMediaFormatKey(String)
+     * @verifies map m4a subtypes to mp4
+     */
+    @Test
+    void getMediaFormatKey_shouldMapM4aSubtypesToMp4() {
+        Assertions.assertEquals("mp4", AbstractPageLoader.getMediaFormatKey("mp4"));
+        Assertions.assertEquals("mp4", AbstractPageLoader.getMediaFormatKey("x-m4a"));
+        Assertions.assertEquals("mp4", AbstractPageLoader.getMediaFormatKey("m4a"));
+    }
+
+    /**
+     * @see AbstractPageLoader#getMediaFormatKey(String)
+     * @verifies keep other subtypes
+     */
+    @Test
+    void getMediaFormatKey_shouldKeepOtherSubtypes() {
+        Assertions.assertEquals("mpeg", AbstractPageLoader.getMediaFormatKey("mpeg"));
+        Assertions.assertEquals("ogg", AbstractPageLoader.getMediaFormatKey("ogg"));
+        Assertions.assertEquals("webm", AbstractPageLoader.getMediaFormatKey("webm"));
+    }
+
+    /**
+     * @see AbstractPageLoader#loadPageFromDoc(SolrDocument, String, StructElement, java.util.Map)
+     * @verifies list m4a audio file under mp4
+     */
+    @Test
+    void loadPageFromDoc_shouldListM4aAudioFileUnderMp4() {
+        SolrDocument doc = new SolrDocument();
+        doc.setField(SolrConstants.ORDER, 1);
+        doc.setField(SolrConstants.MIMETYPE, "audio/x-m4a");
+        doc.setField(SolrConstants.FILENAME, "00000001.m4a");
+        doc.setField(SolrConstants.FILENAME + "_OGG", "00000001.ogg");
+
+        PhysicalElement page = AbstractPageLoader.loadPageFromDoc(doc, "PPN123", null, null);
+
+        Assertions.assertEquals("00000001.m4a", page.getFileNames().get("mp4"));
+        Assertions.assertEquals("00000001.ogg", page.getFileNames().get("ogg"));
+        Assertions.assertFalse(page.getFileNames().containsKey("x-m4a"));
     }
 }

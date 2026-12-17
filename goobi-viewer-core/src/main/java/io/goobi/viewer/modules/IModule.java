@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import io.goobi.viewer.controller.AbstractConfiguration;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.job.ITaskType;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.modules.interfaces.IURLBuilder;
@@ -191,5 +192,18 @@ public interface IModule extends IndexAugmenter {
      */
     default Optional<URL> getCmsComponentFolderUrl() {
         return Optional.empty();
+    }
+
+    /**
+     * Updates the database content of this module. Called once per application start, after the {@link io.goobi.viewer.dao.update.IModelUpdate}s
+     * of the viewer core have run (or at registration of the module, if they have already run). Exceptions are logged by the caller and never stop
+     * the viewer start.
+     *
+     * @param dao DAO of the viewer; modules which use their own DAO may ignore it
+     * @return true if data was changed; false otherwise
+     * @should return false by default
+     */
+    default boolean updateDatabase(IDAO dao) {
+        return false;
     }
 }

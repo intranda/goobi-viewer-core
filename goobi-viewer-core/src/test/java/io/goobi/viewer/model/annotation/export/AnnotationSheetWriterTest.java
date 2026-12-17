@@ -51,7 +51,7 @@ class AnnotationSheetWriterTest extends AbstractTest {
      */
     @Test
     void createExcelSheet_shouldWriteWorkbookThatCanBeReadBackAsXlsx() throws IOException {
-        List<CrowdsourcingAnnotation> annotations = List.of(ExcelRendererTest.createAnnotation(7L, "PPN789", 3, "carol", "Grüße & <Zeichen>"));
+        List<CrowdsourcingAnnotation> annotations = List.of(ExcelRendererTest.createAnnotation("7", "PPN789", 3, "carol", "Grüße & <Zeichen>"));
 
         try (XSSFWorkbook wb = writeAndReadBack(annotations)) {
             assertEquals(1, wb.getNumberOfSheets());
@@ -74,9 +74,9 @@ class AnnotationSheetWriterTest extends AbstractTest {
     @Test
     void createExcelSheet_shouldGroupAnnotationsIntoSheetsByBodyType() throws IOException {
         List<CrowdsourcingAnnotation> annotations = List.of(
-                ExcelRendererTest.createAnnotation(1L, "PPN1", 1, "alice", "first text"),
-                ExcelRendererTest.createAnnotation(2L, "PPN2", 2, "bob", null),
-                ExcelRendererTest.createAnnotation(3L, "PPN3", 3, "carol", "second text"));
+                ExcelRendererTest.createAnnotation("1", "PPN1", 1, "alice", "first text"),
+                ExcelRendererTest.createAnnotation("2", "PPN2", 2, "bob", null),
+                ExcelRendererTest.createAnnotation("3", "PPN3", 3, "carol", "second text"));
 
         try (XSSFWorkbook wb = writeAndReadBack(annotations)) {
             assertEquals(2, wb.getNumberOfSheets());

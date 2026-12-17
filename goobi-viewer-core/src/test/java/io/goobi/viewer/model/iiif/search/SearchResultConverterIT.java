@@ -94,43 +94,15 @@ class SearchResultConverterIT extends AbstractSolrEnabledTest {
     @Test
     void convertCommentToHit_shouldReturnNonNullResult() {
         Comment comment = new Comment(pi, pageNo, null, text, null, null);
-        comment.setId(1l);
+        comment.setAnnotationId("c1");
 
         String query = "in";
         String queryRegex = AbstractSearchParser.getQueryRegex(query);
 
         SearchHit hit = converter.convertCommentToHit(queryRegex, pi, comment);
 
-        String url = urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(comment.getId()).query("format", "oa").toString();
+        String url = urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(comment.getAnnotationId()).query("format", "oa").toString();
 
-        Assertions.assertNotNull(hit);
-        Assertions.assertEquals(url, hit.getAnnotations().get(0).getId().toString());
-        Assertions.assertEquals("in", hit.getMatch());
-        TextQuoteSelector selector1 = (TextQuoteSelector) hit.getSelectors().get(0);
-        TextQuoteSelector selector2 = (TextQuoteSelector) hit.getSelectors().get(1);
-        Assertions.assertEquals("A bird ", selector1.getPrefix());
-        Assertions.assertEquals(" the hand is worth\ntwo in the bush.", selector1.getSuffix());
-        Assertions.assertEquals("A bird in the hand is worth\ntwo ", selector2.getPrefix());
-        Assertions.assertEquals(" the bush.", selector2.getSuffix());
-    }
-
-    /**
-     * Test method for
-     * {@link io.goobi.viewer.model.iiif.search.SearchResultConverter#convertUGCToHit(java.lang.String, org.apache.solr.common.SolrDocument)}.
-     * @verifies return non null result
-     */
-    @Test
-    void convertUGCToHit_shouldReturnNonNullResult() {
-        SolrDocument ugc = new SolrDocument();
-        ugc.setField(SolrConstants.UGCTERMS, text);
-        ugc.setField(SolrConstants.UGCTYPE, "ADDRESS");
-        ugc.setField(SolrConstants.PI_TOPSTRUCT, pi);
-        ugc.setField(SolrConstants.ORDER, pageNo);
-        ugc.setField(SolrConstants.IDDOC, 123456789);
-        String query = "in";
-        String queryRegex = AbstractSearchParser.getQueryRegex(query);
-        SearchHit hit = converter.convertUGCToHit(queryRegex, ugc);
-        String url = urls.path(ANNOTATIONS, ANNOTATIONS_ANNOTATION).params(123456789).build();
         Assertions.assertNotNull(hit);
         Assertions.assertEquals(url, hit.getAnnotations().get(0).getId().toString());
         Assertions.assertEquals("in", hit.getMatch());

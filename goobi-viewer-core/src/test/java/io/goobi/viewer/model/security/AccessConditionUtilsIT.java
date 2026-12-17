@@ -493,6 +493,11 @@ class AccessConditionUtilsIT extends AbstractDatabaseAndSolrEnabledTest {
             String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001.ogg");
             Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +" + SolrConstants.FILENAME + ":00000001.*", result);
         }
+        for (String extension : List.of("m4a", "m4v", "aac", "flac", "oga", "opus", "mov", "mkv")) {
+            String result = AccessConditionUtils.generateAccessCheckQuery("PPN123456789", "00000001." + extension);
+            Assertions.assertEquals("+" + SolrConstants.PI_TOPSTRUCT + ":PPN123456789 +" + SolrConstants.FILENAME + ":00000001.*", result,
+                    extension);
+        }
     }
 
     /**

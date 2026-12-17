@@ -49,6 +49,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.solr.common.SolrDocument;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,11 +65,12 @@ import de.intranda.api.annotation.wa.collection.AnnotationCollection;
 import de.intranda.api.annotation.wa.collection.AnnotationPage;
 import de.intranda.api.iiif.presentation.v2.Layer;
 import io.goobi.viewer.TestSolr;
+import io.goobi.viewer.api.rest.AnnotationIndexStub;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
+import io.goobi.viewer.api.rest.v1.ApiUrls;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.api.rest.v1.ApiUrls;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -191,23 +193,53 @@ class RecordResourceIT extends AbstractRestApiTest {
     /**
      * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getCommentPageForRecord()}.
      *
-     * @throws JsonProcessingException
-     * @throws JsonMappingException
-     * @verifies return non null result
+     * @verifies return published comments of record
      * @see RecordResource#getCommentPageForRecord
      */
     @Test
-    void getCommentPageForRecord_shouldReturnNonNullResult() throws JsonMappingException, JsonProcessingException {
+    void getCommentPageForRecord_shouldReturnPublishedCommentsOfRecord() throws Exception {
+        SolrDocument doc1 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, 1);
+        SolrDocument doc2 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, 1);
+        SolrDocument doc3 = AnnotationIndexStub.commentDoc(PI_ANNOTATIONS, 2);
+        AnnotationIndexStub stub = AnnotationIndexStub.install(List.of(doc1, doc2, doc3));
+        try {
+            try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_COMMENTS).params(PI_ANNOTATIONS).build() + "1/")
+                    .request()
+                    .accept(MediaType.APPLICATION_JSON)
+                    .get()) {
+                assertEquals(200, response.getStatus(), "Should return status 200");
+                AnnotationPage page = mapper.readValue(response.readEntity(String.class), AnnotationPage.class);
+                assertEquals("AnnotationPage", page.getType());
+                assertEquals(3, page.getItems().size());
+                assertEquals(
+                        List.of(AnnotationIndexStub.annotationId(doc1), AnnotationIndexStub.annotationId(doc2),
+                                AnnotationIndexStub.annotationId(doc3)),
+                        page.getItems().stream().map(a -> AnnotationIndexStub.lastSegment(a.getId())).toList());
+            }
+            List<String> queries = stub.annotationQueries();
+            assertFalse(queries.isEmpty());
+            queries.forEach(q -> assertTrue(AnnotationIndexStub.filtersPublished(q), q));
+        } finally {
+            stub.restore();
+        }
+    }
+
+    /**
+     * Test method for {@link io.goobi.viewer.api.rest.v1.records.RecordResource#getCommentPageForRecord()}.
+     *
+     * @verifies return 404 if record has no comments
+     * @see RecordResource#getCommentPageForRecord
+     */
+    @Test
+    void getCommentPageForRecord_shouldReturn404IfRecordHasNoComments() throws Exception {
+        AnnotationIndexStub stub = AnnotationIndexStub.install(List.of());
         try (Response response = target(urls.path(RECORDS_RECORD, RECORDS_COMMENTS).params(PI_ANNOTATIONS).build() + "1/")
                 .request()
                 .accept(MediaType.APPLICATION_JSON)
                 .get()) {
-            assertEquals(200, response.getStatus(), "Should return status 200");
-            assertNotNull(response.getEntity(), "Should return user object as JSON");
-            String entity = response.readEntity(String.class);
-            AnnotationPage page = mapper.readValue(entity, AnnotationPage.class);
-            assertNotNull(page);
-            assertEquals(4l, page.getItems().size());
+            assertEquals(404, response.getStatus(), "Should return status 404 for a record without comments");
+        } finally {
+            stub.restore();
         }
     }
 

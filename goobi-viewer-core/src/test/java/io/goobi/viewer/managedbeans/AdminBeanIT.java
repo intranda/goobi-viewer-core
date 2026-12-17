@@ -25,22 +25,35 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import io.goobi.viewer.AbstractDatabaseEnabledTest;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.model.annotation.PersistentAnnotation;
+import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
+import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.campaigns.CampaignRecordStatistic;
 import io.goobi.viewer.model.security.Role;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.model.security.user.UserRole;
+import io.goobi.viewer.model.security.user.UserToolsTestSupport;
 import io.goobi.viewer.model.translations.admin.TranslationGroup;
 
 class AdminBeanIT extends AbstractDatabaseEnabledTest {
@@ -48,6 +61,27 @@ class AdminBeanIT extends AbstractDatabaseEnabledTest {
     @AfterEach
     void resetTranslationLock() {
         AdminBean.setTranslationGroupsEditorSession(null);
+        UserToolsTestSupport.resetCommentStorage();
+    }
+
+    /**
+     * Replaces the comment storage of UserTools with mocks; the lister returns one comment (id "c2") of the given user.
+     */
+    private record CommentStorage(Comment comment, SolrAnnotationLister<Comment> lister, AnnotationSaver saver, AnnotationDeleter deleter) {
+    }
+
+    @SuppressWarnings("unchecked")
+    private static CommentStorage mockCommentStorage(User user) throws Exception {
+        SolrAnnotationLister<Comment> lister = mock(SolrAnnotationLister.class);
+        AnnotationSaver saver = mock(AnnotationSaver.class);
+        AnnotationDeleter deleter = mock(AnnotationDeleter.class);
+        when(saver.save(any())).thenReturn(true);
+        when(deleter.delete(any())).thenReturn(true);
+        Comment comment = new Comment("PI_1", 1, user, "text", null, PublicationStatus.PUBLISHED);
+        comment.setAnnotationId("c2");
+        when(lister.getAllAnnotationsForUserStrict(user.getId())).thenReturn(List.of(comment));
+        UserToolsTestSupport.setCommentStorage(lister, saver, deleter);
+        return new CommentStorage(comment, lister, saver, deleter);
     }
 
     /**
@@ -124,13 +158,14 @@ class AdminBeanIT extends AbstractDatabaseEnabledTest {
     void deleteUserAction_shouldRemoveUserCommentsAndCampaignStatisticEntriesWhenDeleteContentFlagIsTrue() throws Exception {
         User user = DataManager.getInstance().getDao().getUser(2);
         Assertions.assertNotNull(user);
+        CommentStorage storage = mockCommentStorage(user);
         AdminBean bean = new AdminBean();
         bean.setEmailConfirmation(user.getEmail());
 
         bean.deleteUserAction(user, true);
 
         // Comments
-        Assertions.assertNull(DataManager.getInstance().getDao().getComment(2));
+        verify(storage.deleter()).delete(storage.comment());
 
         // Campaign statistics
         List<CampaignRecordStatistic> statistics = DataManager.getInstance().getDao().getCampaignStatisticsForRecord("PI_1", null);
@@ -146,21 +181,74 @@ class AdminBeanIT extends AbstractDatabaseEnabledTest {
     void deleteUserAction_shouldReassignCommentsAndStatisticsToDifferentUserWhenDeleteContentFlagIsFalse() throws Exception {
         User user = DataManager.getInstance().getDao().getUser(2);
         Assertions.assertNotNull(user);
+        CommentStorage storage = mockCommentStorage(user);
         AdminBean bean = new AdminBean();
         bean.setEmailConfirmation(user.getEmail());
 
         bean.deleteUserAction(user, false);
 
         // Comments
-        Comment comment = DataManager.getInstance().getDao().getComment(2);
-        Assertions.assertNotNull(comment);
-        Assertions.assertNotEquals(user, comment.getCreator());
+        ArgumentCaptor<PersistentAnnotation> captor = ArgumentCaptor.forClass(PersistentAnnotation.class);
+        verify(storage.saver()).save(captor.capture());
+        Comment comment = (Comment) captor.getValue();
+        Assertions.assertEquals("c2", comment.getAnnotationId());
+        Assertions.assertNotNull(comment.getCreatorId());
+        Assertions.assertNotEquals(user.getId(), comment.getCreatorId());
 
         // Campaign statistics
         List<CampaignRecordStatistic> statistics = DataManager.getInstance().getDao().getCampaignStatisticsForRecord("PI_1", null);
         Assertions.assertEquals(1, statistics.size());
         Assertions.assertEquals(1, statistics.get(0).getReviewers().size());
         Assertions.assertFalse(statistics.get(0).getReviewers().contains(user));
+    }
+
+    /**
+     * @verifies keep user if comments cannot be deleted
+     */
+    @Test
+    void deleteUserAction_shouldKeepUserIfCommentsCannotBeDeleted() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        Assertions.assertNotNull(user);
+        CommentStorage storage = mockCommentStorage(user);
+        when(storage.deleter().delete(any())).thenThrow(new IOException("disk full"));
+        AdminBean bean = new AdminBean();
+        bean.setEmailConfirmation(user.getEmail());
+
+        Assertions.assertEquals("", bean.deleteUserAction(user, true));
+
+        assertUserKept(user);
+    }
+
+    /**
+     * Asserts that the user still exists and that nothing after the comment step was executed: the user keeps the group memberships (removed by
+     * UserTools.deleteUser) and is still a reviewer in the campaign statistics (removed or anonymized otherwise).
+     */
+    private static void assertUserKept(User user) throws Exception {
+        Assertions.assertNotNull(DataManager.getInstance().getDao().getUser(user.getId()));
+        // UserTools.deleteUser removes the group memberships first
+        Assertions.assertFalse(DataManager.getInstance().getDao().getUserRoles(null, user, null).isEmpty());
+        List<CampaignRecordStatistic> statistics = DataManager.getInstance().getDao().getCampaignStatisticsForRecord("PI_1", null);
+        Assertions.assertEquals(1, statistics.size());
+        Assertions.assertTrue(statistics.get(0).getReviewers().contains(user));
+    }
+
+    /**
+     * @verifies keep user if comments cannot be listed
+     */
+    @Test
+    void deleteUserAction_shouldKeepUserIfCommentsCannotBeListed() throws Exception {
+        User user = DataManager.getInstance().getDao().getUser(2);
+        Assertions.assertNotNull(user);
+        CommentStorage storage = mockCommentStorage(user);
+        when(storage.lister().getAllAnnotationsForUserStrict(user.getId())).thenThrow(new IndexUnreachableException("down"));
+        AdminBean bean = new AdminBean();
+        bean.setEmailConfirmation(user.getEmail());
+
+        Assertions.assertEquals("", bean.deleteUserAction(user, true));
+        assertUserKept(user);
+
+        Assertions.assertEquals("", bean.deleteUserAction(user, false));
+        assertUserKept(user);
     }
 
     /**

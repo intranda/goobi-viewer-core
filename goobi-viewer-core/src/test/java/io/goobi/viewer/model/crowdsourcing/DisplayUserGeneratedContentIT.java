@@ -21,12 +21,18 @@
  */
 package io.goobi.viewer.model.crowdsourcing;
 
+import java.net.URI;
+
 import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import de.intranda.api.annotation.wa.Dataset;
 import io.goobi.viewer.AbstractSolrEnabledTest;
+import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent.ContentType;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
@@ -39,147 +45,56 @@ class DisplayUserGeneratedContentIT extends AbstractSolrEnabledTest {
     }
 
     /**
-     * @see DisplayUserGeneratedContent#buildFromSolrDoc(SolrDocument)
-     * @verifies populate type, coordinates, label, and access condition from SolrDocument fields
-     */
-    @Test
-    void buildFromSolrDoc_shouldPopulateTypeCoordinatesLabelAndAccessConditionFromSolrDocumentFields() throws Exception {
-        String coords = "1468.0, 2459.0, 1938.0, 2569.0";
-
-        SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "123");
-        doc.setField(SolrConstants.UGCTYPE, ContentType.PERSON.name());
-        doc.setField(SolrConstants.UGCCOORDS, coords);
-        doc.setField("MD_FIRSTNAME", "John");
-        doc.setField("MD_LASTNAME", "Doe");
-        doc.setField(SolrConstants.ACCESSCONDITION, "restricted");
-
-        DisplayUserGeneratedContent ugc = DisplayUserGeneratedContent.buildFromSolrDoc(doc);
-        Assertions.assertNotNull(ugc);
-        Assertions.assertEquals(ContentType.PERSON, ugc.getType());
-        Assertions.assertEquals(coords, ugc.getAreaString());
-        Assertions.assertEquals(coords, ugc.getDisplayCoordinates());
-        Assertions.assertEquals("Doe, John", ugc.getLabel());
-        Assertions.assertEquals("restricted", ugc.getAccessCondition());
-    }
-
-    /**
      * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
-     * @verifies generate person label correctly
+     * @verifies return label field value if document is not an annotation
      */
     @Test
-    void generateUgcLabel_shouldGeneratePersonLabelCorrectly() throws Exception {
-        // Build a SolrDocument with PERSON type and name fields
-        SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "200");
-        doc.setField(SolrConstants.UGCTYPE, "PERSON");
-        doc.setField("MD_FIRSTNAME", "Jane");
-        doc.setField("MD_LASTNAME", "Smith");
-
-        StructElement se = new StructElement("200", doc);
-        String label = DisplayUserGeneratedContent.generateUgcLabel(se);
-
-        // Person label is "lastname, firstname"
-        Assertions.assertEquals("Smith, Jane", label);
-    }
-
-    /**
-     * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
-     * @verifies generate corporation label correctly
-     */
-    @Test
-    void generateUgcLabel_shouldGenerateCorporationLabelCorrectly() throws Exception {
-        // Build a SolrDocument with CORPORATION type and corporation fields
-        SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "201");
-        doc.setField(SolrConstants.UGCTYPE, "CORPORATION");
-        doc.setField("MD_CORPORATION", "Acme Inc.");
-        doc.setField("MD_ADDRESS", "123 Main St");
-
-        StructElement se = new StructElement("201", doc);
-        String label = DisplayUserGeneratedContent.generateUgcLabel(se);
-
-        // Corporation label appends "corp (corp)" when address is present
-        Assertions.assertEquals("Acme Inc. (Acme Inc.)", label);
-    }
-
-    /**
-     * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
-     * @verifies generate address label correctly
-     */
-    @Test
-    void generateUgcLabel_shouldGenerateAddressLabelCorrectly() throws Exception {
-        // Build a SolrDocument with ADDRESS type and address fields
-        SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "202");
-        doc.setField(SolrConstants.UGCTYPE, "ADDRESS");
-        doc.setField("MD_STREET", "Hauptstr.");
-        doc.setField("MD_HOUSENUMBER", "42");
-        doc.setField("MD_CITY", "Berlin");
-        doc.setField("MD_COUNTRY", "Germany");
-
-        StructElement se = new StructElement("202", doc);
-        String label = DisplayUserGeneratedContent.generateUgcLabel(se);
-
-        // Address label joins street+housenumber, city, country with comma separator
-        Assertions.assertEquals("Hauptstr., 42, Berlin, Germany", label);
-    }
-
-    /**
-     * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
-     * @verifies generate comment label correctly
-     */
-    @Test
-    void generateUgcLabel_shouldGenerateCommentLabelCorrectly() throws Exception {
-        // Build a SolrDocument with COMMENT type and text field
-        SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "203");
-        doc.setField(SolrConstants.UGCTYPE, "COMMENT");
-        doc.setField("MD_TEXT", "This is a test comment");
-
-        StructElement se = new StructElement("203", doc);
-        String label = DisplayUserGeneratedContent.generateUgcLabel(se);
-
-        // Comment label returns the escaped text value
-        Assertions.assertEquals("This is a test comment", label);
-    }
-
-    /**
-     * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
-     * @verifies return label field value if ugc type unknown
-     */
-    @Test
-    void generateUgcLabel_shouldReturnLabelFieldValueIfUgcTypeUnknown() throws Exception {
-        // Build a SolrDocument with an unknown UGC type that falls to default branch
+    void generateUgcLabel_shouldReturnLabelFieldValueIfDocumentIsNotAnAnnotation() throws Exception {
         SolrDocument doc = new SolrDocument();
         doc.setField(SolrConstants.IDDOC, "204");
-        doc.setField(SolrConstants.UGCTYPE, "UNKNOWNTYPE");
+        doc.setField(SolrConstants.DOCTYPE, SolrConstants.DocType.METADATA.name());
         doc.setField(SolrConstants.LABEL, "Fallback Label");
+        doc.setField("MD_TEXT", "not the label");
 
-        StructElement se = new StructElement("204", doc);
-        String label = DisplayUserGeneratedContent.generateUgcLabel(se);
+        Assertions.assertEquals("Fallback Label", DisplayUserGeneratedContent.generateUgcLabel(new StructElement("204", doc)));
+    }
 
-        // Unknown type falls through to default branch which returns LABEL field
-        Assertions.assertEquals("Fallback Label", label);
+    private static DisplayUserGeneratedContent fromDataset(String ugcType) {
+        Dataset dataset = new Dataset(URI.create("https://example.org/body/1"));
+        dataset.setUgcType(ugcType);
+        dataset.setData("MD_LASTNAME", "Doe");
+        dataset.setData("MD_FIRSTNAME", "John");
+        CrowdsourcingAnnotation a = new CrowdsourcingAnnotation();
+        a.setBody(new ObjectMapper().valueToTree(dataset).toString());
+        return new DisplayUserGeneratedContent(a);
     }
 
     /**
-     * @see DisplayUserGeneratedContent#generateUgcLabel(StructElement)
-     * @verifies return text value for all types if no other fields exist
+     * @verifies map dataset ugcType to content type
      */
     @Test
-    void generateUgcLabel_shouldReturnTextValueForAllTypesIfNoOtherFieldsExist() throws Exception {
-        // Build a SolrDocument with ADDRESS type but only MD_TEXT, no address-specific fields;
-        // ADDRESS is the type whose label generation falls back to text when no address fields exist
-        SolrDocument doc = new SolrDocument();
-        doc.setField(SolrConstants.IDDOC, "205");
-        doc.setField(SolrConstants.UGCTYPE, "ADDRESS");
-        doc.setField("MD_TEXT", "Fallback text value");
+    void constructor_shouldMapDatasetUgcTypeToContentType() {
+        Assertions.assertEquals(ContentType.PERSON, fromDataset("PERSON").getType());
+        Assertions.assertEquals(ContentType.CORPORATION, fromDataset("CORPORATION").getType());
+        Assertions.assertEquals(ContentType.ADDRESS, fromDataset("ADDRESS").getType());
+        Assertions.assertEquals(ContentType.PICTURE, fromDataset("PICTURE").getType());
+        Assertions.assertEquals("user", fromDataset("PERSON").getIconName());
+        Assertions.assertEquals("home", fromDataset("CORPORATION").getIconName());
+        Assertions.assertEquals("mail", fromDataset("ADDRESS").getIconName());
+        Assertions.assertEquals("photo", fromDataset("PICTURE").getIconName());
+        Assertions.assertEquals(ContentType.DATASET, fromDataset(null).getType());
+        Assertions.assertEquals(ContentType.DATASET, fromDataset("UNKNOWN").getType());
+        Assertions.assertEquals(ContentType.PERSON, fromDataset(" person ").getType());
+    }
 
-        StructElement se = new StructElement("205", doc);
-        String label = DisplayUserGeneratedContent.generateUgcLabel(se);
-
-        // When no address-specific fields exist, the address label falls back to text
-        Assertions.assertEquals("Fallback text value", label);
+    /**
+     * @verifies list dataset fields for module types
+     */
+    @Test
+    void getLabel_shouldListDatasetFieldsForModuleTypes() {
+        for (String type : new String[] { "PERSON", "CORPORATION", "ADDRESS", "PICTURE", null }) {
+            String label = fromDataset(type).getLabel();
+            Assertions.assertTrue(label.contains("Doe") && label.contains("John"), type + ": " + label);
+        }
     }
 }

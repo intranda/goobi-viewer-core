@@ -90,18 +90,6 @@ public class CampaignItemLogResource {
         servletRequest.setAttribute(CrowdsourcingCampaignFilter.CAMPAIGN_ID_REQUEST_ATTRIBUTE, campaignId);
     }
 
-    /**
-     * 
-     * @param servletRequest HTTP servlet request
-     * @param urls API URL manager for path construction
-     * @param campaignId identifier of the crowdsourcing campaign
-     */
-    public CampaignItemLogResource(HttpServletRequest servletRequest, AbstractApiUrlManager urls, @PathParam("campaignId") Long campaignId) {
-        this.urls = urls;
-        this.campaignId = campaignId;
-        servletRequest.setAttribute(CrowdsourcingCampaignFilter.CAMPAIGN_ID_REQUEST_ATTRIBUTE, campaignId);
-    }
-
     @GET
     @Path("/{pi}/log")
     @Produces({ MediaType.APPLICATION_JSON })
