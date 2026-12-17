@@ -181,14 +181,14 @@ public class CardCatalogManager {
         if (n == 0) {
             return Collections.emptyList();
         }
-        int fromPos = clamp(from != null ? from : 1, 1, n);
-        int toPos = clamp(to != null ? to : n, fromPos, n);
+        int fromPos = Math.clamp(from != null ? from : 1, 1, n);
+        int toPos = Math.clamp(to != null ? to : n, fromPos, n);
         int boundaryCount = normalizeZoomFactor(DataManager.getInstance().getConfiguration().getCardCatalogZoomFactor()) + 1;
         return computeBoundaryPositions(fromPos, toPos, boundaryCount);
     }
 
     public static int normalizeZoomFactor(int zoomFactor) {
-        return clamp(zoomFactor, 2, MAX_BOUNDARIES - 1);
+        return Math.clamp(zoomFactor, 2, MAX_BOUNDARIES - 1);
     }
 
     /**
@@ -820,10 +820,6 @@ public class CardCatalogManager {
             }
         }
         return 0;
-    }
-
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 
     private Object catalogLock(String pi) {

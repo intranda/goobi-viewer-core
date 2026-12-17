@@ -60,7 +60,7 @@ public final class ResultRowLimits {
      */
     static int clamp(Integer requested, int defaultRows, int maxRows) {
         int rows = requested == null || requested < 0 ? defaultRows : requested;
-        return Math.max(0, Math.min(rows, maxRows));
+        return Math.clamp(rows, 0, maxRows);
     }
 
     /**
