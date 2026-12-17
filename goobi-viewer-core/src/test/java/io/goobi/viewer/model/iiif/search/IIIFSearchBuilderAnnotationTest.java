@@ -39,6 +39,8 @@ import org.mockito.ArgumentCaptor;
 
 import io.goobi.viewer.MockedSearchIndex;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.solr.SolrSearchIndex;
@@ -55,11 +57,16 @@ class IIIFSearchBuilderAnnotationTest {
     @BeforeEach
     void setUp() throws Exception {
         index = MockedSearchIndex.install();
+        // The access condition of requests is computed from the licence types; an empty list needs no database
+        DataManager.getInstance().injectDao(mock(IDAO.class));
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
     }
 
     @AfterEach
     void tearDown() {
         index.restore();
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
     }
 
     private ArgumentCaptor<String> stubSearch(SolrDocumentList result) throws Exception {
@@ -67,7 +74,7 @@ class IIIFSearchBuilderAnnotationTest {
         QueryResponse response = mock(QueryResponse.class);
         when(response.getResults()).thenReturn(result);
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
-        when(mock.search(query.capture(), anyInt(), anyInt(), anyList(), isNull(), anyList())).thenReturn(response);
+        when(mock.search(query.capture(), anyInt(), anyInt(), anyList(), isNull(), anyList(), anyList(), isNull())).thenReturn(response);
         return query;
     }
 

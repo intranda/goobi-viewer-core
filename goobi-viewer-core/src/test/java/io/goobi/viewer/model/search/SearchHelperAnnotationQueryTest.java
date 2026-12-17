@@ -21,15 +21,21 @@
  */
 package io.goobi.viewer.model.search;
 
+import static org.mockito.Mockito.mock;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.search.SearchQueryItem.SearchItemOperator;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.SolrConstants;
@@ -40,6 +46,23 @@ import io.goobi.viewer.solr.SolrConstants;
 class SearchHelperAnnotationQueryTest extends AbstractTest {
 
     private static final String FILTER = " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)";
+
+    /**
+     * Provides an empty licence type list, so that the access condition of requests is computed without a database.
+     */
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        DataManager.getInstance().injectDao(mock(IDAO.class));
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
+    }
 
     /**
      * @verifies apply status filter inside join
