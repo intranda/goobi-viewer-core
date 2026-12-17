@@ -19,32 +19,28 @@
  * You should have received a copy of the GNU General Public License along with
  * this program. If not, see <http://www.gnu.org/licenses/>.
  */
-package io.goobi.viewer.model.annotation.serialization;
+package io.goobi.viewer.modules.interfaces;
 
-import java.io.IOException;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
-import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.PersistentAnnotation;
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.model.search.BrowseElement;
+import io.goobi.viewer.model.viewer.PageType;
+import io.goobi.viewer.solr.SolrConstants.DocType;
 
-/**
- * @author Florian Alpers
- */
-public class SolrAndSqlAnnotationDeleter implements AnnotationDeleter {
+class DefaultURLBuilderAnnotationTest extends AbstractTest {
 
-    private final SolrAnnotationDeleter solrDeleter;
-    private final SqlAnnotationDeleter sqlDeleter;
-
-    public SolrAndSqlAnnotationDeleter() throws IndexUnreachableException, DAOException {
-        solrDeleter = new SolrAnnotationDeleter();
-        sqlDeleter = new SqlAnnotationDeleter();
+    /**
+     * @verifies return view object for annotation
+     * @see DefaultURLBuilder#getPageType(BrowseElement)
+     */
+    @Test
+    void getPageType_shouldReturnViewObjectForAnnotation() {
+        BrowseElement ele = Mockito.mock(BrowseElement.class);
+        Mockito.when(ele.getDocType()).thenReturn(DocType.ANNOTATION);
+        Mockito.when(ele.determinePageType()).thenReturn(PageType.viewToc);
+        Assertions.assertEquals(PageType.viewObject, new DefaultURLBuilder().getPageType(ele));
     }
-
-    @Override
-    public void delete(PersistentAnnotation annotation) throws IOException {
-        sqlDeleter.delete(annotation);
-        solrDeleter.delete(annotation);
-    }
-
 }

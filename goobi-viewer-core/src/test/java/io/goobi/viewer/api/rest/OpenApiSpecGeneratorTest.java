@@ -534,7 +534,7 @@ class OpenApiSpecGeneratorTest {
 
     /**
      * An operation demanding credentials has to document what happens without them. 403 counts as well as 401: some endpoints reject anonymous
-     * callers non-committally rather than inviting a retry with credentials, for instance {@code DELETE /annotations/annotation_{id}}, whose
+     * callers non-committally rather than inviting a retry with credentials, for instance {@code DELETE /annotations/annotation/{id}}, whose
      * ServiceNotAllowedException maps to 403.
      *
      * @see OpenApiSpecGenerator#buildOpenApi(String)
@@ -618,8 +618,8 @@ class OpenApiSpecGeneratorTest {
     }
 
     /**
-     * The ten operations whose decisive prerequisite is a user or admin identity: nine carrying a logged-in binding plus {@code DELETE
-     * /annotations/annotation_{id}}, which enforces it programmatically. The endpoints reading the bearer only to identify an optional user —
+     * The 11 operations whose decisive prerequisite is a user or admin identity: nine carrying a logged-in binding plus {@code DELETE
+     * /annotations/annotation/{id}}, which enforces it programmatically. The endpoints reading the bearer only to identify an optional user —
      * bookmarks, annotations reads, {@code GET /users/current}, avatars — are absent on purpose: they answer anonymous callers with less content
      * instead of rejecting them.
      */
@@ -628,13 +628,13 @@ class OpenApiSpecGeneratorTest {
             "GET /collections/{field}/{collection}/archive/download",
             "GET /logs/{logfile}",
             "GET /temp/files/{folder}/{filename}",
+            "DELETE /annotations/annotation/{id}",
             "GET /temp/files/{folder}/{filename}/info.json",
             "GET /temp/files/{folder}/{filename}/info.xml",
             "GET /temp/files/{folder}/{filename}/{region}/{size}/{rotation}/{quality}.{format}",
             "GET /temp/files/{folder}/{filename}/full.pdf",
             "GET /temp/files/{folder}/{filename}/full.gif",
-            "POST /annotations",
-            "DELETE /annotations/annotation_{id}");
+            "POST /annotations");
 
     /**
      * @see OpenApiSpecGenerator#buildOpenApi(String)

@@ -27,9 +27,6 @@
         <class>io.goobi.viewer.model.administration.legal.Disclaimer</class>
         <class>io.goobi.viewer.model.administration.legal.TermsOfUse</class>
         <class>io.goobi.viewer.model.administration.legal.TermsOfUseTranslation</class>
-        <class>io.goobi.viewer.model.annotation.CrowdsourcingAnnotation</class>
-        <class>io.goobi.viewer.model.annotation.PersistentAnnotation</class>
-        <class>io.goobi.viewer.model.annotation.comments.Comment</class>
         <class>io.goobi.viewer.model.annotation.comments.CommentGroup</class>
         <class>io.goobi.viewer.model.bookmark.Bookmark</class>
         <class>io.goobi.viewer.model.bookmark.BookmarkList</class>
@@ -175,9 +172,6 @@
         <class>io.goobi.viewer.model.administration.legal.Disclaimer</class>
         <class>io.goobi.viewer.model.administration.legal.TermsOfUse</class>
         <class>io.goobi.viewer.model.administration.legal.TermsOfUseTranslation</class>
-        <class>io.goobi.viewer.model.annotation.CrowdsourcingAnnotation</class>
-        <class>io.goobi.viewer.model.annotation.PersistentAnnotation</class>
-        <class>io.goobi.viewer.model.annotation.comments.Comment</class>
         <class>io.goobi.viewer.model.annotation.comments.CommentGroup</class>
         <class>io.goobi.viewer.model.bookmark.Bookmark</class>
         <class>io.goobi.viewer.model.bookmark.BookmarkList</class>

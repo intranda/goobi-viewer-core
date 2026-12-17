@@ -82,8 +82,8 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
-import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.CommentGroup;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.calendar.CalendarView;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
@@ -3001,11 +3001,10 @@ public class ActiveDocumentBean implements Serializable {
 
             Collection<GeoMapFeature> features = new ArrayList<>();
             CoordinateReaderProvider coordinateReaderProvider = new CoordinateReaderProvider();
-            List<DisplayUserGeneratedContent> annos = DataManager.getInstance()
-                    .getDao()
+            List<DisplayUserGeneratedContent> annos = SolrAnnotationLister.campaignAnnotations()
+                    .publishedOnly()
                     .getAnnotationsForWork(pi)
                     .stream()
-                    .filter(a -> PublicationStatus.PUBLISHED.equals(a.getPublicationStatus()))
                     .filter(a -> StringUtils.isNotBlank(a.getBody()))
                     .map(DisplayUserGeneratedContent::new)
                     .filter(a -> ContentType.GEOLOCATION.equals(a.getType()))

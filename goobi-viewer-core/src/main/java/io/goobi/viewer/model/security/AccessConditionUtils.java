@@ -254,11 +254,19 @@ public final class AccessConditionUtils {
         switch (extension) {
             case "webm":
             case "mp4":
+            case "m4a":
+            case "m4v":
             case "mp3":
+            case "aac":
+            case "flac":
             case "ogg":
+            case "oga":
+            case "opus":
             case "ogv":
             case "flv":
             case "wav":
+            case "mov":
+            case "mkv":
                 sbQuery.append(" +").append(useFileField).append(':');
                 // Escape whitespaces etc. for wildcard searches
                 sbQuery.append(escapeTerm(baseFileName)).append(".*");
@@ -388,9 +396,9 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Builds the Solr query for the access check of a content file. For image files, the query from
-     * {@link #generateAccessCheckQuery(String, String)} is extended by {@link #generateGroupThumbnailAccessCheckClause(String, String)}, so that
-     * the image of a group (e.g. a podcast) that is located in the media folder of a member record is found by the same single query.
+     * Builds the Solr query for the access check of a content file. For image files, the query from {@link #generateAccessCheckQuery(String, String)}
+     * is extended by {@link #generateGroupThumbnailAccessCheckClause(String, String)}, so that the image of a group (e.g. a podcast) that is located
+     * in the media folder of a member record is found by the same single query.
      *
      * @param identifier Work identifier (PI).
      * @param fileName Content file name.
@@ -503,8 +511,8 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address
      * @param client client application requesting access
      * @param query Solr query used to retrieve the hits (used for moving wall checks)
-     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege
-     *         requires one; denied if hits are empty
+     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege requires
+     *         one; denied if hits are empty
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @throws DAOException
@@ -808,10 +816,23 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Checks whether a PDF (or EPUB) of the given record or structure element may be delivered with regard to the access conditions of the
-     * contained pages. Such a PDF contains every page of the structure element and its descendants, and pages can be more restricted than the
-     * structure element itself (e.g. pages containing a restricted area or chapter). The access conditions of the structure element itself are
-     * not checked here.
+     * Builds the query for the PAGE document with the given page order. ANNOTATION documents carry PI_TOPSTRUCT and ORDER as well, so the doctype
+     * restriction is required.
+     *
+     * @param pi identifier of the record
+     * @param pageOrder order property of the page
+     * @return Solr query for the page document
+     * @should restrict to page documents
+     */
+    static String getPageQuery(String pi, int pageOrder) {
+        return "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageOrder + " +" + SolrConstants.DOCTYPE + ":"
+                + DocType.PAGE.name();
+    }
+
+    /**
+     * Checks whether a PDF (or EPUB) of the given record or structure element may be delivered with regard to the access conditions of the contained
+     * pages. Such a PDF contains every page of the structure element and its descendants, and pages can be more restricted than the structure element
+     * itself (e.g. pages containing a restricted area or chapter). The access conditions of the structure element itself are not checked here.
      *
      * @param pi persistent identifier of the record
      * @param logId LOGID of the structure element; blank or "-" for the entire record
@@ -869,9 +890,9 @@ public final class AccessConditionUtils {
 
     /**
      * Determines the LOGIDs of all structure elements of the given record that contain at least one page for which the given privilege is not
-     * granted. A page is mapped to its owning (lowest) structure element via IDDOC_OWNER and from there to all ancestors via IDDOC_PARENT.
-     * Structure elements that are only mapped to an area (mets:area) of a page contain that page's image as well; they are found via the SHAPE
-     * metadata documents, which carry the owning structure element and the page ORDER. The result is cached in the user session.
+     * granted. A page is mapped to its owning (lowest) structure element via IDDOC_OWNER and from there to all ancestors via IDDOC_PARENT. Structure
+     * elements that are only mapped to an area (mets:area) of a page contain that page's image as well; they are found via the SHAPE metadata
+     * documents, which carry the owning structure element and the page ORDER. The result is cached in the user session.
      *
      * @param pi persistent identifier of the record
      * @param privilegeName access privilege name to verify for each page
@@ -883,9 +904,8 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Determines the LOGIDs of all structure elements of the given record, and the LOGIDs of those that contain at least one page for which the
-     * given privilege is not granted (see {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}). The result is cached in the user
-     * session.
+     * Determines the LOGIDs of all structure elements of the given record, and the LOGIDs of those that contain at least one page for which the given
+     * privilege is not granted (see {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}). The result is cached in the user session.
      *
      * @param pi persistent identifier of the record
      * @param privilegeName access privilege name to verify for each page
@@ -1058,7 +1078,7 @@ public final class AccessConditionUtils {
             throw new IllegalArgumentException("page may not be null");
         }
 
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + page.getPi() + " +" + SolrConstants.ORDER + ":" + page.getOrder();
+        String query = getPageQuery(page.getPi(), page.getOrder());
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);
             return checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(), page.getAccessConditions(),
@@ -1090,10 +1110,7 @@ public final class AccessConditionUtils {
             throw new IllegalArgumentException("page order may not be null");
         }
 
-        // Restrict to PAGE docs: other docs of the record (e.g. SHAPE metadata or UGC docs) may carry the same ORDER value
-        // but different access conditions
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageOrder + " +" + SolrConstants.DOCTYPE
-                + ":" + DocType.PAGE;
+        String query = getPageQuery(pi, pageOrder);
 
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);
@@ -1194,8 +1211,8 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Builds the query for {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}. Both values are
-     * escaped, so that neither can change the structure of the query.
+     * Builds the query for {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}. Both values are escaped,
+     * so that neither can change the structure of the query.
      *
      * @param identifier record identifier
      * @param logId LOGID of the structure element (optional)
@@ -2527,7 +2544,8 @@ public final class AccessConditionUtils {
     /**
      * Stores the given pi as the current record of the session and removes the cached permissions of the previous record if the record changed.
      *
-     * <p>Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
+     * <p>
+     * Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
      * PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
      *
      * @param session HTTP session; may be null

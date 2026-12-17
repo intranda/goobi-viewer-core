@@ -22,34 +22,38 @@
 package io.goobi.viewer.model.annotation.comments;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.dao.IDAO;
-import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.notification.ChangeNotificator;
+import io.goobi.viewer.model.annotation.serialization.AnnotationConflictException;
 import io.goobi.viewer.model.annotation.serialization.AnnotationDeleter;
 import io.goobi.viewer.model.annotation.serialization.AnnotationLister;
 import io.goobi.viewer.model.annotation.serialization.AnnotationSaver;
-import io.goobi.viewer.model.annotation.serialization.SqlAnnotationDeleter;
-import io.goobi.viewer.model.annotation.serialization.SqlAnnotationSaver;
-import io.goobi.viewer.model.annotation.serialization.SqlCommentLister;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
-import io.goobi.viewer.controller.DateTools;
 
 /**
  *
@@ -67,40 +71,52 @@ class CommentManagerIT extends AbstractDatabaseAndSolrEnabledTest {
 
     private CommentManager manager;
     private User user;
-    private IDAO dao;
+    private AnnotationSaver saver;
+    private AnnotationDeleter deleter;
+    private AnnotationLister<Comment> lister;
     private ChangeNotificator notificator;
 
+    @SuppressWarnings("unchecked")
     @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
-        dao = DataManager.getInstance().getDao();
-        AnnotationSaver saver = new SqlAnnotationSaver(dao);
-        AnnotationDeleter deleter = new SqlAnnotationDeleter(dao);
-        AnnotationLister<Comment> lister = new SqlCommentLister(dao);
-        notificator = Mockito.mock(ChangeNotificator.class);
+        saver = mock(AnnotationSaver.class);
+        deleter = mock(AnnotationDeleter.class);
+        lister = mock(AnnotationLister.class);
+        notificator = mock(ChangeNotificator.class);
+        when(saver.save(any())).thenReturn(true);
+        when(deleter.delete(any())).thenReturn(true);
         this.manager = new CommentManager(saver, deleter, lister, notificator);
-        this.user = dao.getUser(1l);
+        this.user = new User();
+        this.user.setId(1L);
+    }
+
+    private Comment createLoadedComment() {
+        Comment comment = new Comment(PI, page, user, COMMENT_TEXT, OPEN_ACCESS, PUBLISHED);
+        comment.setAnnotationId("9b2f6a1e-3c4d-4e5f-8a9b-0c1d2e3f4a5b");
+        comment.setLoadedVersion(LocalDateTime.of(2026, 1, 2, 3, 4, 5));
+        return comment;
     }
 
     /**
-     * @verifies create
+     * @verifies save and notify
      */
     @Test
-    void createComment_shouldCreate() throws DAOException {
-        Comment comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
-        assertNull(comment);
+    void createComment_shouldSaveAndNotify() throws Exception {
+        assertTrue(this.manager.createComment("x", this.user, PI, page, OPEN_ACCESS, PUBLISHED));
 
-        this.manager.createComment(COMMENT_TEXT, this.user, PI, page, OPEN_ACCESS, PUBLISHED);
-        comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
+        verify(saver).save(ArgumentMatchers.<PersistentAnnotation> argThat(c -> ((Comment) c).getText().equals("x")));
+        verify(notificator, times(1)).notifyCreation(any(), any(), any());
+    }
 
-        assertNotNull(comment);
-        assertEquals(COMMENT_TEXT, comment.getContentString());
-        assertEquals(OPEN_ACCESS, comment.getAccessCondition());
-        assertEquals(user, comment.getCreator());
-        assertEquals(PUBLISHED, comment.getPublicationStatus());
-        assertEquals(DateTools.now().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                comment.getDateCreated().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), 1000l);
-        Mockito.verify(notificator, Mockito.times(1)).notifyCreation(Mockito.any(), Mockito.any(), Mockito.any());
+    /**
+     * @verifies return false if index pending
+     */
+    @Test
+    void createComment_shouldReturnFalseIfIndexPending() throws Exception {
+        when(saver.save(any())).thenReturn(false);
+        assertFalse(this.manager.createComment("x", this.user, PI, page, OPEN_ACCESS, PUBLISHED));
+        verify(notificator, times(1)).notifyCreation(any(), any(), any());
     }
 
     /**
@@ -108,31 +124,59 @@ class CommentManagerIT extends AbstractDatabaseAndSolrEnabledTest {
      * @see CommentManager#editComment
      */
     @Test
-    void editComment_shouldModify() throws DAOException {
-        Comment comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
-        assertNull(comment);
+    void editComment_shouldModify() throws Exception {
+        Comment comment = createLoadedComment();
 
-        this.manager.createComment(COMMENT_TEXT, this.user, PI, page, OPEN_ACCESS, PUBLISHED);
-        comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
-        assertNotNull(comment);
+        assertTrue(this.manager.editComment(comment, COMMENT_TEXT_EDIT, user, PUBLISHED));
+
+        ArgumentCaptor<PersistentAnnotation> captor = ArgumentCaptor.forClass(PersistentAnnotation.class);
+        verify(saver).save(captor.capture());
+        Comment saved = (Comment) captor.getValue();
+        assertNotSame(comment, saved);
+        assertEquals(COMMENT_TEXT_EDIT, saved.getContentString());
+        assertEquals(COMMENT_TEXT, comment.getContentString());
+        assertEquals(comment.getAnnotationId(), saved.getAnnotationId());
+        assertEquals(OPEN_ACCESS, saved.getAccessCondition());
+        assertEquals(user.getId(), saved.getCreatorId());
+        verify(notificator, times(1)).notifyEdit(any(), any(), any(), any());
+    }
+
+    /**
+     * @verifies keep loaded version
+     */
+    @Test
+    void editComment_shouldKeepLoadedVersion() throws Exception {
+        Comment comment = createLoadedComment();
 
         this.manager.editComment(comment, COMMENT_TEXT_EDIT, user, PUBLISHED);
-        comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
 
-        assertNotNull(comment);
-        assertEquals(COMMENT_TEXT_EDIT, comment.getContentString());
-        assertEquals(OPEN_ACCESS, comment.getAccessCondition());
-        assertEquals(user, comment.getCreator());
-        assertEquals(PUBLISHED, comment.getPublicationStatus());
-        assertEquals(DateTools.now().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                comment.getDateCreated().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), 1000l);
-        assertEquals(DateTools.now().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                comment.getDateModified().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), 1000l);
-        assertTrue(comment.getDateCreated().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() < comment.getDateModified()
-                .atZone(ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli());
-        Mockito.verify(notificator, Mockito.times(1)).notifyEdit(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
+        ArgumentCaptor<PersistentAnnotation> captor = ArgumentCaptor.forClass(PersistentAnnotation.class);
+        verify(saver).save(captor.capture());
+        assertEquals(comment.getLoadedVersion(), captor.getValue().getLoadedVersion());
+    }
+
+    /**
+     * @verifies propagate conflict
+     */
+    @Test
+    void editComment_shouldPropagateConflict() throws Exception {
+        when(saver.save(any())).thenThrow(new AnnotationConflictException("conflict"));
+        Comment comment = createLoadedComment();
+
+        assertThrows(AnnotationConflictException.class, () -> this.manager.editComment(comment, COMMENT_TEXT_EDIT, user, PUBLISHED));
+        verify(notificator, never()).notifyEdit(any(), any(), any(), any());
+    }
+
+    /**
+     * @verifies notify error if saving fails
+     */
+    @Test
+    void editComment_shouldNotifyErrorIfSavingFails() throws Exception {
+        when(saver.save(any())).thenThrow(new IOException("disk full"));
+
+        assertTrue(this.manager.editComment(createLoadedComment(), COMMENT_TEXT_EDIT, user, PUBLISHED));
+        verify(notificator, never()).notifyEdit(any(), any(), any(), any());
+        verify(notificator, times(1)).notifyError(any(), any());
     }
 
     /**
@@ -140,20 +184,32 @@ class CommentManagerIT extends AbstractDatabaseAndSolrEnabledTest {
      * @see CommentManager#deleteComment
      */
     @Test
-    void deleteComment_shouldDelete() throws DAOException {
-        Comment comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
-        assertNull(comment);
+    void deleteComment_shouldDelete() throws Exception {
+        Comment comment = createLoadedComment();
 
-        this.manager.createComment(COMMENT_TEXT, this.user, PI, page, OPEN_ACCESS, PUBLISHED);
-        comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
-        assertNotNull(comment);
+        assertTrue(this.manager.deleteComment(comment));
 
-        this.manager.deleteComment(comment);
-        comment = dao.getCommentsForPage(PI, page).stream().findFirst().orElse(null);
-        assertNull(comment);
+        verify(deleter).delete(comment);
+        verify(notificator, times(1)).notifyDeletion(any(), any());
+    }
 
-        Mockito.verify(notificator, Mockito.times(1)).notifyDeletion(Mockito.any(), Mockito.any());
+    /**
+     * @verifies return false if index pending
+     */
+    @Test
+    void deleteComment_shouldReturnFalseIfIndexPending() throws Exception {
+        when(deleter.delete(any())).thenReturn(false);
+        assertFalse(this.manager.deleteComment(createLoadedComment()));
+    }
 
+    /**
+     * @verifies get annotation from lister
+     */
+    @Test
+    void getAnnotation_shouldGetAnnotationFromLister() {
+        Comment comment = createLoadedComment();
+        when(lister.getAnnotation(comment.getAnnotationId())).thenReturn(java.util.Optional.of(comment));
+        assertEquals(comment, this.manager.getAnnotation(comment.getAnnotationId()).orElse(null));
     }
 
     /**

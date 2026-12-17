@@ -2681,6 +2681,15 @@ class ConfigurationTest extends AbstractTest {
     }
 
     /**
+     * @see Configuration#isSearchAdvancedPreciseChildHits()
+     * @verifies return correct value
+     */
+    @Test
+    void isSearchAdvancedPreciseChildHits_shouldReturnCorrectValue() {
+        assertTrue(DataManager.getInstance().getConfiguration().isSearchAdvancedPreciseChildHits());
+    }
+
+    /**
      * @see Configuration#getAdvancedSearchTemplateNames()
      * @verifies return correct value
      */
