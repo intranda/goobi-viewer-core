@@ -78,7 +78,7 @@ public class CollectionView implements Serializable {
 
     private final String field;
     private final String splittingChar;
-    private BrowseDataProvider dataProvider;
+    private final BrowseDataProvider dataProvider;
 
     private String baseElementName = null;
     private boolean showAllHierarchyLevels = false;

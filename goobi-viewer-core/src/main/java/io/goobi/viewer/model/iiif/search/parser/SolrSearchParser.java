@@ -51,7 +51,7 @@ public class SolrSearchParser extends AbstractSearchParser {
 
     private static final List<String> PAGEFIELDLIST = Arrays.asList(SolrConstants.ORDER, SolrConstants.WIDTH, SolrConstants.HEIGHT);
 
-    private Map<Integer, Dimension> pageSizes = new HashMap<>();
+    private final Map<Integer, Dimension> pageSizes = new HashMap<>();
 
     /**
      * getPageSize.

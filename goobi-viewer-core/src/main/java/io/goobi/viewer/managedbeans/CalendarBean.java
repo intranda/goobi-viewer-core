@@ -103,7 +103,7 @@ public class CalendarBean implements Serializable {
     private CalendarRow monthRow = new CalendarRow();
     private CalendarRow dayRow = new CalendarRow();
 
-    private String docstructFilterQuery = "";
+    private final String docstructFilterQuery = "";
     private String selectYear;
 
     private List<CalendarItemMonth> monthList;

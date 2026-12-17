@@ -56,8 +56,8 @@ public class RisResourceBuilder {
 
     private static final Logger logger = LogManager.getLogger(RisResourceBuilder.class);
 
-    private HttpServletRequest request;
-    private HttpServletResponse response;
+    private final HttpServletRequest request;
+    private final HttpServletResponse response;
 
     /**
      * 
