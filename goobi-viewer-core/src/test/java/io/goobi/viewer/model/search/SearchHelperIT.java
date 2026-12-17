@@ -2326,7 +2326,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldRemoveJoinPrefixesNestedIntoEachOtherWithoutAggregation() {
         String nested = "{!join from=PI_TOPSTRUCT to=PI{!join from=PI_TOPSTRUCT to=PI}}DEFAULT:*";
-        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+        Assertions.assertEquals("+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(IndexAccess.anonymous(), nested, false, SearchAggregationType.NO_AGGREGATION));
     }
 
@@ -2338,8 +2338,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldAddDateItemJoinsWithAccessCondition() {
         IndexAccess index = IndexAccess.anonymous();
         String join = index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, DATE_RANGE);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(" + DATE_RANGE + " " + join + ")) (+*:* -*:*))" + index.joinCondition()
-                + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(+(" + DATE_RANGE + " " + join + "))" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
+                + ") (+*:* -*:*))" + index.joinCondition() + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         // Legacy form is rewritten first, so the result is the same
         Assertions.assertEquals(SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT),
