@@ -97,7 +97,7 @@ public class RisResourceBuilder {
             throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
         }
 
-        java.nio.file.Path tempFile = Paths.get(DataManager.getInstance().getConfiguration().getTempFolder(), fileName);
+        Path tempFile = Paths.get(DataManager.getInstance().getConfiguration().getTempFolder(), fileName);
         try {
             Files.write(tempFile, ris.getBytes());
         } catch (IOException e) {

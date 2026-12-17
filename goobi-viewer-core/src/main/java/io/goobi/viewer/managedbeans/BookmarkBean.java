@@ -23,7 +23,6 @@ package io.goobi.viewer.managedbeans;
 
 import java.io.Serializable;
 import java.io.UnsupportedEncodingException;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

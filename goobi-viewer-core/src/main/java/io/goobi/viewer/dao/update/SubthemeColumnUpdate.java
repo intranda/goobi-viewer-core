@@ -22,7 +22,6 @@
 package io.goobi.viewer.dao.update;
 
 import java.sql.SQLException;
-import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;

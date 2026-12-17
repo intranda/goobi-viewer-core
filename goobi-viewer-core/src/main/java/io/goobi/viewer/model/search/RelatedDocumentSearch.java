@@ -21,7 +21,6 @@
  */
 package io.goobi.viewer.model.search;
 
-import java.beans.Transient;
 import java.io.Serializable;
 import java.util.List;
 import java.util.stream.Collectors;

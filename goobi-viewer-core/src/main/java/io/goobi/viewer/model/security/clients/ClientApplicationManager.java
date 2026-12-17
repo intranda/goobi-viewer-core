@@ -15,7 +15,6 @@
  */
 package io.goobi.viewer.model.security.clients;
 
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import java.util.regex.Pattern;

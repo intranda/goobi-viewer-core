@@ -41,7 +41,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import de.intranda.api.annotation.ITypedResource;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.HtmlSanitizer;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
