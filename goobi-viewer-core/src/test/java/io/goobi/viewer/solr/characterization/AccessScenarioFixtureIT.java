@@ -119,14 +119,15 @@ class AccessScenarioFixtureIT extends AbstractCharacterizationRestTest {
 
     /**
      * @see SearchHelper#getAllSuffixes(HttpServletRequest, boolean, boolean)
-     * @verifies return empty suffix for localhost with full access and for superuser
+     * @verifies return no access filter for localhost with full access and for superuser
      */
     @Test
-    void request_shouldProduceEmptySuffixForLocalhostAndSuperuser() throws Exception {
+    void request_shouldProduceNoAccessFilterForLocalhostAndSuperuser() throws Exception {
+        // No access condition clause; only the filter for unpublished annotations, which applies to everybody
         as(AccessScenario.LOCALHOST);
-        assertEquals("", suffix(AccessScenario.LOCALHOST));
+        assertEquals(SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX, suffix(AccessScenario.LOCALHOST));
         as(AccessScenario.SUPERUSER);
-        assertEquals("", suffix(AccessScenario.SUPERUSER));
+        assertEquals(SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX, suffix(AccessScenario.SUPERUSER));
     }
 
     /**

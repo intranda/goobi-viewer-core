@@ -624,7 +624,9 @@ public class SearchQueryItem implements Serializable {
             if (SearchHelper.SEARCH_FILTER_ALL.getField().equals(this.field)) {
                 // Search everywhere
                 if (aggregateHits) {
-                    // When doing an aggregated search, make sure to include both SUPER and regular fields (because sub-elements don't have the SUPER)
+                    // When doing an aggregated search, make sure to include both SUPER and regular fields (pages and most sub-elements
+                    // don't have the SUPER fields; sub-elements only get SUPERFULLTEXT if init.aggregateFulltextToDocstructs is enabled
+                    // in the indexer)
                     fields.add(SolrConstants.SUPERDEFAULT);
                     fields.add(SolrConstants.SUPERFULLTEXT);
                     fields.add(SolrConstants.SUPERUGCTERMS);
@@ -634,6 +636,7 @@ public class SearchQueryItem implements Serializable {
                 fields.add(SolrConstants.FULLTEXT);
                 fields.add(SolrConstants.NORMDATATERMS);
                 fields.add(SolrConstants.UGCTERMS);
+                fields.add(SolrConstants.ANNOTATION_TEXT);
                 fields.add(SolrConstants.SEARCHTERMS_ARCHIVE);
                 fields.add(SolrConstants.CMS_TEXT_ALL);
             } else if (SolrConstants.SUPERDEFAULT.equals(field) || SolrConstants.DEFAULT.equals(field)) {
@@ -836,6 +839,7 @@ public class SearchQueryItem implements Serializable {
                                 case SolrConstants.NORMDATATERMS:
                                 case SolrConstants.SUPERUGCTERMS:
                                 case SolrConstants.UGCTERMS:
+                                case SolrConstants.ANNOTATION_TEXT:
                                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                                 case SolrConstants.CMS_TEXT_ALL:
                                     val = val.toLowerCase();

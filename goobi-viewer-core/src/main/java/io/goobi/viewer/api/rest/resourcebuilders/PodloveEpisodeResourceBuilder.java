@@ -294,6 +294,7 @@ public class PodloveEpisodeResourceBuilder {
      * @param pi persistent identifier of the record
      * @param page page holding the audio file
      * @return audio sources with url, mimeType, size and title
+     * @should include mp4 audio source
      */
     static JSONArray buildAudio(AbstractApiUrlManager urls, String pi, PhysicalElement page) {
         MediaHandler mediaHandler = new MediaHandler(urls);

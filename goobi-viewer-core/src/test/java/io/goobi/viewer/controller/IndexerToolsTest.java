@@ -121,6 +121,24 @@ class IndexerToolsTest extends AbstractTest {
     }
 
     /**
+     * @verifies return alternative naming scheme if annotations folder exists
+     */
+    @Test
+    void findNamingScheme_shouldReturnAlternativeNamingSchemeIfAnnotationsFolderExists() throws Exception {
+        Path hotfolder = Paths.get(DataManager.getInstance().getConfiguration().getHotfolder());
+        try {
+            if (!Files.exists(hotfolder)) {
+                Files.createDirectory(hotfolder);
+            }
+            Path webAnnotationsDir = Files.createDirectory(hotfolder.resolve("foo" + IndexerTools.SUFFIX_ANNOTATIONS));
+            Assertions.assertEquals("foo", IndexerTools.findNamingScheme("foo", "xml"));
+            Assertions.assertTrue(IndexerTools.findNamingScheme("foo", "xml", webAnnotationsDir.toFile()).startsWith("foo#"));
+        } finally {
+            FileUtils.deleteDirectory(hotfolder.toFile());
+        }
+    }
+
+    /**
      * @verifies complete without exception
      * @see IndexerTools#shutdown()
      */

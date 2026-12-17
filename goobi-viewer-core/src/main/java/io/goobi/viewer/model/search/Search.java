@@ -619,9 +619,12 @@ public class Search implements Serializable {
 
         // Expand query (child hits)
         String useExpandQuery = "";
-        if (StringUtils.isNotEmpty(expandQuery)) {
+        // Precise expand queries get the current user's filter suffix inside their nested join (or are dropped if the index lacks IDDOC_OWNERS)
+        String preparedExpandQuery = SearchHelper.prepareExpandQuery(expandQuery);
+        if (StringUtils.isNotEmpty(preparedExpandQuery)) {
             // Search for child hits only if initial search query is not empty (empty query means collection listing)
-            useExpandQuery = SearchHelper.buildFinalQuery(expandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
+            useExpandQuery =
+                    SearchHelper.buildFinalQuery(preparedExpandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
         } else if (!allFilterQueries.isEmpty() && DataManager.getInstance().getConfiguration().isUseFacetsAsExpandQuery()) {
             // If explicitly configured to use facets for expand query to produce child hits
             useExpandQuery = SearchHelper.buildFinalQuery(SearchHelper.buildExpandQueryFromFacets(allFilterQueries,

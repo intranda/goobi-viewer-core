@@ -42,7 +42,6 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
@@ -677,19 +676,6 @@ public final class IndexAccess {
     public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values)
             throws PresentationException, IndexUnreachableException {
         return index().getLabelValuesForFacetField(field, labelField, values, accessFilterQueries);
-    }
-
-    /**
-     * Returns the user generated contents of the given record.
-     *
-     * @param pi persistent identifier of the record
-     * @return contents sorted by page
-     * @throws PresentationException if any.
-     * @throws IndexUnreachableException if any.
-     */
-    public List<DisplayUserGeneratedContent> getDisplayUserGeneratedContentsForRecord(String pi)
-            throws PresentationException, IndexUnreachableException {
-        return index().getDisplayUserGeneratedContentsForRecord(pi, accessFilterQueries);
     }
 
     /**

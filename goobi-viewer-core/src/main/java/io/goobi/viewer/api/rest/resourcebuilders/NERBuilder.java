@@ -91,9 +91,9 @@ public class NERBuilder {
             query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.ORDER).append(":[").append(start).append(" TO *]");
         } else if (end != null) {
             query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.ORDER).append(":[* TO ").append(end).append("]");
-        } else {
-            query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.DOCTYPE).append(":PAGE");
         }
+        // Always restrict to PAGE documents: ANNOTATION documents carry PI_TOPSTRUCT and ORDER as well
+        query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.DOCTYPE).append(":PAGE");
 
         return getNERTagsByQuery(request, query.toString(), type, rangeSize);
     }

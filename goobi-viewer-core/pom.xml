@@ -98,7 +98,7 @@
 		<alto.version>1.9.0</alto.version>
 		<tei-conversion.version>1.4.0</tei-conversion.version>
 		<intranda-content-view.version>0.7.2</intranda-content-view.version>
-		<iiif-api-model.version>3.3.1</iiif-api-model.version>
+		<iiif-api-model.version>3.4.0</iiif-api-model.version>
 		<normdataimporter.version>2.1.7</normdataimporter.version>
 
 		<!-- other libraries -->
@@ -141,11 +141,11 @@
 		<netty.version>4.2.21.Final</netty.version>
 		<omnifaces.version>4.7.13</omnifaces.version>
 		<openpdf.version>2.2.4</openpdf.version>
-		<poi.version>6.0.0</poi.version>
+		<poi.version>6.0.1</poi.version>
 		<prettyfaces.version>10.0.2.Final</prettyfaces.version>
 		<quartz.version>2.5.2</quartz.version>
 		<reflections.version>0.10.2</reflections.version>
-		<rome.version>2.1.0</rome.version>
+		<rome.version>2.1.2</rome.version>
 		<spring.version>7.1.0</spring.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<swagger.version>2.2.56</swagger.version>
@@ -997,7 +997,7 @@
 								<ignoredUnusedDeclaredDependency>jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api</ignoredUnusedDeclaredDependency>
 
 								<!-- jakarta.transaction is needed for EclipseLink 4.0.6 and later -->
-								<ignoredUnusedDeclaredDependency>jakarta.transaction:jakarta.transaction-api</ignoredUnusedDeclaredDependency>>
+								<ignoredUnusedDeclaredDependency>jakarta.transaction:jakarta.transaction-api</ignoredUnusedDeclaredDependency>
 
 								<!-- Jaxen ist used during runtime from jdom2.XPathExpression -->
 								<ignoredUnusedDeclaredDependency>jaxen:jaxen</ignoredUnusedDeclaredDependency>

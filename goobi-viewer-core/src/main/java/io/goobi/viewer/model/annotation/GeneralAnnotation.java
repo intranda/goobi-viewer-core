@@ -38,8 +38,8 @@ public class GeneralAnnotation extends PersistentAnnotation {
         super(source);
     }
 
-    public GeneralAnnotation(AbstractAnnotation source, Long id, String targetPI, Integer targetPage) {
-        super(source, id, targetPI, targetPage);
+    public GeneralAnnotation(AbstractAnnotation source, String targetPI, Integer targetPage) {
+        super(source, targetPI, targetPage);
     }
 
 }

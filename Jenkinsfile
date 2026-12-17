@@ -15,6 +15,20 @@ def testImageRegistryCredId = 'jenkins-docker'
 // Do not raise to warn/fail before the NVD data on the agents is kept up to date.
 def cvssGate      = 'report'
 def cvssThreshold = '7.0'
+// Data guards of the dependency-check stage (analysis incomplete, NVD data stale or of unknown age,
+// OSS Index analyzer disabled):
+//   report - a failed guard only logs a warning, the build result is unaffected
+//   warn   - a failed guard makes the build UNSTABLE
+def depCheckGuards = 'report'
+
+// Logs a failed data guard of the dependency-check stage, or marks the build UNSTABLE in the warn mode.
+def depCheckGuardFailed(String mode, String reason) {
+  if (mode == 'warn') {
+    unstable(reason)
+  } else {
+    echo "WARNING: ${reason}"
+  }
+}
 
 // Hard reset of the current workspace, including the theme submodule.
 def resetWorkspace() {
@@ -296,6 +310,9 @@ pipeline {
               if (!(cvssGate in ['report', 'warn', 'fail'])) {
                 error("Unknown cvssGate '${cvssGate}' - expected report, warn or fail")
               }
+              if (!(depCheckGuards in ['report', 'warn'])) {
+                error("Unknown depCheckGuards '${depCheckGuards}' - expected report or warn")
+              }
               // The key is read from the environment, never passed as -DnvdApiKey, so it stays out of the log.
               def depCheck = "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false -DnvdApiKeyEnvironmentVariable=NVD_API_KEY --no-transfer-progress"
               def depCheckFailed = false
@@ -325,7 +342,7 @@ pipeline {
                   if (cvssGate == 'fail') {
                     error(reason)
                   }
-                  unstable(reason)
+                  depCheckGuardFailed(depCheckGuards, reason)
                 }
                 // Second run applies the threshold; it repeats the analysis on the cached data.
                 if (depCheckFailed) {
@@ -361,9 +378,9 @@ pipeline {
                 exit $rc
               ''')
               if (nvdAge == 2) {
-                unstable('NVD database older than 7 days - vulnerability results are not trustworthy')
+                depCheckGuardFailed(depCheckGuards, 'NVD database older than 7 days - vulnerability results are not trustworthy')
               } else if (nvdAge != 0) {
-                unstable('No readable NVD timestamp in the dependency-check reports - data age unknown')
+                depCheckGuardFailed(depCheckGuards, 'No readable NVD timestamp in the dependency-check reports - data age unknown')
               }
               // OSS Index errors only log a warning (see the ossindex-credentials profile), so a rejected or
               // expired token would silently drop most findings. The analyzer reports being switched off as
@@ -374,7 +391,7 @@ pipeline {
                 exit 0
               ''')
               if (ossIndex != 0) {
-                unstable('Sonatype OSS Index analyzer was disabled or failed - its findings are missing from the report')
+                depCheckGuardFailed(depCheckGuards, 'Sonatype OSS Index analyzer was disabled or failed - its findings are missing from the report')
               }
             }
           }

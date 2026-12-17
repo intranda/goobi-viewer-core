@@ -261,7 +261,6 @@ class IndexAccessTest extends AbstractTest {
         calls.put("generateFilteredTagCloud", a -> a.generateFilteredTagCloud("MD_TITLE", ""));
         calls.put("getPage", a -> a.getPage("PPN1", 1));
         calls.put("getLabelValuesForFacetField", a -> a.getLabelValuesForFacetField("MD_X", "MD_Y", Set.of("a")));
-        calls.put("getDisplayUserGeneratedContentsForRecord", a -> a.getDisplayUserGeneratedContentsForRecord("PPN1"));
 
         IndexAccess access = IndexAccess.filtered(null);
         for (Map.Entry<String, QueryCall> call : calls.entrySet()) {

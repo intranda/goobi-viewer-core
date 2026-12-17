@@ -92,13 +92,13 @@
                                         class="data-table__cell -main"
                                         role="cell">
                                         <div
-                                            id="annotation_body_#{annotation.id}"
+                                            id="annotation_body_#{annotation.annotationId}"
                                             class="annotation__body__content_wrapper">
                                             #{htmlSanitizer.cleanAnnotationBody(annotation.body)}
                                         </div>
                                         <annotationBody
-                                            annotationid="#{annotation.id}"
-                                            contentid="annotation_body_#{annotation.id}" />
+                                            annotationid="#{annotation.annotationId}"
+                                            contentid="annotation_body_#{annotation.annotationId}" />
                                         <a
                                             href="#{navigationHelper.objectUrl}#{annotation.targetLink}"
                                             class="data-table__meta">
@@ -114,12 +114,6 @@
                                         class="data-table__cell"
                                         role="cell">
                                         <h:outputText value="#{annotation.creator.displayName}" />
-                                        <h:panelGroup
-                                            layout="block"
-                                            styleClass="data-table__meta"
-                                            rendered="#{annotation.reviewer != null}">
-                                            #{msg.label__crowdsourcing_review}: #{annotation.reviewer.displayName}
-                                        </h:panelGroup>
                                     </div>
 
                                     <!-- DATE -->

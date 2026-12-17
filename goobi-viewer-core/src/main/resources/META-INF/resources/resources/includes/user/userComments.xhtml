@@ -104,7 +104,7 @@
                                         type="button"
                                         data-backdrop="false"
                                         data-toggle="modal"
-                                        data-target="#modalUserCommentEdit-#{comment.id}-modal">
+                                        data-target="#modalUserCommentEdit-#{comment.annotationId}-modal">
                                         #{msg.edit}
                                     </button>
 
@@ -113,7 +113,7 @@
                                         <button
                                             class="user-comments__delete-comment-button"
                                             type="button"
-                                            data-delete="comment-#{comment.id}">
+                                            data-delete="comment-#{comment.annotationId}">
                                             #{msg.delete}
                                         </button>
                                     </ui:fragment>
@@ -124,8 +124,8 @@
 
                     <!-- EDIT COMMENT MODAL -->
                     <div
-                        id="modalUserCommentEdit-#{comment.id}"
-                        modalid="modalUserCommentEdit-#{comment.id}-modal"
+                        id="modalUserCommentEdit-#{comment.annotationId}"
+                        modalid="modalUserCommentEdit-#{comment.annotationId}-modal"
                         styleclass="user-comments-modal"
                         title="#{msg.userCommentEdit}"
                         closelabel="#{msg.overlay__close}">
@@ -133,20 +133,20 @@
                             <div class="row">
                                 <div class="col-12 user-comments__comment-content-options-text-edit">
                                     <textarea
-                                        id="modalUserCommentEdit-#{comment.id}-text"
+                                        id="modalUserCommentEdit-#{comment.annotationId}-text"
                                         aria-label="#{msg.userCommentEdit}">#{comment.text}</textarea>
                                 </div>
                             </div>
                         </yield>
                         <yield to="footer">
                             <button
-                                id="modalUserCommentEdit-#{comment.id}-cancel"
+                                id="modalUserCommentEdit-#{comment.annotationId}-cancel"
                                 class="btn"
                                 data-dismiss="modal">
                                 #{msg.cancel}
                             </button>
                             <button
-                                id="modalUserCommentEdit-#{comment.id}-ok"
+                                id="modalUserCommentEdit-#{comment.annotationId}-ok"
                                 class="btn btn--success accept ml-3"
                                 data-dismiss="modal">
                                 #{msg.save}
@@ -156,15 +156,15 @@
 
                     <!-- EDIT COMMENT MODAL SCRIPT -->
                     <script>
-                        riot.mount('#modalUserCommentEdit-#{comment.id}', 'modal', {});
-                        $('#modalUserCommentEdit-#{comment.id}-ok').on('click', () => {
-                            let val = $('#modalUserCommentEdit-#{comment.id}-text').val();
-                            editComment({ id: '#{comment.id}', text: val });
+                        riot.mount('#modalUserCommentEdit-#{comment.annotationId}', 'modal', {});
+                        $('#modalUserCommentEdit-#{comment.annotationId}-ok').on('click', () => {
+                            let val = $('#modalUserCommentEdit-#{comment.annotationId}-text').val();
+                            editComment({ id: '#{comment.annotationId}', text: val });
                         });
-                        $('[data-delete="comment-#{comment.id}"]').on('click', function () {
+                        $('[data-delete="comment-#{comment.annotationId}"]').on('click', function () {
                             viewerJS.notifications
                                 .confirm('', '', '', '#{msg.userCommentDeleteText}')
-                                .then((result) => deleteComment({ id: '#{comment.id}' }))
+                                .then((result) => deleteComment({ id: '#{comment.annotationId}' }))
                                 .catch(() => {});
                         });
                     </script>

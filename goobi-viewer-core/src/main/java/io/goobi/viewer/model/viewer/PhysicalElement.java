@@ -51,7 +51,6 @@ import org.jdom2.JDOMException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import de.intranda.api.annotation.oa.Motivation;
 import de.intranda.metadata.multilanguage.IMetadataValue;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import de.unigoettingen.sub.commons.contentlib.imagelib.ImageFileFormat;
@@ -80,8 +79,8 @@ import io.goobi.viewer.managedbeans.ActiveDocumentBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
-import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
 import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.FileAndSolrAnnotationDeleter;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessDeniedInfoConfig;
@@ -1335,6 +1334,8 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      * 
      * @param type audio or video
      * @return List of supported formats for the given type
+     * @should return mp4 for audio with mp4 file
+     * @should list mp4 after mpeg and ogg for audio
      */
     public List<String> getMediaFormats(String type) {
         logger.trace("getMediaFormats: {}", type);
@@ -1351,6 +1352,9 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
                 if (fileNames.get("mpeg") != null || fileNames.get("mp3") != null) {
                     ret.add("mpeg");
                     ret.add("mp3");
+                }
+                if (fileNames.get("mp4") != null) {
+                    ret.add("mp4");
                 }
                 break;
             case "video":
@@ -1820,19 +1824,6 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
     }
 
     /**
-     * getComments.
-     *
-     * @return a list of crowdsourcing comment annotations for this page, sorted by creation date
-     * @throws io.goobi.viewer.exceptions.DAOException if any.
-     */
-    public List<CrowdsourcingAnnotation> getComments() throws DAOException {
-        List<CrowdsourcingAnnotation> comments =
-                DataManager.getInstance().getDao().getAnnotationsForTarget(this.pi, this.order, Motivation.COMMENTING);
-        Collections.sort(comments, (c1, c2) -> c1.getDateCreated().compareTo(c2.getDateCreated()));
-        return comments;
-    }
-
-    /**
      * deleteCommentAction.
      *
      * @param comment the comment to delete
@@ -1840,9 +1831,14 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
      */
     public void deleteCommentAction(Comment comment) throws DAOException {
         logger.trace("deleteCommentAction");
-        if (DataManager.getInstance().getDao().deleteComment(comment)) {
+        try {
+            boolean indexUpToDate = new FileAndSolrAnnotationDeleter().delete(comment);
             Messages.info("commentDeleteSuccess");
-        } else {
+            if (!indexUpToDate) {
+                Messages.info("annotations__saved_index_pending");
+            }
+        } catch (IOException e) {
+            logger.error("Comment {} not deleted: {}", comment.getAnnotationId(), e.getMessage());
             Messages.error("commentDeleteFailure");
         }
     }

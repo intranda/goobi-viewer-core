@@ -235,4 +235,16 @@ class DataManagerTest {
         Mockito.verify(mockIndex, Mockito.never()).checkReloadNeeded();
     }
 
+
+    /**
+     * @see DataManager#getModules()
+     * @verifies return a copy
+     */
+    @Test
+    void getModules_shouldReturnACopy() {
+        List<IModule> modules = DataManager.getInstance().getModules();
+        IModule notRegistered = Mockito.mock(IModule.class);
+        modules.add(notRegistered);
+        Assertions.assertFalse(DataManager.getInstance().getModules().contains(notRegistered));
+    }
 }

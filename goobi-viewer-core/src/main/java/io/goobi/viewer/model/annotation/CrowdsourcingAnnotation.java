@@ -21,26 +21,16 @@
  */
 package io.goobi.viewer.model.annotation;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-
 import de.intranda.api.annotation.AbstractAnnotation;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 
 /**
- * An Annotation class to store annotation in a database.
+ * An annotation created within a crowdsourcing campaign. Stored as a WebAnnotation JSON file in the data repository and indexed as an
+ * ANNOTATION document in the search index.
  *
  * @author Florian Alpers
  */
-@Entity
-@Table(name = "annotations_crowdsourcing")
 public class CrowdsourcingAnnotation extends PersistentAnnotation {
 
-    public static final Set<String> VALID_COLUMNS_FOR_ORDER_BY = new HashSet<>(Arrays.asList("id", "dateCreated", "dateModified"));
-
-    
     public CrowdsourcingAnnotation() {
         super();
     }
@@ -54,12 +44,11 @@ public class CrowdsourcingAnnotation extends PersistentAnnotation {
 
     /**
      * @param source abstract annotation to copy from
-     * @param id database id for the new annotation
      * @param targetPI persistent identifier of the target record
      * @param targetPage target page number within the record
      */
-    public CrowdsourcingAnnotation(AbstractAnnotation source, Long id, String targetPI, Integer targetPage) {
-        super(source, id, targetPI, targetPage);
+    public CrowdsourcingAnnotation(AbstractAnnotation source, String targetPI, Integer targetPage) {
+        super(source, targetPI, targetPage);
     }
 
 }

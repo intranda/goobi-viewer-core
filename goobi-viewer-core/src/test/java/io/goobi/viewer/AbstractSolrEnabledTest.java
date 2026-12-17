@@ -60,7 +60,7 @@ public abstract class AbstractSolrEnabledTest extends AbstractTest {
     @Override
     public void setUp() throws Exception {
         super.setUp();
-        DataManager.getInstance().injectSearchIndex(new SolrSearchIndex(client));
+        DataManager.getInstance().injectSearchIndex(new SolrSearchIndex(new ReadOnlySolrClient(client)));
 
         // Load current IDDOC for PPN517154005, which is used in many tests
         if (iddocKleiuniv == null) {
