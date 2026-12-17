@@ -78,8 +78,8 @@ public class RecordsImageResource {
 
     /**
      * @param pi persistent identifier of the record
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public RecordsImageResource(
             @Parameter(description = "Persistent identifier of the record",

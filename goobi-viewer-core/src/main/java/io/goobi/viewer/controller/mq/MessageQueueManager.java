@@ -27,7 +27,6 @@ import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.net.InetAddress;
-import java.net.URI;
 import java.rmi.NoSuchObjectException;
 import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
@@ -57,7 +56,6 @@ import javax.management.remote.rmi.RMIConnectorServer;
 import org.apache.activemq.ActiveMQConnection;
 import org.apache.activemq.ActiveMQConnectionFactory;
 import org.apache.activemq.ScheduledMessage;
-import org.apache.activemq.broker.BrokerFactory;
 import org.apache.activemq.broker.BrokerService;
 import org.apache.activemq.broker.jmx.QueueViewMBean;
 import org.apache.activemq.command.ActiveMQTextMessage;
@@ -178,7 +176,7 @@ public class MessageQueueManager {
      * 
      * @param message message to add to the queue
      * @return Message ID
-     * @throws MessageQueueException
+     * @throws MessageQueueException if a message queue operation fails
      */
     public String addToQueue(ViewerMessage message) throws MessageQueueException {
         if (this.isQueueRunning()) {
@@ -271,11 +269,7 @@ public class MessageQueueManager {
             return false;
         }
         try {
-            // ActiveMQ 6.2.5+ rejects file:// URIs as "remote-file" in its XBean loader (default allowed protocols: "file,classpath").
-            // Pass the absolute path directly as the xbean scheme-specific-part; the URI(scheme, ssp, fragment) constructor
-            // handles any necessary character encoding, and Spring resolves it to a local FileSystemResource.
-            URI xbeanUri = new URI("xbean", this.config.getConfigFilePath().toAbsolutePath().toString(), null);
-            broker = BrokerFactory.createBroker(xbeanUri.toString(), false);
+            broker = createBroker(this.config);
             broker.setUseJmx(true);
             broker.start();
 
@@ -710,4 +704,17 @@ public class MessageQueueManager {
         return "JMSType='" + escaped + "'";
     }
 
+    /**
+     * Creates the embedded broker described by the given configuration, without starting it.
+     *
+     * @param config ActiveMQ configuration
+     * @return configured broker
+     * @throws Exception if the broker cannot be created; BrokerService declares no narrower type
+     * @should configure broker from viewer configuration
+     * @should configure broker from test configuration
+     * @should enforce authentication queue permissions and scheduled delivery
+     */
+    static BrokerService createBroker(ActiveMQConfig config) throws Exception {
+        return config.createBrokerService();
+    }
 }

@@ -124,9 +124,9 @@ public class CmsRecordNotesBean implements Serializable {
      *
      * @param note Note whose related record's thumbnail is requested
      * @return Thumbnail URL
-     * @throws ViewerConfigurationException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return expected value for given input
      */
     public String getThumbnailUrl(CMSSingleRecordNote note) throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
@@ -143,9 +143,9 @@ public class CmsRecordNotesBean implements Serializable {
      * @param width Desired thumbnail width in pixels
      * @param height Desired thumbnail height in pixels
      * @return Thumbnail URL
-     * @throws ViewerConfigurationException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getThumbnailUrl(CMSSingleRecordNote note, int width, int height)
             throws IndexUnreachableException, PresentationException, ViewerConfigurationException {
@@ -174,8 +174,8 @@ public class CmsRecordNotesBean implements Serializable {
      *
      * @param note Note whose related record URL is requested
      * @return Record URL, or the archive URL for a note of an archive
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return the archive url for a note of an archive
      */
     public String getRecordUrl(CMSSingleRecordNote note) throws PresentationException, IndexUnreachableException {
@@ -258,7 +258,7 @@ public class CmsRecordNotesBean implements Serializable {
     /**
      * @param note Note of an archive
      * @return URL of the tile image of the archive, or an empty string if it has none
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return an empty string if the archive has no tile image
      */
     public String getArchiveImageUrl(CMSRecordNote note) throws DAOException {

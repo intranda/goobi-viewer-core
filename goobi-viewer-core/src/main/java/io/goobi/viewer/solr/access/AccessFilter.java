@@ -54,10 +54,10 @@ public final class AccessFilter {
 
     private static final Logger logger = LogManager.getLogger(AccessFilter.class);
 
-    /** Condition used whenever the personal condition cannot be computed. */
     /** Name of the HTTP session attribute that holds the access conditions per privilege. */
     public static final String SESSION_ATTRIBUTE = "accessConditionsByPrivilege";
 
+    /** Condition used whenever the personal condition cannot be computed. */
     static final String ANONYMOUS_FALLBACK = " +(" + SolrConstants.ACCESSCONDITION + ":\"" + SolrConstants.OPEN_ACCESS_VALUE + "\")";
 
     private AccessFilter() {

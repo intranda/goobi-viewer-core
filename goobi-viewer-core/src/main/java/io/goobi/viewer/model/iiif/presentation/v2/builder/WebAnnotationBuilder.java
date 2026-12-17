@@ -67,7 +67,7 @@ public class WebAnnotationBuilder extends AbstractAnnotationBuilder {
      * @return A map of page numbers (1-based) mapped to a list of associated annotations
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should omit annotations the request may not view
      * @should include restricted annotations the request may view
      */
@@ -94,9 +94,9 @@ public class WebAnnotationBuilder extends AbstractAnnotationBuilder {
      * @param urlsOnly if true, annotation targets are represented as URL-only resources
      * @param request the current HTTP servlet request, used to check access to the annotations; may be null
      * @return {@link AnnotationPage}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public AnnotationPage getCrowdsourcingAnnotationCollection(URI uri, String pi, boolean urlsOnly, HttpServletRequest request)
             throws DAOException {
@@ -115,7 +115,7 @@ public class WebAnnotationBuilder extends AbstractAnnotationBuilder {
      * @param urlsOnly if true, annotation targets are represented as URL-only resources
      * @param request the current HTTP servlet request, used to check access to the annotations; may be null
      * @return {@link AnnotationPage}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public AnnotationPage getCrowdsourcingAnnotationCollection(URI uri, String pi, Integer pageNo, boolean urlsOnly, HttpServletRequest request)
             throws DAOException {

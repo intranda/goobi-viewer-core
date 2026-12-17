@@ -337,7 +337,7 @@ public class AnnotationConverter {
      *
      * @param anno the persistent annotation to convert
      * @return the WebAnnotation representation of the given persistent annotation
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public WebAnnotation getAsWebAnnotation(PersistentAnnotation anno) {
         try {

@@ -36,7 +36,7 @@ public enum SolrSearchScope {
     private final String label;
     private final String description;
 
-    private SolrSearchScope(String label, String description) {
+    SolrSearchScope(String label, String description) {
         this.label = label;
         this.description = description;
     }

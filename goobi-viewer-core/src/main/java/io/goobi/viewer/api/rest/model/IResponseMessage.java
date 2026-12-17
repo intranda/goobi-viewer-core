@@ -31,5 +31,5 @@ public interface IResponseMessage {
      *
      * @return the human-readable response message
      */
-    public String getMessage();
+    String getMessage();
 }

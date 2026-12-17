@@ -181,11 +181,11 @@ public class CanvasBuilder extends AbstractBuilder {
      * @param pi persistent identifier of the record
      * @param order physical page order number of the canvas to build
      * @return {@link Canvas3}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentLibException
-     * @throws URISyntaxException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws DAOException if a database error occurs
      * @should return 1200 for given input
      * @should include image
      * @should build for given input
@@ -206,11 +206,11 @@ public class CanvasBuilder extends AbstractBuilder {
      * @param pi persistent identifier of the record
      * @param order physical page order number whose fulltext annotations to build
      * @return {@link AnnotationPage}
-     * @throws ContentLibException
-     * @throws URISyntaxException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public AnnotationPage buildFulltextAnnotations(String pi, int order)
             throws ContentLibException, URISyntaxException, PresentationException, IndexUnreachableException, DAOException {
@@ -224,11 +224,11 @@ public class CanvasBuilder extends AbstractBuilder {
      *
      * @param page physical page element to build the canvas from
      * @return {@link Canvas3}
-     * @throws ContentLibException
-     * @throws URISyntaxException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public Canvas3 build(PhysicalElement page)
             throws ContentLibException, URISyntaxException, PresentationException, IndexUnreachableException, DAOException {
@@ -276,8 +276,8 @@ public class CanvasBuilder extends AbstractBuilder {
      *
      * @param page physical page element to check for fulltext availability
      * @return The annotation page, or null if no fulltext is available for the given page
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private AnnotationPage getFulltextAnnotationsReference(PhysicalElement page) throws IndexUnreachableException, DAOException {
         if (page.isFulltextAvailable()) {
@@ -303,7 +303,7 @@ public class CanvasBuilder extends AbstractBuilder {
      * @param canvas canvas to target when building annotation bodies
      * @param page physical page element providing ALTO or plaintext content
      * @return {@link AnnotationPage}
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private AnnotationPage getFulltextAnnotations(Canvas3 canvas, PhysicalElement page) throws IndexUnreachableException {
         TextResourceBuilder builder = new TextResourceBuilder();
@@ -354,11 +354,11 @@ public class CanvasBuilder extends AbstractBuilder {
     /**
      * @param canvas canvas to attach the image resource to
      * @param page physical page element providing image file and dimension data
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws URISyntaxException
-     * @throws ContentLibException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws DAOException if a database error occurs
      */
     private void addImageResource(Canvas3 canvas, PhysicalElement page)
             throws ContentLibException, URISyntaxException, PresentationException, IndexUnreachableException, DAOException {
@@ -414,8 +414,8 @@ public class CanvasBuilder extends AbstractBuilder {
      *
      * @param canvas canvas to attach linking and rendering properties to
      * @param page physical page element providing file names and access state
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private void addRelatedResources(Canvas3 canvas, PhysicalElement page) throws IndexUnreachableException, DAOException {
 

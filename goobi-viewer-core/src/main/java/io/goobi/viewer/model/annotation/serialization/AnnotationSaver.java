@@ -40,5 +40,5 @@ public interface AnnotationSaver {
      *         could not be updated and will be updated later
      * @throws IOException If saving the annotation fails
      */
-    public boolean save(PersistentAnnotation... annotations) throws IOException;
+    boolean save(PersistentAnnotation... annotations) throws IOException;
 }

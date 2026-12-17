@@ -170,7 +170,7 @@ public class CacheResource {
      * @param thumbs if true, clears the thumbnail cache for the record
      * @param pdf if true, clears the PDF cache and download jobs for the record
      * @return {@link IResponseMessage}
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     @DELETE
     @Path(ApiUrls.CACHE_RECORD)

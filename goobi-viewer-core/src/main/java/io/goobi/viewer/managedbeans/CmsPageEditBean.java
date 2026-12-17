@@ -428,7 +428,7 @@ public class CmsPageEditBean implements Serializable {
      * setSelectedPageId.
      *
      * @param id string representation of the CMS page database ID
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setSelectedPageId(String id) throws DAOException {
         logger.trace("setSelectedPageId: {}", id);
@@ -718,8 +718,8 @@ public class CmsPageEditBean implements Serializable {
      *
      * @param page CMS page whose restricted fields are to be set
      * @param user User whose privilege constraints are applied
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     private void setUserRestrictedValues(CMSPage page, User user) throws PresentationException, DAOException {
         if (!user.hasPrivilegeForAllSubthemeDiscriminatorValues()) {

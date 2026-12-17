@@ -242,7 +242,7 @@ public class ViewerMessage {
      * 
      * @param type task type name to filter by
      * @return Optional<ViewerMessage>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static Optional<ViewerMessage> getLastSuccessfulTask(String type) throws DAOException {
         return DataManager.getInstance()

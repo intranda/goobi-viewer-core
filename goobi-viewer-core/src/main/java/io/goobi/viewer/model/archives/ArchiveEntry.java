@@ -577,8 +577,8 @@ public class ArchiveEntry implements Serializable {
      *
      * @param loader supplies the child entries
      * @return true if children were loaded by this call; false if they were already loaded or the loader found none
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should load children only once
      * @should not mark entry as loaded if loader returns no children
      */

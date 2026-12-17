@@ -108,9 +108,9 @@ public class BrowseFunctionality implements Functionality {
 
     /**
      *
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws RedirectException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws RedirectException if a redirect to another URL is required
      */
     public void searchTerms() throws PresentationException, IndexUnreachableException, RedirectException {
         getBean().setBrowsingMenuField(getBrowseField());

@@ -81,7 +81,7 @@ public class StatisticsIndexTask {
     /**
      * Constructor using instances from {@link DataManager}.
      * 
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public StatisticsIndexTask() throws DAOException {
         this.dao = DataManager.getInstance().getDao();
@@ -92,8 +92,8 @@ public class StatisticsIndexTask {
     /**
      * Starts the indexint.
      * 
-     * @throws DAOException
-     * @throws IOException
+     * @throws DAOException if a database error occurs
+     * @throws IOException if an I/O error occurs
      */
     public void startTask() throws DAOException, IOException {
 

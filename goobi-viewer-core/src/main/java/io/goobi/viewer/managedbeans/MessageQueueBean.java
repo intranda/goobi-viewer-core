@@ -273,12 +273,6 @@ public class MessageQueueBean implements Serializable {
     }
 
     /**
-     * Delete a single message from the goobi_slow queue.
-     * 
-     * @param ticket to delete
-     */
-
-    /**
      * Get a list of all active messages in the goobi_slow queue.
      *
      * @return list of all currently active {@link ViewerMessage} objects in the queue
@@ -484,7 +478,7 @@ public class MessageQueueBean implements Serializable {
         }
     }
 
-    public static enum MessageQueueState {
+    public enum MessageQueueState {
         INACTIVE,
         STOPPED,
         RUNNING,

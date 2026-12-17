@@ -359,7 +359,7 @@ public class CrowdsourcingBean implements Serializable {
      *
      * @param user user to check campaign visibility for, or null for anonymous access
      * @return List of campaigns allowed to the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should return all public campaigns if user not logged in
      * @should return private campaigns within time period if user not logged in
      * @should return private campaigns within time period if user logged in
@@ -401,7 +401,7 @@ public class CrowdsourcingBean implements Serializable {
      *
      * @param user user whose campaign ownership is checked
      * @return true if user owns any existing campaigns; false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public boolean isUserOwnsAnyCampaigns(User user) throws DAOException {
         return CrowdsourcingTools.isUserOwnsAnyCampaigns(user);

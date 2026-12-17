@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer - a content presentation and management application for digitized objects.
  *
  * Visit these websites for more information.
@@ -49,7 +49,7 @@ public class MetadataParameter implements Serializable {
 
         private final String key;
 
-        private MetadataParameterType(String key) {
+        MetadataParameterType(String key) {
             this.key = key;
         }
 

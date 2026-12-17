@@ -513,9 +513,9 @@ public final class AccessConditionUtils {
      * @param query Solr query used to retrieve the hits (used for moving wall checks)
      * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege requires
      *         one; denied if hits are empty
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      * @should use default privileges for page hits
      * @should use mapped privileges for download resource hits
      * @should use default privileges if doc type missing
@@ -1144,7 +1144,7 @@ public final class AccessConditionUtils {
      * @return {@link AccessPermission}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws RecordNotFoundException
+     * @throws RecordNotFoundException if the record cannot be found in the index
      * @should escape identifier and logId in query
      * @should throw RecordNotFoundException if logId contains query syntax
      * @should deny access if more than one structure element matches
@@ -1249,8 +1249,8 @@ public final class AccessConditionUtils {
      * @param privilegeName access privilege name to verify
      * @param request HTTP servlet request providing session and IP address
      * @return {@link AccessPermission}
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public static AccessPermission checkAccessPermissionBySolrDoc(SolrDocument doc, String originalQuery, String privilegeName,
             HttpServletRequest request) throws IndexUnreachableException, DAOException {
@@ -1322,8 +1322,8 @@ public final class AccessConditionUtils {
      * @should return same result as single-privilege call for each privilege
      * @should handle three or more privileges in one batch
      * @should populate session cache per privilege so subsequent calls hit cache
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public static Map<String, Map<String, AccessPermission>> checkAccessPermissionByIdentifierForAllLogidsAndPrivileges(
             String identifier, Set<String> privilegeNames, HttpServletRequest request)
@@ -1903,9 +1903,9 @@ public final class AccessConditionUtils {
      * @param request HTTP servlet request providing session and IP address
      * @param page {@link CMSPage} to check
      * @return {@link AccessPermission}
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public static AccessPermission checkAccessPermissionForCmsPage(HttpServletRequest request, CMSPage page)
             throws DAOException, IndexUnreachableException, PresentationException {
@@ -2228,9 +2228,9 @@ public final class AccessConditionUtils {
      * @param allLicenseTypes all configured license types to filter
      * @param requiredAccessConditions set of required access condition names
      * @param query Solr query describing the resource, used for moving wall checks
-     * @return Map<String, List<LicenseType>>
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @return {@code Map<String, List<LicenseType>>}
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should remove license types whose names do not match access conditions
      * @should not remove moving wall license types to open access if condition query excludes given pi
      */
@@ -2291,10 +2291,10 @@ public final class AccessConditionUtils {
      *
      * @param pi persistent identifier of the record
      * @return Number of allowed downloads for given pi; 100 of no value set
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      * @should throw RecordNotFoundException if record not found
      * @should return 100 if record has no quota value
      * @should return 100 if record open access
@@ -2349,7 +2349,7 @@ public final class AccessConditionUtils {
      *
      * @param accessConditions list of access condition strings to check
      * @return true if any license type for the given list of access conditions has concurrent views limit enabled; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return false if access conditions null or empty
      * @should return true if any license type has limit enabled
      */
@@ -2404,8 +2404,8 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address used for IP range matching
      * @param type license type to query licenses for
      * @param dao DAO instance used to retrieve licenses and IP ranges
-     * @return List<License>
-     * @throws DAOException
+     * @return {@code List<License>}
+     * @throws DAOException if a database error occurs
      * @should return empty collection for given input
      */
     public static List<License> getApplyingLicenses(Optional<User> user, String ipAddress, LicenseType type, IDAO dao) throws DAOException {
@@ -2621,8 +2621,8 @@ public final class AccessConditionUtils {
      * @param fileName content file name to check access for
      * @param privilegeName access privilege name to verify
      * @return {@link AccessPermission}
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static AccessPermission getAccessPermission(String pi, String fileName, String privilegeName)
             throws IndexUnreachableException, DAOException {
@@ -2635,8 +2635,8 @@ public final class AccessConditionUtils {
      * @param privilegeName access privilege name to verify
      * @param user The user requesting access. If null it is retrieved from the jsfContext if available
      * @return {@link AccessPermission}
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static AccessPermission getAccessPermission(String pi, String fileName, String privilegeName, User user)
             throws IndexUnreachableException, DAOException {

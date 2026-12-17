@@ -37,7 +37,7 @@ public interface IURLBuilder {
      * @param browseElement The browseElement for which we want to build a url
      * @return The url the the given BrowseElement should link to
      */
-    public String generateURL(BrowseElement browseElement);
+    String generateURL(BrowseElement browseElement);
 
     /**
      * buildPageUrl.
@@ -49,7 +49,7 @@ public interface IURLBuilder {
      * @param topStruct if false, the url should point to a page or struct element within the record, so imageNo and logId must be considered
      * @return A URL to the object in the view given by pageType
      */
-    public String buildPageUrl(String pi, int imageNo, String logId, PageType pageType, boolean topStruct);
+    String buildPageUrl(String pi, int imageNo, String logId, PageType pageType, boolean topStruct);
 
     /**
      * 
@@ -59,7 +59,7 @@ public interface IURLBuilder {
      * @param pageType viewer page type for the URL
      * @return Generated URL
      */
-    public default String buildPageUrl(String pi, int imageNo, String logId, PageType pageType) {
+    default String buildPageUrl(String pi, int imageNo, String logId, PageType pageType) {
         return buildPageUrl(pi, imageNo, logId, pageType, false);
     }
 }

@@ -26,11 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrSearchIndex;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
 
 class ImageRequestFilterTest extends AbstractTest {
@@ -61,9 +61,9 @@ class ImageRequestFilterTest extends AbstractTest {
         DataManager.getInstance().injectSearchIndex(searchIndex);
         try {
             for (String imageName : new String[] { "1", "2147483648", "00000001", "x OR PI_TOPSTRUCT:*", "seite*" }) {
-                MockHttpServletRequest request = new MockHttpServletRequest();
-                request.setAttribute(FilterTools.ATTRIBUTE_PI, PI);
-                request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageName);
+                HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+                Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_PI)).thenReturn(PI);
+                Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_FILENAME)).thenReturn(imageName);
                 ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
 
                 new ImageRequestFilter(request).filter(requestContext);
@@ -84,8 +84,8 @@ class ImageRequestFilterTest extends AbstractTest {
     void filter_shouldNeverDiscloseContentLocationOfLocalFiles() {
         assertTrue(DataManager.getInstance().getConfiguration().isDiscloseImageContentLocation());
         for (String imageName : new String[] { "00000001.tif", "file:///opt/digiverso/viewer/cms_media/x.jpg", null }) {
-            MockHttpServletRequest request = new MockHttpServletRequest();
-            request.setAttribute(FilterTools.ATTRIBUTE_FILENAME, imageName);
+            HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+            Mockito.when(request.getAttribute(FilterTools.ATTRIBUTE_FILENAME)).thenReturn(imageName);
             ContainerRequestContext requestContext = Mockito.mock(ContainerRequestContext.class);
             new ImageRequestFilter(request).filter(requestContext);
             Mockito.verify(requestContext).setProperty("param:disclose-content-location", "false");

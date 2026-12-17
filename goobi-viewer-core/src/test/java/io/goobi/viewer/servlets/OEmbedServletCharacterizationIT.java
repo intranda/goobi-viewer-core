@@ -39,9 +39,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.TestUtils.RecordedResponse;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
 import io.goobi.viewer.solr.characterization.IndexTestRecords;
@@ -77,8 +78,8 @@ class OEmbedServletCharacterizationIT extends AbstractDatabaseAndSolrEnabledTest
     void doGet_shouldEmbedOpenRecord() throws Exception {
         HttpServletRequest request = AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL);
         Mockito.when(request.getParameterMap()).thenReturn(Map.of("url", new String[] { "/viewer/image/" + OPEN + "/1/" }));
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new OEmbedServlet().doGet(request, response);
+        RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new OEmbedServlet().doGet(request, response.getResponse());
         assertEquals(HttpServletResponse.SC_OK, response.getStatus());
         JSONObject json = new JSONObject(response.getContentAsString());
         assertTrue(json.getString("title").length() > 0, response.getContentAsString());

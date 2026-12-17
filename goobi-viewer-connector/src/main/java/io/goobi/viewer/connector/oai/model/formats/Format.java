@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -111,7 +111,7 @@ public abstract class Format {
      * @param numRows a int.
      * @param versionDiscriminatorField a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      * @return a {@link org.jdom2.Element} object.
      * @throws java.io.IOException if any.
      */
@@ -137,8 +137,8 @@ public abstract class Format {
      * @param params a {@link java.util.Map} object.
      * @param versionDiscriminatorField a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws java.io.IOException
-     * @throws org.apache.solr.client.solrj.SolrServerException
+     * @throws java.io.IOException if an I/O error occurs
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
      * @return a long.
      */
     public abstract long getTotalHits(Map<String, String> params, String versionDiscriminatorField, String filterQuerySuffix)
@@ -149,8 +149,8 @@ public abstract class Format {
      *
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return the identify Element for the xml tree
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should construct element correctly
      */
     public static Element getIdentifyXML(String filterQuerySuffix) throws SolrServerException, IOException {
@@ -238,8 +238,8 @@ public abstract class Format {
      * @param locale a {@link java.util.Locale} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link org.jdom2.Element} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should construct element correctly
      */
     public static Element createListSets(Locale locale, String filterQuerySuffix) throws SolrServerException, IOException {
@@ -304,8 +304,8 @@ public abstract class Format {
      * @param versionDiscriminatorField a {@link java.lang.String} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link org.jdom2.Element} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should return badArgument error if metadataPrefix null
      */
     public Element createListIdentifiers(RequestHandler handler, int firstVirtualRow, int firstRawRow, int numRows, String versionDiscriminatorField,
@@ -407,9 +407,9 @@ public abstract class Format {
      * @param setSpecFields
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link org.jdom2.Element} object.
-     * @throws org.apache.solr.client.solrj.SolrServerException
-     * @throws IOException
-     * @throws IndexUnreachableException
+     * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     protected static Element getHeader(SolrDocument doc, SolrDocument topstructDoc, RequestHandler handler, String requestedVersion,
             List<String> setSpecFields, String filterQuerySuffix) throws SolrServerException, IOException {
@@ -528,7 +528,7 @@ public abstract class Format {
     /**
      * 
      * @param token
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void saveToken(ResumptionToken token) throws IOException {
         File f = new File(DataManager.getInstance().getConfiguration().getResumptionTokenFolder(), token.getTokenName());
@@ -611,8 +611,8 @@ public abstract class Format {
      * 
      * @param tokenFile
      * @return {@link ResumptionToken}
-     * @throws FileNotFoundException
-     * @throws IOException
+     * @throws FileNotFoundException if the file cannot be found
+     * @throws IOException if an I/O error occurs
      * @should deserialize token correctly
      */
     static ResumptionToken deserializeResumptionToken(File tokenFile) throws IOException {

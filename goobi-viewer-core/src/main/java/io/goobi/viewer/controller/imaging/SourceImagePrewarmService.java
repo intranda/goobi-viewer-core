@@ -351,27 +351,37 @@ public final class SourceImagePrewarmService {
         }
     }
 
-    /** @return number of prewarm tasks ever submitted to the executor */
+    /**
+     * @return number of prewarm tasks ever submitted to the executor
+     */
     public long getSubmittedCount() {
         return submitted.get();
     }
 
-    /** @return number of prewarm tasks that ran to a successful decode */
+    /**
+     * @return number of prewarm tasks that ran to a successful decode
+     */
     public long getCompletedCount() {
         return completed.get();
     }
 
-    /** @return number of prewarm submissions rejected by the executor (e.g. saturated queue) */
+    /**
+     * @return number of prewarm submissions rejected by the executor (e.g. saturated queue)
+     */
     public long getDroppedCount() {
         return dropped.get();
     }
 
-    /** @return number of prewarm calls short-circuited because the URI was already cached */
+    /**
+     * @return number of prewarm calls short-circuited because the URI was already cached
+     */
     public long getSkippedAlreadyCachedCount() {
         return skippedAlreadyCached.get();
     }
 
-    /** @return number of prewarm tasks that failed (file missing, decode error, Solr lookup) */
+    /**
+     * @return number of prewarm tasks that failed (file missing, decode error, Solr lookup)
+     */
     public long getFailedCount() {
         return failed.get();
     }

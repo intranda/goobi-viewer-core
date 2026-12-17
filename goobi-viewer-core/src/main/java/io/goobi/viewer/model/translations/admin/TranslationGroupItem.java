@@ -86,8 +86,8 @@ public abstract class TranslationGroupItem {
      * Returns the translation status over all existing entries.
      *
      * @return <code>TranslationStatu</code>; FULL if all entries are FULL; NONE if all entries are NONE; PARTIAL otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public TranslationStatus getTranslationStatus() throws IndexUnreachableException, PresentationException {
         int full = 0;
@@ -120,9 +120,8 @@ public abstract class TranslationGroupItem {
      *
      * @param language Requested language
      * @return <code>TranslationStatu</code>; FULL if all entries are FULL; NONE if all entries are NONE; PARTIAL otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws Exception
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public TranslationStatus getTranslationStatusLanguage(String language) throws IndexUnreachableException, PresentationException {
         int full = 0;
@@ -162,8 +161,8 @@ public abstract class TranslationGroupItem {
 
     /**
      * @return the list of message entries for this translation group item, loading them if not yet initialized
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public List<MessageEntry> getEntries() throws IndexUnreachableException, PresentationException {
         if (entries == null) {

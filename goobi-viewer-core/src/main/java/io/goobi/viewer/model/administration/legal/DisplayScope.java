@@ -127,8 +127,8 @@ public class DisplayScope implements Serializable {
      * @param pi persistent identifier of the record to check
      * @param searchIndex index access to query
      * @return true if given pi is found using query; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static boolean matchesFilter(String query, String pi, IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {

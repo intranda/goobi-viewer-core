@@ -211,7 +211,7 @@ public class MediaDeliveryService {
      * @param input file channel to read bytes from
      * @param output writable channel to write bytes to
      * @param sec byte range section defining start position and length
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void copy(FileChannel input, WritableByteChannel output, Section sec) throws IOException {
         input.transferTo(sec.start, sec.length, output);
@@ -257,8 +257,8 @@ public class MediaDeliveryService {
      * @param lastModified last-modified timestamp of the file in milliseconds
      * @param eTag unique entity tag string for conditional range validation
      * @return List<Section>
-     * @throws IOException
-     * @throws IllegalRequestException
+     * @throws IOException if an I/O error occurs
+     * @throws IllegalRequestException if the request is invalid
      */
     private static List<Section> getSections(HttpServletRequest request, long length, long lastModified, String eTag)
             throws IllegalRequestException {
@@ -347,7 +347,7 @@ public class MediaDeliveryService {
      * @param lastModified last-modified timestamp of the file in milliseconds
      * @param eTag unique entity tag string for cache validation
      * @return Optional<Integer>
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static Optional<Integer> getCachingResponse(HttpServletRequest request, long lastModified, String eTag) {
         // If-None-Match header should contain "*" or ETag. If so, then return 304.
@@ -445,7 +445,7 @@ public class MediaDeliveryService {
          * @param end End of the byte range.
          * @param total Total length of the byte source.
          */
-        public Section(long start, long end, long total) {
+        Section(long start, long end, long total) {
             this.start = start;
             this.end = end;
             this.length = end - start + 1;
@@ -457,7 +457,7 @@ public class MediaDeliveryService {
          *
          * @param total total byte length of the content to serve
          */
-        public Section(long total) {
+        Section(long total) {
             this.start = 0;
             this.end = total - 1;
             this.length = total;

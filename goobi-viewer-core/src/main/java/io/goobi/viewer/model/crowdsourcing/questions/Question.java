@@ -332,8 +332,8 @@ public class Question implements Serializable {
     /**
      *
      * @return a list of all "MD_" fields from solr
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     @JsonIgnore
     public List<String> getAvailableMetadataFields() throws IndexUnreachableException {
@@ -420,8 +420,8 @@ public class Question implements Serializable {
 
     /**
      * @return a map of all available metadata fields to a boolean indicating whether each field is selected for this question
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     public Map<String, Boolean> getMetadataFieldSelection() {
         if (this.metadataFieldSelection == null) {

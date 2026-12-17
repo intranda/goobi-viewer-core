@@ -650,12 +650,12 @@ public class ViewManager implements Serializable {
      * @param page physical page to retrieve image info for
      * @param pageType page type determining the image delivery context
      * @return Image URL
-     * @throws ViewerConfigurationException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws URISyntaxException
-     * @throws ContentLibException
-     * @throws JsonProcessingException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     private String getImageInfo(PhysicalElement page, PageType pageType) {
         try {
@@ -876,7 +876,7 @@ public class ViewManager implements Serializable {
      * @return the download URL for the given page in the requested format and size
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return empty string if page is null
      * @should return expected value for given input
      */
@@ -975,9 +975,9 @@ public class ViewManager implements Serializable {
      * 
      * @param page physical page to retrieve download options for
      * @return List<DownloadOption>
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public List<DownloadOption> getDownloadOptionsForPage(PhysicalElement page)
             throws IndexUnreachableException, DAOException, ViewerConfigurationException {
@@ -1040,7 +1040,7 @@ public class ViewManager implements Serializable {
      * 
      * @param currentImg physical page to retrieve word coordinates for
      * @return List<String>
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private List<String> getSearchResultCoords(PhysicalElement currentImg) throws ViewerConfigurationException {
         if (currentImg == null) {
@@ -1146,9 +1146,9 @@ public class ViewManager implements Serializable {
      * @param width desired thumbnail width in pixels
      * @param height desired thumbnail height in pixels
      * @return URL to the representative image as {@link String}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      */
     public String getRepresentativeImageUrl(int width, int height) throws IndexUnreachableException, PresentationException, DAOException {
         if (getRepresentativePage() == null) {
@@ -1389,7 +1389,7 @@ public class ViewManager implements Serializable {
     /**
      * @param step positive or negative offset from the current image order
      * @return {@link PhysicalElement}
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public PhysicalElement getNextPrevPage(int step) throws IndexUnreachableException {
         int index = currentImageOrder + step;
@@ -1473,7 +1473,7 @@ public class ViewManager implements Serializable {
      * @param currentImageOrder one-based page order number to navigate to
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public void setCurrentImageOrderForPaginator(int currentImageOrder)
             throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
@@ -1506,9 +1506,9 @@ public class ViewManager implements Serializable {
      * @param currentImageOrder the 1-based order number of the page to navigate to
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws RecordNotFoundException
-     * @throws PresentationException
-     * @throws IDDOCNotFoundException
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public void setCurrentImageOrder(final int currentImageOrder) throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         logger.trace("setCurrentImageNo: {}", currentImageOrder);
@@ -1566,9 +1566,9 @@ public class ViewManager implements Serializable {
      * set to 1
      *
      * @param currentImageOrderString A string containing a single page number or a range of two pages
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws IDDOCNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      * @should return non null result
      */
     public void setCurrentImageOrderString(String currentImageOrderString)
@@ -1606,7 +1606,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String nextImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         //        logger.debug("currentImageNo: {}", currentImageOrder);
@@ -1623,7 +1623,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String prevImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         if (currentImageOrder > 0) {
@@ -1639,7 +1639,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String firstImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         setCurrentImageOrder(pageLoader.getFirstPageOrder());
@@ -1653,7 +1653,7 @@ public class ViewManager implements Serializable {
      * @return {@link java.lang.String}
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public String lastImage() throws IndexUnreachableException, PresentationException, IDDOCNotFoundException {
         setCurrentImageOrder(pageLoader.getLastPageOrder());
@@ -1911,7 +1911,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws java.lang.NumberFormatException if any.
-     * @throws IDDOCNotFoundException
+     * @throws IDDOCNotFoundException if the IDDOC cannot be found in the index
      */
     public void dropdownAction(ValueChangeEvent event)
             throws NumberFormatException, IndexUnreachableException, PresentationException, IDDOCNotFoundException {
@@ -2066,7 +2066,7 @@ public class ViewManager implements Serializable {
      * 
      * @param language language code for which to return the TEI URL
      * @return TEI URL for given language
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getTeiUrlForAllPages(String language) throws IndexUnreachableException {
         String localPi = getPi();
@@ -2082,7 +2082,7 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return true if record has MEI URL; false otherwise
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isHasMeiDocument() throws IndexUnreachableException {
         return StringUtils.isNotEmpty(getMeiUrl());
@@ -2091,7 +2091,7 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return MEI file URL for this record
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String getMeiUrl() throws IndexUnreachableException {
         if (meiUrl == null) {
@@ -2266,7 +2266,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should return non null result
      */
     public String getPdfDownloadLink() throws IndexUnreachableException, PresentationException, ViewerConfigurationException, URISyntaxException {
@@ -2281,7 +2281,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public String getPdfDownloadLink(List<List<String>> queryParams)
             throws IndexUnreachableException, PresentationException, ViewerConfigurationException, URISyntaxException {
@@ -2444,8 +2444,8 @@ public class ViewManager implements Serializable {
      *
      * @param privilege Privilege name to check
      * @return true if current user has the privilege for this record; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isAccessPermission(String privilege) throws IndexUnreachableException, DAOException {
         // logger.trace("isAccessPermission: {}", privilege); //NOSONAR Debug
@@ -2458,13 +2458,6 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Record-level VIEW_IMAGES permission, carrying the admin-configured placeholder (image + text) of the record's access condition when denied.
-     * Resolved independent of the current page so the immersive view can show the configured placeholder on pages the user may not view even when it
-     * entered on a viewable page. Returns a granted permission for open records (no placeholder), or null only when the record cannot be resolved.
-     *
-     * @return the {@link AccessPermission} (denied ones carry placeholder info), or null if the record is not found
-     */
-    /**
      * Reset the record-level VIEW_IMAGES access permission. It will be evaluated again on the next call to
      * {@link #getRecordViewImagesAccessPermission()}.
      */
@@ -2473,6 +2466,13 @@ public class ViewManager implements Serializable {
         this.recordViewImagesAccessResolved = false;
     }
 
+    /**
+     * Record-level VIEW_IMAGES permission, carrying the admin-configured placeholder (image + text) of the record's access condition when denied.
+     * Resolved independent of the current page so the immersive view can show the configured placeholder on pages the user may not view even when it
+     * entered on a viewable page. Returns a granted permission for open records (no placeholder), or null only when the record cannot be resolved.
+     *
+     * @return the {@link AccessPermission} (denied ones carry placeholder info), or null if the record is not found
+     */
     private AccessPermission getRecordViewImagesAccessPermission() throws IndexUnreachableException, DAOException {
         // Memoized for this ViewManager's lifetime (mirrors PhysicalElement.getAccessPermission): the XHTML resolves the image URL + text separately
         // and via rendered conditions, which would otherwise repeat the Solr/DB access check several times.
@@ -2577,9 +2577,9 @@ public class ViewManager implements Serializable {
      * met).
      *
      * @return true if loaded record only contains metadata and doesn't support over views; false otherwise
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public boolean isMetadataViewOnly() throws IndexUnreachableException, DAOException, PresentationException {
         if (metadataViewOnly == null) {
@@ -2626,8 +2626,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if object view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isDisplayObjectViewLink() throws IndexUnreachableException, DAOException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetObjectViewLinkVisible() && isHasPages();
@@ -2636,8 +2636,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if calendar view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @deprecated Calendar view has been combined with TOC view
      */
     @Deprecated(since = "26.03")
@@ -2648,8 +2648,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if TOC view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isDisplayTocViewLink() throws IndexUnreachableException, DAOException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetTocViewLinkVisible() && topStructElement != null
@@ -2660,8 +2660,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if thumbnail view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     public boolean isDisplayThumbnailViewLink() throws IndexUnreachableException, DAOException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetThumbsViewLinkVisible() && isHasPages();
@@ -2679,9 +2679,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if full-text view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public boolean isDisplayFulltextViewLink() throws IndexUnreachableException, DAOException, PresentationException {
         return DataManager.getInstance().getConfiguration().isSidebarViewsWidgetFulltextLinkVisible() && topStructElement != null
@@ -2704,8 +2704,8 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if NER view link may be displayed; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public boolean isDisplayNerViewLink() throws IndexUnreachableException, PresentationException {
         return topStructElement != null && topStructElement.isNerAvailable();
@@ -2814,8 +2814,8 @@ public class ViewManager implements Serializable {
      *
      * @param threshold minimum percentage below which a warning is shown
      * @return true if percentage of pages with full-text is below given threshold; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return true if there are no pages
      */
     boolean isBelowFulltextThreshold(double threshold) throws PresentationException, IndexUnreachableException {
@@ -2878,8 +2878,8 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return true if record full-text is generated from TEI documents; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isFulltextFromTEI() throws IndexUnreachableException, PresentationException {
         return isRecordHasTEIFiles();
@@ -2888,9 +2888,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return true if any of this record's pages has an image and user has access rights; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     public boolean isRecordHasImages() throws IndexUnreachableException, DAOException, RecordNotFoundException {
         if (topStructElement == null || !topStructElement.isHasImages()) {
@@ -2927,8 +2927,8 @@ public class ViewManager implements Serializable {
     /**
      * 
      * @return true if there are any TEI files associated directly with the top document
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isRecordHasTEIFiles() throws IndexUnreachableException, PresentationException {
         if (workHasTEIFiles == null) {
@@ -2962,10 +2962,10 @@ public class ViewManager implements Serializable {
      *
      * @param groupIdField Solr field holding the group identifier (GROUPID_*)
      * @return TOC of the group; null if the record does not belong to a group via this field or the group is not found or not accessible
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return toc of group for member
      * @should return null if record is no member
      * @should return cached toc
@@ -3044,8 +3044,8 @@ public class ViewManager implements Serializable {
      * 
      * @param localFilesOnly if true, excludes remote HTTP/HTTPS file paths
      * @return Map with mime type and file names for each
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public Map<String, List<String>> getFilenamesByMimeType(boolean localFilesOnly) throws IndexUnreachableException, PresentationException {
         // Fetch both FILENAME and MIMETYPE from Solr — using the pre-indexed MIMETYPE
@@ -3172,9 +3172,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return the probable mimeType of the fulltext of the current page. Loads the fulltext of that page if necessary
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getFulltextMimeType() throws ViewerConfigurationException {
         return getFulltextMimeType(null);
@@ -3184,7 +3184,7 @@ public class ViewManager implements Serializable {
      * 
      * @param language language code to check for TEI availability
      * @return TEI mime type if TEI files are indexed; mime type from the loaded full-text of the current page otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getFulltextMimeType(String language) throws ViewerConfigurationException {
         logger.trace("getFulltextMimeType: {}", language);
@@ -3232,10 +3232,10 @@ public class ViewManager implements Serializable {
      * List all files in {@link Configuration#getOrigContentFolder()} for which accecss is granted and which are not hidden per config.
      *
      * @return the list of downloadable filenames. If no downloadable resources exists, an empty list is returned
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws IOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws IOException if an I/O error occurs
      */
     private List<String> listDownloadableContent() throws PresentationException, IndexUnreachableException, DAOException, IOException {
         List<String> downloadFilenames = Collections.emptyList();
@@ -3280,7 +3280,7 @@ public class ViewManager implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should list download links for work
      */
     public List<LabeledLink> getContentDownloadLinksForWork() throws IOException, PresentationException, IndexUnreachableException, DAOException {
@@ -3340,7 +3340,7 @@ public class ViewManager implements Serializable {
      * <code>topDocument</code> is reloaded.
      *
      * 
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private StructElement loadTopStructElement() throws IndexUnreachableException {
         if (topStructElement == null || !Objects.equals(topStructElement.getLuceneId(), topStructElementIddoc)) {
@@ -4236,7 +4236,7 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return Citation URL for the current structure element
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return correct url
      */
     public String getCiteLinkDocstruct() throws IndexUnreachableException {
@@ -4332,9 +4332,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return HTML-formatted citation text
-     * @throws IOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public String getCitationStringHtml() throws IOException, IndexUnreachableException, PresentationException {
         return getCitationString("html");
@@ -4343,9 +4343,9 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return Plain citation text
-     * @throws IOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IOException if an I/O error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public String getCitationStringPlain() throws IOException, IndexUnreachableException, PresentationException {
         return getCitationString("text");
@@ -4355,9 +4355,9 @@ public class ViewManager implements Serializable {
      *
      * @param outputFormat Output format (html or text)
      * @return Generated citation string for the selected style
-     * @throws IOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws IOException if an I/O error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return apa html citation correctly
      * @should return apa html plaintext correctly
      */
@@ -4416,8 +4416,8 @@ public class ViewManager implements Serializable {
     /**
      * @param levelName citation link level name, e.g. "record" or "docstruct"
      * @return List of configured citation links for the given levelName, populated with values
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should update cite links on page change
      */
     public List<CitationLink> getSidebarWidgetUsageCitationLinksForLevel(String levelName) throws PresentationException, IndexUnreachableException {
@@ -4485,11 +4485,11 @@ public class ViewManager implements Serializable {
      * @param pi Record identifier
      * @param loadPages if true, pages are loaded into the page loader
      * @return Created {@link ViewManager}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      */
     public static ViewManager createViewManager(String pi, boolean loadPages)
             throws PresentationException, IndexUnreachableException, DAOException, RecordNotFoundException {
@@ -4722,9 +4722,9 @@ public class ViewManager implements Serializable {
      * (using coordinates), this method can be used to get all shape coordinates for these elemets for visualization.
      *
      * @return List of <code>StructElement</code>s
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
      * @should initialize the list only once
      */
     public List<StructElement> getContainedStructElements() throws PresentationException, IndexUnreachableException, DAOException {
@@ -4787,10 +4787,10 @@ public class ViewManager implements Serializable {
     /**
      *
      * @return {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws JsonProcessingException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
+     * @throws DAOException if a database error occurs
      */
     public String getContainedStructElementsAsJson() throws PresentationException, IndexUnreachableException, JsonProcessingException, DAOException {
 

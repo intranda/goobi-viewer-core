@@ -56,9 +56,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpSession;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.media.MediaTestRecords;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
@@ -1196,7 +1196,7 @@ class AccessConditionUtilsIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void removePrivAttributesForPi_shouldRemoveMediaResolutionsOfTheGivenPiOnly() {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|1:a|b_c.jpg", new Object());
         session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|3:a_b|c.jpg", new Object());
         session.setAttribute("PRIV_MEDIA|PAGE_IMAGE|VIEW_IMAGES|2:ab|c.jpg", new Object());
@@ -1216,7 +1216,7 @@ class AccessConditionUtilsIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void switchCurrentRecord_shouldRemovePermissionsOfPreviousRecordOnChange() {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         assertTrue(AccessConditionUtils.switchCurrentRecord(session, "OLD_PI"));
         session.setAttribute("PRIV_VIEW_IMAGES_OLD_PI_page1.png", new HashMap<>());
         session.setAttribute("PRIV_VIEW_IMAGES_NEW_PI_page1.png", new HashMap<>());
@@ -1234,7 +1234,7 @@ class AccessConditionUtilsIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void switchCurrentRecord_shouldKeepPermissionsIfRecordUnchanged() {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         AccessConditionUtils.switchCurrentRecord(session, "PI");
         session.setAttribute("PRIV_VIEW_IMAGES_PI_page1.png", new HashMap<>());
 
@@ -1252,8 +1252,8 @@ class AccessConditionUtilsIT extends AbstractDatabaseAndSolrEnabledTest {
     void checkAccessPermissionByIdentifierAndLogIdInContext_shouldUseUserOfContext() throws Exception {
         User superuser = new User();
         superuser.setSuperuser(true);
-        AccessContext anonymous = new AccessContext(new MockHttpSession(), null, "192.0.2.1", Optional.empty());
-        AccessContext admin = new AccessContext(new MockHttpSession(), superuser, "192.0.2.1", Optional.empty());
+        AccessContext anonymous = new AccessContext(TestUtils.mockHttpSession(), null, "192.0.2.1", Optional.empty());
+        AccessContext admin = new AccessContext(TestUtils.mockHttpSession(), superuser, "192.0.2.1", Optional.empty());
 
         assertFalse(AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(MediaTestRecords.RESTRICTED_PI, null,
                 IPrivilegeHolder.PRIV_VIEW_FULLTEXT, anonymous).isGranted());

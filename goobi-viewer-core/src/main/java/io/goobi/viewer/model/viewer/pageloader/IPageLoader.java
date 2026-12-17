@@ -42,21 +42,21 @@ public interface IPageLoader extends Serializable {
      *
      * @return a int.
      */
-    public int getNumPages();
+    int getNumPages();
 
     /**
      * getFirstPageOrder.
      *
      * @return a int.
      */
-    public int getFirstPageOrder();
+    int getFirstPageOrder();
 
     /**
      * getLastPageOrder.
      *
      * @return a int.
      */
-    public int getLastPageOrder();
+    int getLastPageOrder();
 
     /**
      * getPage.
@@ -66,7 +66,7 @@ public interface IPageLoader extends Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public PhysicalElement getPage(int pageOrder) throws IndexUnreachableException;
+    PhysicalElement getPage(int pageOrder) throws IndexUnreachableException;
 
     /**
      * getPageForFileName.
@@ -77,7 +77,7 @@ public interface IPageLoader extends Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public PhysicalElement getPageForFileName(String fileName) throws PresentationException, IndexUnreachableException, DAOException;
+    PhysicalElement getPageForFileName(String fileName) throws PresentationException, IndexUnreachableException, DAOException;
 
     /**
      * getOwnerIddocForPage.
@@ -87,7 +87,7 @@ public interface IPageLoader extends Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
-    public String getOwnerIddocForPage(int pageOrder) throws IndexUnreachableException, PresentationException;
+    String getOwnerIddocForPage(int pageOrder) throws IndexUnreachableException, PresentationException;
 
     /**
      * generateSelectItems.
@@ -99,8 +99,8 @@ public interface IPageLoader extends Serializable {
      * @param recordBelowFulltextThreshold true if fulltext availability is below the configured threshold
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
-    public void generateSelectItems(List<SelectPageItem> dropdownPages, List<SelectPageItem> dropdownFulltext, String urlRoot,
+    void generateSelectItems(List<SelectPageItem> dropdownPages, List<SelectPageItem> dropdownFulltext, String urlRoot,
             boolean recordBelowFulltextThreshold, Locale locale) throws IndexUnreachableException;
 
-    public PhysicalElement findPageForFilename(String filename);
+    PhysicalElement findPageForFilename(String filename);
 }

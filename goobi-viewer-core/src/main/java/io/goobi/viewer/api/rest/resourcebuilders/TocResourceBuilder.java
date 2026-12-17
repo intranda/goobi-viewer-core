@@ -64,11 +64,11 @@ public class TocResourceBuilder {
      * 
      * @param pi persistent identifier of the record
      * @return TOC as {@link String}
-     * @throws ContentNotFoundException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public String getToc(String pi)
             throws ContentNotFoundException, PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {

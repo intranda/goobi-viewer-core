@@ -168,13 +168,13 @@ public class BreadcrumbBean implements Serializable {
      * Updates breadcrumbs from the given CMS page (and any breadcrumb predecessor pages).
      *
      * @param cmsPage The CMS page from which to create a breadcrumb
-     * @throws RecordNotFoundException
-     * @throws RecordDeletedException
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws ViewerConfigurationException
-     * @throws RecordLimitExceededException
-     * @throws NumberFormatException
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws RecordDeletedException if the record has been deleted
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws RecordLimitExceededException if the configured record limit is exceeded
+     * @throws NumberFormatException if a value is not a valid number
      */
     public void updateBreadcrumbs(CMSPage cmsPage)
             throws RecordNotFoundException, RecordDeletedException, DAOException, IndexUnreachableException, ViewerConfigurationException,
@@ -405,9 +405,9 @@ public class BreadcrumbBean implements Serializable {
      * @param viewManager ViewManager for the current record
      * @param name display name for the breadcrumb entry
      * @param url URL to associate with the breadcrumb entry
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should skip anchor if parent may not be listed
      */
     public void addRecordBreadcrumbs(ViewManager viewManager, IMetadataValue name, URL url)

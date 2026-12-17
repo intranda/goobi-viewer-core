@@ -97,7 +97,7 @@ public interface IDAO {
      * @param tableName name of the database table to check
      * @return true if the table exists; false otherwise
      * @throws java.sql.SQLException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     boolean tableExists(String tableName) throws DAOException, SQLException;
 
@@ -118,7 +118,7 @@ public interface IDAO {
      * @param columnName name of the column
      * @return true if such an index exists; false otherwise
      * @throws java.sql.SQLException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     boolean columnIndexExists(String tableName, String columnName) throws DAOException, SQLException;
 
@@ -131,7 +131,7 @@ public interface IDAO {
      * @return list of all users in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<User> getAllUsers(boolean refresh) throws DAOException;
+    List<User> getAllUsers(boolean refresh) throws DAOException;
 
     /**
      * getUserCount.
@@ -140,7 +140,7 @@ public interface IDAO {
      * @return total number of users matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getUserCount(Map<String, String> filters) throws DAOException;
+    long getUserCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getUsers.
@@ -153,23 +153,23 @@ public interface IDAO {
      * @return list of users matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<User> getUsers(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters) throws DAOException;
+    List<User> getUsers(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters) throws DAOException;
 
     /**
      * 
      * @param propertyName name of the user property to filter by
      * @param propertyValue value of the user property to filter by
      * @return List if users with matching property name/value pair
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<User> getUsersByPropertyValue(String propertyName, String propertyValue) throws DAOException;
+    List<User> getUsersByPropertyValue(String propertyName, String propertyValue) throws DAOException;
 
     /**
      * 
      * @return List<User> where User.superuser == true
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<User> getAdminUsers() throws DAOException;
+    List<User> getAdminUsers() throws DAOException;
 
     /**
      * getUser.
@@ -178,7 +178,7 @@ public interface IDAO {
      * @return the matching user, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public User getUser(long id) throws DAOException;
+    User getUser(long id) throws DAOException;
 
     /**
      * getUserByEmail.
@@ -187,7 +187,7 @@ public interface IDAO {
      * @return the matching user, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public User getUserByEmail(String email) throws DAOException;
+    User getUserByEmail(String email) throws DAOException;
 
     /**
      * getUserByOpenId.
@@ -196,7 +196,7 @@ public interface IDAO {
      * @return the matching user, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public User getUserByOpenId(String identifier) throws DAOException;
+    User getUserByOpenId(String identifier) throws DAOException;
 
     /**
      * getUserByNickname.
@@ -205,7 +205,7 @@ public interface IDAO {
      * @return the matching user, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public User getUserByNickname(String nickname) throws DAOException;
+    User getUserByNickname(String nickname) throws DAOException;
 
     /**
      * addUser.
@@ -214,7 +214,7 @@ public interface IDAO {
      * @return the persisted user if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public User addUser(User user) throws DAOException;
+    User addUser(User user) throws DAOException;
 
     /**
      * updateUser.
@@ -223,7 +223,7 @@ public interface IDAO {
      * @return the merged, up-to-date user if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public User updateUser(User user) throws DAOException;
+    User updateUser(User user) throws DAOException;
 
     /**
      * deleteUser.
@@ -232,65 +232,65 @@ public interface IDAO {
      * @return true if user was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteUser(User user) throws DAOException;
+    boolean deleteUser(User user) throws DAOException;
 
     /**
      * @param tokenHash SHA-256 hex hash of the plaintext token
      * @return the matching UserToken, or empty if not found
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public Optional<io.goobi.viewer.model.security.user.UserToken> getUserTokenByTokenHash(String tokenHash) throws DAOException;
+    Optional<io.goobi.viewer.model.security.user.UserToken> getUserTokenByTokenHash(String tokenHash) throws DAOException;
 
     /**
      * @param token UserToken to persist
      * @return true on success
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public io.goobi.viewer.model.security.user.UserToken addUserToken(io.goobi.viewer.model.security.user.UserToken token) throws DAOException;
+    io.goobi.viewer.model.security.user.UserToken addUserToken(io.goobi.viewer.model.security.user.UserToken token) throws DAOException;
 
     /**
      * @param token UserToken to delete
      * @return true on success
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public boolean deleteUserToken(io.goobi.viewer.model.security.user.UserToken token) throws DAOException;
+    boolean deleteUserToken(io.goobi.viewer.model.security.user.UserToken token) throws DAOException;
 
     /**
      * Deletes all expired tokens for the given user.
      *
      * @param user
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public void deleteExpiredUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
+    void deleteExpiredUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
 
     /**
      * Deletes all tokens for the given user (active and expired).
      *
      * @param user
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all tokens for given user
      */
-    public void deleteAllUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
+    void deleteAllUserTokensForUser(io.goobi.viewer.model.security.user.User user) throws DAOException;
 
     /**
      * Returns all active (non-expired) tokens for the given user, ordered by creation date ascending.
      *
      * @param user
      * @return list of active tokens, oldest first
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return active tokens ordered by creation date
      */
-    public java.util.List<io.goobi.viewer.model.security.user.UserToken> getActiveUserTokensForUser(
+    java.util.List<io.goobi.viewer.model.security.user.UserToken> getActiveUserTokensForUser(
             io.goobi.viewer.model.security.user.User user) throws DAOException;
 
     /**
      * Deletes all expired tokens across all users.
      *
      * @return number of deleted tokens
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all expired user tokens
      */
-    public int deleteAllExpiredUserTokens() throws DAOException;
+    int deleteAllExpiredUserTokens() throws DAOException;
 
     // UserGroup
 
@@ -300,7 +300,7 @@ public interface IDAO {
      * @return list of all user groups in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<UserGroup> getAllUserGroups() throws DAOException;
+    List<UserGroup> getAllUserGroups() throws DAOException;
 
     /**
      * getUserGroupCount.
@@ -309,7 +309,7 @@ public interface IDAO {
      * @return total number of user groups matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getUserGroupCount(Map<String, String> filters) throws DAOException;
+    long getUserGroupCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getUserGroups.
@@ -322,7 +322,7 @@ public interface IDAO {
      * @return list of user groups matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<UserGroup> getUserGroups(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<UserGroup> getUserGroups(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -332,7 +332,7 @@ public interface IDAO {
      * @return list of user groups owned by the given user
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<UserGroup> getUserGroups(User owner) throws DAOException;
+    List<UserGroup> getUserGroups(User owner) throws DAOException;
 
     /**
      * getUserGroup.
@@ -341,7 +341,7 @@ public interface IDAO {
      * @return the matching user group, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UserGroup getUserGroup(long id) throws DAOException;
+    UserGroup getUserGroup(long id) throws DAOException;
 
     /**
      * getUserGroup.
@@ -350,7 +350,7 @@ public interface IDAO {
      * @return the matching user group, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UserGroup getUserGroup(String name) throws DAOException;
+    UserGroup getUserGroup(String name) throws DAOException;
 
     /**
      * addUserGroup.
@@ -359,7 +359,7 @@ public interface IDAO {
      * @return the persisted user group if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UserGroup addUserGroup(UserGroup userGroup) throws DAOException;
+    UserGroup addUserGroup(UserGroup userGroup) throws DAOException;
 
     /**
      * updateUserGroup.
@@ -368,7 +368,7 @@ public interface IDAO {
      * @return the merged, up-to-date user group if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UserGroup updateUserGroup(UserGroup userGroup) throws DAOException;
+    UserGroup updateUserGroup(UserGroup userGroup) throws DAOException;
 
     /**
      * deleteUserGroup.
@@ -377,7 +377,7 @@ public interface IDAO {
      * @return true if user group was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteUserGroup(UserGroup userGroup) throws DAOException;
+    boolean deleteUserGroup(UserGroup userGroup) throws DAOException;
 
     // Bookmarks
 
@@ -387,7 +387,7 @@ public interface IDAO {
      * @return list of all bookmark lists in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<BookmarkList> getAllBookmarkLists() throws DAOException;
+    List<BookmarkList> getAllBookmarkLists() throws DAOException;
 
     /**
      * getPublicBookmarkLists.
@@ -395,7 +395,7 @@ public interface IDAO {
      * @return list of all publicly visible bookmark lists
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<BookmarkList> getPublicBookmarkLists() throws DAOException;
+    List<BookmarkList> getPublicBookmarkLists() throws DAOException;
 
     /**
      * getBookmarkLists.
@@ -404,14 +404,14 @@ public interface IDAO {
      * @return list of bookmark lists owned by the given user
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<BookmarkList> getBookmarkLists(User user) throws DAOException;
+    List<BookmarkList> getBookmarkLists(User user) throws DAOException;
 
     /**
      * Gets number of bookmark lists owned by the given user.
      *
      * @param user owner of the bookmark lists
      * @return number of owned bookmark lists
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     long getBookmarkListCount(User user) throws DAOException;
 
@@ -422,7 +422,7 @@ public interface IDAO {
      * @return the matching bookmark list, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public BookmarkList getBookmarkList(long id) throws DAOException;
+    BookmarkList getBookmarkList(long id) throws DAOException;
 
     /**
      * getBookmarkList.
@@ -432,7 +432,7 @@ public interface IDAO {
      * @return the matching bookmark list, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public BookmarkList getBookmarkList(String name, User user) throws DAOException;
+    BookmarkList getBookmarkList(String name, User user) throws DAOException;
 
     /**
      * getBookmarkListByShareKey.
@@ -441,7 +441,7 @@ public interface IDAO {
      * @return the matching bookmark list, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public BookmarkList getBookmarkListByShareKey(String shareKey) throws DAOException;
+    BookmarkList getBookmarkListByShareKey(String shareKey) throws DAOException;
 
     /**
      * addBookmarkList.
@@ -450,7 +450,7 @@ public interface IDAO {
      * @return the persisted bookmark list if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public BookmarkList addBookmarkList(BookmarkList bookmarkList) throws DAOException;
+    BookmarkList addBookmarkList(BookmarkList bookmarkList) throws DAOException;
 
     /**
      * updateBookmarkList.
@@ -459,7 +459,7 @@ public interface IDAO {
      * @return true if bookmark list was updated successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public BookmarkList updateBookmarkList(BookmarkList bookmarkList) throws DAOException;
+    BookmarkList updateBookmarkList(BookmarkList bookmarkList) throws DAOException;
 
     /**
      * deleteBookmarkList.
@@ -468,7 +468,7 @@ public interface IDAO {
      * @return true if bookmark list was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteBookmarkList(BookmarkList bookmarkList) throws DAOException;
+    boolean deleteBookmarkList(BookmarkList bookmarkList) throws DAOException;
 
     // Role
 
@@ -478,7 +478,7 @@ public interface IDAO {
      * @return list of all roles in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Role> getAllRoles() throws DAOException;
+    List<Role> getAllRoles() throws DAOException;
 
     /**
      * getRoleCount.
@@ -487,7 +487,7 @@ public interface IDAO {
      * @return total number of roles matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getRoleCount(Map<String, String> filters) throws DAOException;
+    long getRoleCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getRoles.
@@ -500,7 +500,7 @@ public interface IDAO {
      * @return list of roles matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Role> getRoles(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters) throws DAOException;
+    List<Role> getRoles(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters) throws DAOException;
 
     /**
      * getRole.
@@ -509,7 +509,7 @@ public interface IDAO {
      * @return the matching role, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Role getRole(long id) throws DAOException;
+    Role getRole(long id) throws DAOException;
 
     /**
      * getRole.
@@ -518,7 +518,7 @@ public interface IDAO {
      * @return the matching role, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Role getRole(String name) throws DAOException;
+    Role getRole(String name) throws DAOException;
 
     /**
      * addRole.
@@ -527,7 +527,7 @@ public interface IDAO {
      * @return the persisted role if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Role addRole(Role role) throws DAOException;
+    Role addRole(Role role) throws DAOException;
 
     /**
      * updateRole.
@@ -536,7 +536,7 @@ public interface IDAO {
      * @return the merged, up-to-date role if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Role updateRole(Role role) throws DAOException;
+    Role updateRole(Role role) throws DAOException;
 
     /**
      * deleteRole.
@@ -545,7 +545,7 @@ public interface IDAO {
      * @return true if role was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteRole(Role role) throws DAOException;
+    boolean deleteRole(Role role) throws DAOException;
 
     // UserRole
 
@@ -555,7 +555,7 @@ public interface IDAO {
      * @return list of all user role assignments in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<UserRole> getAllUserRoles() throws DAOException;
+    List<UserRole> getAllUserRoles() throws DAOException;
 
     /**
      * getUserRoleCount.
@@ -566,7 +566,7 @@ public interface IDAO {
      * @return Row count
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getUserRoleCount(UserGroup userGroup, User user, Role role) throws DAOException;
+    long getUserRoleCount(UserGroup userGroup, User user, Role role) throws DAOException;
 
     /**
      * getUserRoles.
@@ -577,7 +577,7 @@ public interface IDAO {
      * @return list of user role assignments matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<UserRole> getUserRoles(UserGroup userGroup, User user, Role role) throws DAOException;
+    List<UserRole> getUserRoles(UserGroup userGroup, User user, Role role) throws DAOException;
 
     /**
      * addUserRole.
@@ -586,7 +586,7 @@ public interface IDAO {
      * @return the persisted user role if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UserRole addUserRole(UserRole userRole) throws DAOException;
+    UserRole addUserRole(UserRole userRole) throws DAOException;
 
     /**
      * updateUserRole.
@@ -595,7 +595,7 @@ public interface IDAO {
      * @return the merged, up-to-date user role if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UserRole updateUserRole(UserRole userRole) throws DAOException;
+    UserRole updateUserRole(UserRole userRole) throws DAOException;
 
     /**
      * deleteUserRole.
@@ -604,7 +604,7 @@ public interface IDAO {
      * @return true if user role was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteUserRole(UserRole userRole) throws DAOException;
+    boolean deleteUserRole(UserRole userRole) throws DAOException;
 
     // LicenseType
 
@@ -614,7 +614,7 @@ public interface IDAO {
      * @return list of all license types in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<LicenseType> getAllLicenseTypes() throws DAOException;
+    List<LicenseType> getAllLicenseTypes() throws DAOException;
 
     /**
      * getLicenseTypeCount.
@@ -623,7 +623,7 @@ public interface IDAO {
      * @return total number of license types matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getLicenseTypeCount(Map<String, String> filters) throws DAOException;
+    long getLicenseTypeCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getCoreLicenseTypeCount.
@@ -632,7 +632,7 @@ public interface IDAO {
      * @return total number of core license types matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getCoreLicenseTypeCount(Map<String, String> filters) throws DAOException;
+    long getCoreLicenseTypeCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getRecordLicenseTypes.
@@ -640,7 +640,7 @@ public interface IDAO {
      * @return list of license types that apply at the record level
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<LicenseType> getRecordLicenseTypes() throws DAOException;
+    List<LicenseType> getRecordLicenseTypes() throws DAOException;
 
     /**
      * Returns all {@link LicenseType}s with their lazy collections eagerly initialised so the returned entities are safe to use after the underlying
@@ -650,7 +650,7 @@ public interface IDAO {
      * @throws DAOException if the query fails
      * @should return all license types with overridden license types and image placeholders initialised
      */
-    public List<LicenseType> getAllLicenseTypesHydrated() throws DAOException;
+    List<LicenseType> getAllLicenseTypesHydrated() throws DAOException;
 
     /**
      * getLicenseTypes.
@@ -663,7 +663,7 @@ public interface IDAO {
      * @return list of license types matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<LicenseType> getLicenseTypes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<LicenseType> getLicenseTypes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -677,7 +677,7 @@ public interface IDAO {
      * @return list of core license types matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<LicenseType> getCoreLicenseTypes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<LicenseType> getCoreLicenseTypes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -687,7 +687,7 @@ public interface IDAO {
      * @return the matching license type, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public LicenseType getLicenseType(long id) throws DAOException;
+    LicenseType getLicenseType(long id) throws DAOException;
 
     /**
      * getLicenseType.
@@ -696,7 +696,7 @@ public interface IDAO {
      * @return the matching license type, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public LicenseType getLicenseType(String name) throws DAOException;
+    LicenseType getLicenseType(String name) throws DAOException;
 
     /**
      * Returns all license types that match the given name list.
@@ -705,15 +705,15 @@ public interface IDAO {
      * @return list of license types whose names are contained in the given list
      * @throws DAOException in case of errors
      */
-    public List<LicenseType> getLicenseTypes(List<String> names) throws DAOException;
+    List<LicenseType> getLicenseTypes(List<String> names) throws DAOException;
 
     /**
      * 
      * @param licenseType license type whose overriding types to retrieve
      * @return List of license types overriding given licenseType
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<LicenseType> getOverridingLicenseType(LicenseType licenseType) throws DAOException;
+    List<LicenseType> getOverridingLicenseType(LicenseType licenseType) throws DAOException;
 
     /**
      * addLicenseType.
@@ -722,7 +722,7 @@ public interface IDAO {
      * @return the persisted license type if added successfully; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public LicenseType addLicenseType(LicenseType licenseType) throws DAOException;
+    LicenseType addLicenseType(LicenseType licenseType) throws DAOException;
 
     /**
      * updateLicenseType.
@@ -735,7 +735,7 @@ public interface IDAO {
      * @return the merged, up-to-date license type if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public LicenseType updateLicenseType(LicenseType licenseType) throws DAOException;
+    LicenseType updateLicenseType(LicenseType licenseType) throws DAOException;
 
     /**
      * deleteLicenseType.
@@ -744,7 +744,7 @@ public interface IDAO {
      * @return true if license type was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteLicenseType(LicenseType licenseType) throws DAOException;
+    boolean deleteLicenseType(LicenseType licenseType) throws DAOException;
 
     // License
 
@@ -754,7 +754,7 @@ public interface IDAO {
      * @return list of all licenses in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<License> getAllLicenses() throws DAOException;
+    List<License> getAllLicenses() throws DAOException;
 
     /**
      * getLicense.
@@ -763,32 +763,32 @@ public interface IDAO {
      * @return the matching license, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public License getLicense(Long id) throws DAOException;
+    License getLicense(Long id) throws DAOException;
 
     /**
      *
      * @param licenseType license type to filter by
      * @return List of {@link License}s of the given licenseType
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<License> getLicenses(LicenseType licenseType) throws DAOException;
+    List<License> getLicenses(LicenseType licenseType) throws DAOException;
 
     /**
      *
      * @param licensee licensee (user, group, or IP range) to filter by
      * @return List of {@link License}s for the given licensee
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<License> getLicenses(ILicensee licensee) throws DAOException;
+    List<License> getLicenses(ILicensee licensee) throws DAOException;
 
     /**
      * Returns the number of licenses that use the given license type.
      *
      * @param licenseType license type to count licenses for
      * @return Number of existing {@link License}s of the given licenseType
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public long getLicenseCount(LicenseType licenseType) throws DAOException;
+    long getLicenseCount(LicenseType licenseType) throws DAOException;
 
     /**
      * addLicenseType.
@@ -797,7 +797,7 @@ public interface IDAO {
      * @return the persisted license if added successfully; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public License addLicense(License license) throws DAOException;
+    License addLicense(License license) throws DAOException;
 
     /**
      * updateLicenseType.
@@ -810,7 +810,7 @@ public interface IDAO {
      * @return the merged, up-to-date license if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public License updateLicense(License license) throws DAOException;
+    License updateLicense(License license) throws DAOException;
 
     /**
      * deleteLicenseType.
@@ -819,7 +819,7 @@ public interface IDAO {
      * @return true if license was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteLicense(License license) throws DAOException;
+    boolean deleteLicense(License license) throws DAOException;
 
     // AccessTicket
 
@@ -827,9 +827,9 @@ public interface IDAO {
      * 
      * @param id database id of the access ticket
      * @return {@link AccessTicket} with the given id
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public AccessTicket getTicket(Long id) throws DAOException;
+    AccessTicket getTicket(Long id) throws DAOException;
 
     /**
      * Returns all access tickets for the given record identifier.
@@ -839,9 +839,9 @@ public interface IDAO {
      *
      * @param pi record identifier
      * @return list of {@link AccessTicket}s with the given pi (never null)
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<AccessTicket> getActiveTicketsByPi(String pi) throws DAOException;
+    List<AccessTicket> getActiveTicketsByPi(String pi) throws DAOException;
 
     /**
      * getActiveTicketCount.
@@ -850,7 +850,7 @@ public interface IDAO {
      * @return Number of found rows
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getActiveTicketCount(Map<String, String> filters) throws DAOException;
+    long getActiveTicketCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getActiveRecordAccessTickets.
@@ -863,15 +863,15 @@ public interface IDAO {
      * @return list of active access tickets matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<AccessTicket> getActiveTickets(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<AccessTicket> getActiveTickets(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
      * 
      * @return {@link AccessTicket}s with the requested status
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<AccessTicket> getTicketRequests() throws DAOException;
+    List<AccessTicket> getTicketRequests() throws DAOException;
 
     /**
      * addTicket.
@@ -880,7 +880,7 @@ public interface IDAO {
      * @return the persisted ticket if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public AccessTicket addTicket(AccessTicket ticket) throws DAOException;
+    AccessTicket addTicket(AccessTicket ticket) throws DAOException;
 
     /**
      * updateTicket.
@@ -889,7 +889,7 @@ public interface IDAO {
      * @return the merged, up-to-date ticket if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public AccessTicket updateTicket(AccessTicket ticket) throws DAOException;
+    AccessTicket updateTicket(AccessTicket ticket) throws DAOException;
 
     /**
      * deleteTicket.
@@ -898,7 +898,7 @@ public interface IDAO {
      * @return true if ticket was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteTicket(AccessTicket ticket) throws DAOException;
+    boolean deleteTicket(AccessTicket ticket) throws DAOException;
 
     // IpRange
 
@@ -908,7 +908,7 @@ public interface IDAO {
      * @return list of all IP ranges in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<IpRange> getAllIpRanges() throws DAOException;
+    List<IpRange> getAllIpRanges() throws DAOException;
 
     /**
      * Returns all {@link IpRange}s with their lazy collections eagerly initialised so the returned entities are safe to use after the underlying
@@ -918,7 +918,7 @@ public interface IDAO {
      * @throws DAOException if the query fails
      * @should return all IP ranges with licenses initialised
      */
-    public List<IpRange> getAllIpRangesHydrated() throws DAOException;
+    List<IpRange> getAllIpRangesHydrated() throws DAOException;
 
     /**
      * getIpRangeCount.
@@ -927,7 +927,7 @@ public interface IDAO {
      * @return total number of IP ranges matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getIpRangeCount(Map<String, String> filters) throws DAOException;
+    long getIpRangeCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getIpRanges.
@@ -940,7 +940,7 @@ public interface IDAO {
      * @return list of IP ranges matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<IpRange> getIpRanges(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters) throws DAOException;
+    List<IpRange> getIpRanges(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters) throws DAOException;
 
     /**
      * getIpRange.
@@ -949,7 +949,7 @@ public interface IDAO {
      * @return the matching IP range, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public IpRange getIpRange(long id) throws DAOException;
+    IpRange getIpRange(long id) throws DAOException;
 
     /**
      * getIpRange.
@@ -958,7 +958,7 @@ public interface IDAO {
      * @return the matching IP range, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public IpRange getIpRange(String name) throws DAOException;
+    IpRange getIpRange(String name) throws DAOException;
 
     /**
      * addIpRange.
@@ -967,7 +967,7 @@ public interface IDAO {
      * @return the persisted IP range if added successfully; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public IpRange addIpRange(IpRange ipRange) throws DAOException;
+    IpRange addIpRange(IpRange ipRange) throws DAOException;
 
     /**
      * updateIpRange.
@@ -980,7 +980,7 @@ public interface IDAO {
      * @return the merged, up-to-date IP range if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public IpRange updateIpRange(IpRange ipRange) throws DAOException;
+    IpRange updateIpRange(IpRange ipRange) throws DAOException;
 
     /**
      * deleteIpRange.
@@ -989,23 +989,23 @@ public interface IDAO {
      * @return true if IP range was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteIpRange(IpRange ipRange) throws DAOException;
+    boolean deleteIpRange(IpRange ipRange) throws DAOException;
 
     // CommentGroup
 
     /**
      *
      * @return All existing {@link CommentGroup}s
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CommentGroup> getAllCommentGroups() throws DAOException;
+    List<CommentGroup> getAllCommentGroups() throws DAOException;
 
     /**
      *
      * @return {@link CommentGroup}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public CommentGroup getCommentGroupUnfiltered() throws DAOException;
+    CommentGroup getCommentGroupUnfiltered() throws DAOException;
 
     /**
      * getCommentGroup.
@@ -1014,7 +1014,7 @@ public interface IDAO {
      * @return the matching comment group, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CommentGroup getCommentGroup(long id) throws DAOException;
+    CommentGroup getCommentGroup(long id) throws DAOException;
 
     /**
      * addCommentGroup.
@@ -1023,7 +1023,7 @@ public interface IDAO {
      * @return the persisted comment group if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CommentGroup addCommentGroup(CommentGroup commentGroup) throws DAOException;
+    CommentGroup addCommentGroup(CommentGroup commentGroup) throws DAOException;
 
     /**
      * updateCommentGroup.
@@ -1032,7 +1032,7 @@ public interface IDAO {
      * @return the merged, up-to-date comment group if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CommentGroup updateCommentGroup(CommentGroup commentGroup) throws DAOException;
+    CommentGroup updateCommentGroup(CommentGroup commentGroup) throws DAOException;
 
     /**
      * deleteCommentGroup.
@@ -1041,7 +1041,7 @@ public interface IDAO {
      * @return true if comment group was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCommentGroup(CommentGroup commentGroup) throws DAOException;
+    boolean deleteCommentGroup(CommentGroup commentGroup) throws DAOException;
 
     // Search
 
@@ -1051,7 +1051,7 @@ public interface IDAO {
      * @return list of all saved searches in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Search> getAllSearches() throws DAOException;
+    List<Search> getAllSearches() throws DAOException;
 
     /**
      * getSearchCount.
@@ -1061,7 +1061,7 @@ public interface IDAO {
      * @return total number of saved searches matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getSearchCount(User owner, Map<String, String> filters) throws DAOException;
+    long getSearchCount(User owner, Map<String, String> filters) throws DAOException;
 
     /**
      * getSearches.
@@ -1075,7 +1075,7 @@ public interface IDAO {
      * @return list of saved searches matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Search> getSearches(User owner, int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<Search> getSearches(User owner, int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -1085,7 +1085,7 @@ public interface IDAO {
      * @return list of saved searches owned by the given user
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Search> getSearches(User owner) throws DAOException;
+    List<Search> getSearches(User owner) throws DAOException;
 
     /**
      * getSearch.
@@ -1094,7 +1094,7 @@ public interface IDAO {
      * @return the matching saved search, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Search getSearch(long id) throws DAOException;
+    Search getSearch(long id) throws DAOException;
 
     /**
      * addSearch.
@@ -1103,7 +1103,7 @@ public interface IDAO {
      * @return the persisted search if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Search addSearch(Search search) throws DAOException;
+    Search addSearch(Search search) throws DAOException;
 
     /**
      * updateSearch.
@@ -1112,7 +1112,7 @@ public interface IDAO {
      * @return the merged, up-to-date search if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Search updateSearch(Search search) throws DAOException;
+    Search updateSearch(Search search) throws DAOException;
 
     /**
      * deleteSearch.
@@ -1121,7 +1121,7 @@ public interface IDAO {
      * @return true if search was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteSearch(Search search) throws DAOException;
+    boolean deleteSearch(Search search) throws DAOException;
 
     // UploadJob
 
@@ -1129,9 +1129,9 @@ public interface IDAO {
      * 
      * @param status {@link JobStatus}
      * @return List of {@link UploadJob}s with given status
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<UploadJob> getUploadJobsWithStatus(JobStatus status) throws DAOException;
+    List<UploadJob> getUploadJobsWithStatus(JobStatus status) throws DAOException;
 
     /**
      * 
@@ -1139,7 +1139,7 @@ public interface IDAO {
      * @return {@link UploadJob}s belonging to user with given ID
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<UploadJob> getUploadJobsForCreatorId(Long creatorId) throws DAOException;
+    List<UploadJob> getUploadJobsForCreatorId(Long creatorId) throws DAOException;
 
     /**
      * addDownloadJob.
@@ -1148,7 +1148,7 @@ public interface IDAO {
      * @return the persisted upload job if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UploadJob addUploadJob(UploadJob uploadJob) throws DAOException;
+    UploadJob addUploadJob(UploadJob uploadJob) throws DAOException;
 
     /**
      * updateDownloadJob.
@@ -1157,7 +1157,7 @@ public interface IDAO {
      * @return the merged, up-to-date upload job if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public UploadJob updateUploadJob(UploadJob uploadJob) throws DAOException;
+    UploadJob updateUploadJob(UploadJob uploadJob) throws DAOException;
 
     /**
      * deleteDownloadJob.
@@ -1166,7 +1166,7 @@ public interface IDAO {
      * @return true if upload job was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteUploadJob(UploadJob uploadJob) throws DAOException;
+    boolean deleteUploadJob(UploadJob uploadJob) throws DAOException;
 
     // CMS
 
@@ -1176,7 +1176,7 @@ public interface IDAO {
      * @return list of all CMS pages in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSPage> getAllCMSPages() throws DAOException;
+    List<CMSPage> getAllCMSPages() throws DAOException;
 
     /**
      * getCmsPageForStaticPage.
@@ -1185,7 +1185,7 @@ public interface IDAO {
      * @return the CMS page associated with the given static page name, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSPage getCmsPageForStaticPage(String pageName) throws DAOException;
+    CMSPage getCmsPageForStaticPage(String pageName) throws DAOException;
 
     /**
      * getCMSPageCount.
@@ -1197,7 +1197,7 @@ public interface IDAO {
      * @return total number of CMS pages matching the given filters and permissions
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getCMSPageCount(Map<String, String> filters, List<Long> allowedTemplates, List<String> allowedSubthemes,
+    long getCMSPageCount(Map<String, String> filters, List<Long> allowedTemplates, List<String> allowedSubthemes,
             List<String> allowedCategories) throws DAOException;
 
     /**
@@ -1207,7 +1207,7 @@ public interface IDAO {
      * @return long
      * @throws DAOException if a database error occurs
      */
-    public long getCMSPageCountByPropertyValue(String propertyName, String propertyValue) throws DAOException;
+    long getCMSPageCountByPropertyValue(String propertyName, String propertyValue) throws DAOException;
 
     /**
      * 
@@ -1216,7 +1216,7 @@ public interface IDAO {
      * @return List<CMSPage>
      * @throws DAOException if a database error occurs
      */
-    public List<CMSPage> getCMSPagesByPropertyValue(String propertyName, String propertyValue) throws DAOException;
+    List<CMSPage> getCMSPagesByPropertyValue(String propertyName, String propertyValue) throws DAOException;
 
     /**
      * getCMSPages.
@@ -1232,7 +1232,7 @@ public interface IDAO {
      * @return list of CMS pages matching the given filters and permissions
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSPage> getCMSPages(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters,
+    List<CMSPage> getCMSPages(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters,
             List<Long> allowedTemplates, List<String> allowedSubthemes, List<String> allowedCategories) throws DAOException;
 
     /**
@@ -1242,7 +1242,7 @@ public interface IDAO {
      * @return list of CMS pages that have the given category assigned
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSPage> getCMSPagesByCategory(CMSCategory category) throws DAOException;
+    List<CMSPage> getCMSPagesByCategory(CMSCategory category) throws DAOException;
 
     /**
      * getCMSPagesForRecord.
@@ -1252,7 +1252,7 @@ public interface IDAO {
      * @return list of CMS pages associated with the given record
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSPage> getCMSPagesForRecord(String pi, CMSCategory category) throws DAOException;
+    List<CMSPage> getCMSPagesForRecord(String pi, CMSCategory category) throws DAOException;
 
     /**
      * getCMSPagesWithRelatedPi.
@@ -1264,7 +1264,7 @@ public interface IDAO {
      * @return list of CMS pages that have a related persistent identifier within the given date range
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSPage> getCMSPagesWithRelatedPi(int first, int pageSize, LocalDateTime fromDate, LocalDateTime toDate)
+    List<CMSPage> getCMSPagesWithRelatedPi(int first, int pageSize, LocalDateTime fromDate, LocalDateTime toDate)
             throws DAOException;
 
     /**
@@ -1277,7 +1277,7 @@ public interface IDAO {
      * @return true if any CMS pages for the record have been updated within the given date range; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean isCMSPagesForRecordHaveUpdates(String pi, CMSCategory category, LocalDateTime fromDate, LocalDateTime toDate) throws DAOException;
+    boolean isCMSPagesForRecordHaveUpdates(String pi, CMSCategory category, LocalDateTime fromDate, LocalDateTime toDate) throws DAOException;
 
     /**
      * getCMSPageWithRelatedPiCount.
@@ -1287,22 +1287,22 @@ public interface IDAO {
      * @return total number of CMS pages with a related persistent identifier within the given date range
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getCMSPageWithRelatedPiCount(LocalDateTime fromDate, LocalDateTime toDate) throws DAOException;
+    long getCMSPageWithRelatedPiCount(LocalDateTime fromDate, LocalDateTime toDate) throws DAOException;
 
     /**
      *
      * @param pi Record identifier
      * @return {@link CMSPage}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public CMSPage getCMSPageDefaultViewForRecord(String pi) throws DAOException;
+    CMSPage getCMSPageDefaultViewForRecord(String pi) throws DAOException;
 
     /**
      * 
      * @return List<String>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<String> getCMSPageAccessConditions() throws DAOException;
+    List<String> getCMSPageAccessConditions() throws DAOException;
 
     /**
      * getCMSPage.
@@ -1311,7 +1311,7 @@ public interface IDAO {
      * @return the matching CMS page, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSPage getCMSPage(long id) throws DAOException;
+    CMSPage getCMSPage(long id) throws DAOException;
 
     /**
      * addCMSPage.
@@ -1320,7 +1320,7 @@ public interface IDAO {
      * @return the persisted CMS page if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSPage addCMSPage(CMSPage page) throws DAOException;
+    CMSPage addCMSPage(CMSPage page) throws DAOException;
 
     /**
      * updateCMSPage.
@@ -1334,7 +1334,7 @@ public interface IDAO {
      * @return the merged, up-to-date CMS page if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSPage updateCMSPage(CMSPage page) throws DAOException;
+    CMSPage updateCMSPage(CMSPage page) throws DAOException;
 
     /**
      * deleteCMSPage.
@@ -1343,22 +1343,22 @@ public interface IDAO {
      * @return true if CMS page was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCMSPage(CMSPage page) throws DAOException;
+    boolean deleteCMSPage(CMSPage page) throws DAOException;
 
-    public List<CMSPageTemplate> getAllCMSPageTemplates() throws DAOException;
+    List<CMSPageTemplate> getAllCMSPageTemplates() throws DAOException;
 
-    public CMSPageTemplate getCMSPageTemplate(Long id) throws DAOException;
+    CMSPageTemplate getCMSPageTemplate(Long id) throws DAOException;
 
-    public CMSPageTemplate addCMSPageTemplate(CMSPageTemplate template) throws DAOException;
+    CMSPageTemplate addCMSPageTemplate(CMSPageTemplate template) throws DAOException;
 
     /**
      * Callers must continue working with the returned instance instead of {@code template} - any child added to
      * {@code sidebarElements}/{@code persistentComponents} before calling this method will only carry its generated
      * id on the returned object.
      */
-    public CMSPageTemplate updateCMSPageTemplate(CMSPageTemplate template) throws DAOException;
+    CMSPageTemplate updateCMSPageTemplate(CMSPageTemplate template) throws DAOException;
 
-    public boolean removeCMSPageTemplate(CMSPageTemplate template) throws DAOException;
+    boolean removeCMSPageTemplate(CMSPageTemplate template) throws DAOException;
 
     /**
      * getAllCMSMediaItems.
@@ -1366,7 +1366,7 @@ public interface IDAO {
      * @return list of all CMS media items in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSMediaItem> getAllCMSMediaItems() throws DAOException;
+    List<CMSMediaItem> getAllCMSMediaItems() throws DAOException;
 
     /**
      * getAllCMSCollectionItems.
@@ -1374,7 +1374,7 @@ public interface IDAO {
      * @return list of all CMS media items that represent collections
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSMediaItem> getAllCMSCollectionItems() throws DAOException;
+    List<CMSMediaItem> getAllCMSCollectionItems() throws DAOException;
 
     /**
      * getCMSMediaItem.
@@ -1383,7 +1383,7 @@ public interface IDAO {
      * @return the matching CMS media item, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSMediaItem getCMSMediaItem(long id) throws DAOException;
+    CMSMediaItem getCMSMediaItem(long id) throws DAOException;
 
     /**
      * getCMSMediaItemByFilename.
@@ -1401,7 +1401,7 @@ public interface IDAO {
      * @return the persisted CMS media item if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSMediaItem addCMSMediaItem(CMSMediaItem item) throws DAOException;
+    CMSMediaItem addCMSMediaItem(CMSMediaItem item) throws DAOException;
 
     /**
      * updateCMSMediaItem.
@@ -1410,7 +1410,7 @@ public interface IDAO {
      * @return the merged, up-to-date CMS media item if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSMediaItem updateCMSMediaItem(CMSMediaItem item) throws DAOException;
+    CMSMediaItem updateCMSMediaItem(CMSMediaItem item) throws DAOException;
 
     /**
      * deleteCMSMediaItem.
@@ -1419,14 +1419,14 @@ public interface IDAO {
      * @return true if CMS media item was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCMSMediaItem(CMSMediaItem item) throws DAOException;
+    boolean deleteCMSMediaItem(CMSMediaItem item) throws DAOException;
 
     /**
      * Gets a list of all {@link CMSMediaItem}s which contain the given category.
      *
      * @param category category to filter media items by
      * @return all containing cmsPages
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     List<CMSMediaItem> getCMSMediaItemsByCategory(CMSCategory category) throws DAOException;
 
@@ -1436,7 +1436,7 @@ public interface IDAO {
      * @return list of all top-level CMS navigation items
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSNavigationItem> getAllTopCMSNavigationItems() throws DAOException;
+    List<CMSNavigationItem> getAllTopCMSNavigationItems() throws DAOException;
 
     /**
      * getCMSNavigationItem.
@@ -1445,7 +1445,7 @@ public interface IDAO {
      * @return the matching CMS navigation item, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSNavigationItem getCMSNavigationItem(long id) throws DAOException;
+    CMSNavigationItem getCMSNavigationItem(long id) throws DAOException;
 
     /**
      * addCMSNavigationItem.
@@ -1454,7 +1454,7 @@ public interface IDAO {
      * @return the persisted navigation item if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSNavigationItem addCMSNavigationItem(CMSNavigationItem item) throws DAOException;
+    CMSNavigationItem addCMSNavigationItem(CMSNavigationItem item) throws DAOException;
 
     /**
      * updateCMSNavigationItem.
@@ -1463,7 +1463,7 @@ public interface IDAO {
      * @return the merged, up-to-date navigation item if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSNavigationItem updateCMSNavigationItem(CMSNavigationItem item) throws DAOException;
+    CMSNavigationItem updateCMSNavigationItem(CMSNavigationItem item) throws DAOException;
 
     /**
      * deleteCMSNavigationItem.
@@ -1472,7 +1472,7 @@ public interface IDAO {
      * @return true if navigation item was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCMSNavigationItem(CMSNavigationItem item) throws DAOException;
+    boolean deleteCMSNavigationItem(CMSNavigationItem item) throws DAOException;
 
     /**
      * getRelatedNavItem.
@@ -1481,7 +1481,7 @@ public interface IDAO {
      * @return list of CMS navigation items linking to the given page
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSNavigationItem> getRelatedNavItem(CMSPage page) throws DAOException;
+    List<CMSNavigationItem> getRelatedNavItem(CMSPage page) throws DAOException;
 
     /**
      * getAllStaticPages.
@@ -1489,7 +1489,7 @@ public interface IDAO {
      * @return list of all CMS static page mappings in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSStaticPage> getAllStaticPages() throws DAOException;
+    List<CMSStaticPage> getAllStaticPages() throws DAOException;
 
     /**
      * addStaticPage.
@@ -1498,7 +1498,7 @@ public interface IDAO {
      * @return the persisted page if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSStaticPage addStaticPage(CMSStaticPage page) throws DAOException;
+    CMSStaticPage addStaticPage(CMSStaticPage page) throws DAOException;
 
     /**
      * updateStaticPage.
@@ -1507,7 +1507,7 @@ public interface IDAO {
      * @return the merged, up-to-date page if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSStaticPage updateStaticPage(CMSStaticPage page) throws DAOException;
+    CMSStaticPage updateStaticPage(CMSStaticPage page) throws DAOException;
 
     /**
      * deleteStaticPage.
@@ -1516,7 +1516,7 @@ public interface IDAO {
      * @return true if page deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteStaticPage(CMSStaticPage page) throws DAOException;
+    boolean deleteStaticPage(CMSStaticPage page) throws DAOException;
 
     /**
      * getStaticPageForCMSPage.
@@ -1525,7 +1525,7 @@ public interface IDAO {
      * @return list of static page mappings associated with the given CMS page
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSStaticPage> getStaticPageForCMSPage(CMSPage page) throws DAOException;
+    List<CMSStaticPage> getStaticPageForCMSPage(CMSPage page) throws DAOException;
 
     /**
      * getStaticPageForTypeType.
@@ -1534,7 +1534,7 @@ public interface IDAO {
      * @return the CMS static page mapped to the given page type, or empty if none exists
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Optional<CMSStaticPage> getStaticPageForTypeType(PageType pageType) throws DAOException;
+    Optional<CMSStaticPage> getStaticPageForTypeType(PageType pageType) throws DAOException;
 
     // CMS archive configurations
 
@@ -1549,7 +1549,7 @@ public interface IDAO {
      * @return List<CMSArchiveConfig>
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSArchiveConfig> getCMSArchiveConfigs(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<CMSArchiveConfig> getCMSArchiveConfigs(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -1559,15 +1559,15 @@ public interface IDAO {
      * @return Number of found rows
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getCMSArchiveConfigCount(Map<String, String> filters) throws DAOException;
+    long getCMSArchiveConfigCount(Map<String, String> filters) throws DAOException;
 
     /**
      * 
      * @param pi Archive record identifier
      * @return Optional<CMSArchiveConfig> for the given pi; null if none found
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public Optional<CMSArchiveConfig> getCmsArchiveConfigForArchive(String pi) throws DAOException;
+    Optional<CMSArchiveConfig> getCmsArchiveConfigForArchive(String pi) throws DAOException;
 
     /**
      * saveCMSArchiveConfig.
@@ -1576,7 +1576,7 @@ public interface IDAO {
      * @return the persisted archive config; null if saving failed
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSArchiveConfig saveCMSArchiveConfig(CMSArchiveConfig config) throws DAOException;
+    CMSArchiveConfig saveCMSArchiveConfig(CMSArchiveConfig config) throws DAOException;
 
     /**
      * deleteCMSArchiveConfig.
@@ -1585,7 +1585,7 @@ public interface IDAO {
      * @return true if archive config was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCMSArchiveConfig(CMSArchiveConfig config) throws DAOException;
+    boolean deleteCMSArchiveConfig(CMSArchiveConfig config) throws DAOException;
 
     /**
      * getAllCategories.
@@ -1593,23 +1593,23 @@ public interface IDAO {
      * @return list of all CMS categories in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSCategory> getAllCategories() throws DAOException;
+    List<CMSCategory> getAllCategories() throws DAOException;
 
     /**
      *
      * @param category category to count CMS pages for
      * @return Number of existing CMS pages having the given category
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public long getCountPagesUsingCategory(CMSCategory category) throws DAOException;
+    long getCountPagesUsingCategory(CMSCategory category) throws DAOException;
 
     /**
      *
      * @param category category to count CMS media items for
      * @return Number of existing CMS media items having the given category
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public long getCountMediaItemsUsingCategory(CMSCategory category) throws DAOException;
+    long getCountMediaItemsUsingCategory(CMSCategory category) throws DAOException;
 
     /**
      * addCategory.
@@ -1618,7 +1618,7 @@ public interface IDAO {
      * @return the persisted category if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCategory addCategory(CMSCategory category) throws DAOException;
+    CMSCategory addCategory(CMSCategory category) throws DAOException;
 
     /**
      * updateCategory.
@@ -1627,7 +1627,7 @@ public interface IDAO {
      * @return the merged, up-to-date category if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCategory updateCategory(CMSCategory category) throws DAOException;
+    CMSCategory updateCategory(CMSCategory category) throws DAOException;
 
     /**
      * deleteCategory.
@@ -1636,7 +1636,7 @@ public interface IDAO {
      * @return true if category deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCategory(CMSCategory category) throws DAOException;
+    boolean deleteCategory(CMSCategory category) throws DAOException;
 
     /**
      * getCategoryByName.
@@ -1645,7 +1645,7 @@ public interface IDAO {
      * @return the matching CMS category, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCategory getCategoryByName(String name) throws DAOException;
+    CMSCategory getCategoryByName(String name) throws DAOException;
 
     /**
      * getCategory.
@@ -1654,7 +1654,7 @@ public interface IDAO {
      * @return the matching CMS category, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCategory getCategory(Long id) throws DAOException;
+    CMSCategory getCategory(Long id) throws DAOException;
 
     // Transkribus
 
@@ -1664,7 +1664,7 @@ public interface IDAO {
      * @return list of all Transkribus jobs in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<TranskribusJob> getAllTranskribusJobs() throws DAOException;
+    List<TranskribusJob> getAllTranskribusJobs() throws DAOException;
 
     /**
      * getTranskribusJobs.
@@ -1675,7 +1675,7 @@ public interface IDAO {
      * @return list of Transkribus jobs matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<TranskribusJob> getTranskribusJobs(String pi, String transkribusUserId, JobStatus status) throws DAOException;
+    List<TranskribusJob> getTranskribusJobs(String pi, String transkribusUserId, JobStatus status) throws DAOException;
 
     /**
      * addTranskribusJob.
@@ -1684,7 +1684,7 @@ public interface IDAO {
      * @return the persisted job if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public TranskribusJob addTranskribusJob(TranskribusJob job) throws DAOException;
+    TranskribusJob addTranskribusJob(TranskribusJob job) throws DAOException;
 
     /**
      * updateTranskribusJob.
@@ -1693,7 +1693,7 @@ public interface IDAO {
      * @return the merged, up-to-date job if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public TranskribusJob updateTranskribusJob(TranskribusJob job) throws DAOException;
+    TranskribusJob updateTranskribusJob(TranskribusJob job) throws DAOException;
 
     /**
      * deleteTranskribusJob.
@@ -1702,7 +1702,7 @@ public interface IDAO {
      * @return true if job deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteTranskribusJob(TranskribusJob job) throws DAOException;
+    boolean deleteTranskribusJob(TranskribusJob job) throws DAOException;
 
     // Crowdsourcing campaigns
 
@@ -1712,7 +1712,7 @@ public interface IDAO {
      * @return list of all crowdsourcing campaigns in the database
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Campaign> getAllCampaigns() throws DAOException;
+    List<Campaign> getAllCampaigns() throws DAOException;
 
     /**
      * getCampaignCount.
@@ -1721,7 +1721,7 @@ public interface IDAO {
      * @return total number of crowdsourcing campaigns matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getCampaignCount(Map<String, String> filters) throws DAOException;
+    long getCampaignCount(Map<String, String> filters) throws DAOException;
 
     /**
      * getCampaign.
@@ -1730,7 +1730,7 @@ public interface IDAO {
      * @return the matching campaign, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Campaign getCampaign(Long id) throws DAOException;
+    Campaign getCampaign(Long id) throws DAOException;
 
     /**
      * getQuestion.
@@ -1739,7 +1739,7 @@ public interface IDAO {
      * @return the matching campaign question, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Question getQuestion(Long id) throws DAOException;
+    Question getQuestion(Long id) throws DAOException;
 
     /**
      * getCampaigns.
@@ -1752,7 +1752,7 @@ public interface IDAO {
      * @return list of crowdsourcing campaigns matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<Campaign> getCampaigns(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<Campaign> getCampaigns(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -1763,7 +1763,7 @@ public interface IDAO {
      * @return list of campaign record statistics for the given record
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CampaignRecordStatistic> getCampaignStatisticsForRecord(String pi, CrowdsourcingStatus status) throws DAOException;
+    List<CampaignRecordStatistic> getCampaignStatisticsForRecord(String pi, CrowdsourcingStatus status) throws DAOException;
 
     /**
      * getCampaignPageStatisticsForRecord.
@@ -1782,7 +1782,7 @@ public interface IDAO {
      * @return the persisted campaign if added successfully; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Campaign addCampaign(Campaign campaign) throws DAOException;
+    Campaign addCampaign(Campaign campaign) throws DAOException;
 
     /**
      * updateCampaign.
@@ -1796,7 +1796,7 @@ public interface IDAO {
      * @return the merged, up-to-date campaign if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public Campaign updateCampaign(Campaign campaign) throws DAOException;
+    Campaign updateCampaign(Campaign campaign) throws DAOException;
 
     /**
      * deleteCampaign.
@@ -1805,16 +1805,16 @@ public interface IDAO {
      * @return true if campaign deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCampaign(Campaign campaign) throws DAOException;
+    boolean deleteCampaign(Campaign campaign) throws DAOException;
 
     /**
      * Deletes given user from the lists of annotators and reviewers an all campaign statistics.
      *
      * @param user user to remove from campaign statistics
      * @return Number of affected campaigns
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public int deleteCampaignStatisticsForUser(User user) throws DAOException;
+    int deleteCampaignStatisticsForUser(User user) throws DAOException;
 
     /**
      * Replaced <code>fromUser</code> with <code>toUser</code> in the lists of annotators and reviewers an all campaign statistics.
@@ -1822,9 +1822,9 @@ public interface IDAO {
      * @param fromUser user to be replaced in campaign statistics
      * @param toUser user to replace fromUser with
      * @return Number of updated rows
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public int changeCampaignStatisticContributors(User fromUser, User toUser) throws DAOException;
+    int changeCampaignStatisticContributors(User fromUser, User toUser) throws DAOException;
 
     // Misc
 
@@ -1832,12 +1832,12 @@ public interface IDAO {
      *
      * @return true if accessible; false otherwise
      */
-    public boolean checkAvailability();
+    boolean checkAvailability();
 
     /**
      * shutdown.
      */
-    public void shutdown();
+    void shutdown();
 
     /**
      * getCMSCollections.
@@ -1846,7 +1846,7 @@ public interface IDAO {
      * @return list of CMS collections for the given Solr field
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<CMSCollection> getCMSCollections(String solrField) throws DAOException;
+    List<CMSCollection> getCMSCollections(String solrField) throws DAOException;
 
     /**
      * addCMSCollection.
@@ -1855,7 +1855,7 @@ public interface IDAO {
      * @return the persisted CMS collection if added successfully; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCollection addCMSCollection(CMSCollection collection) throws DAOException;
+    CMSCollection addCMSCollection(CMSCollection collection) throws DAOException;
 
     /**
      * updateCMSCollection.
@@ -1868,7 +1868,7 @@ public interface IDAO {
      * @return the merged, up-to-date CMS collection if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCollection updateCMSCollection(CMSCollection collection) throws DAOException;
+    CMSCollection updateCMSCollection(CMSCollection collection) throws DAOException;
 
     /**
      * deleteCMSCollection.
@@ -1877,7 +1877,7 @@ public interface IDAO {
      * @return true if CMS collection was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteCMSCollection(CMSCollection collection) throws DAOException;
+    boolean deleteCMSCollection(CMSCollection collection) throws DAOException;
 
     /**
      * getCMSCollection.
@@ -1887,7 +1887,7 @@ public interface IDAO {
      * @return the matching CMS collection, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public CMSCollection getCMSCollection(String solrField, String solrFieldValue) throws DAOException;
+    CMSCollection getCMSCollection(String solrField, String solrFieldValue) throws DAOException;
 
     /**
      * getAllDynamicCollections.
@@ -1895,7 +1895,7 @@ public interface IDAO {
      * @return all dynamic collections ordered by their sort order
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<DynamicCollection> getAllDynamicCollections() throws DAOException;
+    List<DynamicCollection> getAllDynamicCollections() throws DAOException;
 
     /**
      * getDynamicCollection.
@@ -1904,7 +1904,7 @@ public interface IDAO {
      * @return the matching dynamic collection, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public DynamicCollection getDynamicCollection(Long id) throws DAOException;
+    DynamicCollection getDynamicCollection(Long id) throws DAOException;
 
     /**
      * getDynamicCollection.
@@ -1913,7 +1913,7 @@ public interface IDAO {
      * @return the matching dynamic collection, or null if not found
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public DynamicCollection getDynamicCollection(String identifier) throws DAOException;
+    DynamicCollection getDynamicCollection(String identifier) throws DAOException;
 
     /**
      * addDynamicCollection.
@@ -1922,7 +1922,7 @@ public interface IDAO {
      * @return the persisted dynamic collection if the add succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public DynamicCollection addDynamicCollection(DynamicCollection collection) throws DAOException;
+    DynamicCollection addDynamicCollection(DynamicCollection collection) throws DAOException;
 
     /**
      * updateDynamicCollection.
@@ -1931,7 +1931,7 @@ public interface IDAO {
      * @return the merged, up-to-date dynamic collection if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public DynamicCollection updateDynamicCollection(DynamicCollection collection) throws DAOException;
+    DynamicCollection updateDynamicCollection(DynamicCollection collection) throws DAOException;
 
     /**
      * deleteDynamicCollection.
@@ -1940,7 +1940,7 @@ public interface IDAO {
      * @return true if the dynamic collection was deleted successfully; false otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public boolean deleteDynamicCollection(DynamicCollection collection) throws DAOException;
+    boolean deleteDynamicCollection(DynamicCollection collection) throws DAOException;
 
     /**
      * Gets the {@link GeoMap} of the given mapId.
@@ -1949,24 +1949,24 @@ public interface IDAO {
      * @return The GeoMap of the given id or else null
      * @throws DAOException if a database error occurs
      */
-    public GeoMap getGeoMap(Long mapId) throws DAOException;
+    GeoMap getGeoMap(Long mapId) throws DAOException;
 
     /**
      * Gets all {@link GeoMap}s in database.
      *
      * @return A list of all stored GeoMaps
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<GeoMap> getAllGeoMaps() throws DAOException;
+    List<GeoMap> getAllGeoMaps() throws DAOException;
 
     /**
      * Adds the given map to the database if no map of the same id already exists.
      *
      * @param map geo map to add
      * @return the persisted map if successful; null otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public GeoMap addGeoMap(GeoMap map) throws DAOException;
+    GeoMap addGeoMap(GeoMap map) throws DAOException;
 
     /**
      * Updates the given {@link GeoMap} in the database.
@@ -1977,41 +1977,41 @@ public interface IDAO {
      *
      * @param map geo map to update
      * @return the merged, up-to-date map if successful; null otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public GeoMap updateGeoMap(GeoMap map) throws DAOException;
+    GeoMap updateGeoMap(GeoMap map) throws DAOException;
 
     /**
      * Deletes the given {@link GeoMap} from the database.
      *
      * @param map geo map to delete
      * @return true if successful
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public boolean deleteGeoMap(GeoMap map) throws DAOException;
+    boolean deleteGeoMap(GeoMap map) throws DAOException;
 
     /**
      * Returns a list of CMS-pages embedding the given map.
      *
      * @param map geo map to find embedding pages for
      * @return List of {@link CMSPage}s that use given map
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CMSPage> getPagesUsingMap(GeoMap map) throws DAOException;
+    List<CMSPage> getPagesUsingMap(GeoMap map) throws DAOException;
 
     /**
      * Returns a list of CMS-pages embedding the given map in a sidebar widget.
      *
      * @param map geo map to find embedding sidebar pages for
      * @return List of {@link CMSPage}s that use given map in sidebar
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CMSPage> getPagesUsingMapInSidebar(GeoMap map) throws DAOException;
+    List<CMSPage> getPagesUsingMapInSidebar(GeoMap map) throws DAOException;
 
     /**
      * @param subtheme subtheme identifier to filter CMS pages by
      * @return List of {@link CMSPage}s that use given subtheme
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     List<CMSPage> getCMSPagesForSubtheme(String subtheme) throws DAOException;
 
@@ -2024,9 +2024,9 @@ public interface IDAO {
      * @param descending true for descending sort order
      * @param filters map of column filter values
      * @return List of {@link CMSPage}s that match the given filters
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CMSRecordNote> getRecordNotes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<CMSRecordNote> getRecordNotes(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -2036,26 +2036,26 @@ public interface IDAO {
      * @param displayedNotesOnly set to true to only return notes with {@link io.goobi.viewer.model.cms.recordnotes.CMSRecordNote#isDisplayNote()} set
      *            to true
      * @return List of {@link CMSSingleRecordNote}s for the given pi
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CMSSingleRecordNote> getRecordNotesForPi(String pi, boolean displayedNotesOnly) throws DAOException;
+    List<CMSSingleRecordNote> getRecordNotesForPi(String pi, boolean displayedNotesOnly) throws DAOException;
 
     /**
      * Get all {@link CMSMultiRecordNote}s. To find notes relating to record, all notes must be check for matching query
      *
      * @param displayedNotesOnly if true, only return notes marked as displayed
      * @return List of all existing {@link CMSSingleRecordNote}s, optionaly filtered by displayed only
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CMSMultiRecordNote> getAllMultiRecordNotes(boolean displayedNotesOnly) throws DAOException;
+    List<CMSMultiRecordNote> getAllMultiRecordNotes(boolean displayedNotesOnly) throws DAOException;
 
     /**
      * Gets all persisted {@link CMSRecordNote}s.
      *
      * @return List of all existing {@link CMSSingleRecordNote}s
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public List<CMSRecordNote> getAllRecordNotes() throws DAOException;
+    List<CMSRecordNote> getAllRecordNotes() throws DAOException;
 
     /**
      * Gets a {@link CMSRecordNote} by its id property.
@@ -2064,7 +2064,7 @@ public interface IDAO {
      * @return {@link CMSSingleRecordNote} with the given id
      * @throws DAOException if a database error occurs
      */
-    public CMSRecordNote getRecordNote(Long id) throws DAOException;
+    CMSRecordNote getRecordNote(Long id) throws DAOException;
 
     /**
      * Persist a new {@link CMSRecordNote}.
@@ -2073,7 +2073,7 @@ public interface IDAO {
      * @return the persisted note if the add succeeded; null otherwise
      * @throws DAOException if a database error occurs
      */
-    public CMSRecordNote addRecordNote(CMSRecordNote note) throws DAOException;
+    CMSRecordNote addRecordNote(CMSRecordNote note) throws DAOException;
 
     /**
      * Updates an existing {@link CMSRecordNote}.
@@ -2082,7 +2082,7 @@ public interface IDAO {
      * @return the merged, up-to-date note if the update succeeded; null otherwise
      * @throws DAOException if a database error occurs
      */
-    public CMSRecordNote updateRecordNote(CMSRecordNote note) throws DAOException;
+    CMSRecordNote updateRecordNote(CMSRecordNote note) throws DAOException;
 
     /**
      * Deletes an existing {@link CMSRecordNote}.
@@ -2091,76 +2091,76 @@ public interface IDAO {
      * @return true if note deleted successfully; false otherwise
      * @throws DAOException if a database error occurs
      */
-    public boolean deleteRecordNote(CMSRecordNote note) throws DAOException;
+    boolean deleteRecordNote(CMSRecordNote note) throws DAOException;
 
-    public TermsOfUse saveTermsOfUse(TermsOfUse tou) throws DAOException;
+    TermsOfUse saveTermsOfUse(TermsOfUse tou) throws DAOException;
 
-    public TermsOfUse getTermsOfUse() throws DAOException;
+    TermsOfUse getTermsOfUse() throws DAOException;
 
-    public boolean resetUserAgreementsToTermsOfUse() throws DAOException;
+    boolean resetUserAgreementsToTermsOfUse() throws DAOException;
 
-    public List<CMSSlider> getAllSliders() throws DAOException;
+    List<CMSSlider> getAllSliders() throws DAOException;
 
-    public CMSSlider getSlider(Long id) throws DAOException;
+    CMSSlider getSlider(Long id) throws DAOException;
 
-    public CMSSlider addSlider(CMSSlider slider) throws DAOException;
+    CMSSlider addSlider(CMSSlider slider) throws DAOException;
 
-    public CMSSlider updateSlider(CMSSlider slider) throws DAOException;
+    CMSSlider updateSlider(CMSSlider slider) throws DAOException;
 
-    public boolean deleteSlider(CMSSlider slider) throws DAOException;
+    boolean deleteSlider(CMSSlider slider) throws DAOException;
 
     List<CMSPage> getPagesUsingSlider(CMSSlider slider) throws DAOException;
 
-    public List<ThemeConfiguration> getConfiguredThemes() throws DAOException;
+    List<ThemeConfiguration> getConfiguredThemes() throws DAOException;
 
-    public ThemeConfiguration getTheme(String name) throws DAOException;
+    ThemeConfiguration getTheme(String name) throws DAOException;
 
-    public ThemeConfiguration addTheme(ThemeConfiguration theme) throws DAOException;
+    ThemeConfiguration addTheme(ThemeConfiguration theme) throws DAOException;
 
-    public ThemeConfiguration updateTheme(ThemeConfiguration theme) throws DAOException;
+    ThemeConfiguration updateTheme(ThemeConfiguration theme) throws DAOException;
 
-    public boolean deleteTheme(ThemeConfiguration theme) throws DAOException;
+    boolean deleteTheme(ThemeConfiguration theme) throws DAOException;
 
-    public List<CustomSidebarWidget> getAllCustomWidgets() throws DAOException;
+    List<CustomSidebarWidget> getAllCustomWidgets() throws DAOException;
 
-    public CustomSidebarWidget getCustomWidget(Long id) throws DAOException;
+    CustomSidebarWidget getCustomWidget(Long id) throws DAOException;
 
-    public CustomSidebarWidget addCustomWidget(CustomSidebarWidget widget) throws DAOException;
+    CustomSidebarWidget addCustomWidget(CustomSidebarWidget widget) throws DAOException;
 
-    public CustomSidebarWidget updateCustomWidget(CustomSidebarWidget widget) throws DAOException;
+    CustomSidebarWidget updateCustomWidget(CustomSidebarWidget widget) throws DAOException;
 
-    public boolean deleteCustomWidget(Long id) throws DAOException;
+    boolean deleteCustomWidget(Long id) throws DAOException;
 
-    public List<CMSPage> getPagesUsingWidget(CustomSidebarWidget widget) throws DAOException;
+    List<CMSPage> getPagesUsingWidget(CustomSidebarWidget widget) throws DAOException;
 
-    public CookieBanner getCookieBanner() throws DAOException;
+    CookieBanner getCookieBanner() throws DAOException;
 
-    public CookieBanner saveCookieBanner(CookieBanner banner) throws DAOException;
+    CookieBanner saveCookieBanner(CookieBanner banner) throws DAOException;
 
     /**
      * Get the single stored {@link Disclaimer}. May return null if no disclaimer has been persisted yet
      * 
      * @return the disclaimer or null
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
-    public Disclaimer getDisclaimer() throws DAOException;
+    Disclaimer getDisclaimer() throws DAOException;
 
-    public Disclaimer saveDisclaimer(Disclaimer disclaimer) throws DAOException;
+    Disclaimer saveDisclaimer(Disclaimer disclaimer) throws DAOException;
 
     @SuppressWarnings("rawtypes")
-    public List getNativeQueryResults(String query) throws DAOException;
+    List getNativeQueryResults(String query) throws DAOException;
 
-    public int executeUpdate(String string) throws DAOException;
+    int executeUpdate(String string) throws DAOException;
 
-    public List<ClientApplication> getAllClientApplications() throws DAOException;
+    List<ClientApplication> getAllClientApplications() throws DAOException;
 
-    public ClientApplication getClientApplication(long id) throws DAOException;
+    ClientApplication getClientApplication(long id) throws DAOException;
 
-    public ClientApplication saveClientApplication(ClientApplication client) throws DAOException;
+    ClientApplication saveClientApplication(ClientApplication client) throws DAOException;
 
-    public boolean deleteClientApplication(long id) throws DAOException;
+    boolean deleteClientApplication(long id) throws DAOException;
 
-    public ClientApplication getClientApplicationByClientId(String clientId) throws DAOException;
+    ClientApplication getClientApplicationByClientId(String clientId) throws DAOException;
 
     /**
      * Counts the client applications with the given access status, optionally restricted to the given registration IP.
@@ -2168,41 +2168,41 @@ public interface IDAO {
      * @param accessStatus access status to count
      * @param clientIp registration IP to restrict the count to; null for all IPs
      * @return number of matching client applications
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should count clients with given status
      * @should count clients with given status and ip
      */
-    public long getClientApplicationCount(AccessStatus accessStatus, String clientIp) throws DAOException;
+    long getClientApplicationCount(AccessStatus accessStatus, String clientIp) throws DAOException;
 
-    public List<DailySessionUsageStatistics> getAllUsageStatistics() throws DAOException;
+    List<DailySessionUsageStatistics> getAllUsageStatistics() throws DAOException;
 
-    public DailySessionUsageStatistics getUsageStatistics(LocalDate date) throws DAOException;
+    DailySessionUsageStatistics getUsageStatistics(LocalDate date) throws DAOException;
 
-    public List<DailySessionUsageStatistics> getUsageStatistics(LocalDate start, LocalDate end) throws DAOException;
+    List<DailySessionUsageStatistics> getUsageStatistics(LocalDate start, LocalDate end) throws DAOException;
 
-    public DailySessionUsageStatistics addUsageStatistics(DailySessionUsageStatistics statistics) throws DAOException;
+    DailySessionUsageStatistics addUsageStatistics(DailySessionUsageStatistics statistics) throws DAOException;
 
-    public DailySessionUsageStatistics updateUsageStatistics(DailySessionUsageStatistics statistics) throws DAOException;
+    DailySessionUsageStatistics updateUsageStatistics(DailySessionUsageStatistics statistics) throws DAOException;
 
-    public boolean deleteUsageStatistics(long id) throws DAOException;
+    boolean deleteUsageStatistics(long id) throws DAOException;
 
-    public boolean deleteCMSComponent(PersistentCMSComponent persistentCMSComponent) throws DAOException;
+    boolean deleteCMSComponent(PersistentCMSComponent persistentCMSComponent) throws DAOException;
 
-    public boolean deleteCMSContent(CMSContent content) throws DAOException;
+    boolean deleteCMSContent(CMSContent content) throws DAOException;
 
-    public PersistentCMSComponent addCMSComponent(PersistentCMSComponent persistentCMSComponent) throws DAOException;
+    PersistentCMSComponent addCMSComponent(PersistentCMSComponent persistentCMSComponent) throws DAOException;
 
-    public PersistentCMSComponent getCMSComponent(Long id) throws DAOException;
+    PersistentCMSComponent getCMSComponent(Long id) throws DAOException;
 
-    public boolean deleteViewerMessage(ViewerMessage message) throws DAOException;
+    boolean deleteViewerMessage(ViewerMessage message) throws DAOException;
 
-    public ViewerMessage addViewerMessage(ViewerMessage message) throws DAOException;
+    ViewerMessage addViewerMessage(ViewerMessage message) throws DAOException;
 
-    public ViewerMessage updateViewerMessage(ViewerMessage message) throws DAOException;
+    ViewerMessage updateViewerMessage(ViewerMessage message) throws DAOException;
 
-    public ViewerMessage getViewerMessage(Long id) throws DAOException;
+    ViewerMessage getViewerMessage(Long id) throws DAOException;
 
-    public ViewerMessage getViewerMessageByMessageID(String id) throws DAOException;
+    ViewerMessage getViewerMessageByMessageID(String id) throws DAOException;
 
     /**
      * getViewerMessages.
@@ -2215,7 +2215,7 @@ public interface IDAO {
      * @return list of viewer messages matching the given criteria
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public List<ViewerMessage> getViewerMessages(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<ViewerMessage> getViewerMessages(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
     /**
@@ -2225,41 +2225,41 @@ public interface IDAO {
      * @return total number of viewer messages matching the given filters
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public long getViewerMessageCount(Map<String, String> filters) throws DAOException;
+    long getViewerMessageCount(Map<String, String> filters) throws DAOException;
 
-    public List<RecurringTaskTrigger> getRecurringTaskTriggers() throws DAOException;
+    List<RecurringTaskTrigger> getRecurringTaskTriggers() throws DAOException;
 
-    public RecurringTaskTrigger getRecurringTaskTrigger(Long id) throws DAOException;
+    RecurringTaskTrigger getRecurringTaskTrigger(Long id) throws DAOException;
 
-    public RecurringTaskTrigger getRecurringTaskTriggerForTask(ITaskType task) throws DAOException;
+    RecurringTaskTrigger getRecurringTaskTriggerForTask(ITaskType task) throws DAOException;
 
-    public RecurringTaskTrigger addRecurringTaskTrigger(RecurringTaskTrigger trigger) throws DAOException;
+    RecurringTaskTrigger addRecurringTaskTrigger(RecurringTaskTrigger trigger) throws DAOException;
 
-    public RecurringTaskTrigger updateRecurringTaskTrigger(RecurringTaskTrigger trigger) throws DAOException;
+    RecurringTaskTrigger updateRecurringTaskTrigger(RecurringTaskTrigger trigger) throws DAOException;
 
-    public boolean deleteRecurringTaskTrigger(Long id) throws DAOException;
+    boolean deleteRecurringTaskTrigger(Long id) throws DAOException;
 
-    public int deleteViewerMessagesBefore(LocalDateTime date) throws DAOException;
+    int deleteViewerMessagesBefore(LocalDateTime date) throws DAOException;
 
-    public HighlightData addHighlight(HighlightData object) throws DAOException;
+    HighlightData addHighlight(HighlightData object) throws DAOException;
 
-    public HighlightData updateHighlight(HighlightData object) throws DAOException;
+    HighlightData updateHighlight(HighlightData object) throws DAOException;
 
-    public boolean deleteHighlight(Long id) throws DAOException;
+    boolean deleteHighlight(Long id) throws DAOException;
 
-    public HighlightData getHighlight(Long id) throws DAOException;
+    HighlightData getHighlight(Long id) throws DAOException;
 
-    public List<HighlightData> getAllHighlights() throws DAOException;
+    List<HighlightData> getAllHighlights() throws DAOException;
 
-    public List<HighlightData> getHighlights(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
+    List<HighlightData> getHighlights(int first, int pageSize, String sortField, boolean descending, Map<String, String> filters)
             throws DAOException;
 
-    public List<HighlightData> getHighlightsForDate(LocalDateTime date) throws DAOException;
+    List<HighlightData> getHighlightsForDate(LocalDateTime date) throws DAOException;
 
-    public List<HighlightData> getPastHighlightsForDate(int first, int pageSize, String sortField, boolean descending,
+    List<HighlightData> getPastHighlightsForDate(int first, int pageSize, String sortField, boolean descending,
             Map<String, String> filters, LocalDateTime date) throws DAOException;
 
-    public List<HighlightData> getFutureHighlightsForDate(int first, int pageSize, String sortField, boolean descending,
+    List<HighlightData> getFutureHighlightsForDate(int first, int pageSize, String sortField, boolean descending,
             Map<String, String> filters, LocalDateTime date) throws DAOException;
 
     // Maintenance mode
@@ -2270,7 +2270,7 @@ public interface IDAO {
      * @return the singleton MaintenanceMode entity, or null if not yet persisted
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public MaintenanceMode getMaintenanceMode() throws DAOException;
+    MaintenanceMode getMaintenanceMode() throws DAOException;
 
     /**
      * updateMaintenanceMode.
@@ -2285,7 +2285,7 @@ public interface IDAO {
      * @return the merged, up-to-date maintenance mode if the update succeeded; null otherwise
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      */
-    public MaintenanceMode updateMaintenanceMode(MaintenanceMode maintenanceMode) throws DAOException;
+    MaintenanceMode updateMaintenanceMode(MaintenanceMode maintenanceMode) throws DAOException;
 
     /**
      * Get the EntityManagerFactory created when initializing the class. Can be used to explicitly create new EntityManagers.
@@ -2307,7 +2307,7 @@ public interface IDAO {
      * query/transaction.
      *
      * @param em EntityManager
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     void close(EntityManager em) throws DAOException;
 
@@ -2324,7 +2324,7 @@ public interface IDAO {
      * Call {@link EntityTransaction#commit()} on the given transaction.
      *
      * @param et EntityTransaction
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void commitTransaction(EntityTransaction et) throws PersistenceException;
 
@@ -2332,7 +2332,7 @@ public interface IDAO {
      * Call {@link EntityTransaction#commit()} on the current transaction of the given EntityManager.
      *
      * @param em EntityManager
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void commitTransaction(EntityManager em) throws PersistenceException;
 
@@ -2340,7 +2340,7 @@ public interface IDAO {
      * Handling of exceptions occurred during {@link #commitTransaction(EntityTransaction)}. Usually calls {@link EntityTransaction#rollback()}
      *
      * @param et EntityTransaction
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void handleException(EntityTransaction et) throws PersistenceException;
 
@@ -2349,7 +2349,7 @@ public interface IDAO {
      * current transaction of the given EntityManager.
      *
      * @param em EntityManager
-     * @throws PersistenceException
+     * @throws PersistenceException if a persistence error occurs
      */
     void handleException(EntityManager em);
 

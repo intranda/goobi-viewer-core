@@ -53,7 +53,7 @@ public enum CustomWidgetType implements WidgetContentType {
     private final String iconName;
     private final String filename;
 
-    private CustomWidgetType(String label, String description, String iconName, String filename) {
+    CustomWidgetType(String label, String description, String iconName, String filename) {
         this.label = label;
         this.description = description;
         this.iconName = iconName;

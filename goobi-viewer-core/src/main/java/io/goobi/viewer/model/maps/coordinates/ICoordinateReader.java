@@ -28,8 +28,8 @@ import mil.nga.sf.geojson.Geometry;
  */
 public interface ICoordinateReader {
 
-    public boolean canRead(String value);
+    boolean canRead(String value);
 
-    public Geometry read(String value);
+    Geometry read(String value);
 
 }

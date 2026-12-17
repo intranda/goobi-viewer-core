@@ -40,5 +40,5 @@ public interface AnnotationDeleter {
      *         could not be updated and will be updated later
      * @throws IOException If deleting the annotations fails
      */
-    public boolean delete(PersistentAnnotation... annotations) throws IOException;
+    boolean delete(PersistentAnnotation... annotations) throws IOException;
 }

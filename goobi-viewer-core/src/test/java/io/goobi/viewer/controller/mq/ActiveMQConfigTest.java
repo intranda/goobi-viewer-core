@@ -22,12 +22,18 @@
 package io.goobi.viewer.controller.mq;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.file.Paths;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.apache.activemq.broker.BrokerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xml.sax.InputSource;
 
 class ActiveMQConfigTest {
 
@@ -76,4 +82,26 @@ class ActiveMQConfigTest {
         assertEquals("src/test/resources/activemq/scheduler", config.getSchedulerDirectory());
     }
 
+    /**
+     * @see ActiveMQConfig#createBrokerService()
+     * @verifies skip unsupported elements and attributes
+     */
+    @Test
+    void createBrokerService_shouldSkipUnsupportedElementsAndAttributes() throws Exception {
+        String xml = "<beans><broker brokerName=\"test-unsupported\" persistent=\"false\" unknownAttribute=\"x\">"
+                + "<destinationPolicy><policyMap/></destinationPolicy>"
+                + "<plugins><loggingBrokerPlugin/></plugins>"
+                + "<managementContext><managementContext createConnector=\"false\" unknownAttribute=\"x\"/></managementContext>"
+                + "</broker></beans>";
+        ActiveMQConfig inlineConfig = new ActiveMQConfig(DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(new InputSource(new StringReader(xml))));
+
+        BrokerService broker = inlineConfig.createBrokerService();
+
+        assertEquals("test-unsupported", broker.getBrokerName());
+        assertFalse(broker.isPersistent());
+        assertEquals(0, broker.getPlugins().length);
+        assertFalse(broker.getManagementContext().isCreateConnector());
+    }
 }

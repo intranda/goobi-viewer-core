@@ -75,8 +75,8 @@ public class AbstractAnnotationBuilder {
      * @param query Solr query string to select annotation documents
      * @param request current HTTP servlet request for access checking
      * @return List<SolrDocument>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public List<SolrDocument> getAnnotationDocuments(String query, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException {
@@ -101,8 +101,8 @@ public class AbstractAnnotationBuilder {
      * @param sortFields list of field/direction pairs for result ordering
      * @param request current HTTP servlet request for access checking
      * @return List<SolrDocument>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public List<SolrDocument> getAnnotationDocuments(String query, List<StringPair> sortFields, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException {
@@ -117,8 +117,8 @@ public class AbstractAnnotationBuilder {
      * @param sortFields list of field/direction pairs for result ordering
      * @param request current HTTP servlet request for access checking
      * @return List<SolrDocument>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public List<SolrDocument> getAnnotationDocuments(String query, int first, int rows, final List<StringPair> sortFields, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException {

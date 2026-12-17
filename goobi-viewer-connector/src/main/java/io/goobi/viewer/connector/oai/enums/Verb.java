@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -32,7 +32,7 @@ public enum Verb {
 
     private String title;
 
-    private Verb(String title) {
+    Verb(String title) {
         this.title = title;
     }
 

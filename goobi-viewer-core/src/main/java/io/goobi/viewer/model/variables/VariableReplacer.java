@@ -91,7 +91,7 @@ public class VariableReplacer {
      * Take variable values from current struct element and page of the given navigationHelper.
      *
      * @param viewManager view manager providing the current record context
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public VariableReplacer(ViewManager viewManager) throws IndexUnreachableException {
         this(DataManager.getInstance().getConfiguration(), viewManager.getAnchorStructElement(), viewManager.getTopStructElement(),

@@ -225,7 +225,7 @@ public class CMSSlider implements Serializable {
 
         private final String label;
 
-        private SourceType(String label) {
+        SourceType(String label) {
             this.label = label;
         }
 

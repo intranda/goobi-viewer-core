@@ -316,8 +316,8 @@ public class SearchResultConverter {
      * @param query a regex; each match of the query within the alto document creates a {@link de.intranda.api.iiif.search.SearchHit} with one or more
      *            annotations referencing alto word or line elements
      * @return A result list containing hits for each mach of the query and annotations containing the hits
-     * @throws JDOMException
-     * @throws IOException
+     * @throws JDOMException if the XML cannot be parsed
+     * @throws IOException if an I/O error occurs
      * @should return non null result
      */
     public AnnotationResultList getAnnotationsFromAlto(Path path, String query) throws IOException, JDOMException {
@@ -335,8 +335,8 @@ public class SearchResultConverter {
      * @param annotationsOnly if true, only text in blocks tagged with one of the configured annotation LABELs is searched (see
      *            {@link AltoHtmlBuilder#handwritingLabel(TextBlock, Map)}); false searches the whole page
      * @return A result list containing hits for each mach of the query and annotations containing the hits
-     * @throws JDOMException
-     * @throws IOException
+     * @throws JDOMException if the XML cannot be parsed
+     * @throws IOException if an I/O error occurs
      * @should only return hits within annotation blocks if annotations only
      * @should return no hits for text outside annotation blocks if annotations only
      * @should tag hits within annotation blocks with label and style class

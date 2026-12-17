@@ -88,7 +88,7 @@ public class CMSCategory implements Comparable<CMSCategory>, Serializable {
     /**
      *
      * @return true if there are CMS pages or media using this category; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public boolean isInUse() throws DAOException {
         return DataManager.getInstance().getDao().getCountPagesUsingCategory(this) > 0

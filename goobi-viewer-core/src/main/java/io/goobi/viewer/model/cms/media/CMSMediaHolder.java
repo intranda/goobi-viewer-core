@@ -37,40 +37,40 @@ public interface CMSMediaHolder {
      *
      * @param item a {@link io.goobi.viewer.model.cms.media.CMSMediaItem} object.
      */
-    public void setMediaItem(CMSMediaItem item);
+    void setMediaItem(CMSMediaItem item);
 
     /**
      * getMediaItem.
      *
      * @return the associated CMS media item, or null if none is set
      */
-    public CMSMediaItem getMediaItem();
+    CMSMediaItem getMediaItem();
 
     /**
      * A regular expression determining which filenames are shown in the media list and may be uploaded.
      *
      * @return the regex pattern used to filter acceptable media filenames for this holder
      */
-    public String getMediaFilter();
+    String getMediaFilter();
 
     /**
      * A string representing the allowed media formates for a user. Should be a comma separated list of format names or filename suffixes
      * 
      * @return {@link String}
      */
-    public String getMediaTypes();
+    String getMediaTypes();
 
     /**
      * hasMediaItem.
      *
      * @return true if this holder has an associated CMS media item, false otherwise
      */
-    public boolean hasMediaItem();
+    boolean hasMediaItem();
 
     /**
      * getMediaItemWrapper.
      *
      * @return the CMS media item wrapped with category and selection state information
      */
-    public CategorizableTranslatedSelectable<CMSMediaItem> getMediaItemWrapper();
+    CategorizableTranslatedSelectable<CMSMediaItem> getMediaItemWrapper();
 }

@@ -462,7 +462,7 @@ public class ImageDeliveryBean implements Serializable {
     /**
      * @param url URL to test
      * @return true if given url is cms or temp url; false otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean isPublicUrl(String url) throws ViewerConfigurationException {
         return isCmsUrl(url) || isTempUrl(url);

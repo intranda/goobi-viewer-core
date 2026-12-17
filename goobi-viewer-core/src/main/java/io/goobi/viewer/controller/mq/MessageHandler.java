@@ -36,15 +36,15 @@ public interface MessageHandler<V> {
      * @return V
      */
 
-    public V call(ViewerMessage ticket, MessageQueueManager queueManager);
+    V call(ViewerMessage ticket, MessageQueueManager queueManager);
 
-    public default V call(ViewerMessage ticket) {
+    default V call(ViewerMessage ticket) {
         return this.call(ticket, null);
     }
 
-    public String getMessageHandlerName();
+    String getMessageHandlerName();
 
-    public default void onStartup() {
+    default void onStartup() {
         //no startup action
     }
 

@@ -524,9 +524,9 @@ public class SearchHit implements Comparable<SearchHit> {
      * @param fulltext full-text content for page hits, may be null
      * @param docType document type of the child document
      * @param acccessDeniedType true if access to this document was denied
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public void handleMetadataHit(SolrDocument childDoc, String fulltext, DocType docType, boolean acccessDeniedType)
             throws DAOException, IndexUnreachableException, PresentationException {

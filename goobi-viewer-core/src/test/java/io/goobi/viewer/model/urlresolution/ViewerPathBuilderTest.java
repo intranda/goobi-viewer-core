@@ -32,9 +32,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
@@ -111,12 +112,12 @@ class ViewerPathBuilderTest extends AbstractTest {
      */
     @Test
     void createPath_shouldStripSchemeHostPortAndContextPathFromURLAndReturnRemainingPath() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setScheme("http");
-        request.setServerName("localhost");
-        request.setServerPort(8080);
-        request.setContextPath("/viewer");
-        request.setParameter("urn", "urn:nbn:de:gbv:9-g-4882158");
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getScheme()).thenReturn("http");
+        Mockito.when(request.getServerName()).thenReturn("localhost");
+        Mockito.when(request.getServerPort()).thenReturn(8080);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
+        Mockito.when(request.getParameter("urn")).thenReturn("urn:nbn:de:gbv:9-g-4882158");
         Optional<ViewerPath> path = ViewerPathBuilder.createPath(request, "http://localhost:8080/viewer/!fulltext/AC03343066/13/");
         assertTrue(path.isPresent());
         assertEquals("fulltext/AC03343066/13/", path.get().getCombinedPath().toString());
@@ -129,11 +130,11 @@ class ViewerPathBuilderTest extends AbstractTest {
     @Test
     void createPath_shouldRemoveServerUrlOrNameCorrectly() throws Exception {
         // Verify that both full server URL prefix and context-path-only prefix are stripped
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setScheme("http");
-        request.setServerName("localhost");
-        request.setServerPort(8080);
-        request.setContextPath("/viewer");
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getScheme()).thenReturn("http");
+        Mockito.when(request.getServerName()).thenReturn("localhost");
+        Mockito.when(request.getServerPort()).thenReturn(8080);
+        Mockito.when(request.getContextPath()).thenReturn("/viewer");
 
         // When the baseUrl starts with the full server URL, it should be stripped
         Optional<ViewerPath> path1 = ViewerPathBuilder.createPath(request, "http://localhost:8080/viewer/image/PPN123/1/");

@@ -48,9 +48,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpSession;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.api.rest.bindings.ImageInfoBinding;
 import io.goobi.viewer.api.rest.media.MediaAccessDecider.CachedResolution;
 import io.goobi.viewer.api.rest.v1.records.RecordResource;
@@ -68,6 +68,7 @@ import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.access.UnrestrictedUse;
+import jakarta.servlet.http.HttpSession;
 
 class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
 
@@ -114,11 +115,11 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
         return Map.of("region", region, "size", size, "rotation", "0", "quality", "default", "format", "jpg");
     }
 
-    private static AccessContext anonymous(MockHttpSession session) {
+    private static AccessContext anonymous(HttpSession session) {
         return new AccessContext(session, null, IP_ADDRESS, Optional.empty());
     }
 
-    private static AccessContext superuser(MockHttpSession session) {
+    private static AccessContext superuser(HttpSession session) {
         User user = new User();
         user.setSuperuser(true);
         return new AccessContext(session, user, IP_ADDRESS, Optional.empty());
@@ -578,7 +579,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getCachedResolution_shouldNotReuseEntryForOtherName() throws Exception {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         ResolvedMediaFile first = resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(session)));
         ResolvedMediaFile second = resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_COMMA, anonymous(session)));
 
@@ -594,7 +595,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getCachedResolution_shouldBeClearedOnRecordChange() throws Exception {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         resolver.resolve(infoRequest(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE, anonymous(session)));
         String openKey = cacheKey(MediaTestRecords.OPEN_PI, MediaTestRecords.NAME_SPACE);
         assertNotNull(session.getAttribute(openKey));
@@ -616,7 +617,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
         assertNotEquals(shortPiKey, longPiKey);
         assertTrue(shortPiKey.startsWith(IPrivilegeHolder.PREFIX_PRIV));
 
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         CachedResolution resolution = new CachedResolution(List.of("x.jpg"), List.of("/x.jpg"), List.of("/"), AccessPermission.granted(), true);
         AccessConditionUtils.switchCurrentRecord(session, "a");
         decider.cacheResolution(session, shortPiKey, resolution);
@@ -633,7 +634,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getCachedResolution_shouldBeClearedOnLogin() throws Exception {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         assertFalse(resolver.resolve(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, anonymous(session))).granted());
         // Without clearing, the decision of the anonymous user is reused within the session
         assertFalse(resolver.resolve(infoRequest(MediaTestRecords.RESTRICTED_PI, MediaTestRecords.NAME_SPACE, superuser(session))).granted());
@@ -649,7 +650,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void cacheResolution_shouldStoreSerializableValue() throws Exception {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         CachedResolution resolution = new CachedResolution(new ArrayList<>(List.of("a b.jpg")), List.of("/data/media/pi/a b.jpg"),
                 List.of("/data/media/pi"), AccessPermission.denied(), false);
         decider.cacheResolution(session, "PRIV_MEDIA|key", resolution);
@@ -675,7 +676,7 @@ class MediaAccessDeciderIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void cacheResolution_shouldStoreDeniedResolutionWithPlaceholderInformationSerializable() throws Exception {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
         AccessPermission denied = AccessPermission.denied().setAccessTicketRequired(true);
         denied.setAccessDeniedPlaceholderInfo(Map.of("en", new AccessDeniedInfoConfig("en", "https://example.org/denied.png", "Denied")));
         decider.cacheResolution(session, "PRIV_MEDIA|key",

@@ -275,7 +275,7 @@ public class CmsCategoriesBean implements Serializable {
      * <p>setSelectedCategoryId.
      *
      * @param id database ID of the category to edit
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setSelectedCategoryId(Long id) throws DAOException {
         edit(DataManager.getInstance().getDao().getCategory(id));

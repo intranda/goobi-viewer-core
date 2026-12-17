@@ -343,8 +343,6 @@ public class Bookmark implements Serializable {
         throw new PresentationException("No iddoc found for pi = " + pi + " and logId = " + logId);
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>id</code>.
      *
@@ -531,8 +529,8 @@ public class Bookmark implements Serializable {
 
     /**
      * @return SolrDocument
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private SolrDocument retrieveSolrDocument() throws IndexUnreachableException {
         try {

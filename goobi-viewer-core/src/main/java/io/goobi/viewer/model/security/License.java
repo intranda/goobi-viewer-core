@@ -92,7 +92,7 @@ public class License extends AbstractPrivilegeHolder implements Serializable {
          *
          * @param labelKey Message key for the access type label
          */
-        private AccessType(String labelKey) {
+        AccessType(String labelKey) {
             this.labelKey = labelKey;
         }
 
@@ -569,8 +569,8 @@ public class License extends AbstractPrivilegeHolder implements Serializable {
     /**
      *
      * @return List&lt;Selectablei&lt;String&gt;&gt;
-     * @throws DAOException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public List<Selectable<String>> getSelectableSubthemes() throws PresentationException {
         if (selectableSubthemes == null) {
@@ -586,7 +586,7 @@ public class License extends AbstractPrivilegeHolder implements Serializable {
     /**
      *
      * @return List&lt;Selectable&lt;CMSCategory&gt;&gt;
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<Selectable<CMSCategory>> getSelectableCategories() throws DAOException {
         if (selectableCategories == null) {
@@ -600,7 +600,7 @@ public class License extends AbstractPrivilegeHolder implements Serializable {
     /**
      *
      * @return List&lt;Selectable&lt;CMSPageTemplate&gt;&gt;
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<Selectable<CMSPageTemplate>> getSelectableTemplates() throws DAOException {
         if (selectableTemplates == null) {

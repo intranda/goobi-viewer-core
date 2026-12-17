@@ -34,7 +34,7 @@ public interface Functionality {
      *
      * @param pageNo a int.
      */
-    public void setPageNo(int pageNo);
+    void setPageNo(int pageNo);
 
     /**
      * getPageNo.

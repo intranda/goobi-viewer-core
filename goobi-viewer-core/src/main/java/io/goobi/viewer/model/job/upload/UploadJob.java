@@ -190,7 +190,7 @@ public class UploadJob implements Serializable {
     }
 
     /**
-     * @throws UploadException
+     * @throws UploadException if the upload fails
      */
     public void createProcess() throws UploadException {
         logger.trace("createProcess");
@@ -239,7 +239,7 @@ public class UploadJob implements Serializable {
 
     /**
      * 
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public void uploadFiles() throws IOException {
         logger.trace("uploadFiles");
@@ -277,7 +277,7 @@ public class UploadJob implements Serializable {
     /**
      * 
      * @param file file to upload to the Goobi workflow process
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public void uploadFile(File file) throws IOException {
         if (file == null) {
@@ -294,8 +294,8 @@ public class UploadJob implements Serializable {
 
     /**
      * @return true if status changed; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should do nothing if response null
      * @should set status to error if process nonexistent
      * @should set status to error of process rejected
@@ -341,8 +341,8 @@ public class UploadJob implements Serializable {
      * @param psr {@link ProcessStatusResponse}
      * @return true if status has changed; false otherwise
      * 
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * 
      * @should do nothing if response null
      * @should set status to error if process nonexistent

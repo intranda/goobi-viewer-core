@@ -296,10 +296,10 @@ public class SearchBean implements SearchInterface, Serializable {
      * Dummy method for component cross-compatibility with CMS searches.
      *
      * @return Navigation outcome
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if an essential configuration element is missing
      */
     public String search() throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         return search(getEffectiveFilterQuery());
@@ -700,8 +700,7 @@ public class SearchBean implements SearchInterface, Serializable {
 
     /**
      * Resets general search options and type specific options for currently unused types.
-     */
-    /**
+     *
      * @should clear advancedSearchOrigin
      */
     public void resetSearchParameters() {
@@ -826,7 +825,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * Generates a Solr query string out of advancedQueryItems (does not contains facets or blacklists).
      *
      * @return Generated query
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should construct query correctly
      * @should construct query info correctly
      * @should include both range bounds in query info
@@ -2435,7 +2434,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public List<StringPair> getAdvancedSearchSelectItems(String field, String language, boolean hierarchical)
             throws PresentationException, IndexUnreachableException, DAOException {
@@ -3416,7 +3415,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @param field Solr field name to retrieve facet values for
      * @param num maximum number of facet values to return; 0 for unlimited
      * @return List of facet values for the given field
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public List<FacetItem> getFieldFacetValues(String field, int num) throws IndexUnreachableException {
         return getFieldFacetValues(field, num, "");
@@ -3429,7 +3428,7 @@ public class SearchBean implements SearchInterface, Serializable {
      * @param num maximum number of facet values to return; 0 for unlimited
      * @param filterQuery additional Solr filter query to restrict the facet base set
      * @return List of facet values for the given field
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public List<FacetItem> getFieldFacetValues(String field, final int num, String filterQuery) throws IndexUnreachableException {
         try {
@@ -3484,8 +3483,8 @@ public class SearchBean implements SearchInterface, Serializable {
      *
      * @param query Solr query to count results for
      * @return Number of hits for the given query
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
      * @should not count work matched only in inaccessible section
      * @should not count inaccessible work with open section
      */

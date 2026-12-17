@@ -72,7 +72,7 @@ public class AccessTicketBean implements Serializable {
     /**
      * 
      * @return true if session contains permission for current record, false otherwise;
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public boolean isHasDownloadTicket() throws IndexUnreachableException {
         return AccessConditionUtils.isHasDownloadTicket(activeDocumentBean.getPersistentIdentifier(), BeanUtils.getSession());
@@ -82,8 +82,8 @@ public class AccessTicketBean implements Serializable {
      * Checks the given download ticket password for validity for the current record and persists valid permission in the agent session.
      * 
      * @return empty string
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String checkTicketPasswordAction() throws DAOException, IndexUnreachableException {
         logger.trace("checkDownloadTicketPasswordAction");
@@ -138,8 +138,8 @@ public class AccessTicketBean implements Serializable {
     /**
      * 
      * @return empty string
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String requestNewRecordAccessTicketAction() throws DAOException, IndexUnreachableException {
         return requestNewdTicketAction(AccessTicketType.RECORD);
@@ -148,8 +148,8 @@ public class AccessTicketBean implements Serializable {
     /**
      * 
      * @return empty string
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String requestNewDownloadTicketAction() throws DAOException, IndexUnreachableException {
         return requestNewdTicketAction(AccessTicketType.DOWNLOAD);
@@ -158,9 +158,9 @@ public class AccessTicketBean implements Serializable {
     /**
      * 
      * @param type access ticket type to request (e.g. DOWNLOAD)
-     * @return
-     * @throws DAOException
-     * @throws IndexUnreachableException
+     * @return an empty string to stay on the current page
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private String requestNewdTicketAction(AccessTicketType type) throws DAOException, IndexUnreachableException {
         if (StringUtils.isEmpty(ticketEmail)) {
