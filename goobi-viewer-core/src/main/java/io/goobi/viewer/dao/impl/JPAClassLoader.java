@@ -132,7 +132,7 @@ public class JPAClassLoader extends ClassLoader {
      *
      * @param masterFileUrl URL of the master persistence.xml file
      * @param moduleUrls list of module persistence.xml URLs to merge in
-     * @return {@link Document containing merged and module persistence.xml
+     * @return {@link Document} containing merged and module persistence.xml
      * @throws IOException
      * @throws JDOMException
      * @should merge persistence xml files correctly

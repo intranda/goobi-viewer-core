@@ -232,7 +232,7 @@ public final class TocMaker {
      * @param mimeType mime type of the record, determines target URL
      * @param sourceFormatPdfAllowed whether the source format allows PDF download
      * @param listAccess index access for the ancestors, children and siblings listed in the TOC
-     * @return List<TOCElement>
+     * @return {@code List<TOCElement>}
      * @throws PresentationException
      * @throws IndexUnreachableException
      * @throws DAOException
@@ -467,7 +467,7 @@ public final class TocMaker {
      * @param groupMemberDocs list of Solr documents that are members of the group
      * @param groupIdFields list of Solr fields holding group identifier values
      * @param groupIdValue identifier value used to match the group
-     * @return Map<Integer, SolrDocument>
+     * @return {@code Map<Integer, SolrDocument>}
      * @should create correctly sorted map
      */
     static Map<Integer, SolrDocument> createOrderedGroupDocMap(final List<SolrDocument> groupMemberDocs, List<String> groupIdFields,
@@ -1194,7 +1194,7 @@ public final class TocMaker {
      * TODO Unused.
      * 
      * @param labelConfig label configuration string containing placeholder field names in braces
-     * @return List<String>
+     * @return {@code List<String>}
      * @should parse all field names correctly
      */
     static List<String> parseVolumeLabelConfig(String labelConfig) {

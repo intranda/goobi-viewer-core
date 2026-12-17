@@ -2228,7 +2228,7 @@ public final class AccessConditionUtils {
      * @param allLicenseTypes all configured license types to filter
      * @param requiredAccessConditions set of required access condition names
      * @param query Solr query describing the resource, used for moving wall checks
-     * @return Map<String, List<LicenseType>>
+     * @return {@code Map<String, List<LicenseType>>}
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @should remove license types whose names do not match access conditions
@@ -2404,7 +2404,7 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address used for IP range matching
      * @param type license type to query licenses for
      * @param dao DAO instance used to retrieve licenses and IP ranges
-     * @return List<License>
+     * @return {@code List<License>}
      * @throws DAOException
      * @should return empty collection for given input
      */

@@ -393,7 +393,7 @@ public class SearchHitFactory {
      *
      * @param origTerms original search terms map, may contain fuzzy tokens
      * @param resultFields field values from the matched Solr document
-     * @return Map<String, Set<String>>
+     * @return {@code Map<String, Set<String>>}
      */
     private static Map<String, Set<String>> getActualSearchTerms(Map<String, Set<String>> origTerms, Map<String, List<String>> resultFields) {
         Map<String, Set<String>> newFieldTerms = new HashMap<>();
@@ -433,7 +433,7 @@ public class SearchHitFactory {
      * @param existingMetadataFields Metadata field names that are already added to the search hit and should be skipped
      * @param iddoc internal document identifier used when building Metadata objects
      * @param searchHitLabel label value of the hit, used to skip duplicate values
-     * @return List<MetadataWrapper>
+     * @return {@code List<MetadataWrapper>}
      * @should add metadata fields that match search terms
      * @should not add duplicates from default terms
      * @should not add duplicates from explicit terms

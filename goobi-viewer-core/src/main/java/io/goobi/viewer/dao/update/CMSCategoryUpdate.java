@@ -177,7 +177,7 @@ public class CMSCategoryUpdate implements IModelUpdate {
 
     /**
      * @param dao DAO instance used to query legacy table data
-     * @return Map<String, Map<String, List<Long>>>
+     * @return {@code Map<String, Map<String, List<Long>>>}
      * @throws SQLException
      * @throws DAOException
      */
@@ -320,7 +320,7 @@ public class CMSCategoryUpdate implements IModelUpdate {
     /**
      * @param categories list of newly created categories to synchronize
      * @param existingCategories list of already persisted categories from the DAO
-     * @return List<CMSCategory>
+     * @return {@code List<CMSCategory>}
      * @throws DAOException
      */
     private static List<CMSCategory> synchronize(List<CMSCategory> categories, List<CMSCategory> existingCategories) {

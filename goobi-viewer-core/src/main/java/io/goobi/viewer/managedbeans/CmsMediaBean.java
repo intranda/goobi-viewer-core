@@ -121,7 +121,7 @@ public class CmsMediaBean implements Serializable {
     }
 
     /**
-     * @return TableDataProvider<CategorizableTranslatedSelectable<CMSMediaItem>>
+     * @return {@code TableDataProvider<CategorizableTranslatedSelectable<CMSMediaItem>>}
      */
     private TableDataProvider<CategorizableTranslatedSelectable<CMSMediaItem>> initDataProvider() {
         TableDataProvider<CategorizableTranslatedSelectable<CMSMediaItem>> dp =

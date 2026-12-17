@@ -250,7 +250,7 @@ public class ArchiveManager implements Serializable {
     /**
      * If only one archive database exists and database status is {@link DatabaseState#ARCHIVES_LOADED}, redirect to the matching url.
      * 
-     * @return Optional<ArchiveResource>
+     * @return {@code Optional<ArchiveResource>}
      */
     public Optional<ArchiveResource> getOnlyDatabaseResource() {
         if (this.databaseState == DatabaseState.ARCHIVES_LOADED && this.archives.size() == 1) {
@@ -305,7 +305,7 @@ public class ArchiveManager implements Serializable {
 
     /**
      * 
-     * @return List<ArchiveResource>
+     * @return {@code List<ArchiveResource>}
      * @should return 2 for given input
      */
     public List<ArchiveResource> getDatabases() {
@@ -652,7 +652,7 @@ public class ArchiveManager implements Serializable {
     /**
      * 
      * @param archiveNodeTypes map of node type names to icon values from the configuration
-     * @return Map<String, NodeType>
+     * @return {@code Map<String, NodeType>}
      */
     private static Map<String, NodeType> loadNodeTypes(Map<String, String> archiveNodeTypes) {
         if (archiveNodeTypes != null) {

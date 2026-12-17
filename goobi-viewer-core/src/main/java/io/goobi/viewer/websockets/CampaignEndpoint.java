@@ -287,7 +287,7 @@ public class CampaignEndpoint {
     /**
      * @param campaignId ID of the campaign to look up
      * @param recordIdentifier persistent identifier of the record
-     * @return Map<Integer, String>
+     * @return {@code Map<Integer, String>}
      * @throws DAOException
      */
     private static Map<Integer, String> getPageStatus(long campaignId, String recordIdentifier) throws DAOException {

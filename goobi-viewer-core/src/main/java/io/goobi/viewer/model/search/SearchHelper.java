@@ -1057,7 +1057,7 @@ public final class SearchHelper {
      *
      * @param facetResults Solr facet field containing collection value counts
      * @param splittingChar character used to separate hierarchy levels in collection names
-     * @return Map<String, CollectionResult>
+     * @return {@code Map<String, CollectionResult>}
      */
     private static Map<String, CollectionResult> createCollectionResults(FacetField facetResults, String splittingChar) {
         Map<String, CollectionResult> ret = new HashMap<>();
@@ -1185,7 +1185,7 @@ public final class SearchHelper {
      * @param collectionName collection name from which to derive all ancestor names
      * @param splittingChar character used to separate hierarchy levels in collection names
      * @param includeSelf if true, include the collection itself in the result
-     * @return Collection<String>
+     * @return {@code Collection<String>}
      */
     private static Collection<String> getAllParentCollections(final String collectionName, String splittingChar, boolean includeSelf) {
         List<String> collections = new ArrayList<>();
@@ -2272,7 +2272,7 @@ public final class SearchHelper {
      * @param bmfc browsing menu field configuration to query
      * @param filterQuery optional additional Solr filter query
      * @param locale locale used to select language-specific fields
-     * @return List<String>
+     * @return {@code List<String>}
      * @throws PresentationException
      * @throws IndexUnreachableException
      */

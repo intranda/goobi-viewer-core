@@ -126,7 +126,7 @@ public class GeoMapUpdate implements IModelUpdate {
      * 
      * @param featureSets the map of GeoMap ID to feature set to add
      * @param dao data access object
-     * @return List<GeoMap>
+     * @return {@code List<GeoMap>}
      * @throws DAOException
      */
     @SuppressWarnings("unchecked")
@@ -151,7 +151,7 @@ public class GeoMapUpdate implements IModelUpdate {
     /**
      * 
      * @param dao data access object
-     * @return Map<Long, FeatureSet>
+     * @return {@code Map<Long, FeatureSet>}
      * @throws DAOException
      */
     @SuppressWarnings("unchecked")
