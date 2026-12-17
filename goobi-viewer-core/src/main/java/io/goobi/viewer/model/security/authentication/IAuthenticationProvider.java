@@ -36,7 +36,7 @@ public interface IAuthenticationProvider {
      *
      * @return The name of the provider
      */
-    public String getName();
+    String getName();
 
     /**
      * Returns a future containing the login result upon completion. The result optionally contains the logged in
@@ -53,21 +53,21 @@ public interface IAuthenticationProvider {
      *         {@link io.goobi.viewer.model.security.authentication.LoginResult}
      * @throws io.goobi.viewer.model.security.authentication.AuthenticationProviderException if any.
      */
-    public CompletableFuture<LoginResult> login(String loginName, String password) throws AuthenticationProviderException;
+    CompletableFuture<LoginResult> login(String loginName, String password) throws AuthenticationProviderException;
 
     /**
      * Logs the user out.
      *
      * @throws io.goobi.viewer.model.security.authentication.AuthenticationProviderException if any.
      */
-    public void logout() throws AuthenticationProviderException;
+    void logout() throws AuthenticationProviderException;
 
     /**
      * Checks whether this authentication service allows user to edit their password or to reset it.
      *
      * @return true if the authentication service provides means to change or reset the user password
      */
-    public boolean allowsPasswordChange();
+    boolean allowsPasswordChange();
 
     /**
      * The provider type. This should either be "local", "userpassword" or "openId". This value is used to determine where this provider is displayed.
@@ -76,39 +76,39 @@ public interface IAuthenticationProvider {
      *
      * @return The type of the provider
      */
-    public String getType();
+    String getType();
 
     /**
      * allowsNicknameChange.
      *
      * @return true if the nickname may be changed and is not essential for user identification
      */
-    public boolean allowsNicknameChange();
+    boolean allowsNicknameChange();
 
     /**
      * allowsEmailChange.
      *
      * @return true if the email may be changed and is not essential for user identification
      */
-    public boolean allowsEmailChange();
+    boolean allowsEmailChange();
 
     /**
      * getAddUserToGroups.
      *
      * @return list of group names to add the user to on login
      */
-    public List<String> getAddUserToGroups();
+    List<String> getAddUserToGroups();
 
     /**
      * setAddUserToGroups.
      *
      * @param addUserToGroups group names to assign new or returning users to
      */
-    public void setAddUserToGroups(List<String> addUserToGroups);
+    void setAddUserToGroups(List<String> addUserToGroups);
 
     
-    public String getRedirectUrl();
+    String getRedirectUrl();
 
     
-    public void setRedirectUrl(String redirectUrl);
+    void setRedirectUrl(String redirectUrl);
 }

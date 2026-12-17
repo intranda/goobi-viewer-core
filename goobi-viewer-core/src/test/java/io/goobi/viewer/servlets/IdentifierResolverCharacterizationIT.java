@@ -45,9 +45,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.TestUtils.RecordedResponse;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.solr.SolrConstants;
@@ -102,16 +103,16 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
         return request;
     }
 
-    private static MockHttpServletResponse resolveIdentifier(AccessScenario scenario, Map<String, String> parameters)
+    private static RecordedResponse resolveIdentifier(AccessScenario scenario, Map<String, String> parameters)
             throws ServletException, IOException, DAOException {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new IdentifierResolver().doGet(request(scenario, parameters), response);
+        RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new IdentifierResolver().doGet(request(scenario, parameters), response.getResponse());
         return response;
     }
 
-    private static MockHttpServletResponse resolvePpn(AccessScenario scenario, String pi) throws ServletException, IOException, DAOException {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new PpnResolver().doGet(request(scenario, Map.of("id", pi)), response);
+    private static RecordedResponse resolvePpn(AccessScenario scenario, String pi) throws ServletException, IOException, DAOException {
+        RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new PpnResolver().doGet(request(scenario, Map.of("id", pi)), response.getResponse());
         return response;
     }
 
@@ -121,7 +122,7 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
      */
     @Test
     void doGet_shouldRedirectToOpenRecord() throws Exception {
-        MockHttpServletResponse response = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
+        RecordedResponse response = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
                 Map.of("field", SolrConstants.PI, "identifier", OPEN));
         assertEquals(HttpServletResponse.SC_FOUND, response.getStatus());
         String location = response.getHeader("Location");
@@ -135,12 +136,12 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
      */
     @Test
     void doGet_shouldResolveDocstructFieldPair() throws Exception {
-        MockHttpServletResponse response = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
+        RecordedResponse response = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
                 Map.of("field", SolrConstants.PI, "identifier", OPEN, "field2", SolrConstants.DOCSTRCT, "value2", "monograph"));
         assertEquals(HttpServletResponse.SC_FOUND, response.getStatus());
         assertTrue(response.getHeader("Location").contains(OPEN), response.getHeader("Location"));
 
-        MockHttpServletResponse mismatch = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
+        RecordedResponse mismatch = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
                 Map.of("field", SolrConstants.PI, "identifier", OPEN, "field2", SolrConstants.DOCSTRCT, "value2", "newspaper"));
         assertNull(mismatch.getHeader("Location"));
     }
@@ -151,11 +152,11 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
      */
     @Test
     void doGet_shouldNotRedirectToInaccessibleRecord() throws Exception {
-        MockHttpServletResponse control = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
+        RecordedResponse control = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
                 Map.of("field", SolrConstants.PI, "identifier", OPEN));
         assertEquals(HttpServletResponse.SC_FOUND, control.getStatus());
 
-        MockHttpServletResponse response = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
+        RecordedResponse response = resolveIdentifier(AccessScenario.ANONYMOUS_EXTERNAL,
                 Map.of("field", SolrConstants.PI, "identifier", ISSUE_1902_01_02));
         assertNull(response.getHeader("Location"));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
@@ -167,7 +168,7 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
      */
     @Test
     void doGet_shouldResolvePpn() throws Exception {
-        MockHttpServletResponse response = resolvePpn(AccessScenario.ANONYMOUS_EXTERNAL, OPEN);
+        RecordedResponse response = resolvePpn(AccessScenario.ANONYMOUS_EXTERNAL, OPEN);
         assertEquals(HttpServletResponse.SC_FOUND, response.getStatus());
         assertTrue(response.getHeader("Location").contains(OPEN), response.getHeader("Location"));
     }
@@ -179,8 +180,8 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
     @Test
     void doGet_shouldReturnMetsForOpenRecord() throws Exception {
         DataManager.getInstance().getConfiguration().overrideValue("configFolder", CONFIG_FOLDER_WITH_STYLESHEET);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new MetsResolver().doGet(request(AccessScenario.ANONYMOUS_EXTERNAL, Map.of("id", OPEN)), response);
+        RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new MetsResolver().doGet(request(AccessScenario.ANONYMOUS_EXTERNAL, Map.of("id", OPEN)), response.getResponse());
         assertEquals(HttpServletResponse.SC_OK, response.getStatus());
         assertTrue(response.getContentAsString().contains("mets"), response.getContentAsString());
     }
@@ -191,8 +192,8 @@ class IdentifierResolverCharacterizationIT extends AbstractDatabaseAndSolrEnable
      */
     @Test
     void doGet_shouldDenyInaccessibleMets() throws Exception {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new MetsResolver().doGet(request(AccessScenario.ANONYMOUS_EXTERNAL, Map.of("id", ISSUE_1902_01_02)), response);
+        RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new MetsResolver().doGet(request(AccessScenario.ANONYMOUS_EXTERNAL, Map.of("id", ISSUE_1902_01_02)), response.getResponse());
         assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
         assertEquals("No matching document could be found.", response.getErrorMessage());
     }

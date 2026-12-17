@@ -351,8 +351,6 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
         return false;
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>id</code>.
      *

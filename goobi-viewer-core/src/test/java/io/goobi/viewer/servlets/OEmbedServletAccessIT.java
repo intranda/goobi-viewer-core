@@ -41,9 +41,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
+import io.goobi.viewer.TestUtils.RecordedResponse;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.solr.characterization.AccessScenario;
 import io.goobi.viewer.solr.characterization.AccessScenarios;
@@ -71,11 +72,11 @@ class OEmbedServletAccessIT extends AbstractDatabaseAndSolrEnabledTest {
         AccessScenarios.reset();
     }
 
-    private static MockHttpServletResponse embed(String pi) throws DAOException, ServletException, IOException {
+    private static RecordedResponse embed(String pi) throws DAOException, ServletException, IOException {
         HttpServletRequest request = AccessScenarios.request(AccessScenario.ANONYMOUS_EXTERNAL);
         Mockito.when(request.getParameterMap()).thenReturn(Map.of("url", new String[] { "/viewer/image/" + pi + "/1/" }));
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new OEmbedServlet().doGet(request, response);
+        RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new OEmbedServlet().doGet(request, response.getResponse());
         return response;
     }
 
@@ -85,11 +86,11 @@ class OEmbedServletAccessIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldRejectInaccessibleRecord() throws Exception {
-        MockHttpServletResponse open = embed(OPEN);
+        RecordedResponse open = embed(OPEN);
         assertEquals(HttpServletResponse.SC_OK, open.getStatus());
         assertTrue(open.getContentAsString().contains("\"title\""), open.getContentAsString());
 
-        MockHttpServletResponse response = embed(ISSUE_1902_01_02);
+        RecordedResponse response = embed(ISSUE_1902_01_02);
         String content = response.getContentAsString();
         assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus(), content);
         assertFalse(content.contains("\"title\""), content);

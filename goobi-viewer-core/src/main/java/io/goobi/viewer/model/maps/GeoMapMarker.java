@@ -62,7 +62,7 @@ public class GeoMapMarker {
 
         private final String name;
 
-        private MarkerType(String name) {
+        MarkerType(String name) {
             this.name = name;
         }
 

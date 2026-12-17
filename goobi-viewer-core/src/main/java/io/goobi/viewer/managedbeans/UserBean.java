@@ -372,7 +372,7 @@ public class UserBean implements Serializable {
      *
      * @param provider Authentication provider that performed the login
      * @param result Result object containing user and request/response data
-     * @throws IllegalStateException
+     * @throws IllegalStateException if called in an invalid state
      * @should rotate session id after successful login
      * @should not log session ids
      */
@@ -509,7 +509,7 @@ public class UserBean implements Serializable {
      * 
      * @param response {@link HttpServletResponse} from {@link LoginResult}
      * @param url Redirect URL
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void doRedirect(HttpServletResponse response, String url) throws IOException {
         logger.trace("doRedirect: {}", url);
@@ -529,7 +529,7 @@ public class UserBean implements Serializable {
      *
      * @return an empty string after logging out the current user and invalidating the session
      * @throws io.goobi.viewer.model.security.authentication.AuthenticationProviderException if any.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public String logout() throws AuthenticationProviderException, IOException {
         logger.trace("logout");
@@ -1183,9 +1183,9 @@ public class UserBean implements Serializable {
      * persisted for the duration of the session.
      *
      * @return true if the current user has access to the admin backend, false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
      */
     public Boolean getHasAdminBackendAccess() throws PresentationException, IndexUnreachableException, DAOException {
         if (hasAdminBackendAccess == null) {
@@ -1331,7 +1331,7 @@ public class UserBean implements Serializable {
      *
      * @param messageKey i18n key for the info message shown after logout
      * @throws io.goobi.viewer.model.security.authentication.AuthenticationProviderException if any.
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public void logoutWithMessage(String messageKey) throws AuthenticationProviderException, IOException {
         this.logout();

@@ -157,7 +157,7 @@ public final class JsonTools {
      * @param doc Solr document to serialize
      * @param locale locale for translating field names and values, or null for no translation
      * @return Given Solr doc as {@link JSONObject}
-     * @throws JsonProcessingException
+     * @throws JsonProcessingException if JSON cannot be parsed or generated
      */
     public static JSONObject getAsJson(SolrDocument doc, Locale locale) throws JsonProcessingException {
         String json = mapper.writeValueAsString(doc);
@@ -203,7 +203,7 @@ public final class JsonTools {
      * @param json JSON string to deserialize
      * @param clazz target class to deserialize into
      * @return T
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public static <T> T getAsObject(String json, Class<T> clazz) throws IOException {
         try (JsonParser parser = mapper.createParser(json)) {

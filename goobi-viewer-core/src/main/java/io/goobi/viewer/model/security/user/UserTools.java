@@ -134,7 +134,7 @@ public final class UserTools {
      *
      * @param user User to delete
      * @return true if successful; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static boolean deleteUser(User user) throws DAOException {
         if (user == null) {
@@ -161,7 +161,7 @@ public final class UserTools {
      *
      * @param owner Owner of groups to delete
      * @return Number of deleted user groups
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all user groups owned by user
      */
     public static int deleteUserGroupOwnedByUser(User owner) throws DAOException {
@@ -210,7 +210,7 @@ public final class UserTools {
      *
      * @param owner the user whose bookmark lists should be deleted
      * @return Number of deleted bookmark lists
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all bookmark lists owned by user
      */
     public static int deleteBookmarkListsForUser(User owner) throws DAOException {
@@ -233,7 +233,7 @@ public final class UserTools {
      *
      * @param owner the user whose saved searches should be deleted
      * @return Number of deleted searches
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete all searches owned by user
      */
     public static int deleteSearchesForUser(User owner) throws DAOException {
@@ -259,7 +259,7 @@ public final class UserTools {
      * @param user the user whose public contributions should be deleted
      * @return true if successful; false if the comments or the campaign annotations of the user could not be listed or deleted (the
      *         steps after the failed one, i.e. campaign statistics and module contributions, are then skipped)
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should delete user comments and remove user from campaign record statistics
      * @should delete comments via deleter
      * @should return false if comments cannot be deleted
@@ -325,7 +325,7 @@ public final class UserTools {
      * @param user the user whose public contributions should be anonymized
      * @return true if successful; false if comments or the campaign annotation list could not be processed or any annotation could not be
      *         saved
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should replace user as comment creator and campaign reviewer with anonymous identity
      * @should rewrite comment creator
      * @should return false if comments cannot be listed
@@ -395,7 +395,7 @@ public final class UserTools {
     /**
      *
      * @return Created {@link User}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static User checkAndCreateAnonymousUser() throws DAOException {
         if (!EmailValidator.validateEmailAddress(User.EMAIL_ADDRESS_ANONYMOUS, false)) {
@@ -426,7 +426,7 @@ public final class UserTools {
      * @param nickname the nickname to check for uniqueness
      * @param userId the database ID of the user to exclude from the check
      * @return true if given nickname already in use by different user; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static boolean isNicknameInUse(String nickname, Long userId) throws DAOException {
         if (nickname == null) {

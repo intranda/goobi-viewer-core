@@ -40,10 +40,11 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.net.util.SubnetUtils;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpStatus;
 import org.apache.http.NameValuePair;
@@ -103,6 +104,10 @@ public final class NetTools {
     public static final String ADDRESS_LOCALHOST_IPV4 = "127.0.0.1";
     /** Constant <code>ADDRESS_LOCALHOST_IPV6="0:0:0:0:0:0:0:1"</code>. */
     public static final String ADDRESS_LOCALHOST_IPV6 = "0:0:0:0:0:0:0:1";
+
+    private static final Pattern PATTERN_IPV4_ADDRESS = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
+    private static final Pattern PATTERN_IPV4_CIDR = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})/(\\d{1,2})");
+    private static final long IPV4_ALL_BITS = 0xFFFFFFFFL;
 
     public static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
     public static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
@@ -439,8 +444,8 @@ public final class NetTools {
      *
      * @param url URL to call
      * @return {@link String} content fetched from the given url
-     * @throws IOException
-     * @throws HTTPException
+     * @throws IOException if an I/O error occurs
+     * @throws HTTPException if the HTTP request returns an error response
      */
     public static String getWebContentGET(String url) throws IOException, HTTPException {
         return getWebContentGET(url, HTTP_TIMEOUT);
@@ -667,8 +672,8 @@ public final class NetTools {
      * @param smtpSecurity security protocol (STARTTLS, SSL, or none)
      * @param inSmtpPort SMTP server port number
      * @return true if mail sent successfully; false otherwise
-     * @throws MessagingException
-     * @throws UnsupportedEncodingException
+     * @throws MessagingException if the email cannot be created or sent
+     * @throws UnsupportedEncodingException if the character encoding is not supported
      */
     private static boolean postMail(List<String> recipients, List<String> cc, List<String> bcc, String subject, String body, String smtpServer,
             final String smtpUser, final String smtpPassword, String smtpSenderAddress, String smtpSenderName, String smtpSecurity,
@@ -803,7 +808,7 @@ public final class NetTools {
      *
      * @param recipients list of email address strings to convert
      * @return Given recipients as a InternetAddress[]
-     * @throws AddressException
+     * @throws AddressException if an email address is malformed
      */
     static InternetAddress[] prepareRecipients(List<String> recipients) throws AddressException {
         if (recipients == null) {
@@ -954,17 +959,85 @@ public final class NetTools {
     }
 
     /**
-     * 
+     * Checks whether the given string is an IPv4 range in CIDR notation.
+     *
      * @param subnetMask subnet mask in CIDR notation to validate
      * @return true if subnetMask valid; false otherwise
+     * @should return true for valid CIDR notation
+     * @should return false for invalid octet or prefix length
+     * @should return false for address without prefix length
+     * @should return false for null
      */
     public static boolean isValidSubnetMask(String subnetMask) {
         try {
-            new SubnetUtils(subnetMask);
+            parseIpv4Cidr(subnetMask);
             return true;
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    /**
+     * Checks whether the given IPv4 address lies within the given IPv4 range; network and broadcast address count as part of the range.
+     *
+     * @param subnetMask IPv4 range in CIDR notation, e.g. {@code 192.168.1.0/24}
+     * @param ip IPv4 address in dotted decimal notation
+     * @return true if ip is within subnetMask; false otherwise
+     * @throws IllegalArgumentException if subnetMask or ip is not valid IPv4 notation
+     * @should match addresses inside range
+     * @should match network and broadcast address
+     * @should not match addresses outside range
+     * @should match single address range
+     * @should match every address for prefix length zero
+     * @should throw IllegalArgumentException for IPv6 address
+     * @should throw IllegalArgumentException for invalid subnet mask
+     */
+    public static boolean isIpInSubnet(String subnetMask, String ip) {
+        long[] cidr = parseIpv4Cidr(subnetMask);
+        long mask = (IPV4_ALL_BITS << (32 - cidr[1])) & IPV4_ALL_BITS;
+        return (parseIpv4Address(ip) & mask) == (cidr[0] & mask);
+    }
+
+    /**
+     * @param subnetMask IPv4 range in CIDR notation
+     * @return array of the address as unsigned 32-bit value and the prefix length
+     * @throws IllegalArgumentException if subnetMask is not valid
+     */
+    private static long[] parseIpv4Cidr(String subnetMask) {
+        Matcher m = subnetMask != null ? PATTERN_IPV4_CIDR.matcher(subnetMask) : null;
+        if (m == null || !m.matches()) {
+            throw new IllegalArgumentException("Could not parse [" + subnetMask + "]");
+        }
+        int prefixLength = Integer.parseInt(m.group(5));
+        if (prefixLength > 32) {
+            throw new IllegalArgumentException("Invalid prefix length in [" + subnetMask + "]");
+        }
+        return new long[] { toIpv4Value(m, subnetMask), prefixLength };
+    }
+
+    /**
+     * @param ip IPv4 address in dotted decimal notation
+     * @return address as unsigned 32-bit value
+     * @throws IllegalArgumentException if ip is not valid
+     */
+    private static long parseIpv4Address(String ip) {
+        Matcher m = ip != null ? PATTERN_IPV4_ADDRESS.matcher(ip) : null;
+        if (m == null || !m.matches()) {
+            throw new IllegalArgumentException("Could not parse [" + ip + "]");
+        }
+        return toIpv4Value(m, ip);
+    }
+
+    private static long toIpv4Value(Matcher m, String input) {
+        long value = 0;
+        for (int i = 1; i <= 4; i++) {
+            int octet = Integer.parseInt(m.group(i));
+            if (octet > 255) {
+                throw new IllegalArgumentException("Invalid octet in [" + input + "]");
+            }
+            value = (value << 8) | octet;
+        }
+        return value;
     }
 
     /**
@@ -990,7 +1063,7 @@ public final class NetTools {
      *            parameter name and the second the parameter value. If the list has only one item, it is assumed to be a parameter name without
      *            value, any elements after the second will be ignored
      * @return The URI with query params appended
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public static String addQueryParameters(String uriString, List<List<String>> queryParams) throws URISyntaxException {
         return addQueryParameters(new URI(uriString), queryParams).toString();
@@ -1004,7 +1077,7 @@ public final class NetTools {
      *            parameter name and the second the parameter value. If the list has only one item, it is assumed to be a parameter name without
      *            value, any elements after the second will be ignored
      * @return The URI with query params appended
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public static URI addQueryParameters(final URI uri, List<List<String>> queryParams) {
         URI ret = uri;

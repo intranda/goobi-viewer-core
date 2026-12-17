@@ -87,8 +87,8 @@ public class CommentBean implements Serializable {
     /**
      * Creates a new CommentBean instance.
      *
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public CommentBean() throws IndexUnreachableException, DAOException {
         commentManager = new CommentManager(
@@ -104,7 +104,7 @@ public class CommentBean implements Serializable {
      *
      * @param text comment body text
      * @param restricted if true, apply restricted license requiring comment privileges
-     * @throws io.goobi.viewer.exceptions.AjaxResponseException
+     * @throws io.goobi.viewer.exceptions.AjaxResponseException if the AJAX request cannot be processed
      */
     public void createComment(String text, boolean restricted) throws AjaxResponseException {
         try {
@@ -121,7 +121,7 @@ public class CommentBean implements Serializable {
     /**
      * editComment.
      *
-     * @throws io.goobi.viewer.exceptions.PresentationException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
      */
     public void editComment() throws PresentationException {
         String idString = Faces.getRequestParameter("id");
@@ -144,9 +144,9 @@ public class CommentBean implements Serializable {
      * @param original existing comment to be updated
      * @param text new comment body text
      * @param restricted if true, apply restricted license requiring comment privileges
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public void editComment(Comment original, String text, boolean restricted) throws DAOException, PresentationException, IndexUnreachableException {
         if (original == null) {
@@ -169,8 +169,8 @@ public class CommentBean implements Serializable {
     /**
      * deleteComment.
      *
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public void deleteComment() throws PresentationException, IndexUnreachableException {
         String idString = Faces.getRequestParameter("id");
@@ -190,9 +190,9 @@ public class CommentBean implements Serializable {
      * deleteComment.
      *
      * @param annotation comment to be deleted
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public void deleteComment(Comment annotation) throws DAOException, PresentationException, IndexUnreachableException {
         if (annotation == null) {
@@ -228,7 +228,7 @@ public class CommentBean implements Serializable {
      * getCommentsForCurrentPage.
      *
      * @return List of comments for the current page of the loaded record
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public List<Comment> getCommentsForCurrentPage() throws IndexUnreachableException {
         if (!activeDocumentBean.isRecordLoaded()) {
@@ -303,7 +303,7 @@ public class CommentBean implements Serializable {
      * isUserCommentsEnabled.
      *
      * @return true if the user comments feature is globally enabled, false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public boolean isUserCommentsEnabled() throws DAOException {
         if (userCommentsEnabled == null) {
@@ -324,9 +324,9 @@ public class CommentBean implements Serializable {
      *
      * @param pi Record identifier
      * @return true if logged in user may edit comments for record with given PI; false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public boolean isMayEditCommentsForRecord(String pi) throws DAOException, PresentationException, IndexUnreachableException {
         if (userBean == null || userBean.getUser() == null || pi == null) {
@@ -347,9 +347,9 @@ public class CommentBean implements Serializable {
      *
      * @param pi Record identifier
      * @return true if logged in user may delete comments for record with given PI; false otherwise
-     * @throws io.goobi.viewer.exceptions.DAOException
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public boolean isMayDeleteCommentsForRecord(String pi) throws DAOException, PresentationException, IndexUnreachableException {
         if (userBean == null || userBean.getUser() == null || pi == null) {
@@ -368,9 +368,9 @@ public class CommentBean implements Serializable {
      * Enables edit/delete privileges for the current session for the given record identifier, based on admin status or {@link CommentGroup} settings.
      *
      * @param pi persistent identifier of the record
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     void checkEditDeletePermissionsForRecord(String pi) throws DAOException, PresentationException, IndexUnreachableException {
         if (userBean == null || userBean.getUser() == null) {

@@ -129,7 +129,7 @@ public class SearchHitFactory {
      * @return the SearchHit built from the given Solr document, with metadata and fulltext fragments
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should find with umlaut
      * @should find umlaute
      * @should produce the same citation as a separate factory per hit
@@ -383,8 +383,8 @@ public class SearchHitFactory {
      *
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should map documents to their PI
      * @should return empty map for empty input
      * @should omit records the request may not list
@@ -433,7 +433,7 @@ public class SearchHitFactory {
      *
      * @param origTerms original search terms map, may contain fuzzy tokens
      * @param resultFields field values from the matched Solr document
-     * @return Map<String, Set<String>>
+     * @return {@code Map<String, Set<String>>}
      */
     private static Map<String, Set<String>> getActualSearchTerms(Map<String, Set<String>> origTerms, Map<String, List<String>> resultFields) {
         Map<String, Set<String>> newFieldTerms = new HashMap<>();
@@ -473,7 +473,7 @@ public class SearchHitFactory {
      * @param existingMetadataFields Metadata field names that are already added to the search hit and should be skipped
      * @param iddoc internal document identifier used when building Metadata objects
      * @param searchHitLabel label value of the hit, used to skip duplicate values
-     * @return List<MetadataWrapper>
+     * @return {@code List<MetadataWrapper>}
      * @should add metadata fields that match search terms
      * @should not add duplicates from default terms
      * @should not add duplicates from explicit terms

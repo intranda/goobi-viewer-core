@@ -573,8 +573,8 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     /**
      * Builds the filter query restricting the results to the given records. Uses the terms query parser, because a boolean query with one clause
      * per record fails beyond Solr's maxBooleanClauses (default 1024), and comment groups may contain many more records. The terms parser separates
-     * values by comma (only <code>{!terms f=PI_TOPSTRUCT}</code> without further local params passes {@link io.goobi.viewer.solr.SolrTools#cleanUpQuery(String)}),
-     * so identifiers containing a comma are matched by an additional phrase clause.
+     * values by comma (only <code>{!terms f=PI_TOPSTRUCT}</code> without further local params passes
+     * {@link io.goobi.viewer.solr.SolrTools#cleanUpQuery(String)}), so identifiers containing a comma are matched by an additional phrase clause.
      *
      * @param targetPIs record identifiers; null or empty for no restriction
      * @return the filter queries (empty list or a single filter query)

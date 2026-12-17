@@ -335,8 +335,6 @@ public class Configuration extends AbstractConfiguration {
         return stopwords;
     }
 
-    /*********************************** direct config results ***************************************/
-
     /**
      * getConfigLocalPath.
      *
@@ -4998,7 +4996,7 @@ public class Configuration extends AbstractConfiguration {
      *
      * @param viewAttributes view context attributes selecting the zoom config
      * @return true if navigator should be shown
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean showImageNavigator(ViewAttributes viewAttributes) throws ViewerConfigurationException {
         return getZoomImageViewConfig(viewAttributes).getBoolean("navigator[@enabled]", false);
@@ -5009,7 +5007,7 @@ public class Configuration extends AbstractConfiguration {
      *
      * @param viewAttributes view context attributes selecting the zoom config
      * @return true if thumbnail gallery should be visible
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean showImageThumbnailGallery(ViewAttributes viewAttributes) throws ViewerConfigurationException {
         return getZoomImageViewConfig(viewAttributes).getBoolean("thumbnailGallery[@enabled]", false);
@@ -6412,7 +6410,7 @@ public class Configuration extends AbstractConfiguration {
      * @should return correct value
      * @param viewAttributes view context attributes selecting the zoom config
      * @return true if double page navigation is enabled for the given view attributes, false otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean isDoublePageNavigationEnabled(ViewAttributes viewAttributes) throws ViewerConfigurationException {
         return !isSequencePageNavigationEnabled(viewAttributes)
@@ -6425,7 +6423,7 @@ public class Configuration extends AbstractConfiguration {
      * @should return correct value
      * @param viewAttributes view context attributes selecting the zoom config
      * @return true if double page navigation is enabled and set as the default mode for the given view attributes, false otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean isDoublePageNavigationDefault(ViewAttributes viewAttributes) throws ViewerConfigurationException {
         return isDoublePageNavigationEnabled(viewAttributes)
@@ -6438,7 +6436,7 @@ public class Configuration extends AbstractConfiguration {
      * @should return correct value
      * @param viewAttributes view context attributes selecting the zoom config
      * @return true if sequence page navigation is enabled for the given view attributes, false otherwise
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean isSequencePageNavigationEnabled(ViewAttributes viewAttributes) throws ViewerConfigurationException {
         return getZoomImageViewConfig(viewAttributes).getString("[@type]", "default").equalsIgnoreCase("sequence");
@@ -7532,8 +7530,8 @@ public class Configuration extends AbstractConfiguration {
      *
      * @param url URL whose host is checked against the proxy whitelist
      * @return true if the host of the given URL is on the configured proxy whitelist, false otherwise
-     * @throws MalformedURLException
-     * @throws URISyntaxException
+     * @throws MalformedURLException if a URL is malformed
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should return true if host whitelisted
      */
     public boolean isHostProxyWhitelisted(String url) throws MalformedURLException, URISyntaxException {

@@ -32,10 +32,10 @@ import org.apache.solr.common.SolrDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
@@ -53,12 +53,12 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn400IfRecordIdentifierMissing() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         IdentifierResolver resolver = new IdentifierResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
+        Mockito.verify(response).sendError(Mockito.eq(HttpServletResponse.SC_BAD_REQUEST), Mockito.anyString());
     }
 
     /**
@@ -66,13 +66,14 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn404IfRecordNotFound() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("urn", "NOTFOUND");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("urn")).thenReturn("NOTFOUND");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         IdentifierResolver resolver = new IdentifierResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
+        Mockito.verify(response).setStatus(HttpServletResponse.SC_NOT_FOUND);
+        Mockito.verify(request.getRequestDispatcher("/error/")).forward(request, response);
     }
 
     /**
@@ -81,13 +82,13 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn404IfRecordFieldNameUnknown() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("field", "NOSUCHFIELD");
-        request.setParameter("identifier", "PPN123");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("field")).thenReturn("NOSUCHFIELD");
+        Mockito.when(request.getParameter("identifier")).thenReturn("PPN123");
+        TestUtils.RecordedResponse response = TestUtils.recordHttpServletResponse();
 
         IdentifierResolver resolver = new IdentifierResolver();
-        resolver.doGet(request, response);
+        resolver.doGet(request, response.getResponse());
         Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
         Assertions.assertNull(response.getErrorMessage());
     }
@@ -98,15 +99,15 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn404IfAdditionalFieldNameUnknown() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("field", SolrConstants.PI);
-        request.setParameter("identifier", PI_KLEIUNIV);
-        request.setParameter("field1", "NOSUCHFIELD");
-        request.setParameter("value1", "x");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("field")).thenReturn(SolrConstants.PI);
+        Mockito.when(request.getParameter("identifier")).thenReturn(PI_KLEIUNIV);
+        Mockito.when(request.getParameterMap()).thenReturn(Map.of("field", new String[] { SolrConstants.PI }, "identifier",
+                new String[] { PI_KLEIUNIV }, "field1", new String[] { "NOSUCHFIELD" }, "value1", new String[] { "x" }));
+        TestUtils.RecordedResponse response = TestUtils.recordHttpServletResponse();
 
         IdentifierResolver resolver = new IdentifierResolver();
-        resolver.doGet(request, response);
+        resolver.doGet(request, response.getResponse());
         Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
     }
 
@@ -115,15 +116,14 @@ class IdentifierResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn400IfRecordFieldValueBad() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("field", SolrConstants.PI);
-        request.setParameter("identifier", "a:b");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("field")).thenReturn(SolrConstants.PI);
+        Mockito.when(request.getParameter("identifier")).thenReturn("a:b");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         IdentifierResolver resolver = new IdentifierResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
-        Assertions.assertEquals("Illegal identifier: a:b", response.getErrorMessage());
+        Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Illegal identifier: a:b");
     }
 
     /**

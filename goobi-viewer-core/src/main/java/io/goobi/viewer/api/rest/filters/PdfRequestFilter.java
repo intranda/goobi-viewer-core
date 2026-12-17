@@ -211,9 +211,9 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      * @param divId structure element log ID, or null for full record
      * @param imageName indexed file name of the first page, or null for chapter/record PDF
      * @param request JAX-RS container request context to set properties on
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static void addRequestParameters(String pi, String divId, String imageName, ContainerRequestContext request)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -460,8 +460,8 @@ public class PdfRequestFilter implements ContainerRequestFilter {
      * @param pi record identifier to check access for
      * @param divId structure element log ID, or null for full record
      * @param privName name of the privilege required for access
-     * @throws ServiceNotAllowedException
-     * @throws IndexUnreachableException
+     * @throws ServiceNotAllowedException if the requested service is not allowed
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should not change the cached access permission when the download ticket is missing
      */
     void filterForAccessConditions(String pi, String divId, String privName) throws ServiceNotAllowedException {

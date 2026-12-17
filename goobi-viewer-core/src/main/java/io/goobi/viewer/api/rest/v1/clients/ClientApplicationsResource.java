@@ -308,7 +308,7 @@ public class ClientApplicationsResource {
      * @param clientIdentifier unique identifier of the client to retrieve
      * @return Client with given clientIdentifier
      * @throws DAOException If an error occurs accessing the database
-     * @throws ContentNotFoundException
+     * @throws ContentNotFoundException if the requested content cannot be found
      */
     @GET
     @jakarta.ws.rs.Path(CLIENTS_CLIENT)

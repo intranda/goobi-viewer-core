@@ -26,11 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.mockito.Mockito;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 class IcsParameterAllowlistRequestTest {
 
@@ -39,16 +43,30 @@ class IcsParameterAllowlistRequestTest {
             "repository", "titlePageConfig", "images", "pdfs", "altos", "watermarkText", "watermarkId", "maxWidth", "maxHeight",
             "disclose-content-location", "compression", "ignoreWatermark", "ignoreCache", "config", "usePdfSource", "divID");
 
-    private static MockHttpServletRequest request() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+    private static HttpServletRequest request() {
+        Map<String, String> parameters = new LinkedHashMap<>();
         StringBuilder query = new StringBuilder("iiif_version=3.0&pageType=viewImage");
-        request.addParameter("iiif_version", "3.0");
-        request.addParameter("pageType", "viewImage");
+        parameters.put("iiif_version", "3.0");
+        parameters.put("pageType", "viewImage");
         for (String name : FORBIDDEN) {
-            request.addParameter(name, "file:///etc/");
+            parameters.put(name, "file:///etc/");
             query.append('&').append(name).append("=file%3A%2F%2F%2Fetc%2F");
         }
-        request.setQueryString(query.toString());
+        return request(parameters, query.toString());
+    }
+
+    /**
+     * Returns a request mock that answers all parameter accessors from the given single-valued parameters.
+     */
+    private static HttpServletRequest request(Map<String, String> parameters, String queryString) {
+        Map<String, String[]> parameterMap = new LinkedHashMap<>();
+        parameters.forEach((name, value) -> parameterMap.put(name, new String[] { value }));
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getParameterMap()).thenReturn(Collections.unmodifiableMap(parameterMap));
+        Mockito.when(request.getParameterNames()).thenAnswer(i -> Collections.enumeration(parameterMap.keySet()));
+        Mockito.when(request.getParameter(Mockito.any())).thenAnswer(i -> parameters.get(i.getArgument(0, String.class)));
+        Mockito.when(request.getParameterValues(Mockito.any())).thenAnswer(i -> parameterMap.get(i.getArgument(0, String.class)));
+        Mockito.when(request.getQueryString()).thenReturn(queryString);
         return request;
     }
 
@@ -78,11 +96,11 @@ class IcsParameterAllowlistRequestTest {
      */
     @Test
     void getParameterMap_shouldKeepWatermarkParametersOnlyForFooter() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        Map<String, String> parameters = new LinkedHashMap<>();
+        parameters.put("watermarkId", "footer_1");
+        parameters.put("watermarkText", "Digitalisat");
         // Query of a footer url as built by WatermarkHandler#getWatermarkUrl
-        request.setQueryString("watermarkId=footer_1&watermarkText=Digitalisat");
-        request.addParameter("watermarkId", "footer_1");
-        request.addParameter("watermarkText", "Digitalisat");
+        HttpServletRequest request = request(parameters, "watermarkId=footer_1&watermarkText=Digitalisat");
 
         IcsParameterAllowlistRequest footer = new IcsParameterAllowlistRequest(request, IcsParameterAllowlistRequest.FOOTER_PARAMETERS);
         assertEquals("Digitalisat", footer.getParameter("watermarkText"));
@@ -101,8 +119,7 @@ class IcsParameterAllowlistRequestTest {
      */
     @Test
     void getQueryString_shouldCompareDecodedParameterNames() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setQueryString("iiif%5Fversion=3&image%53ource=x&%ZZ=1&pageType");
+        HttpServletRequest request = request(Map.of(), "iiif%5Fversion=3&image%53ource=x&%ZZ=1&pageType");
         IcsParameterAllowlistRequest wrapped = new IcsParameterAllowlistRequest(request, IcsParameterAllowlistRequest.IMAGE_AND_PDF_PARAMETERS);
         assertEquals("iiif%5Fversion=3&pageType", wrapped.getQueryString());
     }

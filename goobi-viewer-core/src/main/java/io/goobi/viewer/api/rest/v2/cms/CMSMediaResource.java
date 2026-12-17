@@ -597,7 +597,7 @@ public class CMSMediaResource {
      * @param cmsMediaFolder path to the CMS media storage directory
      * @param mediaFile resolved target path for the uploaded file
      * @return {@link Response}
-     * @throws RestApiException
+     * @throws RestApiException if the REST request cannot be processed
      */
     private Response writeMediaFile(InputStream uploadedInputStream, Path cmsMediaFolder, Path mediaFile) throws RestApiException {
         try {
@@ -688,7 +688,7 @@ public class CMSMediaResource {
      *
      * @param user the logged-in user to check category rights for; may be null
      * @return Optional<CMSCategory>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @throws AccessDeniedException if there is no user, the user has no CMS rights or is not allowed to use any categories whatsoever
      */
     private static Optional<CMSCategory> getRequiredCategoryForUser(User user) throws DAOException, AccessDeniedException {
@@ -746,8 +746,8 @@ public class CMSMediaResource {
      *
      * @param type media type prefix, e.g. "video" or "audio"
      * @param file path to the media file to stream
-     * @throws PresentationException
-     * @throws WebApplicationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws WebApplicationException if the request fails with an HTTP error status
      */
     private void serveMediaContent(String type, Path file) throws PresentationException, WebApplicationException {
         String mimeType = type + "/" + FilenameUtils.getExtension(file.getFileName().toString());

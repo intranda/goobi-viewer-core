@@ -99,7 +99,7 @@ public class ViewerSectionPDFResource {
      * @param pi persistent identifier of the record
      * @param divId logical div ID of the METS section
      * @param usePdfSource allow using single page files from pdf folder to render pdf
-     * @throws ContentLibException
+     * @throws ContentLibException if the requested content cannot be processed
      */
     public ViewerSectionPDFResource(
             @Context ContainerRequestContext context, @Context HttpServletRequest request, @Context HttpServletResponse response,

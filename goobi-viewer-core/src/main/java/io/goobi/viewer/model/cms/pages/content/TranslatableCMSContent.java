@@ -32,16 +32,16 @@ import io.goobi.viewer.model.translations.TranslatedText;
  */
 public interface TranslatableCMSContent extends IPolyglott {
 
-    public TranslatedText getText();
+    TranslatedText getText();
     
-    public String getTranslation();
+    String getTranslation();
     
-    public default String getTranslation(Locale locale) {
+    default String getTranslation(Locale locale) {
         return getText().getTextOrDefault(locale, IPolyglott.getDefaultLocale());
     }
 
-    public void setText(TranslatedText text);
+    void setText(TranslatedText text);
 
-    public boolean isRequired();
+    boolean isRequired();
 
 }

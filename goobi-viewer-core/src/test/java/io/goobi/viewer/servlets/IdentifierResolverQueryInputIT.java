@@ -46,9 +46,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.characterization.AccessScenario;
@@ -129,13 +129,13 @@ class IdentifierResolverQueryInputIT extends AbstractDatabaseAndSolrEnabledTest 
         return request;
     }
 
-    private static MockHttpServletResponse resolve(Map<String, String> parameters) throws ServletException, IOException, DAOException {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new IdentifierResolver().doGet(request(parameters), response);
+    private static TestUtils.RecordedResponse resolve(Map<String, String> parameters) throws ServletException, IOException, DAOException {
+        TestUtils.RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new IdentifierResolver().doGet(request(parameters), response.getResponse());
         return response;
     }
 
-    private static String observed(MockHttpServletResponse response) {
+    private static String observed(TestUtils.RecordedResponse response) {
         return response.getStatus() + " " + response.getHeader("Location");
     }
 
@@ -145,8 +145,8 @@ class IdentifierResolverQueryInputIT extends AbstractDatabaseAndSolrEnabledTest 
     private static void assertLiteral(SyntaxCase syntaxCase) throws Exception {
         assertEquals(HttpServletResponse.SC_FOUND, resolve(Map.of("field", SolrConstants.PI, "identifier", OPEN)).getStatus());
 
-        MockHttpServletResponse existing = resolve(syntaxCase.parameters(IP_ONLY));
-        MockHttpServletResponse absent = resolve(syntaxCase.parameters(ABSENT_PI));
+        TestUtils.RecordedResponse existing = resolve(syntaxCase.parameters(IP_ONLY));
+        TestUtils.RecordedResponse absent = resolve(syntaxCase.parameters(ABSENT_PI));
         assertEquals(observed(absent), observed(existing), syntaxCase.name());
         assertNotEquals(HttpServletResponse.SC_BAD_REQUEST, existing.getStatus(), syntaxCase.name());
     }
@@ -169,7 +169,7 @@ class IdentifierResolverQueryInputIT extends AbstractDatabaseAndSolrEnabledTest 
     @MethodSource("syntaxCases")
     void doGet_shouldNotEvaluateQuerySyntaxInResolverFields(SyntaxCase syntaxCase) throws Exception {
         assertLiteral(syntaxCase);
-        MockHttpServletResponse response = resolve(syntaxCase.parameters(IP_ONLY));
+        TestUtils.RecordedResponse response = resolve(syntaxCase.parameters(IP_ONLY));
         assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus(), syntaxCase.name());
         assertNull(response.getHeader("Location"), syntaxCase.name());
     }

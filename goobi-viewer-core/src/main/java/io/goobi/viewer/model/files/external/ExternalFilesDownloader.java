@@ -146,8 +146,8 @@ public class ExternalFilesDownloader {
     }
 
     private static boolean checkHttpResource(URI uri, Map<String, String> httpHeader) throws IOException {
-        try (final CloseableHttpClient client = NetTools.buildHttpClientForUrl(uri.toString(), null)) {
-            try (final CloseableHttpResponse response = createHttpHeadResponse(client, uri, httpHeader)) {
+        try (CloseableHttpClient client = NetTools.buildHttpClientForUrl(uri.toString(), null)) {
+            try (CloseableHttpResponse response = createHttpHeadResponse(client, uri, httpHeader)) {
                 return Status.OK.getStatusCode() == response.getStatusLine().getStatusCode();
             }
         }

@@ -127,7 +127,7 @@ public class ExcelRenderer {
      * @param annotation the annotation whose data is written into the row
      * @param sheet the Excel sheet to create the row in
      * @param rowCounter 0-based index of the row to create
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void createDataRow(CrowdsourcingAnnotation annotation, XSSFSheet sheet, int rowCounter) throws DAOException {
         XSSFRow row = sheet.createRow(rowCounter);

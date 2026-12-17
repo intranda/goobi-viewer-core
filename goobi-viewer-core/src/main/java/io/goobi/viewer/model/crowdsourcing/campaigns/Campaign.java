@@ -147,7 +147,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
         private final String label;
 
-        private ReviewMode(String label) {
+        ReviewMode(String label) {
             this.label = label;
         }
 
@@ -165,7 +165,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
         private final String label;
 
-        private StatisticMode(String label) {
+        StatisticMode(String label) {
             this.label = label;
         }
 
@@ -750,7 +750,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
      *
      * @param user User for whom to check access
      * @return true if given {@link User} has permission to edit this {@link Campaign}; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return false if user null
      * @should return true if user superuser
      * @should return false if visibility not private
@@ -1349,8 +1349,8 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
     /**
 
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     List<String> getSolrQueryResults() throws PresentationException, IndexUnreachableException {
         if (this.solrQueryResults == null) {

@@ -65,7 +65,7 @@ public class CampaignEndpoint {
 
     private static class PageLock {
 
-        public PageLock(Session session, long campaignId, String recordIdentifier, int pageNumber) {
+        PageLock(Session session, long campaignId, String recordIdentifier, int pageNumber) {
             this.session = session;
             this.campaignId = campaignId;
             this.recordIdentifier = recordIdentifier;
@@ -234,8 +234,8 @@ public class CampaignEndpoint {
      * Send a message about all locked pages to all sessions which have the same campaignId and recordIdentifier.
      *
      * @param sessionLock The lock of the broadcasting session
-     * @throws IOException
-     * @throws EncodeException
+     * @throws IOException if an I/O error occurs
+     * @throws EncodeException if the message cannot be encoded
      */
     private static void broadcast(PageLock sessionLock) {
 
@@ -266,7 +266,7 @@ public class CampaignEndpoint {
      * @param campaignId ID of the campaign to query locks for
      * @param recordIdentifier persistent identifier of the record to query locks for
      * @return JSON containing pages locked by other sessions
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static String getLockedPagesAsJson(String httpSessionId, long campaignId, String recordIdentifier) throws DAOException {
         JSONObject json = new JSONObject();
@@ -287,8 +287,8 @@ public class CampaignEndpoint {
     /**
      * @param campaignId ID of the campaign to look up
      * @param recordIdentifier persistent identifier of the record
-     * @return Map<Integer, String>
-     * @throws DAOException
+     * @return {@code Map<Integer, String>}
+     * @throws DAOException if a database error occurs
      */
     private static Map<Integer, String> getPageStatus(long campaignId, String recordIdentifier) throws DAOException {
         Map<Integer, String> map = new HashMap<>();
@@ -319,8 +319,8 @@ public class CampaignEndpoint {
      * Removes a registered crowdsourcing page lock after session end and notify the assiciated websocket session that the session has ended.
      *
      * @param sessionId HTTP session ID whose lock should be removed
-     * @throws DAOException
-     * @throws IOException
+     * @throws DAOException if a database error occurs
+     * @throws IOException if an I/O error occurs
      */
     public static void removeSessionLock(String sessionId) throws IOException {
         PageLock lock = removePageLock(sessionId);

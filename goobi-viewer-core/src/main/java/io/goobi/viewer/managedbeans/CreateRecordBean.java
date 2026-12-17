@@ -221,7 +221,7 @@ public class CreateRecordBean implements Serializable {
      *
      * @param writer DC record writer to receive file relation metadata
      * @param mediaFolder folder whose files are added as dc:relation entries
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void addFiles(DCRecordWriter writer, Path mediaFolder) throws IOException {
         // Strict-reject: if a deployment mounts media folders via symlinks, this will fail

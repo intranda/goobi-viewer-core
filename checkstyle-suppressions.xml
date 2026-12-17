@@ -51,4 +51,7 @@
 	<suppress checks="IllegalCatch"
 		  files="AnnotationTableExportUpdate.java"
 		  lines="209,216,324"/>
+	<!-- Third-party code under its own license and attribution, kept as close to the original as possible. -->
+	<suppress checks=".*"
+		  files="(BCrypt|DamerauLevenshtein|AlphanumCollatorComparator)\.java$"/>
 </suppressions>

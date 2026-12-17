@@ -329,7 +329,7 @@ public class SequenceBuilder extends AbstractBuilder {
      * @return the PhysicalElement at the given page order, or null if not found
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public PhysicalElement getPage(StructElement doc, int order) throws IndexUnreachableException, DAOException, PresentationException {
         IPageLoader loader = AbstractPageLoader.create(doc, List.of(order));
@@ -346,7 +346,7 @@ public class SequenceBuilder extends AbstractBuilder {
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return 1200 for given input
      * @should generate canvas for given input
      */
@@ -624,8 +624,8 @@ public class SequenceBuilder extends AbstractBuilder {
     /**
      * @param page physical page whose image dimensions are retrieved
      * @return {@link DimensionMismatchException}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private Dimension getSize(PhysicalElement page) throws PresentationException, IndexUnreachableException {
         Dimension size = new Dimension(0, 0);

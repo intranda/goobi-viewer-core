@@ -138,7 +138,7 @@ public class ConfigurationBean implements Serializable {
      * @param pageType get settings for this pageType
      * @param viewManager provides context (work/MIME type) for resolving conditional image view settings
      * @return true if navigator should be shown
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public boolean showImageNavigator(String pageType, ViewManager viewManager) throws ViewerConfigurationException {
         return DataManager.getInstance()

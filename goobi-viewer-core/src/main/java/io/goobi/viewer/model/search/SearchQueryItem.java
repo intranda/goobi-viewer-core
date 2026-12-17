@@ -193,9 +193,9 @@ public class SearchQueryItem implements Serializable {
      * @param language locale language code for label translation
      * @param additionalValues 0-n additional, manually added values
      * @return List&lt;CheckboxSelectable&lt;String&gt;&gt;
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public List<CheckboxSelectable<String>> getCheckboxSelectables(String language, String... additionalValues)
             throws DAOException, PresentationException, IndexUnreachableException {

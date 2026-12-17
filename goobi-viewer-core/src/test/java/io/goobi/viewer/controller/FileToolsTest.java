@@ -29,6 +29,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -173,6 +174,63 @@ class FileToolsTest extends AbstractTest {
         // ByteArrayInputStream.available() returns remaining bytes; if the stream were closed, read would fail
         // ByteArrayInputStream.close() is a no-op, so we verify the stream is still functional by checking available()
         Assertions.assertTrue(is.available() >= 0, "Stream should still be accessible after getCharset call");
+    }
+
+    private static final String CHARSET_SAMPLE =
+            "<?xml version=\"1.0\"?><mei><title>Gr\u00F6\u00DFe \u00DCber \u00C4pfel f\u00FCr Stra\u00DFenmusik</title>"
+                    + "<p>Die M\u00E4dchen sangen sch\u00F6n am See.</p></mei>";
+
+    private static String detect(byte[] bytes) throws IOException {
+        try (InputStream is = new ByteArrayInputStream(bytes)) {
+            return FileTools.getCharset(is);
+        }
+    }
+
+    /**
+     * @see FileTools#getCharset(InputStream)
+     * @verifies detect UTF-8 with byte order mark
+     */
+    @Test
+    void getCharset_shouldDetectUTF8WithByteOrderMark() throws Exception {
+        assertEquals("UTF-8", detect(("\uFEFF" + CHARSET_SAMPLE).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * @see FileTools#getCharset(InputStream)
+     * @verifies detect UTF-16 by byte order mark
+     */
+    @Test
+    void getCharset_shouldDetectUTF16ByByteOrderMark() throws Exception {
+        assertEquals("UTF-16LE", detect(("\uFEFF" + CHARSET_SAMPLE).getBytes(StandardCharsets.UTF_16LE)));
+        assertEquals("UTF-16BE", detect(("\uFEFF" + CHARSET_SAMPLE).getBytes(StandardCharsets.UTF_16BE)));
+    }
+
+    /**
+     * @see FileTools#getCharset(InputStream)
+     * @verifies detect UTF-16LE without byte order mark
+     */
+    @Test
+    void getCharset_shouldDetectUTF16LEWithoutByteOrderMark() throws Exception {
+        assertEquals("UTF-16LE", detect(CHARSET_SAMPLE.getBytes(StandardCharsets.UTF_16LE)));
+    }
+
+    /**
+     * @see FileTools#getCharset(InputStream)
+     * @verifies detect ISO-8859-1 for Latin-1 text
+     */
+    @Test
+    void getCharset_shouldDetectISO88591ForLatin1Text() throws Exception {
+        assertEquals("ISO-8859-1", detect(CHARSET_SAMPLE.getBytes(StandardCharsets.ISO_8859_1)));
+    }
+
+    /**
+     * @see FileTools#getCharset(InputStream)
+     * @verifies detect windows-1252 if C1 range bytes present
+     */
+    @Test
+    void getCharset_shouldDetectWindows1252IfC1RangeBytesPresent() throws Exception {
+        String text = CHARSET_SAMPLE.replace("Die M", "\u201EDie\u201C \u2013 M");
+        assertEquals("windows-1252", detect(text.getBytes(Charset.forName("windows-1252"))));
     }
 
     /**

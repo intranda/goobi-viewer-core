@@ -58,7 +58,7 @@ public class UserActivity {
         private final String icon;
         private final String label;
 
-        private ActivityType(String label, String icon) {
+        ActivityType(String label, String icon) {
             this.label = label;
             this.icon = icon;
         }

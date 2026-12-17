@@ -453,10 +453,10 @@ public class ProcessDataResolver {
      *
      * @param altoFilePath path to the ALTO XML file
      * @return StringPair(ALTO,charset)
-     * @throws ContentNotFoundException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws FileNotFoundException
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws FileNotFoundException if the file cannot be found
      * @should throw ContentNotFoundException
      */
     public StringPair loadAlto(String altoFilePath)
@@ -506,10 +506,10 @@ public class ProcessDataResolver {
      * 
      * @param pi persistent identifier of the record to build the dataset for
      * @return the Dataset containing all relevant file paths for the given record
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws RecordNotFoundException
-     * @throws IOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws IOException if an I/O error occurs
      */
 
     public Dataset getDataset(String pi) throws PresentationException, IndexUnreachableException, RecordNotFoundException, IOException {

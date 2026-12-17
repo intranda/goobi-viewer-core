@@ -108,7 +108,7 @@ public class VuFindProvider extends HttpAuthenticationProvider {
     /**
      * @param request authentication request containing username and password
      * @return Optional<User>
-     * @throws AuthenticationProviderException
+     * @throws AuthenticationProviderException if an internal error occurs during authentication
      */
     private Optional<User> getUser(UserPasswordAuthenticationRequest request) throws AuthenticationProviderException {
 

@@ -243,7 +243,7 @@ public class CmsCollectionsBean implements Serializable {
      *
      * @param solrField Solr field whose collection descriptions to import
      * @return empty string
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String importDescriptionsAction(String solrField) throws DAOException {
         logger.trace("importDescriptionsAction: {}", solrField);
@@ -455,7 +455,7 @@ public class CmsCollectionsBean implements Serializable {
      * Loads existing or creates a new <code>CMSCollection</code> for the current <code>solrfield</code> and the given <code>collectionName</code>.
      *
      * @param collectionName Collection field value
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setCollectionName(String collectionName) throws DAOException {
         if ("-".equals(collectionName)) {
@@ -507,7 +507,7 @@ public class CmsCollectionsBean implements Serializable {
      * collection with that name exists. The name is taken from the field instead of an action parameter because the pretty-URL action runs in the
      * DynaView-dispatched request, where path parameters can no longer be resolved from the URL.
      *
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void openCollectionForEditing() throws DAOException {
         if (DataManager.getInstance().getDao().getDynamicCollection(editCollectionName) != null) {
@@ -801,8 +801,8 @@ public class CmsCollectionsBean implements Serializable {
      * Initializes the collection tree for the given index field name.
      *
      * @param field Solr field name to load the collection for
-     * @throws IllegalRequestException
-     * @throws IndexUnreachableException
+     * @throws IllegalRequestException if the request is invalid
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public void loadCollection(String field) throws IllegalRequestException, IndexUnreachableException {
         if (StringUtils.isEmpty(field)) {
@@ -815,8 +815,8 @@ public class CmsCollectionsBean implements Serializable {
     /**
      * Initializes the collection tree for the current <code>solrField</code>, but only if not yet loaded.
      *
-     * @throws IllegalRequestException
-     * @throws IndexUnreachableException
+     * @throws IllegalRequestException if the request is invalid
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public void initSolrField() throws IllegalRequestException, IndexUnreachableException {
         if (isDynamicSourceObsolete()) {

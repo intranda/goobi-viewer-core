@@ -346,4 +346,115 @@ class NetToolsTest extends AbstractTest {
         Assertions.assertEquals("attachment; filename=\"Größe*.pdf\"; filename*=UTF-8''Gr%C3%B6%C3%9Fe%2A.pdf",
                 NetTools.buildAttachmentContentDisposition("Größe*.pdf"));
     }
+
+    /**
+     * @see NetTools#isValidSubnetMask(String)
+     * @verifies return true for valid CIDR notation
+     */
+    @Test
+    void isValidSubnetMask_shouldReturnTrueForValidCIDRNotation() {
+        Assertions.assertTrue(NetTools.isValidSubnetMask("192.168.1.0/24"));
+        Assertions.assertTrue(NetTools.isValidSubnetMask("0.0.0.0/0"));
+        Assertions.assertTrue(NetTools.isValidSubnetMask("255.255.255.255/32"));
+    }
+
+    /**
+     * @see NetTools#isValidSubnetMask(String)
+     * @verifies return false for invalid octet or prefix length
+     */
+    @Test
+    void isValidSubnetMask_shouldReturnFalseForInvalidOctetOrPrefixLength() {
+        Assertions.assertFalse(NetTools.isValidSubnetMask("192.168.256.0/24"));
+        Assertions.assertFalse(NetTools.isValidSubnetMask("192.168.1.0/33"));
+        Assertions.assertFalse(NetTools.isValidSubnetMask("192.168.1/24"));
+    }
+
+    /**
+     * @see NetTools#isValidSubnetMask(String)
+     * @verifies return false for address without prefix length
+     */
+    @Test
+    void isValidSubnetMask_shouldReturnFalseForAddressWithoutPrefixLength() {
+        Assertions.assertFalse(NetTools.isValidSubnetMask("192.168.1.1"));
+        Assertions.assertFalse(NetTools.isValidSubnetMask("255.255.255.0"));
+    }
+
+    /**
+     * @see NetTools#isValidSubnetMask(String)
+     * @verifies return false for null
+     */
+    @Test
+    void isValidSubnetMask_shouldReturnFalseForNull() {
+        Assertions.assertFalse(NetTools.isValidSubnetMask(null));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies match addresses inside range
+     */
+    @Test
+    void isIpInSubnet_shouldMatchAddressesInsideRange() {
+        Assertions.assertTrue(NetTools.isIpInSubnet("192.168.1.0/24", "192.168.1.77"));
+        Assertions.assertTrue(NetTools.isIpInSubnet("10.0.0.0/8", "10.200.3.4"));
+        Assertions.assertTrue(NetTools.isIpInSubnet("192.168.1.130/25", "192.168.1.200"));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies match network and broadcast address
+     */
+    @Test
+    void isIpInSubnet_shouldMatchNetworkAndBroadcastAddress() {
+        Assertions.assertTrue(NetTools.isIpInSubnet("192.168.1.0/24", "192.168.1.0"));
+        Assertions.assertTrue(NetTools.isIpInSubnet("192.168.1.0/24", "192.168.1.255"));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies not match addresses outside range
+     */
+    @Test
+    void isIpInSubnet_shouldNotMatchAddressesOutsideRange() {
+        Assertions.assertFalse(NetTools.isIpInSubnet("192.168.1.0/24", "192.168.2.1"));
+        Assertions.assertFalse(NetTools.isIpInSubnet("192.168.1.128/25", "192.168.1.127"));
+        Assertions.assertFalse(NetTools.isIpInSubnet("128.0.0.0/1", "127.255.255.255"));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies match single address range
+     */
+    @Test
+    void isIpInSubnet_shouldMatchSingleAddressRange() {
+        Assertions.assertTrue(NetTools.isIpInSubnet("192.168.1.5/32", "192.168.1.5"));
+        Assertions.assertFalse(NetTools.isIpInSubnet("192.168.1.5/32", "192.168.1.6"));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies match every address for prefix length zero
+     */
+    @Test
+    void isIpInSubnet_shouldMatchEveryAddressForPrefixLengthZero() {
+        Assertions.assertTrue(NetTools.isIpInSubnet("0.0.0.0/0", "255.255.255.255"));
+        Assertions.assertTrue(NetTools.isIpInSubnet("0.0.0.0/0", "1.2.3.4"));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies throw IllegalArgumentException for IPv6 address
+     */
+    @Test
+    void isIpInSubnet_shouldThrowIllegalArgumentExceptionForIPv6Address() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> NetTools.isIpInSubnet("192.168.1.0/24", "2001:db8::1"));
+    }
+
+    /**
+     * @see NetTools#isIpInSubnet(String,String)
+     * @verifies throw IllegalArgumentException for invalid subnet mask
+     */
+    @Test
+    void isIpInSubnet_shouldThrowIllegalArgumentExceptionForInvalidSubnetMask() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> NetTools.isIpInSubnet("192.168.1.0", "192.168.1.1"));
+    }
 }

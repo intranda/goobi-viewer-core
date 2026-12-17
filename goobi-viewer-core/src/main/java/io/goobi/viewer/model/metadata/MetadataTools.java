@@ -581,8 +581,8 @@ public final class MetadataTools {
      * @param replaceRules List of <code>MetadataReplaceRule</code> objects
      * @param pi Record identifier to whose context the value belongs; used for checking conditions
      * @return the metadata value after all applicable replace rules have been applied
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should apply conditional replace rule only when PI matches the condition
      * @should apply char string and regex replace rules to transform the input value
      */
@@ -696,8 +696,8 @@ public final class MetadataTools {
      * @param subQuery Optional additional subQuery for filtering
      * @param sortFields Optional field/order pairs for sorting
      * @return SolrDocumentList
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return grouped metadata docs correctly
      */
     public static SolrDocumentList getGroupedMetadata(String ownerIddoc, String subQuery, List<StringPair> sortFields)
@@ -728,8 +728,8 @@ public final class MetadataTools {
      *
      * @param ownerIddocs IDDOC values of the owner documents
      * @return map of owner IDDOC to its SHAPE documents; owners without shapes map to an empty list
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should map shape docs to their owners
      * @should map owners without shapes to empty list
      * @should return empty map for empty input

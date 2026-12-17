@@ -120,9 +120,9 @@ public class StatisticsBean implements Serializable {
      *
      * @param pi persistent identifier of the record
      * @return {@link io.goobi.viewer.model.statistics.usage.StatisticsSummary}
-     * @throws io.goobi.viewer.exceptions.PresentationException
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.PresentationException if an error occurs while loading or presenting record data
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public StatisticsSummary getUsageStatisticsForRecord(String pi) throws PresentationException, IndexUnreachableException, DAOException {
         if (StringUtils.isNotBlank(pi)) {

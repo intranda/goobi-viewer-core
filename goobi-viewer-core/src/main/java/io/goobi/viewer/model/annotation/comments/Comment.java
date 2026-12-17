@@ -88,8 +88,8 @@ public class Comment extends PersistentAnnotation implements Comparable<Comment>
     /**
      *
      * @return true if record with <code>targetPI</code> exists in index; false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return true if record exists
      * @should return false if record missing
      * @should return false if targetPI not set

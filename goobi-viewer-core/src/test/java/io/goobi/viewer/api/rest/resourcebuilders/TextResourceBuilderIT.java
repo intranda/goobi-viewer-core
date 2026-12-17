@@ -28,7 +28,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
@@ -152,8 +151,8 @@ class TextResourceBuilderIT extends AbstractDatabaseAndSolrEnabledTest {
         Configuration config = Mockito.spy(DataManager.getInstance().getConfiguration());
         Mockito.doReturn(false).when(config).isFullAccessForLocalhost();
         DataManager.getInstance().injectConfiguration(config);
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr("192.0.2.1");
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("192.0.2.1");
 
         TextResourceBuilder builder = new TextResourceBuilder();
         Assertions.assertThrows(ServiceNotAllowedException.class, () -> builder.getTeiDocument(MediaTestRecords.RESTRICTED_PI, "de", request));

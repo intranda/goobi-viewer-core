@@ -182,8 +182,8 @@ public class IndexResource {
      *
      * @param query optional Solr query to filter counted records
      * @return Indexed records statistics as JSON
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @throws IllegalRequestException if the query contains non-ASCII characters or has invalid Solr syntax
      * @should count accessible works of collection
      * @should reject local parameters in query
@@ -381,7 +381,7 @@ public class IndexResource {
     /**
      *
      * @return List<SolrFieldInfo>
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should serve repeat requests from cache within ttl
      */
     @GET
@@ -828,10 +828,10 @@ public class IndexResource {
      * @param params original request parameters controlling output format and language
      * @param response Solr query response containing matched documents
      * @return {@link JSONArray} with query results
-     * @throws IndexUnreachableException
-     * @throws PresentationException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private JSONArray getQueryResults(RecordsRequestParameters params, QueryResponse response)
             throws IndexUnreachableException, PresentationException, DAOException, ViewerConfigurationException {
@@ -862,7 +862,7 @@ public class IndexResource {
     /**
      *
      * @return List<SolrFieldInfo>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should create list correctly
      */
     static List<SolrFieldInfo> collectFieldInfo() throws IndexUnreachableException {

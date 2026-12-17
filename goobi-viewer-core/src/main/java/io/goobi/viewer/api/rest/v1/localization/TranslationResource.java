@@ -68,7 +68,7 @@ public class TranslationResource {
      *
      * @param inKeys comma-separated list of message keys to translate
      * @return a TranslationList containing translations for the requested message keys in all configured languages
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     @GET
     @Path(ApiUrls.LOCALIZATION_TRANSLATIONS)

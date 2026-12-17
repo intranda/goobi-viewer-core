@@ -900,8 +900,8 @@ public class Metadata implements MetadataListElement, Serializable {
      * @param sortFields field/order pairs used for sorting grouped metadata
      * @param locale locale used for value translation and formatting
      * @return true if at least one value was populated successfully, false otherwise
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should store pi and logid from struct element
      * @should resolve numvolumes param to the live member count for a group
      */
@@ -1134,7 +1134,7 @@ public class Metadata implements MetadataListElement, Serializable {
      * @param truncateLength maximum character length before truncation; 0 to disable
      * @param locale locale used for value translation and formatting
      * @return true if successful; false otherwise
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should populate group correctly
      * @should apply default value if none found
      */
@@ -1151,9 +1151,7 @@ public class Metadata implements MetadataListElement, Serializable {
             if (groupedMdList == null || groupedMdList.isEmpty()) {
                 return false;
             }
-            /**
-             * Loads data of related documents if any params are of type "related". Otherwise generate an empty RelationshipMetadataContainer
-             */
+            // Loads data of related documents if any params are of type "related". Otherwise generate an empty RelationshipMetadataContainer
             RelationshipMetadataContainer relatedDocuments = new RelationshipMetadataContainer(Collections.emptyList(),
                     Collections.emptyMap());
             if (hasRelationshipMetadata()) {

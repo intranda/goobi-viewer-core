@@ -178,35 +178,35 @@ public enum PageType {
     private final PageTypeHandling handling;
     private final PageType parent;
 
-    private PageType(String name) {
+    PageType(String name) {
         this.path = name;
         this.label = name;
         this.handling = PageTypeHandling.none;
         this.parent = null;
     }
 
-    private PageType(String name, PageTypeHandling handling) {
+    PageType(String name, PageTypeHandling handling) {
         this.path = name;
         this.label = name;
         this.handling = handling;
         this.parent = null;
     }
 
-    private PageType(String path, String label) {
+    PageType(String path, String label) {
         this.path = path;
         this.label = label;
         this.handling = PageTypeHandling.none;
         this.parent = null;
     }
 
-    private PageType(String path, String label, PageType parent) {
+    PageType(String path, String label, PageType parent) {
         this.path = path;
         this.label = label;
         this.handling = PageTypeHandling.none;
         this.parent = parent;
     }
 
-    private PageType(String path, String label, PageTypeHandling handling) {
+    PageType(String path, String label, PageTypeHandling handling) {
         this.path = path;
         this.label = label;
         this.handling = handling;
@@ -386,7 +386,7 @@ public enum PageType {
         return label;
     }
 
-    public static enum PageTypeHandling {
+    public enum PageTypeHandling {
         none,
         cms;
     }

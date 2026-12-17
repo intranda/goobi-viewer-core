@@ -714,7 +714,7 @@ public class CMSMediaResource {
      *
      * @param user the logged-in user to check category rights for; may be null
      * @return Optional<CMSCategory>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @throws AccessDeniedException if there is no user, the user has no CMS rights or is not allowed to use any categories whatsoever
      */
     private static Optional<CMSCategory> getRequiredCategoryForUser(User user) throws DAOException, AccessDeniedException {

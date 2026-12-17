@@ -113,8 +113,8 @@ public class CardCatalogManager {
      *
      * @param pi PI of the archive resource
      * @return the index, or empty if no archive with the given PI is indexed
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public Optional<CardCatalogIndex> getCatalog(String pi) throws PresentationException, IndexUnreachableException {
         if (StringUtils.isBlank(pi)) {
@@ -323,8 +323,8 @@ public class CardCatalogManager {
      * @param index card catalog index
      * @param entryId EAD node ID of the card
      * @return drawer and 1-based position; empty if the entry is not part of a drawer of this catalog or could not be located
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public Optional<ImmutablePair<CardCatalogDrawer, Integer>> findEntryPosition(CardCatalogIndex index, String entryId)
             throws PresentationException, IndexUnreachableException {
@@ -428,8 +428,8 @@ public class CardCatalogManager {
      * @param rootDoc Solr document of the archive root
      * @param dateIndexed index timestamp of the archive
      * @return the built index
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private CardCatalogIndex buildIndex(String pi, SolrDocument rootDoc, long dateIndexed)
             throws PresentationException, IndexUnreachableException {
@@ -578,8 +578,8 @@ public class CardCatalogManager {
      * @param drawer drawer containing the card
      * @param doc Solr document of the card with IDDOC and archive order
      * @return rank within the drawer; empty if the card carries no usable order or the counts exceed the drawer
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private Optional<Integer> countPrecedingSiblings(CardCatalogDrawer drawer, SolrDocument doc)
             throws PresentationException, IndexUnreachableException {
@@ -764,8 +764,8 @@ public class CardCatalogManager {
      *
      * @param recordPis PIs of card records
      * @return file name of the back image per record PI, only for records that have one
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return the first further page in the format of the front and skip header strips and pages without dimensions
      * @should not query the index without records
      */

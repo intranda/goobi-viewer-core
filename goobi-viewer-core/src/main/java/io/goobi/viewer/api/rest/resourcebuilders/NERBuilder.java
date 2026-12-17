@@ -108,7 +108,7 @@ public class NERBuilder {
      * @throws PresentationException if there is an error parsing the alto documents or if the search doesn't result in PAGE documents from a single
      *             topStruct
      * @throws IndexUnreachableException if the index cannot be reached
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private DocumentReference getNERTagsByQuery(HttpServletRequest request, String query, String typeString, int rangeSize)
             throws PresentationException, IndexUnreachableException {

@@ -42,7 +42,7 @@ public enum AutomaticWidgetType implements WidgetContentType {
     private final String iconName;
     private final String description;
 
-    private AutomaticWidgetType(String label, String description, String iconName, String filename) {
+    AutomaticWidgetType(String label, String description, String iconName, String filename) {
         this.label = label;
         this.filename = filename;
         this.iconName = iconName;

@@ -180,12 +180,12 @@ public class TextBean implements Serializable {
      * @param topDocument top-level Solr document of the record
      * @param language ISO 639-1 language code for the TEI file variant
      * @return TEI full-text or access denied message
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws RecordNotFoundException
-     * @throws IOException
-     * @throws FileNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws IOException if an I/O error occurs
+     * @throws FileNotFoundException if the file cannot be found
      * @should return null if topDocument null
      */
     public String getTeiText(StructElement topDocument, String language)

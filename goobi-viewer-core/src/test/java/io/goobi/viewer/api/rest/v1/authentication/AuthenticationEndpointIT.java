@@ -28,16 +28,34 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.math.BigInteger;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Optional;
 
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTCreator;
+import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.interfaces.DecodedJWT;
+
+import io.goobi.viewer.TestServlet;
 import io.goobi.viewer.api.rest.model.AuthenticationResponse;
 import io.goobi.viewer.api.rest.model.LoginRequest;
 import io.goobi.viewer.api.rest.v1.AbstractRestApiTest;
@@ -52,7 +70,73 @@ class AuthenticationEndpointIT extends AbstractRestApiTest {
     private static final String TEST_EMAIL = "logintest@test.org";
     private static final String TEST_PASSWORD = "validpassword123";
 
+    private static final String OIDC_ISSUER = "https://idp.example.org";
+    private static final String OIDC_CLIENT_ID = "viewer-client";
+    private static final String KID_1 = "key-1";
+    private static final String KID_2 = "key-2";
+
+    private static KeyPair keyPair1;
+    private static KeyPair keyPair2;
+    private static KeyPair keyPairUnpublished;
+    private static TestServlet jwksServer;
+
     private User testUser;
+
+    @BeforeAll
+    static void startJwksServer() throws IOException, NoSuchAlgorithmException {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        keyPair1 = generator.generateKeyPair();
+        keyPair2 = generator.generateKeyPair();
+        keyPairUnpublished = generator.generateKeyPair();
+
+        jwksServer = new TestServlet();
+        jwksServer.when(r -> "/jwks-single".equals(r.path()), MediaType.APPLICATION_JSON, jwks(jwk(KID_1, keyPair1)));
+        jwksServer.when(r -> "/jwks-multi".equals(r.path()), MediaType.APPLICATION_JSON, jwks(jwk(KID_1, keyPair1), jwk(KID_2, keyPair2)));
+        jwksServer.when(r -> "/jwks-oct".equals(r.path()), MediaType.APPLICATION_JSON,
+                jwks("{\"kty\":\"oct\",\"kid\":\"" + KID_1 + "\",\"k\":\"c2VjcmV0\"}"));
+    }
+
+    @AfterAll
+    static void stopJwksServer() {
+        jwksServer.close();
+    }
+
+    private static String jwks(String... keys) {
+        return "{\"keys\":[" + String.join(",", keys) + "]}";
+    }
+
+    private static String jwk(String kid, KeyPair keyPair) {
+        RSAPublicKey key = (RSAPublicKey) keyPair.getPublic();
+        return "{\"kty\":\"RSA\",\"kid\":\"" + kid + "\",\"use\":\"sig\",\"alg\":\"RS256\",\"n\":\"" + base64Url(key.getModulus())
+                + "\",\"e\":\"" + base64Url(key.getPublicExponent()) + "\"}";
+    }
+
+    private static String base64Url(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static JWTCreator.Builder validClaims() {
+        Instant now = Instant.now();
+        return JWT.create()
+                .withIssuer(OIDC_ISSUER)
+                .withAudience(OIDC_CLIENT_ID)
+                .withSubject("jdoe")
+                .withIssuedAt(now)
+                .withExpiresAt(now.plusSeconds(300));
+    }
+
+    private static String sign(JWTCreator.Builder builder, KeyPair keyPair) {
+        return builder.sign(Algorithm.RSA256((RSAPublicKey) keyPair.getPublic(), (RSAPrivateKey) keyPair.getPrivate()));
+    }
+
+    private static DecodedJWT verify(String token, String jwksPath) {
+        return AuthenticationEndpoint.verifyOpenIdToken(token, jwksServer.getBaseUrl() + jwksPath, OIDC_ISSUER, OIDC_CLIENT_ID);
+    }
 
     @BeforeEach
     void setUpLoginTests() throws DAOException {
@@ -387,5 +471,144 @@ class AuthenticationEndpointIT extends AbstractRestApiTest {
                 .post(null)) {
             assertEquals(200, response.getStatus());
         }
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return decoded token if signature and claims valid
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnDecodedTokenIfSignatureAndClaimsValid() {
+        DecodedJWT jwt = verify(sign(validClaims().withKeyId(KID_1), keyPair1), "/jwks-single");
+        assertNotNull(jwt);
+        assertEquals("jdoe", jwt.getSubject());
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies select key by kid from several keys
+     */
+    @Test
+    void verifyOpenIdToken_shouldSelectKeyByKidFromSeveralKeys() {
+        assertNotNull(verify(sign(validClaims().withKeyId(KID_1), keyPair1), "/jwks-multi"));
+        assertNotNull(verify(sign(validClaims().withKeyId(KID_2), keyPair2), "/jwks-multi"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies accept token without kid if key set has exactly one key
+     */
+    @Test
+    void verifyOpenIdToken_shouldAcceptTokenWithoutKidIfKeySetHasExactlyOneKey() {
+        assertNotNull(verify(sign(validClaims(), keyPair1), "/jwks-single"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null for token without kid if key set has several keys
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullForTokenWithoutKidIfKeySetHasSeveralKeys() {
+        assertNull(verify(sign(validClaims(), keyPair1), "/jwks-multi"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if kid not in key set
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfKidNotInKeySet() {
+        assertNull(verify(sign(validClaims().withKeyId("unknown"), keyPair1), "/jwks-multi"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if signed with different key
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfSignedWithDifferentKey() {
+        assertNull(verify(sign(validClaims().withKeyId(KID_1), keyPairUnpublished), "/jwks-single"));
+        assertNull(verify(sign(validClaims().withKeyId(KID_1), keyPair2), "/jwks-multi"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if issuer does not match
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfIssuerDoesNotMatch() {
+        assertNull(verify(sign(validClaims().withKeyId(KID_1).withIssuer("https://evil.example.org"), keyPair1), "/jwks-single"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if audience does not match
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfAudienceDoesNotMatch() {
+        assertNull(verify(sign(validClaims().withKeyId(KID_1).withAudience("other-client"), keyPair1), "/jwks-single"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if token expired
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfTokenExpired() {
+        Instant past = Instant.now().minusSeconds(3600);
+        String token = sign(validClaims().withKeyId(KID_1).withIssuedAt(past.minusSeconds(300)).withExpiresAt(past), keyPair1);
+        assertNull(verify(token, "/jwks-single"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if iat claim missing
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfIatClaimMissing() {
+        String token = sign(JWT.create()
+                .withKeyId(KID_1)
+                .withIssuer(OIDC_ISSUER)
+                .withAudience(OIDC_CLIENT_ID)
+                .withExpiresAt(Instant.now().plusSeconds(300)), keyPair1);
+        assertNull(verify(token, "/jwks-single"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if algorithm not RS256
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfAlgorithmNotRS256() {
+        String token = validClaims().withKeyId(KID_1).sign(Algorithm.HMAC256("a-shared-secret-that-is-long-enough-for-hs256"));
+        assertNull(verify(token, "/jwks-single"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if jwks uri null
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfJwksUriNull() {
+        String token = sign(validClaims().withKeyId(KID_1), keyPair1);
+        assertNull(AuthenticationEndpoint.verifyOpenIdToken(token, null, OIDC_ISSUER, OIDC_CLIENT_ID));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if key set cannot be loaded
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfKeySetCannotBeLoaded() {
+        assertNull(verify(sign(validClaims().withKeyId(KID_1), keyPair1), "/missing"));
+    }
+
+    /**
+     * @see AuthenticationEndpoint#verifyOpenIdToken(String,String,String,String)
+     * @verifies return null if key with matching kid is not an RSA key
+     */
+    @Test
+    void verifyOpenIdToken_shouldReturnNullIfKeyWithMatchingKidIsNotAnRSAKey() {
+        assertNull(verify(sign(validClaims().withKeyId(KID_1), keyPair1), "/jwks-oct"));
     }
 }

@@ -216,9 +216,9 @@ public class OEmbedServlet extends HttpServlet implements Serializable {
      * @param origUrl original URL string to parse
      * @param request request whose access condition the record must meet; records it may not list are treated as unknown
      * @return {@link OEmbedRecord}; null if the URL names no record or an unknown or inaccessible one
-     * @throws URISyntaxException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should parse url with page number correctly
      * @should parse url without page number correctly
      * @should return null if url contains no pi

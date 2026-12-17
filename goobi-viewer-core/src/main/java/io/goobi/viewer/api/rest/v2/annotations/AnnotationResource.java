@@ -154,9 +154,9 @@ public class AnnotationResource {
     /**
      *
      * @return {@link AnnotationCollection}
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -171,8 +171,8 @@ public class AnnotationResource {
      *
      * @param page 1-based page number within the annotation collection
      * @return {@link AnnotationPage}
-     * @throws DAOException
-     * @throws ContentLibException
+     * @throws DAOException if a database error occurs
+     * @throws ContentLibException if the requested content cannot be processed
      */
     @GET
     @jakarta.ws.rs.Path("/{page}")
@@ -191,8 +191,8 @@ public class AnnotationResource {
      *
      * @param id identifier of the annotation (only published annotations are returned)
      * @return {@link IAnnotation}
-     * @throws DAOException
-     * @throws ContentLibException
+     * @throws DAOException if a database error occurs
+     * @throws ContentLibException if the requested content cannot be processed
      * @should return 404 if the request may not view the annotation
      * @should return restricted annotation if the request may view it
      */
@@ -264,8 +264,8 @@ public class AnnotationResource {
      *
      * @param id identifier of the comment (only published comments are returned)
      * @return {@link IAnnotation}
-     * @throws DAOException
-     * @throws ContentLibException
+     * @throws DAOException if a database error occurs
+     * @throws ContentLibException if the requested content cannot be processed
      */
     @GET
     @jakarta.ws.rs.Path(ANNOTATIONS_COMMENT)
@@ -288,7 +288,7 @@ public class AnnotationResource {
      *
      * @param anno incoming annotation to persist
      * @return {@link IAnnotation}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return 401 for anonymous request
      * @should not store annotation for anonymous request
      */
@@ -325,8 +325,8 @@ public class AnnotationResource {
      *
      * @param id identifier of the annotation to delete
      * @return {@link IAnnotation}
-     * @throws DAOException
-     * @throws ContentLibException
+     * @throws DAOException if a database error occurs
+     * @throws ContentLibException if the requested content cannot be processed
      * @should delete annotation without creator for superuser
      */
     @DELETE

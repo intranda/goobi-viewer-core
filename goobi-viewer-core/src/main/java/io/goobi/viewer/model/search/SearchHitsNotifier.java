@@ -141,10 +141,10 @@ public class SearchHitsNotifier {
      *
      * @param search the saved search to execute and compare against last hit count
      * @return A list of new hits (based on {@link Search#getLastHitsCount()}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should return new hits when count exceeds last hits count
      * @should report open work among new hits of saved search with empty hit list
      * @should not report inaccessible work

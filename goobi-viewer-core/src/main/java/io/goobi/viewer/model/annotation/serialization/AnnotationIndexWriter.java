@@ -82,8 +82,8 @@ public class AnnotationIndexWriter {
      * @param pi record identifier
      * @param pageOrder page number, or null for annotations on the record itself
      * @return the context; page-based if the page exists, otherwise record-based; empty if the record is not indexed
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should use page doc for page target
      * @should fall back to record if page missing
      * @should return empty if record missing
@@ -127,8 +127,8 @@ public class AnnotationIndexWriter {
      *
      * @param pi record identifier
      * @return true if no record with the given identifier is indexed; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should return true if record missing
      * @should return false if record exists
      */
@@ -142,8 +142,8 @@ public class AnnotationIndexWriter {
      *
      * @param pi record identifier
      * @param annotations annotations to write
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should write one batch
      * @should skip annotations of unindexed record
      */
@@ -177,7 +177,7 @@ public class AnnotationIndexWriter {
      *
      * @param pi record identifier
      * @param annotationIds annotation IDs
-     * @throws IndexUnreachableException
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should delete by iddoc
      */
     public void delete(String pi, Collection<String> annotationIds) throws IndexUnreachableException {

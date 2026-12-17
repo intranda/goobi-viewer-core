@@ -59,11 +59,11 @@ public enum DefaultWidgetType implements WidgetContentType {
     private final String iconName;
     private final Predicate<CMSPage> allowedForPage;
 
-    private DefaultWidgetType(String label, String description, String iconName, String filename) {
+    DefaultWidgetType(String label, String description, String iconName, String filename) {
         this(label, description, iconName, filename, p -> true);
     }
 
-    private DefaultWidgetType(String label, String description, String iconName, String filename, Predicate<CMSPage> allowedForPage) {
+    DefaultWidgetType(String label, String description, String iconName, String filename, Predicate<CMSPage> allowedForPage) {
         this.label = label;
         this.description = description;
         this.filename = filename;

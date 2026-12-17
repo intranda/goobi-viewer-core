@@ -207,7 +207,7 @@ public class CMSPageListContent extends CMSContent implements CMSCategoryHolder 
      * @param paged unused — kept for historic signature compatibility
      * @param templateManager template manager used to initialise CMS components of loaded pages
      * @return List<CMSPage>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private List<CMSPage> loadNestedPages(boolean random, CMSTemplateManager templateManager) throws DAOException {
         AtomicInteger totalPages = new AtomicInteger(0);

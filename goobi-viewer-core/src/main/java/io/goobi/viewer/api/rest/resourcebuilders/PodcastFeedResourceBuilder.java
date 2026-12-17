@@ -148,9 +148,9 @@ public class PodcastFeedResourceBuilder {
      * @return feed as UTF-8 XML
      * @throws ContentNotFoundException if no podcast show with this PI exists
      * @throws ServiceNotAllowedException if the request may not access the show
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      * @should throw ContentNotFoundException if show missing
      * @should throw ContentNotFoundException if record is no podcast group
      */
@@ -226,8 +226,8 @@ public class PodcastFeedResourceBuilder {
      * @param pi persistent identifier of the episode
      * @param page page holding the audio file
      * @return true if the episode is included in the feed
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private boolean isIncluded(String pi, PhysicalElement page) throws IndexUnreachableException, DAOException {
         return PodloveEpisodeResourceBuilder.hasPermission(request, pi, page.getFileName(), IPrivilegeHolder.PRIV_VIEW_AUDIO);

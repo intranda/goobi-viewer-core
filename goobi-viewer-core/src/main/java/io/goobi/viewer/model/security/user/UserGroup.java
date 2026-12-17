@@ -188,8 +188,6 @@ public class UserGroup extends AbstractLicensee implements Serializable {
         return false;
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>id</code>.
      *
@@ -309,7 +307,7 @@ public class UserGroup extends AbstractLicensee implements Serializable {
     /**
      *
      * @return true if group has members other than the owner; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public boolean isHasMembers() throws DAOException {
         return getMemberCount() > 1; //first member is always the owner, only count members beyond that
@@ -318,7 +316,7 @@ public class UserGroup extends AbstractLicensee implements Serializable {
     /**
      *
      * @return number of members in this group
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return total of owner plus distinct members without double-counting the owner
      */
     public long getMemberCount() throws DAOException {
@@ -366,7 +364,7 @@ public class UserGroup extends AbstractLicensee implements Serializable {
     /**
      *
      * @return Set<User>
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return all members and owner
      */
     public Set<User> getMembersAndOwner() throws DAOException {
