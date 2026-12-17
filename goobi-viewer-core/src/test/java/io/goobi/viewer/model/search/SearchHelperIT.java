@@ -1069,14 +1069,14 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldApplyStatusFilterInsideJoin() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)"
-                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)"), finalQuery);
+        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)"
+                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)) (+*:* -*:*))"), finalQuery);
         Assertions.assertEquals(1, finalQuery.split("\\{!join", -1).length - 1, "filter must share the single join expression");
 
         // With boosting the join is embedded in _query_:"..." and the filter must stay inside
         finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", true, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertTrue(finalQuery.startsWith("+(_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)"
-                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)\""), finalQuery);
+        Assertions.assertTrue(finalQuery.startsWith("+(_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)"
+                + " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)) (+*:* -*:*))"), finalQuery);
     }
 
     /**
@@ -1152,11 +1152,11 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see SearchHelper#getScopeSuffixes(boolean, boolean, boolean)
-     * @verifies return empty string if nothing requested
+     * @verifies only hide unpublished annotations if nothing requested
      */
     @Test
-    void getScopeSuffixes_shouldReturnEmptyStringIfNothingRequested() {
-        Assertions.assertEquals("", SearchHelper.getScopeSuffixes(false, false, false));
+    void getScopeSuffixes_shouldOnlyHideUnpublishedAnnotationsIfNothingRequested() {
+        Assertions.assertEquals(SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX, SearchHelper.getScopeSuffixes(false, false, false));
     }
 
     /**
@@ -2224,7 +2224,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldAddJoinStatementIfAggregateHitsTrue() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:*) (+*:* -*:*))" + anonymousCondition()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
+                + ") (+*:* -*:*))" + anonymousCondition() + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
@@ -2246,7 +2247,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldNotAddJoinStatementIfAggregateHitsFalse() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.NO_AGGREGATION);
-        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
+        Assertions.assertEquals("+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                finalQuery);
     }
 
     /**
@@ -2257,7 +2259,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldRemoveExistingJoinStatement() {
         String finalQuery = SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:*", false, null,
                 SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:*) (+*:* -*:*))" + anonymousCondition()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
+                + ") (+*:* -*:*))" + anonymousCondition() + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2", finalQuery);
     }
 
@@ -2271,9 +2274,9 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
                 SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:(foo bar)", true, null,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
-                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:(foo bar)) (+*:* -*:*))"
-                        + anonymousCondition().replace("\"", "\\\""))
-                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:(foo bar))"
+                        + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + ") (+*:* -*:*))" + anonymousCondition().replace("\"", "\\\""))
+                + ")" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 finalQuery);
     }
 
@@ -2287,9 +2290,9 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
                 SearchHelper.buildFinalQuery(SearchHelper.AGGREGATION_QUERY_PREFIX + "DEFAULT:(\"foo bar\")", true, null,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
         Assertions.assertEquals("+("
-                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:(\\\"foo bar\\\")) (+*:* -*:*))"
-                        + anonymousCondition().replace("\"", "\\\""))
-                + ") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+                + SearchHelper.EMBEDDED_QUERY_TEMPLATE.replace("{0}", SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:(\\\"foo bar\\\"))"
+                        + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + ") (+*:* -*:*))" + anonymousCondition().replace("\"", "\\\""))
+                + ")" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 finalQuery);
     }
 
@@ -2300,10 +2303,12 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldPutAccessConditionOfGivenIndexAccessInsideJoin() {
         IndexAccess index = IndexAccess.anonymous();
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((DEFAULT:*) (+*:* -*:*))" + index.joinCondition()
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
+                + ") (+*:* -*:*))" + index.joinCondition() + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
                 + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(index, "DEFAULT:*", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + ")"
+                + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION), "DEFAULT:*", false,
                         SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
     }
@@ -2314,7 +2319,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void buildFinalQuery_shouldNotAddAccessConditionWithoutAggregation() {
-        Assertions.assertEquals("+(_query_:\"+(DEFAULT:*)\") -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+        Assertions.assertEquals("+(_query_:\"+(DEFAULT:*)\")" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
+                + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(IndexAccess.anonymous(), "DEFAULT:*", true, SearchAggregationType.NO_AGGREGATION));
     }
 
@@ -2325,7 +2331,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void buildFinalQuery_shouldRemoveJoinPrefixesNestedIntoEachOtherWithoutAggregation() {
         String nested = "{!join from=PI_TOPSTRUCT to=PI{!join from=PI_TOPSTRUCT to=PI}}DEFAULT:*";
-        Assertions.assertEquals("+(DEFAULT:*) -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+        Assertions.assertEquals("+(DEFAULT:*)" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(IndexAccess.anonymous(), nested, false, SearchAggregationType.NO_AGGREGATION));
     }
 
@@ -2337,8 +2343,8 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     void buildFinalQuery_shouldAddDateItemJoinsWithAccessCondition() {
         IndexAccess index = IndexAccess.anonymous();
         String join = index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, DATE_RANGE);
-        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(" + DATE_RANGE + " " + join + ")) (+*:* -*:*))" + index.joinCondition()
-                + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
+        Assertions.assertEquals(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(+(" + DATE_RANGE + " " + join + "))" + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX
+                + ") (+*:* -*:*))" + index.joinCondition() + SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX + " -BOOL_HIDE:true -DC:collection1 -DC:collection2",
                 SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", false, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
         // Legacy form is rewritten first, so the result is the same
         Assertions.assertEquals(SearchHelper.buildFinalQuery(index, "+(" + DATE_RANGE + ")", true, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT),
@@ -2611,7 +2617,7 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void getAggregationScopeFilterQueries_shouldReturnScopeSuffixesForAggregatedQueries() {
-        Assertions.assertEquals(List.of("-BOOL_HIDE:true -DC:collection1 -DC:collection2"),
+        Assertions.assertEquals(List.of(SearchHelper.ANNOTATION_STATUS_FILTER_SUFFIX.trim() + " -BOOL_HIDE:true -DC:collection1 -DC:collection2"),
                 SearchHelper.getAggregationScopeFilterQueries(SearchAggregationType.AGGREGATE_TO_TOPSTRUCT));
     }
 

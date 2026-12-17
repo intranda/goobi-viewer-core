@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
 import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +41,8 @@ import io.goobi.viewer.MockedSearchIndex;
 import io.goobi.viewer.api.rest.resourcebuilders.NERBuilder;
 import io.goobi.viewer.api.rest.v1.annotations.AnnotationResource;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
 
 /**
  * Page lookups by PI_TOPSTRUCT and ORDER must be restricted to PAGE documents, because ANNOTATION documents carry ORDER as well. Needs no
@@ -56,11 +59,16 @@ class PageQueryDoctypeTest extends AbstractTest {
     public void setUp() throws Exception {
         super.setUp();
         index = MockedSearchIndex.install();
+        // The access condition of requests is computed from the licence types; an empty list needs no database
+        DataManager.getInstance().injectDao(mock(IDAO.class));
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
     }
 
     @AfterEach
     void tearDown() {
         index.restore();
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
     }
 
     /**
@@ -82,7 +90,7 @@ class PageQueryDoctypeTest extends AbstractTest {
     @Test
     void checkAccessPermissionByIdentifierAndPageOrder_shouldRestrictPageLookupToPageDocuments() throws Exception {
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
-        when(index.getMock().search(query.capture(), eq(1), isNull(), anyList())).thenReturn(new SolrDocumentList());
+        when(index.getMock().search(query.capture(), eq(1), isNull(), anyList(), anyList())).thenReturn(new SolrDocumentList());
 
         Assertions.assertFalse(AccessConditionUtils.checkAccessPermissionByIdentifierAndPageOrder("PPN1", 3, IPrivilegeHolder.PRIV_VIEW_IMAGES, null)
                 .isGranted());
@@ -98,7 +106,7 @@ class PageQueryDoctypeTest extends AbstractTest {
     @Test
     void getAltoAnnotation_shouldRestrictPageLookupToPageDocuments() throws Exception {
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
-        when(index.getMock().search(query.capture(), eq(1), isNull(), anyList())).thenReturn(new SolrDocumentList());
+        when(index.getMock().search(query.capture(), eq(1), isNull(), anyList(), anyList())).thenReturn(new SolrDocumentList());
 
         AnnotationResource resource = new AnnotationResource();
         Assertions.assertThrows(Exception.class, () -> resource.getAltoAnnotation("PPN1", 3, "line_1", null));
@@ -113,7 +121,9 @@ class PageQueryDoctypeTest extends AbstractTest {
      */
     @Test
     void getNERTags_shouldRestrictPageRangeToPageDocuments() throws Exception {
-        when(index.getMock().search(anyString(), anyList())).thenReturn(new SolrDocumentList());
+        // The record must be listable before its pages are looked up
+        when(index.getMock().getHitCount(anyString(), anyList())).thenReturn(1L);
+        when(index.getMock().search(anyString(), anyList(), anyList())).thenReturn(new SolrDocumentList());
         NERBuilder builder = new NERBuilder();
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
 
@@ -122,7 +132,7 @@ class PageQueryDoctypeTest extends AbstractTest {
         builder.getNERTags("PPN1", null, null, 5, 1, null);
         builder.getNERTags("PPN1", null, null, null, 1, null);
 
-        verify(index.getMock(), org.mockito.Mockito.times(4)).search(query.capture(), anyList());
+        verify(index.getMock(), org.mockito.Mockito.times(4)).search(query.capture(), anyList(), anyList());
         for (String q : query.getAllValues()) {
             Assertions.assertTrue(q.contains("DOCTYPE:PAGE"), q);
         }

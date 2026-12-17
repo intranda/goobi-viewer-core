@@ -4248,7 +4248,10 @@ public final class SearchHelper {
             if (index == null) {
                 throw new IllegalArgumentException("index may not be null for an aggregated query");
             }
-            sbQuery.append(index.aggregatedQuery(rawQuery, boostTopLevelDocstructs));
+            // The status filter must be part of the join, otherwise unpublished annotations make their record findable
+            String innerQuery = StringUtils.isBlank(rawQuery) ? rawQuery
+                    : "+(" + IndexAccess.withoutAggregationPrefix(rawQuery) + ")" + ANNOTATION_STATUS_FILTER_SUFFIX;
+            sbQuery.append(index.aggregatedQuery(innerQuery, boostTopLevelDocstructs));
         } else {
             if (StringUtils.isNotBlank(rawQuery)) {
                 sbQuery.append("+(").append(IndexAccess.withoutAggregationPrefix(rawQuery)).append(")");
@@ -4257,9 +4260,6 @@ public final class SearchHelper {
                 sbQuery = new StringBuilder("+(" + IndexAccess.embeddedQuery(sbQuery.toString()) + ")");
             }
         }
-        // The status filter must be part of the (possibly embedded) join expression, otherwise unpublished annotations make their record findable
-        sbQuery.append(ANNOTATION_STATUS_FILTER_SUFFIX);
-
         String query = sbQuery.toString();
         if (PATTERN_DATE_ITEM.matcher(query).find()) {
             // Both branches embed the query into a nested query string if boosting, so the joins are added one level deeper then
