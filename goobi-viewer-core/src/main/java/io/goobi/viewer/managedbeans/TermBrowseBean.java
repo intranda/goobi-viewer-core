@@ -129,8 +129,8 @@ public class TermBrowseBean implements Serializable {
      * Action method for JSF.
      *
      * @return Navigation outcome
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public String searchTermsAction() throws PresentationException, IndexUnreachableException {
         try {
@@ -151,7 +151,7 @@ public class TermBrowseBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.PresentationException if any, also if the filter query from the URL carries local parameters,
      *             nested queries or comments
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws RedirectException
+     * @throws RedirectException if a redirect to another URL is required
      * @should reject filter query with local parameters
      */
     public String searchTerms() throws PresentationException, IndexUnreachableException, RedirectException {

@@ -21,6 +21,7 @@
  */
 package io.goobi.viewer.servlets;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
@@ -35,11 +36,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractDatabaseAndSolrEnabledTest;
 import io.goobi.viewer.TestSolr;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataFileTools;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.XmlTools;
@@ -58,16 +58,17 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturnHTTP200WithValidMETSXMLWhenRequestedByPI() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", PI_KLEIUNIV);
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn(PI_KLEIUNIV);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        ByteArrayOutputStream body = TestUtils.captureOutputStream(response);
 
         try (MockedStatic<DataFileTools> dataFileTools = mockSourceFilePath()) {
             MetsResolver resolver = new MetsResolver();
             resolver.doGet(request, response);
         }
-        Assertions.assertEquals(HttpServletResponse.SC_OK, response.getStatus(), response.getErrorMessage());
-        String xml = response.getContentAsString();
+        Mockito.verify(response, Mockito.never()).sendError(Mockito.anyInt(), Mockito.any());
+        String xml = body.toString(StandardCharsets.UTF_8);
         Document mets = XmlTools.getDocumentFromString(xml, StandardCharsets.UTF_8.name());
         Assertions.assertNotNull(mets);
         // Anonymous request: the METS filter removes the PRESENTATION file group
@@ -79,14 +80,15 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturnHTTP200WithValidMETSXMLWhenRequestedByURN() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("urn", "urn:nbn:de:gbv:9-g-4882158");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("urn")).thenReturn("urn:nbn:de:gbv:9-g-4882158");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        ByteArrayOutputStream body = TestUtils.captureOutputStream(response);
 
         MetsResolver resolver = new MetsResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_OK, response.getStatus(), response.getErrorMessage());
-        String xml = response.getContentAsString();
+        Mockito.verify(response, Mockito.never()).sendError(Mockito.anyInt(), Mockito.any());
+        String xml = body.toString(StandardCharsets.UTF_8);
         Document mets = XmlTools.getDocumentFromString(xml, StandardCharsets.UTF_8.name());
         Assertions.assertNotNull(mets);
     }
@@ -96,14 +98,15 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturnHTTP200WithValidLIDOXMLWhenRequestedByPI() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", "455820");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn("455820");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        ByteArrayOutputStream body = TestUtils.captureOutputStream(response);
 
         MetsResolver resolver = new MetsResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_OK, response.getStatus(), response.getErrorMessage());
-        String xml = response.getContentAsString();
+        Mockito.verify(response, Mockito.never()).sendError(Mockito.anyInt(), Mockito.any());
+        String xml = body.toString(StandardCharsets.UTF_8);
         Document lido = XmlTools.getDocumentFromString(xml, StandardCharsets.UTF_8.name());
         Assertions.assertNotNull(lido);
     }
@@ -114,14 +117,15 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     @Disabled("Enable once test indext contains an EAD record")
     void doGet_shouldReturnHTTP200WithValidEADXMLWhenRequestedByPI() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", "TODO");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn("TODO");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        ByteArrayOutputStream body = TestUtils.captureOutputStream(response);
 
         MetsResolver resolver = new MetsResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_OK, response.getStatus(), response.getErrorMessage());
-        String xml = response.getContentAsString();
+        Mockito.verify(response, Mockito.never()).sendError(Mockito.anyInt(), Mockito.any());
+        String xml = body.toString(StandardCharsets.UTF_8);
         Document ead = XmlTools.getDocumentFromString(xml, StandardCharsets.UTF_8.name());
         Assertions.assertNotNull(ead);
     }
@@ -132,24 +136,22 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void doGet_shouldReturn404IfRecordNotInIndex() throws Exception {
         {
-            MockHttpServletRequest request = new MockHttpServletRequest();
-            request.setParameter("id", "NOTFOUND");
-            MockHttpServletResponse response = new MockHttpServletResponse();
+            HttpServletRequest request = TestUtils.mockHttpServletRequest();
+            Mockito.when(request.getParameter("id")).thenReturn("NOTFOUND");
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
             MetsResolver resolver = new MetsResolver();
             resolver.doGet(request, response);
-            Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
-            Assertions.assertEquals(MetsResolver.ERRTXT_DOC_NOT_FOUND, response.getErrorMessage());
+            Mockito.verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, MetsResolver.ERRTXT_DOC_NOT_FOUND);
         }
         {
-            MockHttpServletRequest request = new MockHttpServletRequest();
-            request.setParameter("urn", "urn:nbn:foo:bar");
-            MockHttpServletResponse response = new MockHttpServletResponse();
+            HttpServletRequest request = TestUtils.mockHttpServletRequest();
+            Mockito.when(request.getParameter("urn")).thenReturn("urn:nbn:foo:bar");
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
             MetsResolver resolver = new MetsResolver();
             resolver.doGet(request, response);
-            Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
-            Assertions.assertEquals(MetsResolver.ERRTXT_DOC_NOT_FOUND, response.getErrorMessage());
+            Mockito.verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, MetsResolver.ERRTXT_DOC_NOT_FOUND);
         }
     }
 
@@ -161,24 +163,22 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
         // The record is indexed, but its METS file does not exist below this data repositories home
         DataManager.getInstance().getConfiguration().overrideValue("dataRepositoriesHome", emptyDataRepositoriesHome.toString() + "/");
         {
-            MockHttpServletRequest request = new MockHttpServletRequest();
-            request.setParameter("id", "AC13451894");
-            MockHttpServletResponse response = new MockHttpServletResponse();
+            HttpServletRequest request = TestUtils.mockHttpServletRequest();
+            Mockito.when(request.getParameter("id")).thenReturn("AC13451894");
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
             MetsResolver resolver = new MetsResolver();
             resolver.doGet(request, response);
-            Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
-            Assertions.assertTrue(response.getErrorMessage().contains("AC13451894.xml"));
+            Mockito.verify(response).sendError(Mockito.eq(HttpServletResponse.SC_NOT_FOUND), Mockito.contains("AC13451894.xml"));
         }
         {
-            MockHttpServletRequest request = new MockHttpServletRequest();
-            request.setParameter("urn", "urn:nbn:at:at-akw:g-1016069");
-            MockHttpServletResponse response = new MockHttpServletResponse();
+            HttpServletRequest request = TestUtils.mockHttpServletRequest();
+            Mockito.when(request.getParameter("urn")).thenReturn("urn:nbn:at:at-akw:g-1016069");
+            HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
             MetsResolver resolver = new MetsResolver();
             resolver.doGet(request, response);
-            Assertions.assertEquals(HttpServletResponse.SC_NOT_FOUND, response.getStatus());
-            Assertions.assertTrue(response.getErrorMessage().contains("AC13451894.xml"));
+            Mockito.verify(response).sendError(Mockito.eq(HttpServletResponse.SC_NOT_FOUND), Mockito.contains("AC13451894.xml"));
         }
     }
 
@@ -188,14 +188,13 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     @Disabled("No URN collisions currently in test index")
     void doGet_shouldReturn409IfMoreThanOneRecordMatched() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("urn", "test:1234:goobi:3431");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("urn")).thenReturn("test:1234:goobi:3431");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         MetsResolver resolver = new MetsResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_CONFLICT, response.getStatus());
-        Assertions.assertEquals(MetsResolver.ERRTXT_MULTIMATCH, response.getErrorMessage());
+        Mockito.verify(response).sendError(HttpServletResponse.SC_CONFLICT, MetsResolver.ERRTXT_MULTIMATCH);
     }
 
     /**
@@ -203,14 +202,13 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
      */
     @Test
     void doGet_shouldReturn400IfRecordIdentifierBad() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", "a:b");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn("a:b");
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
 
         MetsResolver resolver = new MetsResolver();
         resolver.doGet(request, response);
-        Assertions.assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
-        Assertions.assertEquals(MetsResolver.ERRTXT_ILLEGAL_IDENTIFIER + ": a:b", response.getErrorMessage());
+        Mockito.verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, MetsResolver.ERRTXT_ILLEGAL_IDENTIFIER + ": a:b");
     }
 
     /**
@@ -220,17 +218,17 @@ class MetsResolverIT extends AbstractDatabaseAndSolrEnabledTest {
     @Test
     void doGet_shouldReturn500IfMetsFilterFails(@TempDir Path configFolderWithoutStylesheet) throws Exception {
         DataManager.getInstance().getConfiguration().overrideValue("configFolder", configFolderWithoutStylesheet.toString());
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("id", PI_KLEIUNIV);
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        Mockito.when(request.getParameter("id")).thenReturn(PI_KLEIUNIV);
+        HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        ByteArrayOutputStream body = TestUtils.captureOutputStream(response);
 
         try (MockedStatic<DataFileTools> dataFileTools = mockSourceFilePath()) {
             MetsResolver resolver = new MetsResolver();
             resolver.doGet(request, response);
         }
-        Assertions.assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, response.getStatus());
-        Assertions.assertEquals(MetsResolver.ERRTXT_FILTER_FAILED, response.getErrorMessage());
-        Assertions.assertFalse(response.getContentAsString().contains("mets:"), "No METS content may be delivered");
+        Mockito.verify(response).sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, MetsResolver.ERRTXT_FILTER_FAILED);
+        Assertions.assertFalse(body.toString(StandardCharsets.UTF_8).contains("mets:"), "No METS content may be delivered");
     }
 
     /**

@@ -96,7 +96,7 @@ public class QuartzListener implements ServletContextListener {
     /**
      * Restarts timed Jobs.
      * 
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     public void restartTimedJobs() throws SchedulerException {
         stopTimedJobs();
@@ -106,7 +106,7 @@ public class QuartzListener implements ServletContextListener {
     /**
      * Stops timed updates of HistoryManager.
      * 
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     private static void stopTimedJobs() throws SchedulerException {
         SchedulerFactory schedFact = new org.quartz.impl.StdSchedulerFactory();
@@ -118,7 +118,7 @@ public class QuartzListener implements ServletContextListener {
      * 
      * @param servletContext servlet context providing deployment path information
      *
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     private void startTimedJobs(ServletContext servletContext) throws SchedulerException {
         SchedulerFactory schedFact = new org.quartz.impl.StdSchedulerFactory();
@@ -220,7 +220,7 @@ public class QuartzListener implements ServletContextListener {
      * @param goobiJob job implementation to schedule
      * @param sched Quartz scheduler to register the job with
      * @param minutes interval in minutes between executions
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     public static void initializeMinutelyJob(IViewerJob goobiJob, Scheduler sched, int minutes) throws SchedulerException {
 
@@ -241,7 +241,7 @@ public class QuartzListener implements ServletContextListener {
      * @param goobiJob job implementation to schedule
      * @param sched Quartz scheduler to register the job with
      * @param hours interval in hours between executions
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     public static void initializeHourlyJob(IViewerJob goobiJob, Scheduler sched, int hours) throws SchedulerException {
 
@@ -265,7 +265,7 @@ public class QuartzListener implements ServletContextListener {
      *
      * @param goobiJob job implementation to schedule
      * @param sched Quartz scheduler to register the job with
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     public static void initializeDailyJob(IViewerJob goobiJob, Scheduler sched) throws SchedulerException {
 
@@ -283,7 +283,7 @@ public class QuartzListener implements ServletContextListener {
      *
      * @param goobiJob job implementation to execute once
      * @param sched Quartz scheduler to register the job with
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     public static void executeJobOnce(IViewerJob goobiJob, Scheduler sched) throws SchedulerException {
         JobDetail jobDetail = generateJob(goobiJob);
@@ -299,7 +299,7 @@ public class QuartzListener implements ServletContextListener {
      * @param goobiJob job implementation providing its own cron expression
      * @param sched Quartz scheduler to register the job with
      * @return {@link JobDetail}
-     * @throws SchedulerException
+     * @throws SchedulerException if the job scheduler fails
      */
     public static JobDetail initializeCronJob(IViewerJob goobiJob, Scheduler sched) throws SchedulerException {
 

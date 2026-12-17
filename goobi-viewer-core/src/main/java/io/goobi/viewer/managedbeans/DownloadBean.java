@@ -110,7 +110,7 @@ public class DownloadBean implements Serializable {
      *
      * @return the message ID of the located download job
      * @throws io.goobi.viewer.exceptions.DAOException if any.
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should throw download exception when message status is error
      * @should throw download exception with fallback message when properties message is blank
      * @should return message id when message status is finish

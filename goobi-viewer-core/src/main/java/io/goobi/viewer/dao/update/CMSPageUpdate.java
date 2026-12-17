@@ -233,7 +233,7 @@ public class CMSPageUpdate implements IModelUpdate {
      * @param title translated title text of the page
      * @param dao DAO instance used to load referenced media items
      * @return An optional containing a {@link PersistentCMSComponent}. Empty if no preview items were found
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private Optional<PersistentCMSComponent> createPreviewComponent(Map<Long, List<Map<String, Object>>> contentItemMap,
             Map<String, Map<String, Object>> pageLanguageVersions, TranslatedText title, IDAO dao) throws DAOException {
@@ -287,7 +287,7 @@ public class CMSPageUpdate implements IModelUpdate {
      * @param itemId legacy item ID identifying the image content item
      * @param dao DAO instance used to load the media item by ID
      * @return The {@link CMSMediaItem} for the given itemId. May be null
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static CMSMediaItem getImage(Map<Long, List<Map<String, Object>>> contentItemMap, Map<String, Map<String, Object>> pageLanguageVersions,
             String itemId, IDAO dao) throws DAOException {

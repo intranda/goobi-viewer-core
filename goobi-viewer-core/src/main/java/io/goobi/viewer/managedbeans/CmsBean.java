@@ -341,7 +341,7 @@ public class CmsBean implements Serializable {
      * getTemplates.
      *
      * @return all existing templates
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSPageTemplate> getTemplates() throws DAOException {
         try {
@@ -361,7 +361,7 @@ public class CmsBean implements Serializable {
      *
      * @param enabled Published/enabled status to filter by
      * @return All templates with the given enabled status
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSPageTemplate> getTemplates(boolean enabled) throws DAOException {
         List<CMSPageTemplate> all = getTemplates();
@@ -385,7 +385,7 @@ public class CmsBean implements Serializable {
      *
      * @param user user whose allowed templates are filtered
      * @return List of CMS templates whose IDs are among allowed template IDs
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<CMSPageTemplate> getAllowedTemplates(User user) throws DAOException {
         logger.trace("getAllowedTemplates");
@@ -402,7 +402,7 @@ public class CmsBean implements Serializable {
      * Persists the enabled/disabled status of all CMS tempaltes in the DB.
      *
      * @return Navigation outcome
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public String saveTemplatesAction() throws DAOException {
         for (CMSPageTemplate template : getTemplates()) {
@@ -504,7 +504,7 @@ public class CmsBean implements Serializable {
     /**
      * @param id String representation of the CMS page's database ID
      * @return CMS page matching id; null if none found
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     CMSPage findPage(String id) throws DAOException {
         CMSPage page = null;
@@ -856,12 +856,12 @@ public class CmsBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
-     * @throws RecordDeletedException
-     * @throws RecordNotFoundException
-     * @throws IllegalRequestException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws RecordDeletedException if the record has been deleted
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws IllegalRequestException if the request is invalid
      */
     public String cmsContextAction()
             throws IndexUnreachableException, DAOException, ViewerConfigurationException, RecordNotFoundException, RecordDeletedException {
@@ -877,12 +877,12 @@ public class CmsBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
-     * @throws RecordDeletedException
-     * @throws RecordNotFoundException
-     * @throws IllegalRequestException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws RecordDeletedException if the record has been deleted
+     * @throws RecordNotFoundException if the record cannot be found in the index
+     * @throws IllegalRequestException if the request is invalid
      */
     public String cmsContextAction(boolean resetSearch)
             throws IndexUnreachableException, DAOException, ViewerConfigurationException, RecordNotFoundException, RecordDeletedException {
@@ -1147,7 +1147,7 @@ public class CmsBean implements Serializable {
      *
      * @param page CMS page to check for a static page mapping
      * @return true if the given CMS page is mapped to any static page; otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public boolean isMappedToStaticPage(CMSPage page) throws DAOException {
         if (page == null) {
@@ -1165,7 +1165,7 @@ public class CmsBean implements Serializable {
 
     /**
      * @return List of static pages in the order specified in the PageType enum
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return pages in specified order
      */
     static List<CMSStaticPage> createStaticPageList() throws DAOException {
@@ -1538,7 +1538,7 @@ public class CmsBean implements Serializable {
      * @return a list of all Solr field names suitable for grouping search results, sorted alphabetically
      * @throws org.apache.solr.client.solrj.SolrServerException if any.
      * @throws java.io.IOException if any.
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public List<String> getPossibleGroupFields() throws IndexUnreachableException {
 
@@ -1763,9 +1763,9 @@ public class CmsBean implements Serializable {
      * @param user User whose privileges are checked
      * @param page CMS page to check edit access for
      * @return true if given use may edit given page; false otherwise
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private boolean hasPrivilegesToEdit(User user, CMSPage page) throws DAOException, PresentationException, IndexUnreachableException {
         if (user == null || !user.isCmsAdmin()) {

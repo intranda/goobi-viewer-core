@@ -209,7 +209,7 @@ public class LicenseRightsHolder {
 
     /**
      * @param clientId the database ID of the client application to associate with this rights holder
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setClientId(Long clientId) throws DAOException {
         if (clientId != null) {

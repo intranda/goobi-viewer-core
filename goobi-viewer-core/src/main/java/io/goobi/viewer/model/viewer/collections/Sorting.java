@@ -32,7 +32,7 @@ public enum Sorting {
 
     private String label;
 
-    private Sorting(String label) {
+    Sorting(String label) {
         this.label = label;
     }
 

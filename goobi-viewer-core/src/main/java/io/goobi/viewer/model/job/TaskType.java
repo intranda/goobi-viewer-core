@@ -72,7 +72,7 @@ public enum TaskType implements ITaskType {
 
     private final String defaultCronExpression;
 
-    private TaskType(String cronExpression) {
+    TaskType(String cronExpression) {
         this.defaultCronExpression = cronExpression;
     }
 

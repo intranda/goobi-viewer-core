@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -66,7 +66,7 @@ public class EpicurFormat extends Format {
     /**
      * {@inheritDoc}
      * 
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should apply filter query suffix to page records
      * @should apply only access part of filter query suffix to page records
      */
@@ -473,8 +473,8 @@ public class EpicurFormat extends Format {
      * @param params a {@link java.util.Map} object.
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return total number of emitted OAI records across the whole harvest set
-     * @throws IOException
-     * @throws SolrServerException
+     * @throws IOException if an I/O error occurs
+     * @throws SolrServerException if the Solr server returns an error
      */
     long getCompleteListSize(Map<String, String> params, String filterQuerySuffix) throws IOException, SolrServerException {
         String urnPrefixBlacklistSuffix =

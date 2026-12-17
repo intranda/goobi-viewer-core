@@ -67,7 +67,7 @@ public class PasswordValidator implements Validator<String> {
      * @should return true if password empty
      */
     public static boolean validatePassword(String password) {
-        /**
+        /*
          * Let the very existence of a password be validated by a required="true" condition on the input element. When changing other properties of an
          * existing user, it must be legal to keep the password input empty In this case, the password will not be updated anyway (see
          * AdminBean#saveUserAction(User user)

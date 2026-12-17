@@ -332,7 +332,7 @@ public class SolrFeatureSet extends FeatureSet {
      * getCoordinateSearchQueryTemplate.
      *
      * @return String
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public String getCoordinateSearchQueryTemplate() throws URISyntaxException {
         URI mappedUrl = new URIBuilder(PrettyContext.getCurrentInstance()

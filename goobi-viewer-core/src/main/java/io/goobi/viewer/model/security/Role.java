@@ -305,8 +305,6 @@ public class Role implements Serializable {
         }
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>id</code>.
      *

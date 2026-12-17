@@ -143,7 +143,6 @@ public class NavigationHelper implements Serializable {
     protected static final String KEY_CURRENT_VIEW = "currentView";
     /** Constant <code>KEY_PREFERRED_VIEW="preferredView"</code>. */
     protected static final String KEY_PREFERRED_VIEW = "preferredView";
-    /** Constant <code>KEY_CURRENT_PARTNER_PAGE="preferredView"</code> */
     /** Constant <code>KEY_SELECTED_NEWS_ARTICLE="selectedNewsArticle"</code>. */
     protected static final String KEY_SELECTED_NEWS_ARTICLE = "selectedNewsArticle";
     /** Constant <code>KEY_MENU_PAGE="menuPage"</code>. */

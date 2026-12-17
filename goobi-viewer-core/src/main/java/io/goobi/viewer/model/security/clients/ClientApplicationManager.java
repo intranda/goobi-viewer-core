@@ -72,7 +72,7 @@ public class ClientApplicationManager {
      * General constructor.
      * 
      * @param dao The database storing the {@link ClientApplication}s
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public ClientApplicationManager(IDAO dao) throws DAOException {
         this.dao = dao;
@@ -94,7 +94,7 @@ public class ClientApplicationManager {
     /**
      * To be called on server startup. If the database contains no {@link ClientApplication} representing all clients, add it to the database
      * 
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void addGeneralClientApplicationToDB() throws DAOException {
 
@@ -193,7 +193,7 @@ public class ClientApplicationManager {
      * 
      * @param clientIdentifier the client identifier string to look up
      * @return An optional containing the client if one matches the identifier
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return client with given identifier
      * @should return empty optional for blank identifier
      */
@@ -255,7 +255,7 @@ public class ClientApplicationManager {
      * @param clientIdentifier the identifier transmitted by the client
      * @param request the request made by the client
      * @return An optional containing the newly persisted client; empty if the registration was refused
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should persist client with valid identifier as requested
      * @should not persist client with invalid identifier
      * @should not persist client when pending registrations reach limit

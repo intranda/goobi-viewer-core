@@ -166,7 +166,7 @@ public class CookieBannerBean implements Serializable {
     /**
      * Set the {@link CookieBanner#getRequiresConsentAfter()} to the current time. Applies directly to the persisted object
      * 
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void resetUserConsent() throws DAOException {
         //save the current date both to the banner managed by the persistence context and to the copy we are editing
@@ -190,7 +190,7 @@ public class CookieBannerBean implements Serializable {
      * Activate/deactivate the cookie banner. Applies directly to the persisted object
      * 
      * @param active true to activate the banner; false to deactivate it
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void setBannerActive(boolean active) throws DAOException {
         if (this.dao != null) {

@@ -100,7 +100,7 @@ public class DisclaimerEditBean implements Serializable {
      * Activate/deactivate the disclaimer. Applies directly to the persisted object.
      *
      * @param active a boolean
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should persist new disclaimer if none exists
      */
     public void setDisclaimerActive(boolean active) throws DAOException {
@@ -128,7 +128,7 @@ public class DisclaimerEditBean implements Serializable {
      *
      * <p>Applies directly to the persisted object.
      *
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void resetUserConsent() throws DAOException {
         //save the current date both to the banner managed by the persistence context and to the copy we are editing

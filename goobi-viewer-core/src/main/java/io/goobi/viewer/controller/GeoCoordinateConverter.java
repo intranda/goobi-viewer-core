@@ -135,8 +135,8 @@ public class GeoCoordinateConverter {
      * @param markerTitleField solr field containing a title for the coordinates
      * @param aggregateResults if true, group coordinates from child documents under their parent
      * @return a list of {@link GeoMapFeature}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @throws IllegalArgumentException if the query carries local parameters other than a leading aggregation join
      * @should reject local parameters other than a leading aggregation join
      */

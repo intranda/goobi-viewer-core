@@ -218,7 +218,7 @@ public class CommentManager implements AnnotationLister<Comment> {
      * @param group user group whose owner and members should receive notifications
      * @param notificator mail notificator to populate with recipient addresses
      * @param usedAddresses set of addresses already assigned to prevent duplicates
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should not add addresses included in usedAddresses
      */
     static void populateRecipientsForGroup(UserGroup group, CommentMailNotificator notificator, Set<String> usedAddresses) throws DAOException {
@@ -342,9 +342,9 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param pi persistent identifier of the record to look up notification groups for
      * @return List of email addresses
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should return user groups for matching comment views
      * @should skip comment groups where notifications disabled
      */
@@ -380,9 +380,9 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param pi persistent identifier of the record to match against comment group queries
      * @return Set<CommentGroup>
-     * @throws DAOException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws DAOException if a database error occurs
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static Set<CommentGroup> getRelevantCommentGroupsForRecord(String pi)
             throws DAOException, PresentationException, IndexUnreachableException {
@@ -408,8 +408,8 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param commentGroup comment group whose Solr query should be executed
      * @return true if commentGroup query has matching identifiers in the index; false otherwise
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static boolean queryCommentGroupIdentifiers(CommentGroup commentGroup) throws PresentationException, IndexUnreachableException {
         if (commentGroup == null) {
@@ -434,7 +434,7 @@ public class CommentManager implements AnnotationLister<Comment> {
      *
      * @param user user to check access for
      * @return true if user has access; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      * @should return false if user null
      * @should return true if user admin
      * @should return true if user owner of user group linked to comment group

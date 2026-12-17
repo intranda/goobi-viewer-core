@@ -91,7 +91,7 @@ public class CollectionViewBean implements Serializable {
      * @return The CollectionView or null if no matching ContentItem was found
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the request is invalid
      */
     public CollectionView getCollection(CMSCollectionContent content)
             throws PresentationException, IndexUnreachableException, IllegalRequestException {
@@ -191,7 +191,7 @@ public class CollectionViewBean implements Serializable {
      * @return the newly created and populated CollectionView for the given content configuration
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException
+     * @throws de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException if the request is invalid
      * @should build a flat collection view of all dynamic collections with query hit counts and db labels
      */
     public CollectionView initializeCollection(CMSCollectionContent content, String topVisibleElement)
@@ -334,7 +334,7 @@ public class CollectionViewBean implements Serializable {
      *
      * @param content collection content item providing Solr field and filter configuration
      * @return Map&lt;String, CollectionResult&gt;
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if the index cannot be reached
      */
     public Map<String, CollectionResult> getColletionMap(CMSCollectionContent content) throws IndexUnreachableException {
 

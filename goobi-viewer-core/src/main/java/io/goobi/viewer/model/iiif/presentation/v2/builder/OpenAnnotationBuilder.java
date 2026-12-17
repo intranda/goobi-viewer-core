@@ -111,8 +111,8 @@ public class OpenAnnotationBuilder extends AbstractAnnotationBuilder {
      * @param urlsOnly if true, annotation targets are URL-only resources
      * @param request the current HTTP servlet request
      * @return {@link IAnnotationCollection}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public IAnnotationCollection getCrowdsourcingAnnotationCollection(URI uri, String pi, boolean urlsOnly, HttpServletRequest request)
             throws DAOException {
@@ -129,7 +129,7 @@ public class OpenAnnotationBuilder extends AbstractAnnotationBuilder {
      * @param urlsOnly if true, annotation targets are URL-only resources
      * @param request the current HTTP servlet request
      * @return {@link IAnnotationCollection}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public IAnnotationCollection getCrowdsourcingAnnotationCollection(URI uri, String pi, Integer page, boolean urlsOnly, HttpServletRequest request)
             throws DAOException {

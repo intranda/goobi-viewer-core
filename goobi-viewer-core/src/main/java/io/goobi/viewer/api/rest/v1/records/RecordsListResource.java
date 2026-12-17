@@ -193,8 +193,8 @@ public class RecordsListResource {
      *
      * @param template JSON configuration template name
      * @return {@link Response}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should render configured template
      */
     @GET

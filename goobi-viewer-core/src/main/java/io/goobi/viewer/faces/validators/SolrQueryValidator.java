@@ -91,8 +91,8 @@ public class SolrQueryValidator implements Validator<String> {
      *
      * @param query Solr query string to execute
      * @return Hit count
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     public static long getHitCount(String query) throws SolrServerException, IOException {
         QueryResponse resp = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).testQuery(query);

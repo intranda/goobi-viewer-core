@@ -482,8 +482,6 @@ public class BookmarkBean implements Serializable {
         return currentBookmarkList != null && (isNewBookmarkList() || currentBookmarkList.getOwner().equals(userBean.getUser()));
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>currentBookmarkList</code>.
      *

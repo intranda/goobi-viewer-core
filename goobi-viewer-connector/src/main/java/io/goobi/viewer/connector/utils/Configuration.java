@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -157,7 +157,7 @@ public final class Configuration {
     /**
      * 
      * @param inPath
-     * @return List<HierarchicalConfiguration<ImmutableNode>>
+     * @return {@code List<HierarchicalConfiguration<ImmutableNode>>}
      */
     private List<HierarchicalConfiguration<ImmutableNode>> getLocalConfigurationsAt(String inPath) {
         List<HierarchicalConfiguration<ImmutableNode>> ret = getConfigLocal().configurationsAt(inPath);
@@ -172,7 +172,7 @@ public final class Configuration {
      * 
      * @param inPath
      * @param defaultList
-     * @return List<String>
+     * @return {@code List<String>}
      */
     private List<String> getLocalList(String inPath, List<String> defaultList) {
         return getLocalList(getConfigLocal(), getConfig(), inPath, defaultList);
@@ -220,7 +220,7 @@ public final class Configuration {
      * @param altConfig Alternative configuration
      * @param inPath XML path
      * @param defaultList List of default values to return if none found in config
-     * @return List<String>
+     * @return {@code List<String>}
      */
     private static List<String> getLocalList(HierarchicalConfiguration<ImmutableNode> config, HierarchicalConfiguration<ImmutableNode> altConfig,
             String inPath,
@@ -763,7 +763,7 @@ public final class Configuration {
      * Reads metadata configuration for the given template configuration item. Returns empty list if template is null.
      * 
      * @param usingTemplate
-     * @return List<Metadata>
+     * @return {@code List<Metadata>}
      */
     @SuppressWarnings("rawtypes")
     private static List<Metadata> getMetadataForTemplate(HierarchicalConfiguration usingTemplate) {

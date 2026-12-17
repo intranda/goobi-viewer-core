@@ -33,8 +33,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.security.clients.ClientApplication.AccessStatus;
 import io.goobi.viewer.solr.access.AccessFilter;
@@ -238,8 +238,8 @@ class ClientApplicationManagerTest {
         IDAO dao = Mockito.mock(IDAO.class);
         when(dao.saveClientApplication(any())).thenAnswer(i -> i.getArgument(0));
         ClientApplicationManager manager = new ClientApplicationManager(dao);
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr("192.168.1.10");
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        when(request.getRemoteAddr()).thenReturn("192.168.1.10");
 
         ClientApplication client = manager.persistNewClient("544e5273574c37fc", request).orElse(null);
 
@@ -258,7 +258,7 @@ class ClientApplicationManagerTest {
     void persistNewClient_shouldNotPersistClientWithInvalidIdentifier() throws Exception {
         IDAO dao = Mockito.mock(IDAO.class);
         ClientApplicationManager manager = new ClientApplicationManager(dao);
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
 
         assertTrue(manager.persistNewClient(null, request).isEmpty());
         assertTrue(manager.persistNewClient("not-a-client-id", request).isEmpty());
@@ -276,7 +276,7 @@ class ClientApplicationManagerTest {
                 .thenReturn((long) ClientApplicationManager.MAX_PENDING_REGISTRATIONS);
         ClientApplicationManager manager = new ClientApplicationManager(dao);
 
-        assertTrue(manager.persistNewClient("544e5273574c37fc", new MockHttpServletRequest()).isEmpty());
+        assertTrue(manager.persistNewClient("544e5273574c37fc", TestUtils.mockHttpServletRequest()).isEmpty());
         verify(dao, never()).saveClientApplication(any());
     }
 
@@ -293,13 +293,13 @@ class ClientApplicationManagerTest {
                 .thenReturn((long) ClientApplicationManager.MAX_PENDING_REGISTRATIONS_PER_IP);
         when(dao.saveClientApplication(any())).thenAnswer(i -> i.getArgument(0));
         ClientApplicationManager manager = new ClientApplicationManager(dao);
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr("192.168.1.10");
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
+        when(request.getRemoteAddr()).thenReturn("192.168.1.10");
 
         assertTrue(manager.persistNewClient("544e5273574c37fc", request).isEmpty());
         verify(dao, never()).saveClientApplication(any());
 
-        request.setRemoteAddr("192.168.1.11");
+        when(request.getRemoteAddr()).thenReturn("192.168.1.11");
         assertTrue(manager.persistNewClient("544e5273574c37fc", request).isPresent());
     }
 
@@ -310,7 +310,7 @@ class ClientApplicationManagerTest {
     @Test
     void registerClientInSession_shouldDropCachedAccessConditionsWhenTheClientOfTheSessionChanges() throws Exception {
         ClientApplicationManager manager = new ClientApplicationManager(Mockito.mock(IDAO.class));
-        HttpSession session = new MockHttpServletRequest().getSession(true);
+        HttpSession session = TestUtils.mockHttpSession();
         session.setAttribute(AccessFilter.SESSION_ATTRIBUTE, "cached");
 
         manager.registerClientInSession(new ClientApplication("544e5273574c37fc"), session);

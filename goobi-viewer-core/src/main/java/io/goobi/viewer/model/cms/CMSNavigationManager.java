@@ -261,7 +261,7 @@ public class CMSNavigationManager implements Serializable {
     /**
      * 
      * @param item navigation item to add or update in the database
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private static void addItem(CMSNavigationItem item) throws DAOException {
         if (item.getId() != null && DataManager.getInstance().getDao().getCMSNavigationItem(item.getId()) != null) {
@@ -275,7 +275,7 @@ public class CMSNavigationManager implements Serializable {
      * Deletes a navigationitem and all its children from the database.
      *
      * @param oldItem navigation item to delete along with its children
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private void deleteItem(CMSNavigationItem oldItem) throws ConcurrentModificationException, DAOException {
         if (oldItem.getChildItems() != null && !oldItem.getChildItems().isEmpty()) {

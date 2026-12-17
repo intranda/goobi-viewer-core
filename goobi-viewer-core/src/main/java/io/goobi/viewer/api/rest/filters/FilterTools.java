@@ -143,9 +143,9 @@ public final class FilterTools {
         /**
          * @param privilege privilege name to check
          * @return {@link AccessPermission} for privilege
-         * @throws IndexUnreachableException
-         * @throws DAOException
-         * @throws RecordNotFoundException
+         * @throws IndexUnreachableException if the index cannot be reached
+         * @throws DAOException if a database error occurs
+         * @throws RecordNotFoundException if the record cannot be found in the index
          */
         AccessPermission check(String privilege) throws IndexUnreachableException, DAOException, RecordNotFoundException;
     }
@@ -156,9 +156,9 @@ public final class FilterTools {
      * @param privileges privileges which must all be granted
      * @param check access check to perform for each privilege
      * @return true if privileges is not empty and all privileges are granted; false otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
-     * @throws RecordNotFoundException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
+     * @throws RecordNotFoundException if the record cannot be found in the index
      * @should deny if only last privilege is granted
      * @should deny if only first privilege is granted
      * @should grant if all privileges are granted

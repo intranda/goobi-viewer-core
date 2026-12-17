@@ -31,5 +31,5 @@ import de.intranda.digiverso.ocr.alto.model.structureclasses.lineelements.LineEl
  */
 public interface TextEnricher {
 
-    public String enrich(String content, LineElement element);
+    String enrich(String content, LineElement element);
 }

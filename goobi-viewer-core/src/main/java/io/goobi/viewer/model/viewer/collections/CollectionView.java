@@ -125,7 +125,7 @@ public class CollectionView implements Serializable {
      * populateCollectionList.
      *
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      * @should return top elements sorted by size
      * @should sort subcollections ascending and descending
      * @should reattach dynamic collection info when repopulating
@@ -702,11 +702,11 @@ public class CollectionView implements Serializable {
         return selectedIndex == null ? 0 : selectedIndex;
     }
 
-    public static interface BrowseDataProvider {
+    public interface BrowseDataProvider {
 
         /**
          * @return Map&lt;String, CollectionResult&gt;
-         * @throws IndexUnreachableException
+         * @throws IndexUnreachableException if the index cannot be reached
          */
         Map<String, CollectionResult> getData() throws IndexUnreachableException;
     }
@@ -802,7 +802,7 @@ public class CollectionView implements Serializable {
     /**
      * showAll.
      *
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void showAll() throws IllegalRequestException {
         if (completeCollectionList != null) {
@@ -816,7 +816,7 @@ public class CollectionView implements Serializable {
     /**
      * hideAll.
      *
-     * @throws IllegalRequestException
+     * @throws IllegalRequestException if the request is invalid
      */
     public void hideAll() throws IllegalRequestException {
         if (completeCollectionList != null) {
@@ -909,7 +909,7 @@ public class CollectionView implements Serializable {
      *
      * @param collection a {@link io.goobi.viewer.model.viewer.collections.HierarchicalBrowseDcElement} object.
      * @return the viewer URL for the given collection element using the default search URL and field
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      */
     public String getCollectionUrl(HierarchicalBrowseDcElement collection) {
         return getCollectionUrl(collection, field, true);
@@ -927,7 +927,7 @@ public class CollectionView implements Serializable {
      * @param openInSearch if true, return a search url if no cms page is associated with the collection. In case of single record in collection, the
      *            record may be opened directly
      * @return the viewer URL for the given collection element, directing to a CMS page, search, or single record as applicable
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should return identifier resolver url if single record and pi known
      * @should escape critical url chars in collection name
      */

@@ -196,7 +196,7 @@ public class AdminCommentBean implements Serializable {
      * <p>setUserCommentsEnabled.
      *
      * @param userCommentsEnabled true to enable comments; false to disable
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setUserCommentsEnabled(boolean userCommentsEnabled) throws DAOException {
         if (commentGroupAll != null && commentGroupAll.isEnabled() != userCommentsEnabled) {
@@ -209,7 +209,7 @@ public class AdminCommentBean implements Serializable {
      * <p>getAllCommentGroups.
      *
      * @return All comment groups in the database
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public List<CommentGroup> getAllCommentGroups() throws DAOException {
         return DataManager.getInstance().getDao().getAllCommentGroups();
@@ -220,7 +220,7 @@ public class AdminCommentBean implements Serializable {
      *
      * @param user Current user
      * @return Filtered list of available {@link io.goobi.viewer.model.annotation.comments.CommentGroup}s to the given user
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public List<CommentGroup> getCommentGroupsForUser(User user) throws DAOException {
         if (user == null) {
@@ -263,7 +263,7 @@ public class AdminCommentBean implements Serializable {
      * <p>saveCurentCommentGroupAction.
      *
      * @return Navigation outcome
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public String saveCurentCommentGroupAction() throws DAOException {
         return saveCommentGroupAction(currentCommentGroup);
@@ -436,7 +436,7 @@ public class AdminCommentBean implements Serializable {
      * Sets <code>currentCommentGroup</code> by loading it from the DB via the given ID.
      *
      * @param id database ID of the comment group to load
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setCurrentCommentGroupId(Long id) throws DAOException {
         logger.trace("setCurrentCommentGroupId: {}", id);

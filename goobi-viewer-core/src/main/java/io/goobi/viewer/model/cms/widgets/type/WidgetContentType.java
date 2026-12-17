@@ -38,21 +38,21 @@ public interface WidgetContentType {
      * 
      * @return {@link String}
      */
-    public String getLabel();
+    String getLabel();
 
     /**
      * The filename of the xhtml component for this widget.
      * 
      * @return {@link String}
      */
-    public String getFilename();
+    String getFilename();
 
     /**
      * The enum value of this type, taken from the classes implementing this interface.
      * 
      * @return {@link String}
      */
-    public String getName();
+    String getName();
 
     /**
      * Gets the WidgetContentType for which {@link #getName()} method matches the given name.
@@ -61,7 +61,7 @@ public interface WidgetContentType {
      * @return null if no matching type exists
      * @should get by name
      */
-    public static WidgetContentType valueOf(String name) {
+    static WidgetContentType valueOf(String name) {
         try {
             return DefaultWidgetType.valueOf(name);
         } catch (IllegalArgumentException e) {
@@ -87,7 +87,7 @@ public interface WidgetContentType {
      * @return {@link WidgetGenerationType}
      * @should return expected value for given input
      */
-    public static WidgetGenerationType getGenerationType(WidgetContentType type) {
+    static WidgetGenerationType getGenerationType(WidgetContentType type) {
         switch (type.getClass().getSimpleName()) {
             case "DefaultWidgetType":
                 return WidgetGenerationType.DEFAULT;
@@ -100,9 +100,9 @@ public interface WidgetContentType {
         }
     }
 
-    public boolean isAllowedForPage(CMSPage page);
+    boolean isAllowedForPage(CMSPage page);
 
-    public String getDescription();
+    String getDescription();
 
     boolean isAllowedForPage(CMSPageTemplate template);
 }

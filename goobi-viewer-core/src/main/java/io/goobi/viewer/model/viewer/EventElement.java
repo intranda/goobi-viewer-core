@@ -157,8 +157,8 @@ public class EventElement implements Comparable<EventElement>, Serializable {
      * @param metadata list of metadata fields to populate
      * @param doc Solr document containing the event data
      * @param locale locale for translations/formatting
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private static void populateMetadata(List<Metadata> metadata, SolrDocument doc, Locale locale)
             throws IndexUnreachableException, PresentationException {

@@ -34,9 +34,9 @@ import io.goobi.viewer.controller.DataManager;
  */
 public interface ITranslator<T> {
 
-    public String translate(T value, Locale locale);
+    String translate(T value, Locale locale);
 
-    public static <T> ITranslator<T> getTranslatorForFacetField(String field, Function<T, String> stringifier) {
+    static <T> ITranslator<T> getTranslatorForFacetField(String field, Function<T, String> stringifier) {
         return DataManager.getInstance().getConfiguration().isTranslateFacetFieldLabels(field) ? new ResourceBundleTranslator<T>(stringifier)
                 : new NoopTranslator<T>(stringifier);
     }

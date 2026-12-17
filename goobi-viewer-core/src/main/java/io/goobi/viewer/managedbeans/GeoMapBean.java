@@ -117,7 +117,7 @@ public class GeoMapBean implements Serializable, IPolyglott {
      * If a GeoMap of the given mapId exists in the database, set the current map to a clone of that map.
      *
      * @param mapId database ID of the map to load
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setCurrentMapId(Long mapId) throws DAOException {
         GeoMap orig = DataManager.getInstance().getDao().getGeoMap(mapId);
@@ -142,7 +142,7 @@ public class GeoMapBean implements Serializable, IPolyglott {
     /**
      * Saves the current map. Either add it to database if it has no id yet, or otherwise update it in the database.
      *
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void saveCurrentMap() throws DAOException {
         boolean saved = false;
@@ -205,7 +205,7 @@ public class GeoMapBean implements Serializable, IPolyglott {
      * deleteMap.
      *
      * @param map GeoMap to delete from the database
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void deleteMap(GeoMap map) throws DAOException {
         DataManager.getInstance().getDao().deleteGeoMap(map);
@@ -228,7 +228,7 @@ public class GeoMapBean implements Serializable, IPolyglott {
      * If the current map has an id, restore the map from the database, removing all unsaved changes. If the current map exists but has no id, set the
      * current map to a new empty map.
      *
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void resetCurrentMap() throws DAOException {
         if (getCurrentMap() != null) {
@@ -269,7 +269,7 @@ public class GeoMapBean implements Serializable, IPolyglott {
      * Gets a list of all {@link io.goobi.viewer.model.maps.GeoMap}s from the databse. Note that the databse is queries at each method call.
      *
      * @return a list of all stored GeoMaps
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public List<GeoMap> getAllMaps() throws DAOException {
         if (this.loadedMaps == null) {

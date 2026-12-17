@@ -66,7 +66,7 @@ public class DynamicBean implements Serializable {
 
     /**
      * @return the JSF panel group containing the dynamically built CMS form components
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public HtmlPanelGroup getFormGroup() {
         if (formGroup == null) {
@@ -77,7 +77,7 @@ public class DynamicBean implements Serializable {
 
     /**
      * @return the JSF panel group containing the dynamically built CMS head components
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public HtmlPanelGroup getHeadGroup() {
         if (headGroup == null) {
@@ -97,7 +97,7 @@ public class DynamicBean implements Serializable {
     }
 
     /**
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     private void loadFormGroup() {
 

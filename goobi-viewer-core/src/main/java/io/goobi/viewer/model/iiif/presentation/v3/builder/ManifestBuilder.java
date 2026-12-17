@@ -121,12 +121,12 @@ public class ManifestBuilder extends AbstractBuilder {
      *
      * @param pi persistent identifier of the record to build
      * @return {@link IPresentationModelElement3}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws ContentLibException
-     * @throws URISyntaxException
-     * @throws DAOException
-     * @throws ViewerConfigurationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws DAOException if a database error occurs
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      * @should throw ContentNotFoundException if no document found
      */
     public IPresentationModelElement3 build(String pi)
@@ -296,8 +296,8 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param mainDocument top structure element of the record
      * @param childDocuments list of child struct elements for range building
      * @param manifest IIIF manifest to add ranges to
-     * @throws ContentNotFoundException
-     * @throws PresentationException
+     * @throws ContentNotFoundException if the requested content cannot be found
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void addStructures(StructElement mainDocument, List<StructElement> childDocuments, Manifest3 manifest)
             throws ContentNotFoundException, PresentationException {
@@ -316,7 +316,7 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param ele a {@link io.goobi.viewer.model.viewer.StructElement} object.
      * @param pageNo optional 1-based page number to pre-select in the manifest viewer
      * @return the generated IIIF v3 Manifest or Collection for the given structure element
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private AbstractPresentationModelElement3 generateManifest(StructElement ele, Optional<Integer> pageNo) throws PresentationException {
 
@@ -342,11 +342,11 @@ public class ManifestBuilder extends AbstractBuilder {
     /**
      * @param ele top structure element whose pages to load
      * @param manifest IIIF manifest to add canvas items to
-     * @throws DAOException
-     * @throws URISyntaxException
-     * @throws ContentLibException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws ContentLibException if the requested content cannot be processed
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private void addPages(StructElement ele, Manifest3 manifest) throws PresentationException, IndexUnreachableException,
             ContentLibException, URISyntaxException, DAOException {
@@ -387,7 +387,7 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param manifest a {@link de.intranda.api.iiif.presentation.AbstractPresentationModelElement} object.
      * @param pageNo optional 1-based page number to pre-select in the manifest viewer
      * @return {@link AbstractPresentationModelElement3}
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private AbstractPresentationModelElement3 populateData(StructElement ele, final AbstractPresentationModelElement3 manifest,
             Optional<Integer> pageNo) throws PresentationException {
@@ -525,8 +525,8 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param manifest IIIF manifest to attach page-level linking properties to
      * @param ele struct element providing record-level metadata
      * @param page physical page element for page-specific resources
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private void addRelatedResources(AbstractPresentationModelElement3 manifest, StructElement ele, PhysicalElement page)
             throws IndexUnreachableException, DAOException {

@@ -40,7 +40,7 @@ public final class CrowdsourcingTools {
      *
      * @param user User to check
      * @return true if given user owns any user groups assigned to campaigns; false otherwise
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public static boolean isUserOwnsAnyCampaigns(User user) throws DAOException {
         if (user == null) {

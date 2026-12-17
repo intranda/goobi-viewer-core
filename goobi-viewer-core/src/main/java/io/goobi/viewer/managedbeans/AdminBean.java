@@ -561,7 +561,7 @@ public class AdminBean implements Serializable {
     /**
      * Adds currentUserRole to the list of UserRoles to be saved.
      *
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      * @should add user if not yet in group
      */
     public void addUserRoleAction() throws DAOException {
@@ -669,7 +669,7 @@ public class AdminBean implements Serializable {
      * getAllIpRanges.
      *
      * @return all IpRanges from the database
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public List<IpRange> getAllIpRanges() throws DAOException {
         return DataManager.getInstance().getDao().getAllIpRanges();
@@ -754,14 +754,12 @@ public class AdminBean implements Serializable {
      * (via viewerComponent:toggleSwitch) resulted in the listener firing before the setter.
      * 
      * @param event {@link AjaxBehaviorEvent}
-     * @throws DAOException
+     * @throws DAOException if a database error occurs
      */
     public void maintenanceModeToggleChangedListener(AjaxBehaviorEvent event) throws DAOException {
         // logger.trace("maintenanceModeToggleChangedListener"); //NOSONAR Debug
         saveMaintenanceModeAction();
     }
-
-    /*********************************** Getter and Setter ***************************************/
 
     /**
      * Getter for the field <code>currentUser</code>.
@@ -798,7 +796,7 @@ public class AdminBean implements Serializable {
      * Sets the current user by loading them from the DB via the given user ID.
      *
      * @param id database ID of the user to load
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setCurrentUserId(Long id) throws DAOException {
         this.currentUser = DataManager.getInstance().getDao().getUser(id);
@@ -839,7 +837,7 @@ public class AdminBean implements Serializable {
      * Sets <code>currentUserGroup</code> by loading it from the DB via the given ID.
      *
      * @param id database ID of the user group to load
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setCurrentUserGroupId(Long id) throws DAOException {
         // PrettyFaces injects this path parameter on every request, including postbacks. Reloading on a postback
@@ -934,7 +932,7 @@ public class AdminBean implements Serializable {
      * Sets <code>currentIpRange</code> by loading it from the DB via the given ID.
      *
      * @param id database ID of the IP range to load
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public void setCurrentIpRangeId(Long id) throws DAOException {
         this.currentIpRange = DataManager.getInstance().getDao().getIpRange(id);
@@ -1071,7 +1069,7 @@ public class AdminBean implements Serializable {
      * @param fromThumbnailCache true to clear entries from the thumbnail cache
      * @param fromPdfCache true to delete PDF download jobs and files for each identifier
      * @return a int.
-     * @throws io.goobi.viewer.exceptions.DAOException
+     * @throws io.goobi.viewer.exceptions.DAOException if a database error occurs
      */
     public int deleteFromCache(List<String> identifiers, boolean fromContentCache, boolean fromThumbnailCache, boolean fromPdfCache)
             throws DAOException {

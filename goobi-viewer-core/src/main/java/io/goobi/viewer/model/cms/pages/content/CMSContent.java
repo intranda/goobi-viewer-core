@@ -121,7 +121,7 @@ public abstract class CMSContent {
      * @return Exported Files
      * @should write files correctly
      * @throws java.io.IOException if any.
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     public abstract List<File> exportHtmlFragment(String outputFolderPath, String namingScheme) throws IOException, ViewerConfigurationException;
 
@@ -131,7 +131,7 @@ public abstract class CMSContent {
      * @param resetResults if true, any cached results should be discarded and reloaded
      * @param component the enclosing CMS component triggering the page load
      * @return a JSF action response
-     * @throws PresentationException
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     public abstract String handlePageLoad(boolean resetResults, CMSComponent component) throws PresentationException;
 

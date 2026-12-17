@@ -360,7 +360,7 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param manifest the manifest to add rendering links to
      * @param ele the top-level structure element of the record
      * @param page optional single page; if present, page-level rendering URLs are used
-     * @throws URISyntaxException
+     * @throws URISyntaxException if a URI cannot be parsed
      * @should add viewer rendering with correct url
      */
     public void addRenderings(AbstractPresentationModelElement2 manifest, StructElement ele, Optional<PhysicalElement> page) {
@@ -443,8 +443,8 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param page optional physical page to check access restrictions for
      * @param target linking target type determining which resource is checked
      * @return AuthProbeService2 (and other auth services) if access to resource is restricted; empty list otherwise
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private static List<Service> getAuthServicesIfResourceRestricted(Optional<PhysicalElement> page, LinkingTarget target)
             throws IndexUnreachableException, DAOException {
@@ -485,9 +485,9 @@ public class ManifestBuilder extends AbstractBuilder {
      * @param ele the structure element for which to build the URI
      * @param target the type of linking resource to resolve
      * @return {@link URISyntaxException}
-     * @throws URISyntaxException
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws URISyntaxException if a URI cannot be parsed
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private URI getLinkingPropertyUri(StructElement ele, LinkingTarget target)
             throws URISyntaxException, PresentationException, IndexUnreachableException {
@@ -624,7 +624,7 @@ public class ManifestBuilder extends AbstractBuilder {
      * the static images folder of the viewer theme and the appropriate url will be returned.
      *
      * @return An optional containing the configured logo url, or an empty optional if no logo was configured
-     * @throws ViewerConfigurationException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
      */
     private List<String> getLogoUrl() throws ViewerConfigurationException {
         List<String> urlStrings = DataManager.getInstance().getConfiguration().getIIIFLogo();

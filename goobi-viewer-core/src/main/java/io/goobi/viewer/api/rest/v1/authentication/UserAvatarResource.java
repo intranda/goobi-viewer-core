@@ -157,7 +157,7 @@ public class UserAvatarResource {
     /**
      * @param userId database ID of the user
      * @return {@link URI}
-     * @throws WebApplicationException
+     * @throws WebApplicationException if the request fails with an HTTP error status
      * @should return 404 for missing avatar
      */
     public static URI getMediaFileUrl(Long userId) throws WebApplicationException {
@@ -181,7 +181,7 @@ public class UserAvatarResource {
      *
      * @param userId database ID of the user
      * @return Optional<Path>
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should choose the file the avatar routes deliver
      */
     public static Optional<Path> getUserAvatarFile(Long userId) throws IOException {

@@ -65,8 +65,8 @@ public class MovingWallAnnualStatistics {
     /**
      * @param separator the column separator character for the CSV output
      * @return CSV {@link String}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should count expired moving wall record
      */
     public String exportAsCSV(String separator) throws PresentationException, IndexUnreachableException {

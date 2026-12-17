@@ -107,7 +107,7 @@ public class DefaultQueueListener {
      *
      * @param queueType name of the ActiveMQ queue to consume messages from
      * @param conn active ActiveMQ connection from which to create a session
-     * @throws JMSException
+     * @throws JMSException if a JMS error occurs
      */
     void startListener(String queueType, ActiveMQConnection conn) throws JMSException {
         try (Session sess = conn.createSession(false, Session.CLIENT_ACKNOWLEDGE);
@@ -189,7 +189,7 @@ public class DefaultQueueListener {
      * @param sess JMS session used to acknowledge or recover the message
      * @param message raw JMS message to acknowledge or recover after processing
      * @param inTicket parsed viewer message containing the task to handle
-     * @throws JMSException
+     * @throws JMSException if a JMS error occurs
      */
     void handleTicket(final Session sess, Message message, final ViewerMessage inTicket) throws JMSException {
         log.debug("Handling ticket {}", inTicket);

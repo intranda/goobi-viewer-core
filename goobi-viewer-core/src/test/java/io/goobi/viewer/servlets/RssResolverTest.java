@@ -30,9 +30,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.TestUtils;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.security.LicenseType;
@@ -66,11 +66,11 @@ class RssResolverTest extends AbstractTest {
         DataManager.getInstance().injectDao(null);
     }
 
-    private static MockHttpServletResponse get(Map<String, String[]> parameters) throws Exception {
+    private static TestUtils.RecordedResponse get(Map<String, String[]> parameters) throws Exception {
         HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         Mockito.when(request.getParameterMap()).thenReturn(parameters);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        new RssResolver().doGet(request, response);
+        TestUtils.RecordedResponse response = TestUtils.recordHttpServletResponse();
+        new RssResolver().doGet(request, response.getResponse());
         return response;
     }
 
@@ -80,7 +80,7 @@ class RssResolverTest extends AbstractTest {
      */
     @Test
     void doGet_shouldRejectLocalParametersInQueryAndFilterQuery() throws Exception {
-        MockHttpServletResponse response = get(Map.of("q", new String[] { "{!join from=PI_TOPSTRUCT to=PI}DC:a" }));
+        TestUtils.RecordedResponse response = get(Map.of("q", new String[] { "{!join from=PI_TOPSTRUCT to=PI}DC:a" }));
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
         assertEquals(QueryInput.MESSAGE, response.getErrorMessage());
 
@@ -98,7 +98,7 @@ class RssResolverTest extends AbstractTest {
     @Test
     void doGet_shouldAnswerQueriesTheIndexAccessRejectsWith400() throws Exception {
         // A regular expression passes the check of the servlet, but the index access does not send it
-        MockHttpServletResponse response = get(Map.of("q", new String[] { "MD_TITLE:/a/" }));
+        TestUtils.RecordedResponse response = get(Map.of("q", new String[] { "MD_TITLE:/a/" }));
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, response.getStatus());
         assertEquals(QueryInput.MESSAGE, response.getErrorMessage());
     }

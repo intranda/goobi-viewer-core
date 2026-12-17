@@ -30,8 +30,11 @@ import java.net.URI;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpSession;
+import org.mockito.Mockito;
+
+import io.goobi.viewer.TestUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 class ViewHistoryTest {
 
@@ -45,7 +48,7 @@ class ViewHistoryTest {
      */
     @Test
     void setCurrentView_shouldMakeCurrentViewAvailableInSameRequestWithoutCreatingASession() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
 
         ViewHistory.setCurrentView(path("search"), request);
 
@@ -61,19 +64,16 @@ class ViewHistoryTest {
      */
     @Test
     void setCurrentView_shouldStoreCurrentAndPreviousViewInExistingSession() {
-        MockHttpSession session = new MockHttpSession();
+        HttpSession session = TestUtils.mockHttpSession();
 
-        MockHttpServletRequest first = new MockHttpServletRequest();
-        first.setSession(session);
+        HttpServletRequest first = TestUtils.mockHttpServletRequest(session);
         ViewHistory.setCurrentView(path("search"), first);
 
-        MockHttpServletRequest second = new MockHttpServletRequest();
-        second.setSession(session);
+        HttpServletRequest second = TestUtils.mockHttpServletRequest(session);
         ViewHistory.setCurrentView(path("browse"), second);
 
         // A later request without its own request attribute falls back to the session
-        MockHttpServletRequest third = new MockHttpServletRequest();
-        third.setSession(session);
+        HttpServletRequest third = TestUtils.mockHttpServletRequest(session);
         assertEquals(URI.create("browse"), ViewHistory.getCurrentView(third).map(ViewerPath::getPagePath).orElse(null));
         assertEquals(URI.create("search"), ViewHistory.getPreviousView(third).map(ViewerPath::getPagePath).orElse(null));
     }
@@ -84,16 +84,16 @@ class ViewHistoryTest {
      */
     @Test
     void getCurrentView_shouldPreferPathStoredInRequestOverPathStoredInSession() {
-        MockHttpSession session = new MockHttpSession();
-        MockHttpServletRequest older = new MockHttpServletRequest();
-        older.setSession(session);
+        HttpSession session = TestUtils.mockHttpSession();
+        HttpServletRequest older = TestUtils.mockHttpServletRequest(session);
         ViewHistory.setCurrentView(path("search"), older);
 
         // Current request without session: e.g. the session cookie was not sent along
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         ViewHistory.setCurrentView(path("browse"), request);
         // Session gets attached afterwards (as JSF does while rendering)
-        request.setSession(session);
+        Mockito.doReturn(session).when(request).getSession();
+        Mockito.doReturn(session).when(request).getSession(Mockito.anyBoolean());
 
         assertEquals(URI.create("browse"), ViewHistory.getCurrentView(request).map(ViewerPath::getPagePath).orElse(null));
     }
@@ -104,7 +104,7 @@ class ViewHistoryTest {
      */
     @Test
     void getCurrentView_shouldReturnEmptyOptionalIfNeitherRequestNorSessionContainAPath() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         assertTrue(ViewHistory.getCurrentView(request).isEmpty());
         assertNull(request.getSession(false));
     }
@@ -115,7 +115,7 @@ class ViewHistoryTest {
      */
     @Test
     void getCurrentView_shouldReturnACopyOfTheStoredPath() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        HttpServletRequest request = TestUtils.mockHttpServletRequest();
         ViewerPath stored = path("search");
         ViewHistory.setCurrentView(stored, request);
 

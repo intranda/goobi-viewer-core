@@ -28,8 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.commons.net.util.SubnetUtils;
-import org.apache.commons.net.util.SubnetUtils.SubnetInfo;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.persistence.annotations.PrivateOwned;
@@ -127,22 +125,21 @@ public class IpRange extends AbstractLicensee implements Serializable {
             ip = NetTools.ADDRESS_LOCALHOST_IPV4;
         }
 
-        // Workaround for single IP ranges (isInRange() doesn't seem to match these)
+        // Shortcut for single-address ranges
         if (subnetMask.endsWith("/32") && subnetMask.substring(0, subnetMask.length() - 3).equals(ip)) {
             // logger.trace("Exact IP match: {}", inIp); //NOSONAR Debug
             return true;
         }
 
         try {
-            SubnetUtils subnetUtils = new SubnetUtils(subnetMask);
-            subnetUtils.setInclusiveHostCount(true);
-            if (subnetUtils.getInfo().isInRange(ip)) {
+            boolean match = NetTools.isIpInSubnet(subnetMask, ip);
+            if (match) {
                 logger.debug("IP matches: {}", ip);
             }
-            return subnetUtils.getInfo().isInRange(ip);
+            return match;
         } catch (IllegalArgumentException e) {
             if (ip.indexOf(':') >= 0) {
-                // IPv6 addresses are not supported by the IPv4-only SubnetUtils; this is expected, not a syntax error
+                // IPv6 addresses are not supported by the IPv4-only subnet matching; this is expected, not a syntax error
                 logger.warn("Cannot match IPv6 address [{}] against subnet mask [{}]: IPv6 is not supported.", ip, subnetMask);
             } else {
                 logger.error(e.getMessage());
@@ -255,20 +252,6 @@ public class IpRange extends AbstractLicensee implements Serializable {
     @Override
     public AccessType getAccessType() {
         return AccessType.IP_RANGE;
-    }
-
-    /**
-     * main.
-     *
-     * @param args command-line arguments (unused)
-     */
-    public static void main(String[] args) {
-        try {
-            SubnetInfo subnet = new SubnetUtils("255.255.255.0").getInfo();
-            logger.debug(subnet.getNetmask());
-        } catch (IllegalArgumentException e) {
-            logger.error("Invalid subnet mask", e);
-        }
     }
 
     @Override

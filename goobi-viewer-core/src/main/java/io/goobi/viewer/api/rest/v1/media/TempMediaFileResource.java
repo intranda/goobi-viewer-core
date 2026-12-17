@@ -345,7 +345,7 @@ public class TempMediaFileResource {
      *
      * @param foldername name of the target subfolder
      * @return the folder for upload
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     public static Path getTargetDir(String foldername) throws IOException {
         return Paths.get(DataManager.getInstance().getConfiguration().getViewerHome())

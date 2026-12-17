@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -263,8 +263,8 @@ public class SruServlet extends HttpServlet {
      * @param solr
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      * @should create element correctly
      * @should apply access filter if query contains local parameters
      */
@@ -309,7 +309,7 @@ public class SruServlet extends HttpServlet {
      * @param parameter
      * @param response
      * @param schema
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void wrongSchema(SruRequestParameter parameter, HttpServletResponse response, String schema) throws IOException {
         Document doc = createWrongSchemaDocument(parameter != null ? parameter.getVersion() : "?", schema);
@@ -335,7 +335,7 @@ public class SruServlet extends HttpServlet {
      * @param parameter SRU request parameter object
      * @param response
      * @param missing Name of the missing parameter
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void missingArgument(SruRequestParameter parameter, HttpServletResponse response, String missing) throws IOException {
         Document doc = createMissingArgumentDocument(parameter != null ? parameter.getVersion() : "?", missing);
@@ -363,7 +363,7 @@ public class SruServlet extends HttpServlet {
      * @param parameter
      * @param response
      * @param operation
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     static void unsupportedOperation(SruRequestParameter parameter, HttpServletResponse response, String operation) throws IOException {
         Document doc = createUnsupportedOperationDocument(parameter != null ? parameter.getVersion() : "?", operation);
@@ -387,7 +387,7 @@ public class SruServlet extends HttpServlet {
     /**
      * @param parameter SRU request parameter object
      * @param response
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      */
     private static void querySyntaxError(SruRequestParameter parameter, HttpServletResponse response) throws IOException {
         Document doc = createQuerySyntaxErrorDocument(parameter != null ? parameter.getVersion() : "?");
@@ -585,8 +585,8 @@ public class SruServlet extends HttpServlet {
      * @param parameter
      * @param solr
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private static void generateRecords(Element records, List<SolrDocument> solrDocuments, SruRequestParameter parameter,
             SolrSearchIndex solr, String filterQuerySuffix) throws SolrServerException, IOException {
@@ -674,8 +674,8 @@ public class SruServlet extends HttpServlet {
      * @param recordData
      * @param solr
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private static void generateDcRecord(SolrDocument doc, Element recordData, SolrSearchIndex solr, String filterQuerySuffix)
             throws SolrServerException, IOException {
@@ -815,8 +815,8 @@ public class SruServlet extends HttpServlet {
      * @param solr
      * @param filterQuerySuffix
      * @return {@link String}
-     * @throws SolrServerException
-     * @throws IOException
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws IOException if an I/O error occurs
      */
     private static String getAnchorTitle(SolrDocument doc, SolrSearchIndex solr, String filterQuerySuffix) throws SolrServerException, IOException {
         String anchorPi = (String) doc.getFieldValue(SolrConstants.PI_PARENT);

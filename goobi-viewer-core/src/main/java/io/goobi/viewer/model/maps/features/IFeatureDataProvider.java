@@ -33,16 +33,16 @@ import io.goobi.viewer.exceptions.PresentationException;
  */
 public interface IFeatureDataProvider {
 
-    static final List<String> REQUIRED_FIELDS =
+    List<String> REQUIRED_FIELDS =
             List.of("IDDOC*", "PI*", "GROUPFIELD", "DOCTYPE", "LOGID", "DOCSTRCT*", "LABEL", "ISWORK", "METADATATYPE",
                     "MD_VALUE", "MD_REFID", "MD_PROCESSID", "MD_IDENTIFIER", "THUMBPAGENO", "ORDER", "MIMETYPE", "THUMBNAIL", "BOOL_WKT_COORDS",
                     "WKT_COORDS");
 
-    public default List<MetadataDocument> getResults(String query, int maxResults) throws PresentationException, IndexUnreachableException {
+    default List<MetadataDocument> getResults(String query, int maxResults) throws PresentationException, IndexUnreachableException {
         return getResults(query, Collections.emptyList(), maxResults);
     }
 
-    public List<MetadataDocument> getResults(String query, List<String> facetFilterQueries, int maxResults)
+    List<MetadataDocument> getResults(String query, List<String> facetFilterQueries, int maxResults)
             throws PresentationException, IndexUnreachableException;
 
 }

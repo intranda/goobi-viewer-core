@@ -178,8 +178,8 @@ public class MetadataElement implements Serializable {
      * @param metadataViewIndex Metadata view index
      * @param sessionLocale locale for translations/formatting
      * @return Constructed {@link MetadataElement}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public MetadataElement init(StructElement se, int metadataViewIndex, Locale sessionLocale)
             throws PresentationException, IndexUnreachableException {
@@ -271,8 +271,8 @@ public class MetadataElement implements Serializable {
      *
      * @param se {@link StructElement}
      * @return Mime type form metadata field
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private String getMimeType(StructElement se) throws PresentationException, IndexUnreachableException {
         if (mimeType == null) {

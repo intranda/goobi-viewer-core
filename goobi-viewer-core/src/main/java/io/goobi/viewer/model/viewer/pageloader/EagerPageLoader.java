@@ -167,10 +167,10 @@ public class EagerPageLoader extends AbstractPageLoader implements Serializable 
      * Generates a list of PhysicalElement objects that belong to this structure element.
      * 
      * @param topElement top-level structure element of the record
-     * @return Map<Integer, PhysicalElement> containing all pages
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @return {@code Map<Integer, PhysicalElement>} containing all pages
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     private Map<Integer, PhysicalElement> loadAllPages(StructElement topElement)
             throws PresentationException, IndexUnreachableException {

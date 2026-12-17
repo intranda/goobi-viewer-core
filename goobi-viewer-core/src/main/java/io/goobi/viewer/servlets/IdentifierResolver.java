@@ -370,8 +370,8 @@ public class IdentifierResolver extends HttpServlet {
      * @param fieldValue the request param, which is the value to be searched
      * @param request simple forward
      * @param response simple forward
-     * @throws IOException
-     * @throws ServletException
+     * @throws IOException if an I/O error occurs
+     * @throws ServletException if a servlet error occurs
      */
     private void doPageSearch(String fieldValue, HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
         // logger.trace("doPageSearch {}", fieldValue); //NOSONAR Debug
@@ -491,8 +491,8 @@ public class IdentifierResolver extends HttpServlet {
      * @param moreValues additional field values indexed by position number
      * @param request current HTTP request whose access condition filters the result
      * @return {@link SolrDocumentList}; empty if a field name is unknown
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     private static SolrDocumentList query(String fieldName, String fieldValue, Map<Integer, String> moreFields, Map<Integer, String> moreValues,
             HttpServletRequest request) throws PresentationException, IndexUnreachableException {
@@ -531,8 +531,8 @@ public class IdentifierResolver extends HttpServlet {
      * @param identifier the resolved identifier used in the error message
      * @param request current HTTP request
      * @param response current HTTP response
-     * @throws IOException
-     * @throws ServletException
+     * @throws IOException if an I/O error occurs
+     * @throws ServletException if a servlet error occurs
      */
     static void redirectToError(int code, String identifier, HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {

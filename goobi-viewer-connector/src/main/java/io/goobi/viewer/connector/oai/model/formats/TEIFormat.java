@@ -1,4 +1,4 @@
-/**
+/*
  * This file is part of the Goobi viewer Connector - OAI-PMH and SRU interfaces for digital objects.
  *
  * Visit these websites for more information.
@@ -152,11 +152,11 @@ public class TEIFormat extends Format {
      * @param versionDiscriminatorField If not null, each value of this field will be created as an individual record
      * @param requestedVersion If not null, only the record with the exact value will be added
      * @param filterQuerySuffix Filter query suffix for the client's session
-     * @return {@link ElementErrorInfo}
-     * @throws IOException
-     * @throws JDOMException
-     * @throws SolrServerException
-     * @throws HTTPException
+     * @return {@link Element}
+     * @throws IOException if an I/O error occurs
+     * @throws JDOMException if the XML cannot be parsed
+     * @throws SolrServerException if the Solr server returns an error
+     * @throws HTTPException if the HTTP request returns an error response
      */
     private static Element generateTeiCmdi(List<SolrDocument> records, long totalVirtualHits, long totalRawHits, int firstVirtualRow, int firstRawRow,
             final int numRows, RequestHandler handler, String recordType, String versionDiscriminatorField, String requestedVersion,

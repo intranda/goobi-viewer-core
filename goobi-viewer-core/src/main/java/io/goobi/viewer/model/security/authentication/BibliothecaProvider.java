@@ -112,7 +112,7 @@ public class BibliothecaProvider extends HttpAuthenticationProvider {
      * @param request the authentication request containing credentials
      * @param response the authentication response from the Bibliotheca service
      * @return User object
-     * @throws AuthenticationProviderException
+     * @throws AuthenticationProviderException if an internal error occurs during authentication
      */
     private static Optional<User> getUser(BibliothecaAuthenticationRequest request, BibliothecaAuthenticationResponse response)
             throws AuthenticationProviderException {

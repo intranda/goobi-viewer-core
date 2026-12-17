@@ -1164,7 +1164,7 @@ public final class SearchHelper {
      *
      * @param facetResults Solr facet field containing collection value counts
      * @param splittingChar character used to separate hierarchy levels in collection names
-     * @return Map<String, CollectionResult>
+     * @return {@code Map<String, CollectionResult>}
      */
     private static Map<String, CollectionResult> createCollectionResults(FacetField facetResults, String splittingChar) {
         Map<String, CollectionResult> ret = new HashMap<>();
@@ -1292,7 +1292,7 @@ public final class SearchHelper {
      * @param collectionName collection name from which to derive all ancestor names
      * @param splittingChar character used to separate hierarchy levels in collection names
      * @param includeSelf if true, include the collection itself in the result
-     * @return Collection<String>
+     * @return {@code Collection<String>}
      */
     private static Collection<String> getAllParentCollections(final String collectionName, String splittingChar, boolean includeSelf) {
         List<String> collections = new ArrayList<>();
@@ -2334,8 +2334,8 @@ public final class SearchHelper {
      * @param filterQuery optional additional Solr filter query
      * @param language language code for language-specific fields
      * @return Number of found terms
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static int getFilteredTermsCount(BrowsingMenuFieldConfig bmfc, String startsWith, String filterQuery, String language)
             throws PresentationException, IndexUnreachableException {
@@ -2379,9 +2379,9 @@ public final class SearchHelper {
      * @param bmfc browsing menu field configuration to query
      * @param filterQuery optional additional Solr filter query
      * @param locale locale used to select language-specific fields
-     * @return List<String>
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @return {@code List<String>}
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      */
     public static List<String> collectAvailableTermFilters(BrowsingMenuFieldConfig bmfc, String filterQuery, Locale locale)
             throws PresentationException, IndexUnreachableException {
@@ -2562,8 +2562,8 @@ public final class SearchHelper {
      * @param rows maximum number of results to return
      * @param language language code for language-specific fields
      * @return {@link QueryResponse}
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should contain facets for the main field
      * @should contain facets for the sort field
      * @should not throw exception when startsWith contains special solr characters
@@ -3495,9 +3495,7 @@ public final class SearchHelper {
             return null;
         }
 
-        /**
-         * If the given fieldname is a facetified version of a configured facet field, return the configured field
-         */
+        // If the given fieldname is a facetified version of a configured facet field, return the configured field
         for (String field : DataManager.getInstance().getConfiguration().getAllFacetFields()) {
             String facetField = facetifyField(field);
             if (fieldName.equals(facetField)) {

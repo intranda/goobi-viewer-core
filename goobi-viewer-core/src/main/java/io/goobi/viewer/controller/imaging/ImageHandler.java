@@ -188,8 +188,8 @@ public class ImageHandler {
      * @throws java.net.URISyntaxException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      * @should return expected value for given input
      * @should encode plus sign in filename
      */
@@ -209,8 +209,8 @@ public class ImageHandler {
      * @throws java.net.URISyntaxException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @throws ViewerConfigurationException
-     * @throws DAOException
+     * @throws ViewerConfigurationException if an essential configuration element is missing
+     * @throws DAOException if a database error occurs
      * @should return expected value for given input
      */
     public ImageInformation getImageInformation(PhysicalElement page, StructElement docStruct, PageType pageType)

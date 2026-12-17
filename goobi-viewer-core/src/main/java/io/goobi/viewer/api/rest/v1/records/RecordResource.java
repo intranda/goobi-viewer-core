@@ -649,9 +649,9 @@ public class RecordResource {
 
     /**
      * @return the record-wide layout-tag index
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      * @throws ContentNotFoundException if no record exists for the given identifier
      * @param language language code for the tag names; null resolves to the current locale
      * @should return index with page count
@@ -1167,8 +1167,8 @@ public class RecordResource {
      *
      * @param template JSON configuration template name
      * @return {@link Response}
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_JSON)
@@ -1246,9 +1246,9 @@ public class RecordResource {
      * @return RSS 2.0 feed
      * @throws ContentNotFoundException if no podcast show with this PI exists
      * @throws ServiceNotAllowedException if the show is not accessible for the request
-     * @throws PresentationException
-     * @throws IndexUnreachableException
-     * @throws DAOException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws DAOException if a database error occurs
      */
     @GET
     @jakarta.ws.rs.Path(RECORDS_PODCAST_FEED)
@@ -1270,8 +1270,8 @@ public class RecordResource {
     /**
      * @param pi persistent identifier of the record
      * @return {@link StructElement} constructed out of given pi
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @throws ContentNotFoundException if no Solr document is found for the given PI
      */
     private static StructElement getStructElement(String pi) throws PresentationException, IndexUnreachableException, ContentNotFoundException {

@@ -67,8 +67,8 @@ public final class CitationTools {
      * @param level the citation link level to filter and populate
      * @param viewManager ViewManager for the current record
      * @return Subset of allLinks that corresponds given level, populated with values
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      * @should throw IllegalArgumentException if allLinks null
      * @should throw IllegalArgumentException if level null
      * @should throw IllegalArgumentException if viewManager null

@@ -235,9 +235,9 @@ public class CmsRecordNoteEditBean implements Serializable, IPolyglott {
      * @param recordPi Persistent identifier of the record to load
      * @param index Metadata view index
      * @return Loaded {@link MetadataElement}
-     * @throws DAOException
-     * @throws IndexUnreachableException
-     * @throws PresentationException
+     * @throws DAOException if a database error occurs
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @throws PresentationException if an error occurs while loading or presenting record data
      */
     private MetadataElement loadMetadataElement(String recordPi, int index) throws PresentationException, IndexUnreachableException {
         if (StringUtils.isBlank(recordPi)) {

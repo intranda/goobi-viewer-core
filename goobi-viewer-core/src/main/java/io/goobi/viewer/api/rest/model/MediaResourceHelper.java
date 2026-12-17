@@ -106,7 +106,7 @@ public class MediaResourceHelper {
      * @param path path of the delivered file; must be within the viewer home folder
      * @param inlineForAllTypes if true, client applications get an inline disposition regardless of the mime type
      * @return the probed mime type of the file
-     * @throws IOException
+     * @throws IOException if an I/O error occurs
      * @should set inline disposition for pdf if requested by client application
      * @should set inline disposition for any type if requested by client application and inlineForAllTypes is true
      * @should set configured disposition for non pdf if requested by client application and inlineForAllTypes is false

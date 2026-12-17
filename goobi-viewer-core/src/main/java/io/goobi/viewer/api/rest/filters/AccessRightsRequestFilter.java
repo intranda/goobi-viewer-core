@@ -135,7 +135,7 @@ public class AccessRightsRequestFilter implements ContainerRequestFilter {
      * @param pi persistent identifier of the record
      * @param logid logical structure ID of the element
      * @param pageNo 1-based physical page order, or null if not page-specific
-     * @throws ServiceNotAllowedException
+     * @throws ServiceNotAllowedException if the requested service is not allowed
      */
     private void filterForAccessConditions(HttpServletRequest request, String pi, String logid, final Integer pageNo)
             throws ServiceNotAllowedException {
