@@ -21,15 +21,21 @@
  */
 package io.goobi.viewer.model.search;
 
+import static org.mockito.Mockito.mock;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.model.search.SearchQueryItem.SearchItemOperator;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.SolrConstants;
@@ -42,13 +48,30 @@ class SearchHelperAnnotationQueryTest extends AbstractTest {
     private static final String FILTER = " -(DOCTYPE:ANNOTATION -ANNOTATION_STATUS:PUBLISHED)";
 
     /**
+     * Provides an empty licence type list, so that the access condition of requests is computed without a database.
+     */
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        DataManager.getInstance().injectDao(mock(IDAO.class));
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
+    }
+
+    /**
      * @verifies apply status filter inside join
      * @see SearchHelper#buildFinalQuery(String, boolean, jakarta.servlet.http.HttpServletRequest, SearchAggregationType)
      */
     @Test
     void buildFinalQuery_shouldApplyStatusFilterInsideJoinWithoutBoosting() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", false, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + FILTER), finalQuery);
+        Assertions.assertTrue(finalQuery.startsWith(SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + FILTER + ")"), finalQuery);
     }
 
     /**
@@ -58,7 +81,7 @@ class SearchHelperAnnotationQueryTest extends AbstractTest {
     @Test
     void buildFinalQuery_shouldApplyStatusFilterInsideEmbeddedJoinWhenBoosting() {
         String finalQuery = SearchHelper.buildFinalQuery("DEFAULT:*", true, null, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        String embedded = "_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+(DEFAULT:*)" + FILTER + "\"";
+        String embedded = "_query_:\"" + SearchHelper.AGGREGATION_QUERY_PREFIX + "+((+(DEFAULT:*)" + FILTER + ")";
         Assertions.assertTrue(finalQuery.startsWith("+(" + embedded), finalQuery);
     }
 
