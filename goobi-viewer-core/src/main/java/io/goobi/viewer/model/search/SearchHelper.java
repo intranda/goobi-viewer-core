@@ -73,6 +73,7 @@ import com.fasterxml.jackson.databind.SequenceWriter;
 import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 
+import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DamerauLevenshtein;
 import io.goobi.viewer.controller.DataFileTools;
@@ -96,7 +97,6 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.LicenseType;
 import io.goobi.viewer.model.security.clients.ClientApplication;
-import io.goobi.viewer.model.security.clients.ClientApplicationManager;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.termbrowsing.BrowseTerm;
 import io.goobi.viewer.model.termbrowsing.BrowseTermComparator;
@@ -107,10 +107,11 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.AccessFilter;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * Search utility class. Static methods only.
@@ -122,7 +123,13 @@ public final class SearchHelper {
     /** Group identifier field name, e.g. GROUPID_PODCAST. */
     private static final Pattern PATTERN_GROUPID_FIELD = Pattern.compile(SolrConstants.PREFIX_GROUPID + "[A-Za-z0-9_]+");
 
-    /** Constant <code>PARAM_NAME_FILTER_QUERY_SUFFIX="filterQuerySuffix"</code>. */
+    /**
+     * Constant <code>PARAM_NAME_FILTER_QUERY_SUFFIX="filterQuerySuffix"</code>.
+     *
+     * @deprecated The access conditions are kept in the session attribute {@link io.goobi.viewer.solr.access.AccessFilter#SESSION_ATTRIBUTE};
+     *             this attribute is no longer set.
+     */
+    @Deprecated(since = "26.12")
     public static final String PARAM_NAME_FILTER_QUERY_SUFFIX = "filterQuerySuffix";
     /** Constant <code>SEARCH_TERM_SPLIT_REGEX</code>. */
     public static final String SEARCH_QUERY_SPLIT_REGEX = "[ ,・]";
@@ -144,7 +151,13 @@ public final class SearchHelper {
     public static final SearchFilter SEARCH_FILTER_ALL = new SearchFilter("filter_ALL", "ALL", false);
     public static final String SEARCH_FILTER_ALL_FIELD = "ALL";
     public static final String TITLE_TERMS = "_TITLE_TERMS";
+    /** Hides ANNOTATION documents that are not published. Appended as the first clause by {@link #getAllSuffixes}. */
+    public static final String ANNOTATION_STATUS_FILTER_SUFFIX =
+            " -(" + SolrConstants.DOCTYPE + ":" + AnnotationIndexFields.DOCTYPE_ANNOTATION + " -" + SolrConstants.ANNOTATION_STATUS + ":"
+                    + AnnotationIndexFields.STATUS_PUBLISHED + ")";
     public static final String AGGREGATION_QUERY_PREFIX = "{!join from=PI_TOPSTRUCT to=PI}";
+    /** Placeholder for the user's filter suffix inside the nested join of precise expand queries; replaced when the search is executed. */
+    static final String PLACEHOLDER_NESTED_FILTER_SUFFIX = "_NESTED_FILTER_SUFFIX_";
     /** Per-field boost query template. {0}=escaped term query, {1}=boosted field name, {2}=effective boost value, {3}=condition clause. */
     public static final String BOOSTING_QUERY_TEMPLATE = "(+{3} +{1}:({0}))^{2}";
     public static final String EMBEDDED_QUERY_TEMPLATE = "_query_:\"{0}\"";
@@ -233,6 +246,7 @@ public final class SearchHelper {
      * @param locale language locale for translation
      * @param proximitySearchDistance word distance for proximity search
      * @return List of <code>StructElement</code>s containing the search hits.
+     * @should return pages of accessible works only
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -299,8 +313,7 @@ public final class SearchHelper {
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, List<String> exportFields, Locale locale,
             boolean keepSolrDoc, int proximitySearchDistance, User user) throws PresentationException, IndexUnreachableException, DAOException {
         Map<String, SolrDocument> ownerDocs = new HashMap<>();
-        QueryResponse resp =
-                DataManager.getInstance().getSearchIndex().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
+        QueryResponse resp = IndexAccess.filtered().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
         if (resp.getResults() == null) {
             return Collections.emptyList();
         }
@@ -322,7 +335,8 @@ public final class SearchHelper {
                 String ownerIddoc = (String) doc.getFieldValue(SolrConstants.IDDOC_OWNER);
                 ownerDoc = ownerDocs.get(ownerIddoc);
                 if (ownerDoc == null) {
-                    ownerDoc = DataManager.getInstance().getSearchIndex().getDocumentByIddoc(ownerIddoc);
+                    // Supplies the display context of a hit that passed the access filter
+                    ownerDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByIddoc(ownerIddoc);
                     if (ownerDoc != null) {
                         ownerDocs.put(ownerIddoc, ownerDoc);
                     }
@@ -393,6 +407,7 @@ public final class SearchHelper {
      * @param proximitySearchDistance word distance for proximity search
      * @return List of <code>StructElement</code>s containing the search hits.
      * @should return all hits
+     * @should return only accessible works
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -426,6 +441,7 @@ public final class SearchHelper {
      *            exists
      * @return List of <code>StructElement</code>s containing the search hits.
      * @should return all hits
+     * @should attach child hits of owner only
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
@@ -435,13 +451,20 @@ public final class SearchHelper {
             List<String> resultFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms,
             List<String> exportFields, String additionalMetadataListType, Locale locale, boolean keepSolrDoc, int proximitySearchDistance, User user)
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
+        return searchWithAggregation(IndexAccess.filtered(), query, first, rows, sortFields, resultFields, filterQueries, params, searchTerms,
+                exportFields, additionalMetadataListType, locale, keepSolrDoc, proximitySearchDistance, user);
+    }
+
+    private static List<SearchHit> searchWithAggregation(IndexAccess index, String query, int first, int rows, List<StringPair> sortFields,
+            List<String> resultFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms,
+            List<String> exportFields, String additionalMetadataListType, Locale locale, boolean keepSolrDoc, int proximitySearchDistance, User user)
+            throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException {
         if (query != null) {
             String s = query.replaceAll("[\n\r]", "_");
             logger.trace("searchWithAggregation: {}", s);
         }
         logger.trace("hitsPerPage: {}", rows);
-        QueryResponse resp =
-                DataManager.getInstance().getSearchIndex().search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
+        QueryResponse resp = index.search(query, first, rows, sortFields, null, resultFields, filterQueries, params);
         if (resp.getResults() == null) {
             return new ArrayList<>();
         }
@@ -622,6 +645,7 @@ public final class SearchHelper {
                 case SolrConstants.FULLTEXT:
                 case SolrConstants.NORMDATATERMS:
                 case SolrConstants.UGCTERMS:
+                case SolrConstants.ANNOTATION_TEXT:
                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                 case SolrConstants.CMS_TEXT_ALL:
                     return true;
@@ -636,9 +660,9 @@ public final class SearchHelper {
     }
 
     /**
-     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has
-     * not chosen an explicit sort (relevance), the relevance sort is degenerate (uniform score, then Lucene docid
-     * order), so this substitutes a meaningful default sort (e.g. newest-updated first) instead.
+     * Applies the configured empty-search fallback sort. When a search has no textual/scoring terms and the user has not chosen an explicit sort
+     * (relevance), the relevance sort is degenerate (uniform score, then Lucene docid order), so this substitutes a meaningful default sort (e.g.
+     * newest-updated first) instead.
      *
      * @param allSortFields the assembled sort fields (static + user), as produced by {@code Search.getAllSortFields()}
      * @param userSortFields the user-chosen sort fields only (empty or a lone RELEVANCE means "no explicit sort")
@@ -672,8 +696,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document. In case the document is of
-     * type 'UGC', return the type matching {@link io.goobi.viewer.solr.SolrConstants#UGCTYPE} instead
+     * Return the {@link HitType} matching the {@link io.goobi.viewer.solr.SolrConstants#DOCTYPE} of the given document. Documents of type
+     * 'ANNOTATION' always yield {@link HitType#UGC}.
      *
      * @param doc Solr document to determine the hit type for
      * @return {@link HitType} for doc
@@ -682,14 +706,9 @@ public final class SearchHelper {
         // logger.trace("getHitType: {}", doc.getFieldValue(SolrConstants.IDDOC)); //NOSONAR Debug
         String docType = (String) doc.getFieldValue(SolrConstants.DOCTYPE);
         HitType hitType = HitType.getByName(docType);
-        if (DocType.UGC.name().equals(docType)) {
-            // For user-generated content hits use the metadata type for the hit type
-            String ugcType = (String) doc.getFieldValue(SolrConstants.UGCTYPE);
-            // logger.trace("ugcType: {}", ugcType); //NOSONAR Debug
-            if (StringUtils.isNotEmpty(ugcType)) {
-                // hitType = HitType.getByName(ugcType); //NOSONAR Debug
-                logger.trace("hit type found: {}", hitType);
-            }
+        if (DocType.ANNOTATION.name().equals(docType)) {
+            // Annotations count as user-generated content, regardless of motivation
+            return HitType.UGC;
         }
         return hitType;
     }
@@ -714,6 +733,9 @@ public final class SearchHelper {
      * @param addStaticQuerySuffix if true, append the configured static query suffix
      * @param addCollectionBlacklistSuffix if true, append collection blacklist filter
      * @return Generated Solr query suffix
+     * @should return non-empty suffix for anonymous external request
+     * @should return different suffixes for anonymous external, ip range and licensed user requests
+     * @should return no access filter for localhost with full access and for superuser
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addStaticQuerySuffix, boolean addCollectionBlacklistSuffix) {
         return getAllSuffixes(request, false, addStaticQuerySuffix, addCollectionBlacklistSuffix, IPrivilegeHolder.PRIV_LIST);
@@ -749,7 +771,34 @@ public final class SearchHelper {
      */
     public static String getAllSuffixes(HttpServletRequest request, boolean addArchiveFilterSuffix, boolean addStaticQuerySuffix,
             boolean addCollectionBlacklistSuffix, String privilege) {
-        StringBuilder sbSuffix = new StringBuilder("");
+        StringBuilder sbSuffix = new StringBuilder(getScopeSuffixes(addArchiveFilterSuffix, addStaticQuerySuffix, addCollectionBlacklistSuffix));
+        String filterQuerySuffix = getFilterQuerySuffix(request, privilege);
+        // logger.trace("filterQuerySuffix: {}", filterQuerySuffix); //NOSONAR Debug
+        if (filterQuerySuffix != null) {
+            sbSuffix.append(filterQuerySuffix);
+        }
+
+        return sbSuffix.toString();
+    }
+
+    /**
+     * Returns the suffixes that limit the scope of a search, without the access condition of the caller.
+     *
+     * <p>Meant for queries sent through {@code IndexAccess.filtered()}, which adds the access condition itself. Annotations that are not
+     * published are always hidden.
+     *
+     * @param addArchiveFilterSuffix if true, append a filter excluding archive documents
+     * @param addStaticQuerySuffix if true, append the configured static query suffix
+     * @param addCollectionBlacklistSuffix if true, append collection blacklist filter
+     * @return Generated Solr query suffix
+     * @should add archive filter suffix
+     * @should add static suffix
+     * @should add collection blacklist suffix
+     * @should not add access condition
+     * @should only hide unpublished annotations if nothing requested
+     */
+    public static String getScopeSuffixes(boolean addArchiveFilterSuffix, boolean addStaticQuerySuffix, boolean addCollectionBlacklistSuffix) {
+        StringBuilder sbSuffix = new StringBuilder(ANNOTATION_STATUS_FILTER_SUFFIX);
         if (addArchiveFilterSuffix) {
             sbSuffix.append(" -").append(SolrConstants.DOCTYPE).append(':').append(DocType.ARCHIVE.toString());
         }
@@ -762,11 +811,6 @@ public final class SearchHelper {
         }
         if (addCollectionBlacklistSuffix) {
             sbSuffix.append(getCollectionBlacklistFilterSuffix(SolrConstants.DC));
-        }
-        String filterQuerySuffix = getFilterQuerySuffix(request, privilege);
-        // logger.trace("filterQuerySuffix: {}", filterQuerySuffix); //NOSONAR Debug
-        if (filterQuerySuffix != null) {
-            sbSuffix.append(filterQuerySuffix);
         }
 
         return sbSuffix.toString();
@@ -849,7 +893,7 @@ public final class SearchHelper {
             }
             sbQuery.append('(').append(getDocstrctWhitelistFilterQuery()).append(')');
         }
-        sbQuery.append(SearchHelper.getAllSuffixesExceptCollectionBlacklist());
+        sbQuery.append(getScopeSuffixes(false, true, false));
         sbQuery.append(" AND (")
                 .append(luceneField)
                 .append(":")
@@ -866,7 +910,7 @@ public final class SearchHelper {
                 Arrays.asList(SolrConstants.PI, SolrConstants.MIMETYPE, SolrConstants.DOCSTRCT, SolrConstants.THUMBNAIL, SolrConstants.ISANCHOR,
                         SolrConstants.ISWORK, SolrConstants.LOGID);
         logger.trace("first record query: {}", sbQuery);
-        QueryResponse resp = DataManager.getInstance().getSearchIndex().search(sbQuery.toString(), 0, 1, null, null, fields);
+        QueryResponse resp = IndexAccess.filtered().search(sbQuery.toString(), 0, 1, null, null, fields);
 
         if (resp.getResults().isEmpty()) {
             return null;
@@ -913,6 +957,8 @@ public final class SearchHelper {
      * @should group collections by DC field and aggregate their docstruct facet values
      * @should count records in multiple subcollections only once for parent
      * @should omit blacklisted collections when grouping
+     * @should count accessible works
+     * @should omit blacklisted collection
      */
     public static Map<String, CollectionResult> findAllCollectionsFromField(String luceneField, String groupingField, String filterQuery,
             boolean filterForWhitelist, boolean filterForBlacklist, String splittingChar) throws IndexUnreachableException {
@@ -932,16 +978,16 @@ public final class SearchHelper {
             if (StringUtils.isNotBlank(groupingField)) {
                 facetFields.add(groupingField);
             }
-            QueryResponse response = DataManager.getInstance()
-                    .getSearchIndex()
-                    .searchFacetsAndStatistics(query, null, facetFields, 1, false);
+            // Created once: addGrouping queries from a parallel stream, whose worker threads have no request
+            IndexAccess index = IndexAccess.filtered();
+            QueryResponse response = index.searchFacetsAndStatistics(query, null, facetFields, 1, false);
             facetResults = response.getFacetField(facetField);
             groupResults = response.getFacetField(groupingField);
 
             Map<String, CollectionResult> ret = createCollectionResults(facetResults, splittingChar);
-            applyDistinctParentCounts(ret, facetField, query, splittingChar);
+            applyDistinctParentCounts(index, ret, facetField, query, splittingChar);
 
-            addGrouping(ret, luceneField, groupResults, query);
+            addGrouping(index, ret, luceneField, groupResults, query);
             // The blacklist filter in the query only excludes exact values, so subcollections of a blacklisted collection
             // would recreate it as a parent. Removal happens after addGrouping, which expects every ancestor to be present.
             if (filterForBlacklist) {
@@ -996,7 +1042,7 @@ public final class SearchHelper {
             }
             sbQuery.append("+(").append(getDocstrctWhitelistFilterQuery()).append(')');
         }
-        sbQuery.append(SearchHelper.getAllSuffixesExceptCollectionBlacklist());
+        sbQuery.append(getScopeSuffixes(false, true, false));
         if (filterForBlacklist) {
             sbQuery.append(getCollectionBlacklistFilterSuffix(luceneField));
         }
@@ -1005,9 +1051,9 @@ public final class SearchHelper {
     }
 
     /**
-     * Creates collection results from the given facet values. Facet counts of subcollections are added to all ancestor collections, so the
-     * counts of parent collections are only upper bounds if records belong to multiple collections within the same subtree. These counts are
-     * corrected in {@code applyDistinctParentCounts}.
+     * Creates collection results from the given facet values. Facet counts of subcollections are added to all ancestor collections, so the counts of
+     * parent collections are only upper bounds if records belong to multiple collections within the same subtree. These counts are corrected in
+     * {@code applyDistinctParentCounts}.
      *
      * @param facetResults Solr facet field containing collection value counts
      * @param splittingChar character used to separate hierarchy levels in collection names
@@ -1047,16 +1093,18 @@ public final class SearchHelper {
     }
 
     /**
-     * Replaces the summed up counts of collections that have subcollections with the number of distinct records in each collection's subtree.
-     * Summing up facet counts would count a record that belongs to several collections within the same subtree (e.g. "a.a" and "a.b") multiple
-     * times for the common parent. All counts are retrieved via a single request using one facet query per parent collection.
+     * Replaces the summed up counts of collections that have subcollections with the number of distinct records in each collection's subtree. Summing
+     * up facet counts would count a record that belongs to several collections within the same subtree (e.g. "a.a" and "a.b") multiple times for the
+     * common parent. All counts are retrieved via a single request using one facet query per parent collection.
      *
+     * @param index index access used for the query
      * @param ret map of collection results whose parent collection counts are to be corrected
      * @param facetField Solr facet field containing the collection values
      * @param query Solr query used for retrieving the collection facets
      * @param splittingChar character used to separate hierarchy levels in collection names
      */
-    private static void applyDistinctParentCounts(Map<String, CollectionResult> ret, String facetField, String query, String splittingChar) {
+    private static void applyDistinctParentCounts(IndexAccess index, Map<String, CollectionResult> ret, String facetField, String query,
+            String splittingChar) {
         Set<String> parents = new HashSet<>();
         for (String name : ret.keySet()) {
             String parent = name;
@@ -1077,10 +1125,8 @@ public final class SearchHelper {
         }
 
         try {
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, 0, 0, null, null, new ArrayList<>(collectionsByFacetQuery.keySet()), null,
-                            Collections.singletonList(SolrConstants.IDDOC), null, null);
+            QueryResponse resp = index.search(query, 0, 0, null, null, new ArrayList<>(collectionsByFacetQuery.keySet()), null,
+                    Collections.singletonList(SolrConstants.IDDOC), null, null);
             if (resp == null || resp.getFacetQuery() == null) {
                 return;
             }
@@ -1097,12 +1143,14 @@ public final class SearchHelper {
 
     /**
      *
+     * @param index index access used for the queries
      * @param ret map of collection results to update with grouping information
      * @param luceneField Solr field used for collection values
      * @param groupResults Solr facet field containing grouping value counts
      * @param filterQuery Solr filter query applied when resolving group facets
      */
-    private static void addGrouping(Map<String, CollectionResult> ret, String luceneField, FacetField groupResults, String filterQuery) {
+    private static void addGrouping(IndexAccess index, Map<String, CollectionResult> ret, String luceneField, FacetField groupResults,
+            String filterQuery) {
         if (groupResults != null) {
             String groupField = groupResults.getName();
             groupResults.getValues()
@@ -1111,9 +1159,8 @@ public final class SearchHelper {
                     .forEach(name -> {
                         try {
                             String query = filterQuery + " " + String.format("+%s:%s", groupField, name);
-                            QueryResponse response = DataManager.getInstance()
-                                    .getSearchIndex()
-                                    .searchFacetsAndStatistics(query, null, Collections.singletonList(luceneField), 1, false);
+                            QueryResponse response =
+                                    index.searchFacetsAndStatistics(query, null, Collections.singletonList(luceneField), 1, false);
                             FacetField facetField = response.getFacetField(luceneField);
                             for (Count count : facetField.getValues()) {
                                 String collectionName = count.getName();
@@ -1162,7 +1209,8 @@ public final class SearchHelper {
     /**
      * Matches given collection name against the given collection blacklist, including child collections of blacklisted collections.
      *
-     * <p>Wildcards are not resolved here; the Solr query suffix from {@link #generateCollectionBlacklistFilterSuffix(String)} excludes them.
+     * <p>
+     * Wildcards are not resolved here; the Solr query suffix from {@link #generateCollectionBlacklistFilterSuffix(String)} excludes them.
      *
      * @param dc collection name to check
      * @param blacklist set of blacklisted collection name patterns
@@ -1216,10 +1264,8 @@ public final class SearchHelper {
             throws PresentationException, IndexUnreachableException {
         logger.trace("searchCalendar: {}", query);
         StringBuilder sbQuery =
-                new StringBuilder(query).append(getAllSuffixes());
-        return DataManager.getInstance()
-                .getSearchIndex()
-                .searchFacetsAndStatistics(sbQuery.toString(), null, facetFields, facetMinCount, getFieldStatistics);
+                new StringBuilder(query).append(getScopeSuffixes(false, true, true));
+        return IndexAccess.filtered().searchFacetsAndStatistics(sbQuery.toString(), null, facetFields, facetMinCount, getFieldStatistics);
     }
 
     /**
@@ -1273,6 +1319,8 @@ public final class SearchHelper {
      * @should return non-empty suggestion list for a matching search prefix
      * @should return empty list when filtered by a non-matching collection facet
      * @should return empty list when filtered by a non-matching title facet
+     * @should suggest term of open work
+     * @should not suggest term of inaccessible work
      */
     public static List<String> searchAutosuggestion(final String suggest, List<IFacetItem> currentFacets) throws IndexUnreachableException {
         if (suggest.contains(" ")) {
@@ -1293,11 +1341,10 @@ public final class SearchHelper {
                     logger.trace("Added  facet: {}", facetItem.getQueryEscapedLink());
                 }
             }
-            sbQuery.append(getAllSuffixes());
+            sbQuery.append(getScopeSuffixes(false, true, true));
             logger.debug("Autocomplete query: {}", sbQuery);
 
-            QueryResponse response = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse response = IndexAccess.filtered()
                     .searchFacetsAndStatistics(sbQuery.toString(), null,
                             Collections.singletonList(SolrConstants.PREFIX_FACET + SolrConstants.DEFAULT), 1, null, false);
             FacetField facetField = response.getFacetFields().get(0);
@@ -1391,37 +1438,26 @@ public final class SearchHelper {
     }
 
     /**
-     * Updates the calling agent's session with a personalized filter sub-query.
+     * Drops the access conditions cached in the calling agent's session and computes the condition for the given privilege anew.
+     *
+     * <p>Failures are not propagated; the condition then admits open access records only and is computed again on next use.
      *
      * @param request current HTTP servlet request whose session is updated
      * @param privilege Privilege to check (Connector checks a different privilege)
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should recompute cached conditions of all privileges after user change
      */
     public static void updateFilterQuerySuffix(HttpServletRequest request, String privilege)
             throws IndexUnreachableException, PresentationException, DAOException {
-        String filterQuerySuffix =
-                // Route through cache to avoid repeated DAO round-trips per request
-                getPersonalFilterQuerySuffix(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
-                        (User) Optional.ofNullable(request)
-                                .map(HttpServletRequest::getSession)
-                                .map(session -> session.getAttribute("user"))
-                                .orElse(null),
-                        NetTools.getIpAddress(request),
-                        ClientApplicationManager.getClientFromRequest(request), privilege);
-        logger.trace("New filter query suffix: {}", filterQuerySuffix);
-        if (request != null && request.getSession(false) != null) {
-            request.getSession(false).setAttribute(PARAM_NAME_FILTER_QUERY_SUFFIX, filterQuerySuffix);
-        } else {
-            logger.warn("No HttpServletRequest found, cannot set filter query.");
-        }
+        AccessFilter.invalidate(request != null ? request.getSession(false) : null);
+        AccessFilter.condition(request, privilege);
     }
 
     /**
      * Computes the personal access-filter suffix for the given privilege and request <b>freshly</b>, i.e. without reading or writing the
-     * session-cached suffix (which only ever holds the {@link IPrivilegeHolder#PRIV_LIST} suffix). Use this to constrain a query by an additional
-     * privilege such as {@link IPrivilegeHolder#PRIV_DOWNLOAD_METADATA} on top of the standard listing filter.
+     * session cache.
      *
      * @param request current HTTP servlet request (may be null)
      * @param privilege privilege to check
@@ -1429,15 +1465,11 @@ public final class SearchHelper {
      * @throws IndexUnreachableException if the Solr index is unreachable
      * @throws PresentationException if the access condition query cannot be built
      * @throws DAOException if license types cannot be loaded
+     * @should include license type access condition for licensed user
      */
     public static String getPersonalFilterQuerySuffixForPrivilege(HttpServletRequest request, String privilege)
             throws IndexUnreachableException, PresentationException, DAOException {
-        User user = (User) Optional.ofNullable(request)
-                .map(HttpServletRequest::getSession)
-                .map(session -> session.getAttribute("user"))
-                .orElse(null);
-        return getPersonalFilterQuerySuffix(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
-                user, NetTools.getIpAddress(request), ClientApplicationManager.getClientFromRequest(request), privilege);
+        return AccessFilter.compute(request, privilege);
     }
 
     /**
@@ -2037,8 +2069,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public static long getVolumeCount(String anchorPi) throws PresentationException, IndexUnreachableException {
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.filtered()
                 .getHitCount(new StringBuilder(SolrConstants.PI_PARENT).append(":\"")
                         .append(anchorPi)
                         .append("\" AND ")
@@ -2063,8 +2094,7 @@ public final class SearchHelper {
         if (StringUtils.isBlank(groupPi) || groupIdField == null || !PATTERN_GROUPID_FIELD.matcher(groupIdField).matches()) {
             return 0;
         }
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.filtered()
                 .getHitCount(new StringBuilder("+").append(groupIdField)
                         .append(':')
                         .append(ClientUtils.escapeQueryChars(groupPi))
@@ -2087,8 +2117,24 @@ public final class SearchHelper {
      */
     public static List<String> getFacetValues(String query, String facetFieldName, int facetMinCount)
             throws PresentationException, IndexUnreachableException {
+        return getFacetValues(IndexAccess.filtered(), query, facetFieldName, facetMinCount);
+    }
+
+    /**
+     * Returns a list of values for a given facet field and the given query, queried through the given index access.
+     *
+     * @param index index access used for the query
+     * @param query Solr search query string
+     * @param facetFieldName Solr field name to collect facet values from
+     * @param facetMinCount minimum document count for a facet value to be included
+     * @return list of facet value strings
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public static List<String> getFacetValues(IndexAccess index, String query, String facetFieldName, int facetMinCount)
+            throws PresentationException, IndexUnreachableException {
         // logger.trace("getFacetValues: {} / {}", query, facetFieldName);
-        return getFacetValues(query, facetifyField(facetFieldName), null, facetMinCount, null);
+        return getFacetValues(index, query, facetifyField(facetFieldName), null, facetMinCount, null);
     }
 
     /**
@@ -2106,6 +2152,24 @@ public final class SearchHelper {
      */
     public static List<String> getFacetValues(String query, final String facetFieldName, String facetPrefix, int facetMinCount,
             Map<String, String> params) throws PresentationException, IndexUnreachableException {
+        return getFacetValues(IndexAccess.filtered(), query, facetFieldName, facetPrefix, facetMinCount, params);
+    }
+
+    /**
+     * Returns a list of values for a given facet field and the given query, queried through the given index access.
+     *
+     * @param index index access used for the query
+     * @param query Solr search query string
+     * @param facetFieldName Solr field name to collect facet values from
+     * @param facetPrefix The facet field value must start with these characters. Ignored if null or blank
+     * @param facetMinCount minimum document count for a facet value to be included
+     * @param params additional Solr query parameters
+     * @return list of facet value strings
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     */
+    public static List<String> getFacetValues(IndexAccess index, String query, final String facetFieldName, String facetPrefix,
+            int facetMinCount, Map<String, String> params) throws PresentationException, IndexUnreachableException {
         // logger.trace("getFacetValues: {}", query); //NOSONAR Debug
         if (StringUtils.isEmpty(query)) {
             throw new IllegalArgumentException("query may not be null or empty");
@@ -2124,10 +2188,15 @@ public final class SearchHelper {
             facetFieldNames.add(useFacetFieldName);
         }
         try {
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
-                    .searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
+            QueryResponse resp = index.searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
+
+            if (resp == null) {
+                logger.warn("Query '{}' to SOLR returned null response");
+                return Collections.emptyList();
+            }
+
             FacetField facetField = resp.getFacetField(useFacetFieldName);
+
             if (json && resp.getJsonFacetingResponse() != null && resp.getJsonFacetingResponse().getStatValue(useFacetFieldName) != null) {
                 return Collections.singletonList(String.valueOf(resp.getJsonFacetingResponse().getStatValue(useFacetFieldName)));
             }
@@ -2245,9 +2314,7 @@ public final class SearchHelper {
             facetFields.add(facetSortField);
         }
 
-        QueryResponse qr = DataManager.getInstance()
-                .getSearchIndex()
-                .searchFacetsAndStatistics(query, filterQueries, facetFields, 1, null, null, false);
+        QueryResponse qr = IndexAccess.filtered().searchFacetsAndStatistics(query, filterQueries, facetFields, 1, null, null, false);
 
         String useField = null;
         if (qr.getFacetField(facetSortField) != null) {
@@ -2301,6 +2368,7 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @should be thread safe when counting terms
+     * @should list terms of accessible works
      */
     public static List<BrowseTerm> getFilteredTerms(BrowsingMenuFieldConfig bmfc, String startsWith, String filterQuery, int start, final int rows,
             Comparator<BrowseTerm> comparator, String language) throws PresentationException, IndexUnreachableException {
@@ -2452,7 +2520,8 @@ public final class SearchHelper {
             facetFields.add(SearchHelper.facetifyField(bmfc.getSortField()));
         }
         Map<String, String> params = new HashMap<>();
-        long hitCount = DataManager.getInstance().getSearchIndex().getHitCount(query, filterQueries);
+        IndexAccess index = IndexAccess.filtered();
+        long hitCount = index.getHitCount(query, filterQueries);
         logger.trace("row count: {}", hitCount);
 
         // Faceting (no rows requested or expected row count too high)
@@ -2467,13 +2536,11 @@ public final class SearchHelper {
             if (StringUtils.isNotEmpty(startsWith)) {
                 params.put("facet.prefix", startsWith);
             }
-            return DataManager.getInstance()
-                    .getSearchIndex()
-                    .searchFacetsAndStatistics(query, filterQueries, facetFields, 1, startsWith, params, false);
+            return index.searchFacetsAndStatistics(query, filterQueries, facetFields, 1, startsWith, params, false);
         }
 
         // Docs (required for correct mapping of sorting vs displayed term names, but may time out if doc count is too high)
-        return DataManager.getInstance().getSearchIndex().search(query, start, rows, sortFields, facetFields, fields, filterQueries, params);
+        return index.search(query, start, rows, sortFields, facetFields, fields, filterQueries, params);
     }
 
     /**
@@ -3081,16 +3148,14 @@ public final class SearchHelper {
     }
 
     /**
-     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata
-     * group. Grouped metadata is indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's
-     * subfields together (linked to the record via {@code PI_TOPSTRUCT}); a join over those docs therefore matches only
-     * records where one group doc satisfies all the combined field terms. Built from the required (AND) items on
-     * specific {@code MD_} fields, and only when at least two such items are present.
+     * Builds an additive boost query that rewards records whose advanced-search terms co-occur within a single metadata group. Grouped metadata is
+     * indexed as separate {@code DOCTYPE:METADATA} documents that hold all of a group's subfields together (linked to the record via
+     * {@code PI_TOPSTRUCT}); a join over those docs therefore matches only records where one group doc satisfies all the combined field terms. Built
+     * from the required (AND) items on specific {@code MD_} fields, and only when at least two such items are present.
      *
      * @param items the advanced-search query items
      * @param weight the additive boost weight
-     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two
-     *         qualifying items are present
+     * @return the {@code {!join …}(+DOCTYPE:METADATA …)^weight} boost query, or an empty string if fewer than two qualifying items are present
      * @should build join boost query for multiple metadata group fields
      * @should return empty string for fewer than two metadata fields
      */
@@ -3447,6 +3512,21 @@ public final class SearchHelper {
     }
 
     /**
+     * Escapes the given query for embedding inside a <code>_query_:"..."</code> string literal: backslashes first, then double quotes.
+     *
+     * @param query query to escape
+     * @return escaped query; empty string if query is null
+     * @should escape backslashes and quotation marks
+     * @should return empty string if query null
+     */
+    public static String escapeForNestedQuery(String query) {
+        if (query == null) {
+            return "";
+        }
+        return query.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
      * Creates a Solr expand query string out of advanced search query item groups.
      *
      * @param group advanced search query group containing the query items
@@ -3458,13 +3538,40 @@ public final class SearchHelper {
      * @should put item sequences with same field into common parentheses
      */
     public static String generateAdvancedExpandQuery(SearchQueryGroup group, boolean allowFuzzySearch) {
+        // Check the switch first; only ask the index for the IDDOC_OWNERS field if the group qualifies for a precise expand query
+        boolean preciseChildHitsAvailable = group != null && DataManager.getInstance().getConfiguration().isSearchAdvancedPreciseChildHits()
+                && isPreciseExpandQueryApplicable(group) && isIddocOwnersFieldAvailable();
+        return generateAdvancedExpandQuery(group, allowFuzzySearch, preciseChildHitsAvailable);
+    }
+
+    /**
+     * Creates a Solr expand query string out of advanced search query item groups.
+     *
+     * @param group advanced search query group containing the query items
+     * @param allowFuzzySearch if true, fuzzy search tokens are included in the query
+     * @param preciseChildHitsAvailable if true, groups combining full-text and metadata items get a precise expand query
+     * @return Solr expand query string
+     * @should generate precise expand query for metadata and fulltext items
+     * @should escape phrase inside nested join query
+     * @should keep not operator in precise expand query
+     * @should fall back to or operator if precise child hits unavailable
+     * @should fall back to or operator if all fields item present
+     * @should fall back to or operator if only fulltext items present
+     */
+    static String generateAdvancedExpandQuery(SearchQueryGroup group, boolean allowFuzzySearch, boolean preciseChildHitsAvailable) {
         logger.trace("generateAdvancedExpandQuery");
         if (group == null) {
             return "";
         }
+        if (preciseChildHitsAvailable && isPreciseExpandQueryApplicable(group)) {
+            String preciseExpandQuery = generatePreciseAdvancedExpandQuery(group, allowFuzzySearch);
+            if (!preciseExpandQuery.isEmpty()) {
+                return preciseExpandQuery;
+            }
+        }
         StringBuilder sbGroup = new StringBuilder();
 
-        // Identify any fields that only exist in page or UGC docs and enable the page search mode
+        // Identify any fields that only exist in page or annotation docs and enable the page search mode
         boolean orMode = false;
         for (SearchQueryItem item : group.getQueryItems()) {
             if (item.getField() == null) {
@@ -3473,6 +3580,7 @@ public final class SearchHelper {
             switch (item.getField()) {
                 case SolrConstants.FULLTEXT:
                 case SolrConstants.UGCTERMS:
+                case SolrConstants.ANNOTATION_TEXT:
                 case SolrConstants.SEARCHTERMS_ARCHIVE:
                 case SEARCH_FILTER_ALL_FIELD:
                     orMode = true;
@@ -3484,28 +3592,10 @@ public final class SearchHelper {
 
         //        StringBuilder sbSameFieldGroup = new StringBuilder();
         for (SearchQueryItem item : group.getQueryItems()) {
-            if (item.getField() == null) {
+            if (item.getField() == null || isSkippedInExpandQuery(item.getField())) {
                 continue;
             }
             // logger.trace("item field: {}", item.getField()); //NOSONAR Debug
-            // Skip fields that exist in all child docs (e.g. PI_TOPSTRUCT) so that searches within a record don't return every single doc.
-            // CALENDAR_DAY (YEARMONTHDAY) is also skipped: the date filter is already enforced on the parent-level search,
-            // and its generateQuery() emits an {!join from=IDDOC to=IDDOC_OWNER} sub-query that — in the OR-mode expand context
-            // used for search-in-record — matches every page of every date-matching issue, producing spurious sub-hits for
-            // pages that don't contain the actual search term.
-            switch (item.getField()) {
-                case SolrConstants.PI_TOPSTRUCT:
-                case SolrConstants.PI_ANCHOR:
-                case SolrConstants.DC:
-                case SolrConstants.DOCSTRCT:
-                case SolrConstants.BOOKMARKS:
-                case SolrConstants.CALENDAR_DAY:
-                    continue;
-                default:
-                    if (item.getField().startsWith(SolrConstants.PREFIX_GROUPID)) {
-                        continue;
-                    }
-            }
             String itemQuery = item.generateQuery(new HashSet<>(), false, allowFuzzySearch);
             //            if (item.isSameFieldGroupStart() || item.isSameFieldGroupCopy()) {
             //                // Put a group of same-field items into a single query
@@ -3552,6 +3642,186 @@ public final class SearchHelper {
     }
 
     /**
+     * Checks whether query items with the given field are left out of advanced search expand queries.
+     *
+     * @param field query item field
+     * @return true if items with the given field are not part of the expand query; false otherwise
+     */
+    private static boolean isSkippedInExpandQuery(String field) {
+        // Skip fields that exist in all child docs (e.g. PI_TOPSTRUCT) so that searches within a record don't return every single doc.
+        // CALENDAR_DAY (YEARMONTHDAY) is also skipped: the date filter is already enforced on the parent-level search,
+        // and its generateQuery() emits an {!join from=IDDOC to=IDDOC_OWNER} sub-query that — in the OR-mode expand context
+        // used for search-in-record — matches every page of every date-matching issue, producing spurious sub-hits for
+        // pages that don't contain the actual search term.
+        switch (field) {
+            case SolrConstants.PI_TOPSTRUCT:
+            case SolrConstants.PI_ANCHOR:
+            case SolrConstants.DC:
+            case SolrConstants.DOCSTRCT:
+            case SolrConstants.BOOKMARKS:
+            case SolrConstants.CALENDAR_DAY:
+                return true;
+            default:
+                return field.startsWith(SolrConstants.PREFIX_GROUPID);
+        }
+    }
+
+    /**
+     * Checks whether the given group qualifies for a precise expand query: at least one AND line on FULLTEXT, at least one AND line on
+     * another (non-hierarchical) field and no items on all fields, UGC terms or archive search terms. Items without a value are ignored.
+     *
+     * @param group advanced search query group
+     * @return true if a precise expand query can be generated for the given group; false otherwise
+     * @should return true for and metadata and and fulltext items
+     * @should return false if no metadata item
+     * @should return false if fulltext item not and
+     * @should return false if all fields item present
+     * @should ignore items without value
+     */
+    static boolean isPreciseExpandQueryApplicable(SearchQueryGroup group) {
+        boolean andFulltext = false;
+        boolean andOther = false;
+        for (SearchQueryItem item : group.getQueryItems()) {
+            if (item.getField() == null || isSkippedInExpandQuery(item.getField())
+                    || item.getLines().stream().allMatch(line -> StringUtils.isBlank(line.getValue()))) {
+                continue;
+            }
+            switch (item.getField()) {
+                case SolrConstants.UGCTERMS:
+                case SolrConstants.SEARCHTERMS_ARCHIVE:
+                case SEARCH_FILTER_ALL_FIELD:
+                    return false;
+                default:
+                    break;
+            }
+            // Hierarchical items are applied as record-level facet filters by the main query
+            if (item.isHierarchical()) {
+                continue;
+            }
+            boolean andLine = item.getLines()
+                    .stream()
+                    .anyMatch(line -> SearchItemOperator.AND == line.getOperator() && StringUtils.isNotBlank(line.getValue()));
+            if (SolrConstants.FULLTEXT.equals(item.getField())) {
+                andFulltext |= andLine;
+            } else {
+                andOther |= andLine;
+            }
+        }
+
+        return andFulltext && andOther;
+    }
+
+    /**
+     * Checks whether the index contains IDDOC_OWNERS values (cached field list), which precise expand queries depend on.
+     *
+     * @return true if the index contains the IDDOC_OWNERS field; false otherwise
+     */
+    private static boolean isIddocOwnersFieldAvailable() {
+        try {
+            if (IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames().contains(SolrConstants.IDDOC_OWNERS)) {
+                return true;
+            }
+            logger.debug("Precise child hits are enabled, but the index contains no {} values.", SolrConstants.IDDOC_OWNERS);
+        } catch (IndexUnreachableException e) {
+            logger.warn("Could not check for {} field: {}", SolrConstants.IDDOC_OWNERS, e.getMessage());
+        }
+
+        return false;
+    }
+
+    /**
+     * Inserts the given filter suffix into the nested join of a precise expand query (replacing {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}), so
+     * that only structure elements the current user may list can select pages. This is done when the search is executed rather than when the
+     * expand query is generated, because expand queries are persisted with saved searches and must not contain user-specific filters.
+     *
+     * @param expandQuery expand query, possibly containing the placeholder
+     * @param filterSuffix filter suffix of the current user (access conditions etc.); may be null or empty
+     * @return expand query with the placeholder replaced by the escaped filter suffix; expandQuery unchanged if it contains no placeholder
+     * @should replace placeholder with escaped filter suffix
+     * @should remove placeholder if filter suffix empty
+     * @should return query unchanged if no placeholder
+     */
+    static String applyNestedQueryFilterSuffix(String expandQuery, String filterSuffix) {
+        if (expandQuery == null || !expandQuery.contains(PLACEHOLDER_NESTED_FILTER_SUFFIX)) {
+            return expandQuery;
+        }
+        return expandQuery.replace(PLACEHOLDER_NESTED_FILTER_SUFFIX, escapeForNestedQuery(filterSuffix));
+    }
+
+    /**
+     * Prepares the given expand query for execution: precise expand queries get the current user's filter suffix inside their nested join. If
+     * the index contains no IDDOC_OWNERS field (anymore), e.g. when a saved precise search is executed on an index with an older schema, no
+     * expand query is used (no child hits) instead of letting the search fail on an undefined field. Other expand queries are returned
+     * unchanged, without any index or session lookups.
+     *
+     * @param expandQuery raw expand query
+     * @return expand query to execute; empty string if a precise expand query cannot be executed on the current index
+     * @should return query unchanged if no placeholder
+     */
+    public static String prepareExpandQuery(String expandQuery) {
+        if (expandQuery == null || !expandQuery.contains(PLACEHOLDER_NESTED_FILTER_SUFFIX)) {
+            return expandQuery;
+        }
+        if (!isIddocOwnersFieldAvailable()) {
+            logger.warn("Precise expand query requires the {} field, which the index does not contain. Child hits will not be listed.",
+                    SolrConstants.IDDOC_OWNERS);
+            return "";
+        }
+        return applyNestedQueryFilterSuffix(expandQuery, getAllSuffixes());
+    }
+
+    /**
+     * Generates an expand query that only returns structure elements matching all items (full-text items via their SUPERFULLTEXT) and
+     * those pages matching the full-text items that belong to the page range of one of these structure elements (IDDOC_OWNERS). The nested
+     * join contains {@link #PLACEHOLDER_NESTED_FILTER_SUFFIX}, which must be replaced with the user's filter suffix before execution (see
+     * {@link #prepareExpandQuery(String)}).
+     *
+     * @param group advanced search query group
+     * @param allowFuzzySearch if true, fuzzy search tokens are included in the query
+     * @return Solr expand query string; empty string if no structure element or page clause could be generated
+     */
+    private static String generatePreciseAdvancedExpandQuery(SearchQueryGroup group, boolean allowFuzzySearch) {
+        StringBuilder sbDocstruct = new StringBuilder();
+        StringBuilder sbPage = new StringBuilder();
+        for (SearchQueryItem item : group.getQueryItems()) {
+            if (item.getField() == null || isSkippedInExpandQuery(item.getField()) || item.isHierarchical()) {
+                continue;
+            }
+            // Operators are kept as generated so that the structure element has to match all AND items
+            String docstructItemQuery = item.generateQuery(new HashSet<>(), true, allowFuzzySearch);
+            if (StringUtils.isNotEmpty(docstructItemQuery)) {
+                sbDocstruct.append(' ').append(docstructItemQuery);
+            }
+            if (SolrConstants.FULLTEXT.equals(item.getField())) {
+                String pageItemQuery = item.generateQuery(new HashSet<>(), false, allowFuzzySearch);
+                if (StringUtils.isNotEmpty(pageItemQuery)) {
+                    sbPage.append(pageItemQuery).append(' ');
+                }
+            }
+        }
+        if (sbDocstruct.isEmpty() || sbPage.isEmpty()) {
+            return "";
+        }
+
+        String docstructQuery = "+" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT.name() + sbDocstruct;
+        String ret = new StringBuilder(" +((").append(docstructQuery)
+                .append(") (")
+                .append(sbPage)
+                .append("+_query_:\"{!join from=")
+                .append(SolrConstants.IDDOC)
+                .append(" to=")
+                .append(SolrConstants.IDDOC_OWNERS)
+                .append('}')
+                .append(escapeForNestedQuery(docstructQuery))
+                .append(' ')
+                .append(PLACEHOLDER_NESTED_FILTER_SUFFIX)
+                .append("\"))")
+                .toString();
+        logger.trace("precise expand query generated: {}", ret);
+        return ret;
+    }
+
+    /**
      * getExpandQueryFieldList.
      *
      * @param searchType integer constant identifying the search type (regular, advanced, calendar, etc.)
@@ -3580,6 +3850,9 @@ public final class SearchHelper {
                             }
                             if (!ret.contains(SolrConstants.UGCTERMS)) {
                                 ret.add(SolrConstants.UGCTERMS);
+                            }
+                            if (!ret.contains(SolrConstants.ANNOTATION_TEXT)) {
+                                ret.add(SolrConstants.ANNOTATION_TEXT);
                             }
                             if (!ret.contains(SolrConstants.SEARCHTERMS_ARCHIVE)) {
                                 ret.add(SolrConstants.SEARCHTERMS_ARCHIVE);
@@ -3620,6 +3893,7 @@ public final class SearchHelper {
                     ret.add(SolrConstants.FULLTEXT);
                     ret.add(SolrConstants.NORMDATATERMS);
                     ret.add(SolrConstants.UGCTERMS);
+                    ret.add(SolrConstants.ANNOTATION_TEXT);
                     ret.add(SolrConstants.SEARCHTERMS_ARCHIVE);
                     ret.add(SolrConstants.CMS_TEXT_ALL);
                     ret.add(SolrConstants.CALENDAR_DAY);
@@ -3769,6 +4043,7 @@ public final class SearchHelper {
      * @should add join statement if aggregateHits true
      * @should not add join statement if aggregateHits false
      * @should remove existing join statement
+     * @should list ip restricted record for ip range request only
      */
     public static String buildFinalQuery(final String rawQuery, boolean boostTopLevelDocstructs, HttpServletRequest request,
             SearchAggregationType aggregationType) {
@@ -3786,6 +4061,8 @@ public final class SearchHelper {
         if (StringUtils.isNotBlank(rawQuery)) {
             sbQuery.append("+(").append(rawQuery.replace(AGGREGATION_QUERY_PREFIX, "")).append(")");
         }
+        // The status filter must be part of the (possibly embedded) join expression, otherwise unpublished annotations make their record findable
+        sbQuery.append(ANNOTATION_STATUS_FILTER_SUFFIX);
 
         // Boosting
         if (boostTopLevelDocstructs) {
@@ -3808,67 +4085,16 @@ public final class SearchHelper {
     }
 
     /**
-     * @param request HTTP servlet request whose session holds the filter query suffix
+     * Returns the access condition of the calling agent for the given privilege.
+     *
+     * @param request HTTP servlet request whose session holds the cached condition; if null, the request of the current thread is used
      * @param privilege Privilege to check (Connector checks a different privilege)
-     * @return Filter query suffix string from the HTTP session
-     * @should use BeanUtils request fallback when initiating suffix update
+     * @return Filter query suffix; empty if the caller is unrestricted
+     * @see AccessFilter#condition(HttpServletRequest, String)
      * @should compute personal filter suffix on the fly when no session is available
-     * @should fail closed with OPENACCESS-only suffix when sessionless computation fails
      */
     static String getFilterQuerySuffix(final HttpServletRequest request, String privilege) {
-        HttpServletRequest req = request;
-        if (req == null) {
-            req = BeanUtils.getRequest();
-        }
-        if (req == null) {
-            return "";
-        }
-        HttpSession session = req.getSession(false);
-        if (session == null) {
-            // The personal filter suffix carries the AccessCondition restrictions that prevent
-            // protected records from being returned. Without a session there is no place to
-            // cache it, but it must still be computed and applied — otherwise sessionless
-            // callers (e.g. REST clients without a JSESSIONID cookie) would see records they
-            // are not allowed to see. The result is computed on the fly and not cached.
-            // If the computation throws, fall back to an OPENACCESS-only suffix so protected
-            // records remain hidden even when the DB or Solr is temporarily unreachable.
-            try {
-                // No session means no client cookie either. Calling
-                // ClientApplicationManager.getClientFromRequest here would invoke
-                // req.getSession() (without 'false') and thereby force-create a session,
-                // which contradicts the whole sessionless path.
-                return getPersonalFilterQuerySuffix(
-                        DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(),
-                        null,
-                        NetTools.getIpAddress(req),
-                        Optional.empty(),
-                        privilege);
-            } catch (IndexUnreachableException | DAOException e) {
-                logger.error("Failed to compute sessionless filter query suffix, falling back to OPENACCESS-only", e);
-            } catch (PresentationException e) {
-                logger.error("Failed to compute sessionless filter query suffix, falling back to OPENACCESS-only: {}", e.getMessage());
-            }
-            return " +(" + SolrConstants.ACCESSCONDITION + ":\"" + SolrConstants.OPEN_ACCESS_VALUE + "\")";
-        }
-
-        String ret = (String) session.getAttribute(PARAM_NAME_FILTER_QUERY_SUFFIX);
-        // If not suffix generated yet, initiate update
-        if (ret == null) {
-            try {
-                // Use the resolved 'req' (which may have been obtained via BeanUtils fallback)
-                // instead of the original 'request' parameter. Previously the original null was
-                // propagated, causing the warning "No HttpServletRequest found, cannot set
-                // filter query." and leaving the personal access filter unset for the session.
-                updateFilterQuerySuffix(req, privilege);
-                ret = (String) session.getAttribute(PARAM_NAME_FILTER_QUERY_SUFFIX);
-            } catch (IndexUnreachableException | DAOException e) {
-                logger.error(e.getMessage(), e);
-            } catch (PresentationException e) {
-                logger.error(e.getMessage());
-            }
-        }
-
-        return ret;
+        return AccessFilter.condition(request, privilege);
     }
 
     /**
@@ -3888,10 +4114,36 @@ public final class SearchHelper {
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
      * @should create workbook with query header row and PI/label columns for matching records
+     * @should write one row per work of the final query
      */
     public static void exportSearchAsExcel(SXSSFWorkbook wb, String finalQuery, String exportQuery, List<StringPair> sortFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale, int proximitySearchDistance)
             throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException {
+        exportSearchAsExcel(IndexAccess.filtered(), wb, finalQuery, exportQuery, sortFields, filterQueries, params, searchTerms, locale,
+                proximitySearchDistance);
+    }
+
+    /**
+     * Exports the given search results as an Excel workbook, querying the index through the given index access.
+     *
+     * @param index index access used for the queries; must carry the access filter of the requester
+     * @param wb {@link SXSSFWorkbook} to populate
+     * @param finalQuery Complete query with suffixes.
+     * @param exportQuery Query constructed from the user's input, without any secret suffixes.
+     * @param sortFields list of sort field/direction pairs
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param locale language locale for column header translation
+     * @param proximitySearchDistance word distance for proximity search
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     */
+    public static void exportSearchAsExcel(IndexAccess index, SXSSFWorkbook wb, String finalQuery, String exportQuery,
+            List<StringPair> sortFields, List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
+            int proximitySearchDistance) throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException {
         if (wb == null) {
             throw new IllegalArgumentException("wb may not be null");
         }
@@ -3928,7 +4180,7 @@ public final class SearchHelper {
         for (ExportFieldConfiguration field : exportFields) {
             exportFieldNames.add(field.getField());
         }
-        long totalHits = DataManager.getInstance().getSearchIndex().getHitCount(finalQuery, filterQueries);
+        long totalHits = index.getHitCount(finalQuery, filterQueries);
         int batchSize = 100;
         int totalBatches = (int) Math.ceil((double) totalHits / batchSize);
         for (int i = 0; i < totalBatches; ++i) {
@@ -3940,8 +4192,8 @@ public final class SearchHelper {
             }
             logger.trace("Fetching search hits {}-{} out of {}", first, max, totalHits);
             List<SearchHit> batch =
-                    searchWithAggregation(finalQuery, first, batchSize, sortFields, null, filterQueries, params, searchTerms, exportFieldNames,
-                            Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance);
+                    searchWithAggregation(index, finalQuery, first, batchSize, sortFields, null, filterQueries, params, searchTerms, exportFieldNames,
+                            Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance, null);
 
             for (SearchHit hit : batch) {
                 // Create row
@@ -3976,8 +4228,36 @@ public final class SearchHelper {
      * @throws java.io.IOException if writing the CSV fails
      * @should create csv with header row and one row per record
      * @should escape values containing separators and quotes
+     * @should write one row per work of the final query
      */
     public static void exportSearchAsCsv(Writer writer, String finalQuery, String exportQuery, List<StringPair> sortFields,
+            List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
+            int proximitySearchDistance)
+            throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException, IOException {
+        exportSearchAsCsv(IndexAccess.filtered(), writer, finalQuery, exportQuery, sortFields, filterQueries, params, searchTerms, locale,
+                proximitySearchDistance);
+    }
+
+    /**
+     * Exports the given search results as CSV, querying the index through the given index access.
+     *
+     * @param index index access used for the queries; must carry the access filter of the requester
+     * @param writer output writer to receive the CSV
+     * @param finalQuery Complete query with suffixes.
+     * @param exportQuery Query constructed from the user's input, without any secret suffixes.
+     * @param sortFields list of sort field/direction pairs
+     * @param filterQueries Solr filter query strings
+     * @param params additional Solr query parameters
+     * @param searchTerms map of field names to sets of search terms for highlighting
+     * @param locale language locale for column header translation
+     * @param proximitySearchDistance word distance for proximity search
+     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @throws io.goobi.viewer.exceptions.PresentationException if any.
+     * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @throws java.io.IOException if writing the CSV fails
+     */
+    public static void exportSearchAsCsv(IndexAccess index, Writer writer, String finalQuery, String exportQuery, List<StringPair> sortFields,
             List<String> filterQueries, Map<String, String> params, Map<String, Set<String>> searchTerms, Locale locale,
             int proximitySearchDistance)
             throws IndexUnreachableException, DAOException, PresentationException, ViewerConfigurationException, IOException {
@@ -3997,13 +4277,13 @@ public final class SearchHelper {
 
         CsvMapper mapper = new CsvMapper();
         try (SequenceWriter sequenceWriter = mapper.writer(schema).writeValues(writer)) {
-            long totalHits = DataManager.getInstance().getSearchIndex().getHitCount(finalQuery, filterQueries);
+            long totalHits = index.getHitCount(finalQuery, filterQueries);
             int batchSize = 100;
             for (long first = 0; first < totalHits; first += batchSize) {
                 logger.trace("Fetching search hits {}-{} out of {}", first, first + batchSize - 1, totalHits);
                 List<SearchHit> batch =
-                        searchWithAggregation(finalQuery, (int) first, batchSize, sortFields, null, filterQueries, params, searchTerms,
-                                exportFieldNames, Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance);
+                        searchWithAggregation(index, finalQuery, (int) first, batchSize, sortFields, null, filterQueries, params, searchTerms,
+                                exportFieldNames, Configuration.METADATA_LIST_TYPE_SEARCH_HIT, locale, false, proximitySearchDistance, null);
                 for (SearchHit hit : batch) {
                     List<String> csvRow = new ArrayList<>(exportFields.size());
                     for (ExportFieldConfiguration field : exportFields) {
@@ -4034,8 +4314,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Encodes a sort string for use as a URL path segment. The ";" separating multiple sort fields is percent-encoded (%3B) because Tomcat treats
-     * an unencoded ";" in the path as the start of a path parameter, and web servers in front of the viewer may reject such requests.
+     * Encodes a sort string for use as a URL path segment. The ";" separating multiple sort fields is percent-encoded (%3B) because Tomcat treats an
+     * unencoded ";" in the path as the start of a path parameter, and web servers in front of the viewer may reject such requests.
      *
      * @param sortString semicolon-separated sort field string
      * @return sortString with ";" replaced by "%3B"; null if sortString is null
@@ -4050,8 +4330,8 @@ public final class SearchHelper {
     }
 
     /**
-     * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending
-     * order. Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
+     * Checks whether the given sort string consists only of field names, separated by ";" and each optionally prefixed with "!" for descending order.
+     * Sort strings come from the URL; anything else (e.g. Solr function sorts with quoted literals) is rejected.
      *
      * @param sortString semicolon-separated sort field string
      * @return true if every sort field is a plain field name; false otherwise
@@ -4116,7 +4396,7 @@ public final class SearchHelper {
      * @return Map&lt;String, String&gt;
      */
     public static Map<String, String> getExpandQueryParams(String expandQuery) {
-        return getExpandQueryParams(expandQuery, SolrSearchIndex.MAX_HITS_EXPANDED);
+        return getExpandQueryParams(expandQuery, IndexAccess.MAX_HITS_EXPANDED);
     }
 
     /**
@@ -4212,7 +4492,7 @@ public final class SearchHelper {
     public static String getQueryForAccessCondition(final String accessCondition, boolean escapeAccessCondition) {
         String ac = escapeAccessCondition ? BeanUtils.escapeCriticalUrlChracters(accessCondition) : accessCondition;
         return "+(" + SolrConstants.ISWORK + ":true " + SolrConstants.ISANCHOR + ":true " + SolrConstants.DOCTYPE
-                + ":(" + DocType.UGC.name() + " " + DocType.METADATA.name() + " " + DocType.ARCHIVE.name() + ")) +"
+                + ":(" + DocType.ANNOTATION.name() + " " + DocType.METADATA.name() + " " + DocType.ARCHIVE.name() + ")) +"
                 + SolrConstants.ACCESSCONDITION + ":\"" + ac + "\"";
     }
 

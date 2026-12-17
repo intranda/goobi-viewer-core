@@ -44,6 +44,8 @@ import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Validates the entered PI belonging to a record for which the current user may create CMS content.
@@ -106,7 +108,7 @@ public class RelatedPIValidator extends PIValidator {
         if (user == null || !user.isCmsAdmin()) {
             return "cms_page_related_pi_forbidden";
         }
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ':' + pi, null);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getFirstDoc(SolrConstants.PI + ':' + pi, null);
         if (doc == null) {
             return "cms_page_related_pi_not_found";
         }
@@ -119,7 +121,9 @@ public class RelatedPIValidator extends PIValidator {
         if (StringUtils.isNotEmpty(discriminatorField)) {
             //            discriminatorField += SolrConstants._UNTOKENIZED;
             if (doc.containsKey(discriminatorField)) {
-                List<String> allValues = SearchHelper.getFacetValues(discriminatorField + ":*", discriminatorField, 0);
+                List<String> allValues =
+                        SearchHelper.getFacetValues(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION), discriminatorField + ":*",
+                                discriminatorField, 0);
                 List<String> allowedValues = user.getAllowedSubthemeDiscriminatorValues(allValues);
                 if (!allowedValues.contains(doc.getFieldValue(discriminatorField))) {
                     return "cms_page_related_pi_forbidden";

@@ -24,6 +24,8 @@ package io.goobi.viewer.model.cms.widgets;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.persistence.annotations.Mutable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.DiscriminatorValue;
@@ -47,6 +49,7 @@ public class PageListSidebarWidget extends CustomSidebarWidget {
 
     @Column(name = "page_ids", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = NumberListConverter.class)
+    @Mutable
     private List<Long> pageIds = new ArrayList<>();
 
     /**

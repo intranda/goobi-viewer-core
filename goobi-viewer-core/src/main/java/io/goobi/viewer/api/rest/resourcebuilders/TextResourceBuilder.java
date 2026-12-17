@@ -90,6 +90,8 @@ import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.StreamingOutput;
 
@@ -362,7 +364,7 @@ public class TextResourceBuilder {
     public String getFulltextAsTEI(String pi, Path file)
             throws PresentationException, ContentLibException, IndexUnreachableException {
 
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (solrDoc != null) {
 
             String filename = file.getFileName().toString();
@@ -451,7 +453,7 @@ public class TextResourceBuilder {
             }
         } else {
             // All full-text pages as TEI (permission check for each page required)
-            SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+            SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
             if (solrDoc == null) {
                 throw new ContentNotFoundException(EXCEPTION_NO_DOCUMENT_FOUND + pi);
             }
@@ -507,7 +509,7 @@ public class TextResourceBuilder {
         }
 
         // All full-text pages as TEI
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (solrDoc == null) {
             throw new ContentNotFoundException(EXCEPTION_NO_DOCUMENT_FOUND + pi);
         }

@@ -27,10 +27,13 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -61,9 +64,11 @@ import io.goobi.viewer.model.archives.ArchiveTree;
 import io.goobi.viewer.model.archives.NodeType;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.FacesContext;
 import jakarta.inject.Named;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * JSF backing bean for the archive view. Manages loading, searching, and navigating EAD-based
@@ -76,6 +81,9 @@ public class ArchiveBean implements Serializable {
     private static final long serialVersionUID = -1755934299534933504L;
 
     private static final Logger logger = LogManager.getLogger(ArchiveBean.class);
+
+    /** Request attribute holding the record identifiers already checked for listing in the current request (identifier → listable). */
+    static final String ATTRIBUTE_LISTABLE_RECORDS = ArchiveBean.class.getName() + ".listableRecords";
 
     private String searchString;
     private boolean databaseLoaded = false;
@@ -439,6 +447,73 @@ public class ArchiveBean implements Serializable {
         }
 
         return Optional.ofNullable(getArchiveTree().getSelectedEntry()).orElse(getArchiveTree().getRootElement());
+    }
+
+    /**
+     * Returns the identifier of the record linked to the given entry if the current request may list that record. The archive tree is shared
+     * by all users and keeps every link, so views take the identifier from here instead of {@link ArchiveEntry#getAssociatedRecordPi()}.
+     *
+     * <p>On the first call in a request, the linked records of the given shown entries and of the display entry are checked with one batched
+     * query; the result is kept in the request only.
+     *
+     * @param entry archive entry
+     * @param shownEntries entries rendered together with the given entry, checked in the same query; may be null
+     * @return record identifier; empty if no record is linked or the request may not list it
+     * @should return identifier of listable record
+     * @should return empty string for record that may not be listed
+     * @should keep failed check for the request
+     */
+    public String getListableRecordPi(ArchiveEntry entry, List<ArchiveEntry> shownEntries) {
+        if (entry == null || StringUtils.isBlank(entry.getAssociatedRecordPi())) {
+            return "";
+        }
+        String pi = entry.getAssociatedRecordPi();
+        HttpServletRequest request = BeanUtils.getRequest();
+        Map<String, Boolean> checked = getCheckedRecords(request);
+        if (!checked.containsKey(pi)) {
+            Set<String> pis = new HashSet<>();
+            pis.add(pi);
+            if (shownEntries != null) {
+                shownEntries.stream()
+                        .filter(Objects::nonNull)
+                        .map(ArchiveEntry::getAssociatedRecordPi)
+                        .filter(StringUtils::isNotBlank)
+                        .forEach(pis::add);
+            }
+            ArchiveEntry displayEntry = getDisplayEntry();
+            if (displayEntry != null && StringUtils.isNotBlank(displayEntry.getAssociatedRecordPi())) {
+                pis.add(displayEntry.getAssociatedRecordPi());
+            }
+            pis.removeAll(checked.keySet());
+            try {
+                Set<String> listable = ArchiveManager.findListableRecordPis(pis, IndexAccess.filtered(request));
+                pis.forEach(p -> checked.put(p, listable.contains(p)));
+            } catch (PresentationException | IndexUnreachableException e) {
+                logger.error("Could not check the records linked to archive entries: {}", e.getMessage());
+                // Kept for the request, so that the other entries of the page do not repeat the failing query
+                pis.forEach(p -> checked.put(p, false));
+                return "";
+            }
+        }
+
+        return Boolean.TRUE.equals(checked.get(pi)) ? pi : "";
+    }
+
+    /**
+     * Returns the record identifiers already checked in the given request; a new map that is not kept anywhere if there is no request.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Boolean> getCheckedRecords(HttpServletRequest request) {
+        if (request == null) {
+            return new HashMap<>();
+        }
+        Object attribute = request.getAttribute(ATTRIBUTE_LISTABLE_RECORDS);
+        if (attribute instanceof Map) {
+            return (Map<String, Boolean>) attribute;
+        }
+        Map<String, Boolean> ret = new HashMap<>();
+        request.setAttribute(ATTRIBUTE_LISTABLE_RECORDS, ret);
+        return ret;
     }
 
     /**

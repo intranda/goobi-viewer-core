@@ -42,11 +42,11 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.faces.validators.PIValidator;
-import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.servlets.utils.ServletUtils;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * This Servlet maps a given lucene field value to a url and then either redirects there or forwards there, depending on the config.
@@ -83,6 +83,7 @@ public class PpnResolver extends HttpServlet implements Serializable {
      * @should return 400 if record identifier missing
      * @should return 404 if record not found
      * @should return 410 if record deleted
+     * @should resolve ppn
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -119,10 +120,8 @@ public class PpnResolver extends HttpServlet implements Serializable {
 
         // 3. evaluate the search
         try {
-            String query = "+" + SolrConstants.PI + ":\"" + identifier + "\"" + SearchHelper.getAllSuffixes(request, false, false);
-            SolrDocumentList hits = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query);
+            String query = "+" + SolrConstants.PI + ":\"" + identifier + "\"";
+            SolrDocumentList hits = IndexAccess.filtered(request).search(query);
             // logger.trace("Resolver query: {}", query); //NOSONAR Debug
             if (hits.getNumFound() == 0) {
                 try {

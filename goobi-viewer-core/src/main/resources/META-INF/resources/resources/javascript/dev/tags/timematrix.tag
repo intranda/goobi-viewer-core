@@ -249,13 +249,15 @@
 	            min: minYear,
 	            max: maxYear,
 	            values: viewerJS.helper.mirrorRangeForRtl( [ startYear, endYear ], minYear, maxYear, rtl ),
+	            // role, label and the current years of the handles for assistive technology (viewerJS.uiSlider)
+	            handleLabels: [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ],
+	            ariaValue: ( value ) => rtl ? minYear + maxYear - value : value,
 	            slide: function( event, ui ) {
 	                let range = viewerJS.helper.mirrorRangeForRtl( ui.values, minYear, maxYear, rtl );
 	                $( this.refs.inputStartYear ).val( range[ 0 ] ).change();
 	                this.startYear = parseInt( range[ 0 ] );
 	                $( this.refs.inputEndYear ).val( range[ 1 ] ).change();
 	                this.endYear = parseInt( range[ 1 ] );
-	                this.setHandleValues( $slider, range, rtl );
 	            }.bind( this ),
 	            stop: (event, ui) => {
 	                this.updateTimeMatrix.next();
@@ -263,45 +265,11 @@
 	            }
 	        } );
 
-	        // In a right-to-left layout the first handle in the DOM holds the end of the range
-	        const handleLabels = this.toHandleOrder( [ this.translate( 'aria_label__timeline_period_start' ), this.translate( 'aria_label__timeline_period_end' ) ], rtl );
-	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'role', 'slider' );
-	            handle.setAttribute( 'aria-label', handleLabels[ index ] );
-	            handle.setAttribute( 'aria-valuemin', minYear );
-	            handle.setAttribute( 'aria-valuemax', maxYear );
-	        } );
-	        this.setHandleValues( $slider, [ startYear, endYear ], rtl );
-
 	        // set active slider handle to top19 so key events use this handle
 	        $slider.find( ".ui-slider-handle" ).on( 'mousedown', function() {
 	            $( '.ui-slider-handle' ).removeClass( 'top' );
 	            $( this ).addClass( 'top' );
 	        } );
-	    }
-
-	    /**
-	     * Mirrors the range values onto the slider handles for assistive technology.
-	     * @param {jQuery} $slider the range slider
-	     * @param {number[]} values start and end year, in reading order
-	     * @param {boolean} rtl whether the slider sits in a right-to-left layout
-	     */
-	    setHandleValues( $slider, values, rtl ) {
-	        const handleValues = this.toHandleOrder( values, rtl );
-	        $slider.find( '.ui-slider-handle' ).each( ( index, handle ) => {
-	            handle.setAttribute( 'aria-valuenow', handleValues[ index ] );
-	        } );
-	    }
-
-	    /**
-	     * Puts a [start, end] pair into the DOM order of the slider handles. jQuery UI lays out
-	     * handles left to right, so in a right-to-left layout the first handle is the end.
-	     * @param {Array} pair values for start and end, in reading order
-	     * @param {boolean} rtl whether the slider sits in a right-to-left layout
-	     * @returns {Array} the pair in handle order
-	     */
-	    toHandleOrder( pair, rtl ) {
-	        return rtl ? [ pair[ 1 ], pair[ 0 ] ] : pair.slice();
 	    }
 
 	    translate(key) {

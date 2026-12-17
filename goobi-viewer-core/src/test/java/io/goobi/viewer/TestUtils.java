@@ -23,7 +23,10 @@ package io.goobi.viewer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -34,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.faces.context.ExternalContext;
@@ -173,6 +177,90 @@ public class TestUtils {
             }
         });
         return body;
+    }
+
+    /**
+     * Records what a servlet writes to a response mock: status, error message, headers and body.
+     */
+    public static final class RecordedResponse {
+
+        private final HttpServletResponse response = Mockito.mock(HttpServletResponse.class);
+        private final AtomicInteger status = new AtomicInteger(HttpServletResponse.SC_OK);
+        private final AtomicReference<String> errorMessage = new AtomicReference<>();
+        private final Map<String, String> headers = new HashMap<>();
+        private final ByteArrayOutputStream body;
+        private final PrintWriter writer;
+
+        private RecordedResponse() throws IOException {
+            body = captureOutputStream(response);
+            writer = new PrintWriter(new OutputStreamWriter(body, StandardCharsets.UTF_8));
+            Mockito.when(response.getWriter()).thenReturn(writer);
+            Mockito.when(response.getStatus()).thenAnswer(i -> status.get());
+            Mockito.doAnswer(i -> {
+                status.set(i.getArgument(0));
+                return null;
+            }).when(response).setStatus(Mockito.anyInt());
+            Mockito.doAnswer(i -> {
+                status.set(i.getArgument(0));
+                return null;
+            }).when(response).sendError(Mockito.anyInt());
+            Mockito.doAnswer(i -> {
+                status.set(i.getArgument(0));
+                errorMessage.set(i.getArgument(1));
+                return null;
+            }).when(response).sendError(Mockito.anyInt(), Mockito.any());
+            Mockito.doAnswer(i -> {
+                status.set(HttpServletResponse.SC_FOUND);
+                headers.put("Location", i.getArgument(0));
+                return null;
+            }).when(response).sendRedirect(Mockito.any());
+            Mockito.doAnswer(i -> headers.put(i.getArgument(0), i.getArgument(1))).when(response).setHeader(Mockito.any(), Mockito.any());
+            Mockito.doAnswer(i -> headers.putIfAbsent(i.getArgument(0), i.getArgument(1))).when(response).addHeader(Mockito.any(), Mockito.any());
+            Mockito.when(response.getHeader(Mockito.any())).thenAnswer(i -> headers.get(i.getArgument(0, String.class)));
+        }
+
+        /**
+         * Returns the response mock to hand to the servlet.
+         *
+         * @return Mock HttpServletResponse
+         */
+        public HttpServletResponse getResponse() {
+            return response;
+        }
+
+        public int getStatus() {
+            return status.get();
+        }
+
+        public String getErrorMessage() {
+            return errorMessage.get();
+        }
+
+        public String getHeader(String name) {
+            return headers.get(name);
+        }
+
+        /**
+         * Returns everything written to the output stream or the writer, decoded as UTF-8.
+         *
+         * @return Response body
+         */
+        public String getContentAsString() {
+            writer.flush();
+            return body.toString(StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * Creates a response mock that records status, error message, headers and body like a servlet container response.
+     *
+     * <p>{@code sendRedirect} sets status 302 and the Location header; the status is 200 until set.
+     *
+     * @return Recording wrapper around the response mock
+     * @throws IOException never; declared by the stubbed methods
+     */
+    public static RecordedResponse recordHttpServletResponse() throws IOException {
+        return new RecordedResponse();
     }
 
     /**

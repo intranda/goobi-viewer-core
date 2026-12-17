@@ -94,10 +94,12 @@ public class SruServlet extends HttpServlet {
     /** Solr syntax that is not part of CQL and could change how the query is parsed: local parameters, nested and function queries. */
     private static final Pattern PATTERN_FORBIDDEN_QUERY_SYNTAX = Pattern.compile("\\{!|_query_|_val_", Pattern.CASE_INSENSITIVE);
 
-    /* (non-Javadoc)
-     * @see jakarta.servlet.http.HttpServlet#doGet(jakarta.servlet.http.HttpServletRequest, jakarta.servlet.http.HttpServletResponse)
+    /**
+     * Answers an SRU request with the records the client may download metadata of.
+     *
+     * @should count accessible records for searchRetrieve
+     * @should apply metadata download condition independently of other cached conditions
      */
-    /** {@inheritDoc} */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.setContentType("text/xml;charset=UTF-8");

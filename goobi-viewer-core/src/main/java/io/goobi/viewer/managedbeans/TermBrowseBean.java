@@ -52,7 +52,7 @@ import io.goobi.viewer.model.termbrowsing.BrowseTerm;
 import io.goobi.viewer.model.termbrowsing.BrowseTermComparator;
 import io.goobi.viewer.model.termbrowsing.BrowsingMenuFieldConfig;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -115,15 +115,13 @@ public class TermBrowseBean implements Serializable {
      * Resets all lists for term browsing.
      */
     public void resetTerms() {
-        // Assign null rather than calling clear() on the existing list instances.
+        // Assign null or a new instance rather than calling clear() on the existing instances.
         // Calling clear() on a live reference while a JSF render thread holds an iterator
-        // to the same list causes ConcurrentModificationException.
+        // to the same collection causes ConcurrentModificationException.
         browseTermList = null;
         browseTermListEscaped = null;
         browseTermHitCountList = null;
-        if (availableStringFilters != null) {
-            availableStringFilters.clear();
-        }
+        availableStringFilters = new HashMap<>();
     }
 
     /**
@@ -234,7 +232,7 @@ public class TermBrowseBean implements Serializable {
 
             // Get terms for the current page
             logger.trace("Fetching terms for page {} ({} - {})", currentPage, start, end - 1);
-            terms = SearchHelper.getFilteredTerms(currentBmfc, currentStringFilter, useFilterQuery, 0, SolrSearchIndex.MAX_HITS,
+            terms = SearchHelper.getFilteredTerms(currentBmfc, currentStringFilter, useFilterQuery, 0, IndexAccess.MAX_HITS,
                     new BrowseTermComparator(locale), locale.getLanguage());
 
             for (int i = start; i < end; ++i) {

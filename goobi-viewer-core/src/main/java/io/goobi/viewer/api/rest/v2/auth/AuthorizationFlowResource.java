@@ -78,6 +78,8 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.AccessContext;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.authentication.AuthenticationProviderException;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -572,7 +574,7 @@ public class AuthorizationFlowResource {
             if (access == null) {
                 Optional<String> fileName;
                 try {
-                    fileName = new MediaIndexLookup(DataManager.getInstance().getSearchIndex()).findFileNameByOrder(pi, page);
+                    fileName = new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)).findFileNameByOrder(pi, page);
                 } catch (IndexUnreachableException | PresentationException e) {
                     logger.error("Page file of a probe cannot be looked up: {}", e.getMessage());
                     return false;

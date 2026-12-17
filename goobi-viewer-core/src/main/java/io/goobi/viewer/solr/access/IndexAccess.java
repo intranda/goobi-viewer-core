@@ -1,0 +1,837 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.solr.access;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.apache.commons.lang3.StringUtils;
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrRequest.METHOD;
+import org.apache.solr.client.solrj.SolrServerException;
+import org.apache.solr.client.solrj.response.QueryResponse;
+import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
+import org.apache.solr.common.SolrInputDocument;
+import org.apache.solr.common.params.CommonParams;
+
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.exceptions.DAOException;
+import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.viewer.PhysicalElement;
+import io.goobi.viewer.model.viewer.StringPair;
+import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.model.viewer.Tag;
+import io.goobi.viewer.solr.SolrSearchIndex;
+import jakarta.servlet.http.HttpServletRequest;
+
+/**
+ * Routes index calls of the application through the access filter of the calling agent.
+ *
+ * <p>The query methods mirror those of {@link SolrSearchIndex} in name, parameters, return type and exceptions. The facade offers the query
+ * methods of {@link SolrSearchIndex} even where the core has no caller, so that code outside the core can switch to it without losing methods.
+ * Choose the entry point by what the call delivers:
+ * <ul>
+ * <li>{@link #filtered()} for everything that lists, counts, searches or otherwise delivers index content to a requesting agent. The access
+ * condition of the current request (user, IP address, client application) for listing is added as a filter query; without a request, the
+ * condition of an anonymous caller applies. {@link #filtered(HttpServletRequest, String...)} takes an explicit request and privileges.</li>
+ * <li>{@link #anonymous()} for content that is delivered to an unknown audience regardless of the current request (e.g. sitemaps,
+ * notifications).</li>
+ * <li>{@link #unrestricted(UnrestrictedUse)} for calls that must see the whole index, with a mandatory reason: the access decision itself, the
+ * lookup of a single record whose access is checked with a privilege other than listing, maintenance, administration, schema information and
+ * campaign targets. Only unrestricted instances offer the maintenance and schema methods.</li>
+ * </ul>
+ *
+ * <p>Superusers and localhost with full access get no filter query at all. Each entry call creates a lightweight instance that holds the filter
+ * queries computed at creation; the search index itself is looked up on every call.
+ */
+public final class IndexAccess {
+
+    /** Maximum number of rows for queries that return all hits; same as {@link SolrSearchIndex#MAX_HITS}. */
+    public static final int MAX_HITS = SolrSearchIndex.MAX_HITS;
+
+    /** Maximum number of expanded child hits per main hit; same as {@link SolrSearchIndex#MAX_HITS_EXPANDED}. */
+    public static final int MAX_HITS_EXPANDED = SolrSearchIndex.MAX_HITS_EXPANDED;
+
+    private final List<String> accessFilterQueries;
+    private final UnrestrictedUse unrestrictedUse;
+
+    private IndexAccess(List<String> accessFilterQueries, UnrestrictedUse unrestrictedUse) {
+        this.accessFilterQueries = Collections.unmodifiableList(accessFilterQueries);
+        this.unrestrictedUse = unrestrictedUse;
+    }
+
+    /**
+     * Returns an instance filtered by the listing access condition of the current request; anonymous without a request.
+     *
+     * @return filtered instance
+     */
+    public static IndexAccess filtered() {
+        return filtered(null);
+    }
+
+    /**
+     * Returns an instance filtered by the listing access condition of the given request.
+     *
+     * @param request request of the calling agent; if null, the request of the current thread is used, and without one the anonymous condition
+     * @return filtered instance
+     * @should add access filter query to search
+     * @should keep caller filter queries
+     * @should add no filter query for superuser
+     * @should add no filter query for localhost with full access
+     * @should reject maintenance calls
+     * @should pass access filter to every query method
+     */
+    public static IndexAccess filtered(HttpServletRequest request) {
+        return filtered(request, IPrivilegeHolder.PRIV_LIST);
+    }
+
+    /**
+     * Returns an instance filtered by the access conditions of the given request for all given privileges (one filter query per privilege).
+     *
+     * <p>The privileges are applied exactly as given: {@link IPrivilegeHolder#PRIV_LIST} is not added implicitly, so a caller that delivers
+     * records which must also be listable passes it together with the other privileges.
+     *
+     * @param request request of the calling agent; if null, the request of the current thread is used, and without one the anonymous condition
+     * @param privileges complete list of privileges to check; {@link IPrivilegeHolder#PRIV_LIST} if none are given
+     * @return filtered instance
+     */
+    public static IndexAccess filtered(HttpServletRequest request, String... privileges) {
+        String[] privs = privileges == null || privileges.length == 0 ? new String[] { IPrivilegeHolder.PRIV_LIST } : privileges;
+        return new IndexAccess(AccessFilter.filterQueries(request, privs), null);
+    }
+
+    /**
+     * Returns an instance filtered by the listing access condition of an anonymous caller, regardless of the current request.
+     *
+     * @return filtered instance
+     * @should add anonymous filter query
+     */
+    public static IndexAccess anonymous() {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+        return new IndexAccess(condition.isEmpty() ? Collections.emptyList() : List.of(condition), null);
+    }
+
+    /**
+     * Returns an instance without access filter.
+     *
+     * @param use reason why the calls of the instance must see the whole index
+     * @return unrestricted instance
+     * @throws IllegalArgumentException if use is null
+     * @should not add filter query
+     * @should reject missing use
+     */
+    public static IndexAccess unrestricted(UnrestrictedUse use) {
+        if (use == null) {
+            throw new IllegalArgumentException("use may not be null");
+        }
+        return new IndexAccess(Collections.emptyList(), use);
+    }
+
+    /**
+     * Returns the access conditions of this instance joined into one Solr query clause.
+     *
+     * <p>Callers use it as part of the key of result caches shared between requests, so that a result computed for one access condition is
+     * never returned for another, and where they must place the condition themselves.
+     *
+     * @return access condition; empty if the instance is unrestricted or the caller has full access
+     */
+    public String accessFilterQuery() {
+        return String.join("", accessFilterQueries);
+    }
+
+    /**
+     * Returns the search index.
+     */
+    private static SolrSearchIndex index() {
+        return DataManager.getInstance().getSearchIndex();
+    }
+
+    /**
+     * Returns the search index after checking that this instance is unrestricted.
+     *
+     * @throws IllegalStateException if this instance is filtered
+     */
+    private SolrSearchIndex unrestrictedIndex() {
+        if (unrestrictedUse == null) {
+            throw new IllegalStateException("Maintenance and schema methods require IndexAccess.unrestricted(...)");
+        }
+        return index();
+    }
+
+    /**
+     * Returns the access filter queries followed by the given caller filter queries and the filter query contained in the given parameters,
+     * without modifying the latter.
+     */
+    private List<String> withAccess(List<String> filterQueries, Map<String, String> params) {
+        String paramFilterQuery = params == null ? null : params.get(CommonParams.FQ);
+        if (StringUtils.isBlank(paramFilterQuery)) {
+            return withAccess(filterQueries);
+        }
+        List<String> ret = new ArrayList<>(withAccess(filterQueries));
+        ret.add(paramFilterQuery);
+        return ret;
+    }
+
+    /**
+     * Returns the given parameters without the filter query, which is passed separately so that it cannot replace the access filter.
+     */
+    private static Map<String, String> withoutFilterQuery(Map<String, String> params) {
+        if (params == null || !params.containsKey(CommonParams.FQ)) {
+            return params;
+        }
+        Map<String, String> ret = new HashMap<>(params);
+        ret.remove(CommonParams.FQ);
+        return ret;
+    }
+
+    /**
+     * Returns the access filter queries followed by the given caller filter queries, without modifying the latter.
+     */
+    private List<String> withAccess(List<String> filterQueries) {
+        if (filterQueries == null || filterQueries.isEmpty()) {
+            return accessFilterQueries;
+        }
+        List<String> ret = new ArrayList<>(accessFilterQueries.size() + filterQueries.size());
+        ret.addAll(accessFilterQueries);
+        ret.addAll(filterQueries);
+        return ret;
+    }
+
+    /**
+     * Executes a search; see {@link SolrSearchIndex#search(String, int, int, List, List, String, List, List, Map)}.
+     *
+     * @param query Solr query string to execute
+     * @param first zero-based offset of the first result to return
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param facetSort sort order for facet values ("count" or field name)
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @param filterQueries Solr filter queries of the caller
+     * @param params additional query parameters
+     * @return {@link QueryResponse}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @should keep access filter if params contain filter query
+     */
+    public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, String facetSort,
+            List<String> fieldList, List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
+        return index().search(query, first, rows, sortFields, facetFields, facetSort, fieldList,
+                withAccess(filterQueries, params), withoutFilterQuery(params));
+    }
+
+    /**
+     * Executes a search with facet queries; see {@link SolrSearchIndex#search(String, int, int, List, List, List, String, List, List, Map)}.
+     *
+     * @param query Solr query string to execute
+     * @param first zero-based offset of the first result to return
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param facetQueries list of arbitrary Solr queries to compute facet.query counts for
+     * @param facetSort sort order for facet values ("count" or field name)
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @param filterQueries Solr filter queries of the caller
+     * @param params additional query parameters
+     * @return {@link QueryResponse}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
+            String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params)
+            throws PresentationException, IndexUnreachableException {
+        return index().search(query, first, rows, sortFields, facetFields, facetQueries, facetSort, fieldList,
+                withAccess(filterQueries, params), withoutFilterQuery(params));
+    }
+
+    /**
+     * Executes a search with facet queries and the given HTTP method; see
+     * {@link SolrSearchIndex#search(String, int, int, List, List, List, String, List, List, Map, METHOD)}.
+     *
+     * @param query Solr query string to execute
+     * @param first zero-based offset of the first result to return
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param facetQueries list of arbitrary Solr queries to compute facet.query counts for
+     * @param facetSort sort order for facet values ("count" or field name)
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @param filterQueries Solr filter queries of the caller
+     * @param params additional query parameters
+     * @param queryMethod HTTP method to use for the Solr request
+     * @return {@link QueryResponse}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> facetQueries,
+            String facetSort, List<String> fieldList, List<String> filterQueries, Map<String, String> params, METHOD queryMethod)
+            throws PresentationException, IndexUnreachableException {
+        return index().search(query, first, rows, sortFields, facetFields, facetQueries, facetSort, fieldList,
+                withAccess(filterQueries, params), withoutFilterQuery(params),
+                queryMethod);
+    }
+
+    /**
+     * Executes a search; see {@link SolrSearchIndex#search(String, int, int, List, List, List, List, Map)}.
+     *
+     * @param query Solr query string to execute
+     * @param first zero-based offset of the first result to return
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @param filterQueries Solr filter queries of the caller
+     * @param params additional query parameters
+     * @return {@link QueryResponse}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList,
+            List<String> filterQueries, Map<String, String> params) throws PresentationException, IndexUnreachableException {
+        return index().search(query, first, rows, sortFields, facetFields, fieldList,
+                withAccess(filterQueries, params), withoutFilterQuery(params));
+    }
+
+    /**
+     * Executes a search; see {@link SolrSearchIndex#search(String, int, int, List, List, List)}.
+     *
+     * @param query Solr query string to execute
+     * @param first zero-based offset of the first result to return
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @return {@link QueryResponse}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse search(String query, int first, int rows, List<StringPair> sortFields, List<String> facetFields, List<String> fieldList)
+            throws PresentationException, IndexUnreachableException {
+        return index().search(query, first, rows, sortFields, facetFields, fieldList, accessFilterQueries, null);
+    }
+
+    /**
+     * Returns the first documents matching the given query; see {@link SolrSearchIndex#search(String, int, List, List)}.
+     *
+     * @param query Solr query string to execute
+     * @param rows maximum number of documents to return
+     * @param sortFields Optional field/order pairs for sorting
+     * @param fieldList If not null, only the fields in the list will be returned.
+     * @return the list of matching Solr documents
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public SolrDocumentList search(String query, int rows, List<StringPair> sortFields, List<String> fieldList)
+            throws PresentationException, IndexUnreachableException {
+        return index().search(query, rows, sortFields, fieldList, accessFilterQueries);
+    }
+
+    /**
+     * Returns all documents matching the given query; see {@link SolrSearchIndex#search(String, List)}.
+     *
+     * @param query Solr query string to execute
+     * @param fieldList list of Solr field names to include in returned documents
+     * @return {@link SolrDocumentList}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public SolrDocumentList search(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
+        return index().search(query, fieldList, accessFilterQueries);
+    }
+
+    /**
+     * Returns all documents matching the given query; see {@link SolrSearchIndex#search(String)}.
+     *
+     * @param query Solr query string to execute
+     * @return {@link SolrDocumentList}
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public SolrDocumentList search(String query) throws PresentationException, IndexUnreachableException {
+        return index().search(query, null, accessFilterQueries);
+    }
+
+    /**
+     * Executes the given query with local params unchanged and adds the access filter queries to a copy of it; see
+     * {@link SolrSearchIndex#searchWithLocalParams(SolrQuery)}.
+     *
+     * @param query complete Solr query including rows, field list and parameters; not modified
+     * @return {@link SolrDocumentList}
+     * @throws PresentationException if Solr rejects the query
+     * @throws IndexUnreachableException if Solr cannot be reached or returns partial results
+     */
+    public SolrDocumentList searchWithLocalParams(SolrQuery query) throws PresentationException, IndexUnreachableException {
+        return index().searchWithLocalParams(query, accessFilterQueries);
+    }
+
+    /**
+     * Returns the first document found by the given query.
+     *
+     * @param query Solr query string to execute
+     * @param fieldList list of Solr field names to include in returned document
+     * @return The first hit returned by the query; null if none
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @should not return restricted work anonymously
+     * @should return restricted work unrestricted
+     */
+    public SolrDocument getFirstDoc(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
+        return index().getFirstDoc(query, fieldList, null, accessFilterQueries);
+    }
+
+    /**
+     * Returns the first document found by the given query in the given sort order.
+     *
+     * @param query Solr query string to execute
+     * @param fieldList list of Solr field names to include in returned document
+     * @param sortFields sorting; the first document according to it is returned
+     * @return The first hit returned by the query; null if none
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public SolrDocument getFirstDoc(String query, List<String> fieldList, List<StringPair> sortFields)
+            throws PresentationException, IndexUnreachableException {
+        return index().getFirstDoc(query, fieldList, sortFields, accessFilterQueries);
+    }
+
+    /**
+     * Returns all documents matching the given query.
+     *
+     * @param query Solr query string to execute
+     * @param fieldList list of Solr field names to include in returned documents
+     * @return the list of matching Solr documents, or null if no documents are found
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public SolrDocumentList getDocs(String query, List<String> fieldList) throws PresentationException, IndexUnreachableException {
+        return index().getDocs(query, fieldList, accessFilterQueries);
+    }
+
+    /**
+     * Returns the number of hits for the given query.
+     *
+     * @param query Solr query string to count hits for
+     * @return number of hits
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     * @should count only open works anonymously
+     */
+    public long getHitCount(String query) throws IndexUnreachableException, PresentationException {
+        return index().getHitCount(query, accessFilterQueries);
+    }
+
+    /**
+     * Returns the number of hits for the given query and caller filter queries.
+     *
+     * @param query Solr query string to count hits for
+     * @param filterQueries Solr filter queries of the caller
+     * @return number of hits
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     */
+    public long getHitCount(String query, List<String> filterQueries) throws IndexUnreachableException, PresentationException {
+        return index().getHitCount(query, withAccess(filterQueries));
+    }
+
+    /**
+     * Returns the document with the given record identifier.
+     *
+     * @param pi persistent identifier of the record to look up
+     * @return the Solr document; null if not found
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     */
+    public SolrDocument getDocumentByPI(String pi) throws IndexUnreachableException, PresentationException {
+        return index().getDocumentByPI(pi, accessFilterQueries);
+    }
+
+    /**
+     * Returns the document with the given IDDOC.
+     *
+     * @param iddoc internal Solr document identifier to look up
+     * @return the Solr document; null if not found
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     */
+    public SolrDocument getDocumentByIddoc(String iddoc) throws IndexUnreachableException, PresentationException {
+        return index().getDocumentByIddoc(iddoc, accessFilterQueries);
+    }
+
+    /**
+     * Returns the structure element with the given LOGID of the given record, or the record itself if no LOGID is given.
+     *
+     * @param pi persistent identifier of the record
+     * @param divId logical structure identifier within the record
+     * @return the Solr document; null if not found
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     */
+    public SolrDocument getDocumentByPIAndLogId(String pi, String divId) throws IndexUnreachableException, PresentationException {
+        return index().getDocumentByPIAndLogId(pi, divId, accessFilterQueries);
+    }
+
+    /**
+     * Returns the IDDOC of the record with the given identifier.
+     *
+     * @param identifier persistent identifier of the record to look up
+     * @return IDDOC; null if none found
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public String getIddocFromIdentifier(String identifier) throws PresentationException, IndexUnreachableException {
+        return index().getIddocFromIdentifier(identifier, accessFilterQueries);
+    }
+
+    /**
+     * Returns the record identifier of the document with the given IDDOC.
+     *
+     * @param iddoc internal Solr document identifier to resolve
+     * @return record identifier; null if not found
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public String getIdentifierFromIddoc(String iddoc) throws PresentationException, IndexUnreachableException {
+        return index().getIdentifierFromIddoc(iddoc, accessFilterQueries);
+    }
+
+    /**
+     * Returns the IDDOC of the logical document to which the given LOGID belongs.
+     *
+     * @param pi persistent identifier of the top-level record
+     * @param logId logical structure identifier within the record
+     * @return IDDOC; null if none found
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     */
+    public String getIddocByLogid(String pi, String logId) throws IndexUnreachableException, PresentationException {
+        return index().getIddocByLogid(pi, logId, accessFilterQueries);
+    }
+
+    /**
+     * Returns the IDDOC of the logical document to which the given page belongs.
+     *
+     * @param pi persistent identifier of the top-level record
+     * @param pageNo page order number (1-based) to look up
+     * @return IDDOC; null if none found
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     */
+    public String getImageOwnerIddoc(String pi, int pageNo) throws IndexUnreachableException, PresentationException {
+        return index().getImageOwnerIddoc(pi, pageNo, accessFilterQueries);
+    }
+
+    /**
+     * Returns facets and optional field statistics for the given query.
+     *
+     * @param query Solr query string to execute
+     * @param filterQueries Solr filter queries of the caller
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param facetMinCount minimum count a facet value must have to be included
+     * @param getFieldStatistics if true, field statistics are generated for every facet field
+     * @return {@link QueryResponse} without documents
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
+            boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
+        return index().searchFacetsAndStatistics(query, withAccess(filterQueries), facetFields, facetMinCount, getFieldStatistics);
+    }
+
+    /**
+     * Returns facets and optional field statistics for the given query and additional parameters.
+     *
+     * @param query Solr query string to execute
+     * @param filterQueries Solr filter queries of the caller
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param facetMinCount minimum count a facet value must have to be included
+     * @param params additional Solr query parameters
+     * @param getFieldStatistics if true, field statistics are generated for every facet field
+     * @return {@link QueryResponse} without documents
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
+            Map<String, String> params, boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
+        return index().searchFacetsAndStatistics(query, withAccess(filterQueries, params), facetFields, facetMinCount,
+                withoutFilterQuery(params), getFieldStatistics);
+    }
+
+    /**
+     * Returns facets and optional field statistics for the given query, facet prefix and additional parameters.
+     *
+     * @param query Solr query string to execute
+     * @param filterQueries Solr filter queries of the caller
+     * @param facetFields list of Solr facet field names to compute facets for
+     * @param facetMinCount minimum count a facet value must have to be included
+     * @param facetPrefix prefix that facet values must start with; ignored if null or blank
+     * @param params additional Solr query parameters
+     * @param getFieldStatistics if true, field statistics are generated for every facet field
+     * @return {@link QueryResponse} without documents
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public QueryResponse searchFacetsAndStatistics(String query, List<String> filterQueries, List<String> facetFields, int facetMinCount,
+            String facetPrefix, Map<String, String> params, boolean getFieldStatistics) throws PresentationException, IndexUnreachableException {
+        return index().searchFacetsAndStatistics(query, withAccess(filterQueries, params), facetFields, facetMinCount, facetPrefix,
+                withoutFilterQuery(params), getFieldStatistics);
+    }
+
+    /**
+     * Returns the heatmap of the documents matching the given query and filter query.
+     *
+     * @param solrField Solr field name containing the geospatial coordinates
+     * @param wktRegion WKT string defining the spatial region
+     * @param query Solr query string to filter documents
+     * @param filterQuery additional Solr filter query of the caller; ignored if blank
+     * @param gridLevel heatmap grid level controlling resolution
+     * @return heatmap as JSON
+     * @throws IndexUnreachableException if any.
+     */
+    public String getHeatMap(String solrField, String wktRegion, String query, String filterQuery, Integer gridLevel)
+            throws IndexUnreachableException {
+        return index().getHeatMap(solrField, wktRegion, query,
+                withAccess(StringUtils.isNotBlank(filterQuery) ? List.of(filterQuery) : null), gridLevel);
+    }
+
+    /**
+     * Returns tags created from the terms of the given field in the documents matching the given query suffix.
+     *
+     * @param fieldName Solr field name whose terms to aggregate into tags
+     * @param querySuffix additional query suffix appended to the field query
+     * @return list of tags
+     * @throws IndexUnreachableException if any.
+     */
+    public List<Tag> generateFilteredTagCloud(String fieldName, String querySuffix) throws IndexUnreachableException {
+        return index().generateFilteredTagCloud(fieldName, querySuffix, accessFilterQueries);
+    }
+
+    /**
+     * Returns the page with the given order of the given record.
+     *
+     * <p>The access filter applies to the lookup of the record document.
+     *
+     * @param pi persistent identifier of the record
+     * @param order page order number (1-based)
+     * @return the page; null if not found
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     * @throws DAOException if any.
+     */
+    public PhysicalElement getPage(String pi, int order) throws IndexUnreachableException, PresentationException, DAOException {
+        return index().getPage(pi, order, accessFilterQueries);
+    }
+
+    /**
+     * Returns the page with the given order of the given structure element.
+     *
+     * <p>The structure element has already been loaded by the caller, so no access filter applies here.
+     *
+     * @param struct structure element of the record
+     * @param order page order number (1-based)
+     * @return the page
+     * @throws IndexUnreachableException if any.
+     * @throws PresentationException if any.
+     * @throws DAOException if any.
+     */
+    public PhysicalElement getPage(StructElement struct, int order) throws IndexUnreachableException, PresentationException, DAOException {
+        return index().getPage(struct, order);
+    }
+
+    /**
+     * Returns labels for the given values of the given facet field.
+     *
+     * @param field Solr field name whose values are to be looked up
+     * @param labelField Solr field name that contains the label
+     * @param values field values for which labels are requested
+     * @return map of field:value to label
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     */
+    public Map<String, String> getLabelValuesForFacetField(String field, String labelField, Set<String> values)
+            throws PresentationException, IndexUnreachableException {
+        return index().getLabelValuesForFacetField(field, labelField, values, accessFilterQueries);
+    }
+
+    /**
+     * Returns the data repository name of the given record. Only on unrestricted instances.
+     *
+     * @param pi persistent identifier of the record
+     * @return data repository name; null if the record is not in a repository
+     * @throws PresentationException if any.
+     * @throws IndexUnreachableException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public String findDataRepositoryName(String pi) throws PresentationException, IndexUnreachableException {
+        return unrestrictedIndex().findDataRepositoryName(pi);
+    }
+
+    /**
+     * Stores the data repository name of the given record. Only on unrestricted instances.
+     *
+     * @param pi persistent identifier of the record
+     * @param dataRepositoryName data repository name
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void updateDataRepositoryNames(String pi, String dataRepositoryName) {
+        unrestrictedIndex().updateDataRepositoryNames(pi, dataRepositoryName);
+    }
+
+    /**
+     * Adds or replaces the given documents in the index and makes them searchable immediately. Only on unrestricted instances.
+     *
+     * @param docs documents to write; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void writeDocuments(Collection<SolrInputDocument> docs) throws IndexUnreachableException {
+        unrestrictedIndex().writeDocuments(docs);
+    }
+
+    /**
+     * Deletes the documents with the given IDDOC values and makes the change searchable immediately. Only on unrestricted instances.
+     *
+     * @param iddocs IDDOC values of the documents to delete; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void deleteDocuments(Collection<String> iddocs) throws IndexUnreachableException {
+        unrestrictedIndex().deleteDocuments(iddocs);
+    }
+
+    /**
+     * Returns the cached data repository names. Only on unrestricted instances.
+     *
+     * @return map of record identifier to data repository name
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public Map<String, String> getDataRepositoryNames() {
+        return unrestrictedIndex().getDataRepositoryNames();
+    }
+
+    /**
+     * Returns all field names of the index schema. Only on unrestricted instances.
+     *
+     * @return field names
+     * @throws IndexUnreachableException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public List<String> getAllFieldNames() throws IndexUnreachableException {
+        return unrestrictedIndex().getAllFieldNames();
+    }
+
+    /**
+     * Returns all boolean field names of the index schema. Only on unrestricted instances.
+     *
+     * @return field names
+     * @throws IndexUnreachableException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public List<String> getAllBooleanFieldNames() throws IndexUnreachableException {
+        return unrestrictedIndex().getAllBooleanFieldNames();
+    }
+
+    /**
+     * Returns all sort field names of the index schema. Only on unrestricted instances.
+     *
+     * @return field names
+     * @throws SolrServerException if any.
+     * @throws IOException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public List<String> getAllSortFieldNames() throws SolrServerException, IOException {
+        return unrestrictedIndex().getAllSortFieldNames();
+    }
+
+    /**
+     * Returns all group field names of the index schema. Only on unrestricted instances.
+     *
+     * @return field names
+     * @throws SolrServerException if any.
+     * @throws IOException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public List<String> getAllGroupFieldNames() throws SolrServerException, IOException {
+        return unrestrictedIndex().getAllGroupFieldNames();
+    }
+
+    /**
+     * Executes the given query without rows to check its syntax. Only on unrestricted instances.
+     *
+     * @param query Solr query string to test
+     * @return {@link QueryResponse}
+     * @throws SolrServerException if any.
+     * @throws IOException if any.
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public QueryResponse testQuery(String query) throws SolrServerException, IOException {
+        return unrestrictedIndex().testQuery(query);
+    }
+
+    /**
+     * Checks whether the index answers a test query. Only on unrestricted instances.
+     *
+     * @return true if the index is online; false otherwise
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public boolean isSolrIndexOnline() {
+        return unrestrictedIndex().isSolrIndexOnline();
+    }
+
+    /**
+     * Pings the index. Only on unrestricted instances.
+     *
+     * @return true if the ping was successful; false otherwise
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public boolean pingSolrIndex() {
+        return unrestrictedIndex().pingSolrIndex();
+    }
+
+    /**
+     * Checks whether the index answers a search query. Only on unrestricted instances.
+     *
+     * @return true if the query was answered; false otherwise
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public boolean checkSolrQueryResponse() {
+        return unrestrictedIndex().checkSolrQueryResponse();
+    }
+
+    /**
+     * Returns the base URL of the index server. Only on unrestricted instances.
+     *
+     * @return base URL; null if unknown
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public String getSolrServerUrl() {
+        return unrestrictedIndex().getSolrServerUrl();
+    }
+}

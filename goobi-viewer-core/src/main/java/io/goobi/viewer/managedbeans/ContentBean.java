@@ -48,15 +48,12 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import io.goobi.viewer.model.annotation.AnnotationAccess;
 import io.goobi.viewer.model.annotation.CrowdsourcingAnnotation;
-import io.goobi.viewer.model.annotation.PublicationStatus;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent.ContentType;
-import io.goobi.viewer.model.security.AccessConditionUtils;
-import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.PhysicalElement;
-import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrConstants.DocType;
 
 /**
  * Supplies additional content for records (such contents produced by the crowdsourcing module).
@@ -80,6 +77,9 @@ public class ContentBean implements Serializable {
      * since volatile alone is insufficient for compound check-then-act operations.
      */
     private final AtomicReference<List<DisplayUserGeneratedContent>> userGeneratedContentsForDisplay = new AtomicReference<>();
+
+    /** Lister for displayed annotations; null to use {@link SolrAnnotationLister#displayAnnotations()}. Only published annotations are read. */
+    private transient SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister;
 
     /**
      * Empty Constructor.
@@ -158,29 +158,22 @@ public class ContentBean implements Serializable {
             throws PresentationException, IndexUnreachableException, DAOException {
         logger.trace("loadUserGeneratedContentsForDisplay");
         // Strengthened from null-only check to isEmpty so blank/whitespace PIs also short-circuit
-        // and do not trigger the downstream SolrSearchIndex warning.
+        // and do not trigger the downstream search index warning.
         // Demoted from DEBUG to TRACE: empty PI here is the normal state for any view without a loaded
         // record (home, search, CMS pages), so this was firing per-render and adding noise in debug logs.
         if (StringUtils.isEmpty(pi)) {
             logger.trace("pi is empty, cannot load");
             return;
         }
-        List<CrowdsourcingAnnotation> allAnnotationsForRecord = DataManager.getInstance().getDao().getAnnotationsForWork(pi);
+        // All published non-comment annotations: campaign, crowdsourcing module and external ones
+        List<CrowdsourcingAnnotation> allAnnotationsForRecord = getPublishedAnnotationLister().getAnnotationsForWork(pi);
 
+        List<DisplayUserGeneratedContent> result = new ArrayList<>();
         List<DisplayUserGeneratedContent> allContent = allAnnotationsForRecord.stream()
-                .filter(a -> a.getPublicationStatus().equals(PublicationStatus.PUBLISHED))
                 .filter(a -> StringUtils.isNotBlank(a.getBody()))
                 .map(DisplayUserGeneratedContent::new)
                 .collect(Collectors.toList());
 
-        List<DisplayUserGeneratedContent> moduleContent = DataManager.getInstance()
-                .getSearchIndex()
-                .getDisplayUserGeneratedContentsForRecord(pi)
-                .stream()
-                .filter(ugc -> ugc.isCrowdsourcingModuleContent()).toList();
-        allContent.addAll(moduleContent);
-
-        List<DisplayUserGeneratedContent> result = new ArrayList<>();
         for (DisplayUserGeneratedContent ugcContent : allContent) {
             // Do not add empty comments
             if (ugcContent.isEmpty()) {
@@ -199,27 +192,26 @@ public class ContentBean implements Serializable {
     }
 
     /**
-     * 
+     * Builds the query selecting the annotation document (by IDDOC) that carries the access condition of the given content.
+     *
+     * @param content the content item to build the query for
+     * @return Solr query; null if the content has no pi or no id
+     * @should query by iddoc for annotations
+     * @should return null if id or pi missing
+     */
+    static String getAccessQuery(DisplayUserGeneratedContent content) {
+        return AnnotationAccess.getAccessQuery(content.getPi(), content.getId());
+    }
+
+    /**
+     * Checks the privilege VIEW_UGC for the access condition of the given content, see {@link AnnotationAccess}.
+     *
      * @param content the user-generated content item to check access for
      * @param request HTTP servlet request for access condition checks
      * @return true if request has access rights to content; false otherwise
      */
     public static boolean isAccessible(DisplayUserGeneratedContent content, HttpServletRequest request) {
-        if (content.getAccessCondition() != null) {
-            logger.trace("UGC access condition: {}", content.getAccessCondition());
-            String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + content.getPi() + " +" + SolrConstants.DOCTYPE + ":" + DocType.UGC.name();
-            try {
-                if (!AccessConditionUtils.checkAccessPermission(Collections.singleton(content.getAccessCondition()),
-                        IPrivilegeHolder.PRIV_VIEW_UGC, query, request).isGranted()) {
-                    logger.trace("User may not view UGC {}", content.getId());
-                    return false;
-                }
-            } catch (IndexUnreachableException | PresentationException | DAOException e) {
-                logger.error("Error checking permissins for {}. Deny permission. Reason: {}", content, e.toString());
-                return false;
-            }
-        }
-        return true;
+        return AnnotationAccess.isAccessible(content.getAccessCondition(), content.getPi(), content.getId(), request);
     }
 
     /**
@@ -292,5 +284,23 @@ public class ContentBean implements Serializable {
         return getUserGeneratedContentsForDisplay(persistentIdentifier)
                 .stream()
                 .anyMatch(ugc -> ContentType.GEOLOCATION.equals(ugc.getType()));
+    }
+
+    /**
+     * @return lister for the published, displayable annotations
+     */
+    private SolrAnnotationLister<CrowdsourcingAnnotation> getPublishedAnnotationLister() {
+        SolrAnnotationLister<CrowdsourcingAnnotation> lister =
+                campaignAnnotationLister != null ? campaignAnnotationLister : SolrAnnotationLister.displayAnnotations();
+        return lister.publishedOnly();
+    }
+
+    /**
+     * Use the given lister for displayed annotations (for tests). Only published annotations are read from it.
+     *
+     * @param campaignAnnotationLister the lister to use; null for the default
+     */
+    void setCampaignAnnotationLister(SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotationLister) {
+        this.campaignAnnotationLister = campaignAnnotationLister;
     }
 }

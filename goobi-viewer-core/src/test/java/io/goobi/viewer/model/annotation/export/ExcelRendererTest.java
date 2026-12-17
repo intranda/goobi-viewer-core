@@ -47,9 +47,9 @@ class ExcelRendererTest {
 
     private final ExcelRenderer renderer = new ExcelRenderer(new AnnotationConverter(new ApiUrls("https://viewer.goobi.io/api/v1/")));
 
-    static CrowdsourcingAnnotation createAnnotation(long id, String pi, Integer page, String author, String body) {
+    static CrowdsourcingAnnotation createAnnotation(String id, String pi, Integer page, String author, String body) {
         CrowdsourcingAnnotation anno = new CrowdsourcingAnnotation();
-        anno.setId(id);
+        anno.setAnnotationId(id);
         anno.setTargetPI(pi);
         anno.setTargetPageOrder(page);
         anno.setCreator(new User(author));
@@ -83,8 +83,8 @@ class ExcelRendererTest {
     @Test
     void render_shouldCreateOneSheetPerMapEntryNamedAfterTheKey() throws IOException {
         Map<String, List<CrowdsourcingAnnotation>> map = new LinkedHashMap<>();
-        map.put("TextualBody", List.of(createAnnotation(1L, "PPN1", 1, "alice", "first")));
-        map.put("Unknown", List.of(createAnnotation(2L, "PPN2", 2, "bob", null)));
+        map.put("TextualBody", List.of(createAnnotation("1", "PPN1", 1, "alice", "first")));
+        map.put("Unknown", List.of(createAnnotation("2", "PPN2", 2, "bob", null)));
 
         try (XSSFWorkbook wb = renderer.render(map)) {
             assertEquals(2, wb.getNumberOfSheets());
@@ -100,7 +100,7 @@ class ExcelRendererTest {
     @Test
     void render_shouldWriteHeaderRowAndOneDataRowPerAnnotation() throws IOException {
         Map<String, List<CrowdsourcingAnnotation>> map = Map.of("TextualBody",
-                List.of(createAnnotation(42L, "PPN123", 5, "alice", "some text"), createAnnotation(43L, "PPN456", null, "bob", "more text")));
+                List.of(createAnnotation("42", "PPN123", 5, "alice", "some text"), createAnnotation("43", "PPN456", null, "bob", "more text")));
 
         try (XSSFWorkbook wb = renderer.render(map)) {
             XSSFSheet sheet = wb.getSheetAt(0);
@@ -133,7 +133,7 @@ class ExcelRendererTest {
      */
     @Test
     void render_shouldApplyBoldFontToHeaderCellsAndRegularFontToDataCells() throws IOException {
-        Map<String, List<CrowdsourcingAnnotation>> map = Map.of("TextualBody", List.of(createAnnotation(1L, "PPN1", 1, "alice", "text")));
+        Map<String, List<CrowdsourcingAnnotation>> map = Map.of("TextualBody", List.of(createAnnotation("1", "PPN1", 1, "alice", "text")));
 
         try (XSSFWorkbook wb = renderer.render(map)) {
             XSSFSheet sheet = wb.getSheetAt(0);

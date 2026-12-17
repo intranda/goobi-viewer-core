@@ -41,6 +41,8 @@ import io.goobi.viewer.controller.mq.MessageQueueManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.inject.Inject;
@@ -96,13 +98,13 @@ public class MonitoringResource {
         MonitoringStatus ret = new MonitoringStatus();
 
         // Check Solr
-        if (!DataManager.getInstance().getSearchIndex().pingSolrIndex()) {
+        if (!IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).pingSolrIndex()) {
             ret.getMonitoring().put(MonitoringStatus.KEY_SOLR_PING, MonitoringStatus.STATUS_ERROR);
             logger.warn("Solr monitoring check failed.");
         }
 
         // Check Solr query response
-        if (!DataManager.getInstance().getSearchIndex().checkSolrQueryResponse()) {
+        if (!IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).checkSolrQueryResponse()) {
             ret.getMonitoring().put(MonitoringStatus.KEY_SOLR_QUERY, MonitoringStatus.STATUS_ERROR);
             logger.warn("Solr query monitoring check failed.");
         }

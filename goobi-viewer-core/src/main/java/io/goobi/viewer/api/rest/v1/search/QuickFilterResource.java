@@ -52,6 +52,7 @@ import io.goobi.viewer.controller.StringConstants;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -78,6 +79,7 @@ public class QuickFilterResource {
      * @param lang language tag for label translation (e.g. de, en). Defaults to current session locale
      * @param template facet template name whose field config to use for translation (defaults to _DEFAULT)
      * @return a {@link Response} with the facet values grouped by first-letter, or an error if 'field' is missing
+     * @should count accessible works
      */
     @GET
     @Path(ApiUrls.QUICKFILTERS_FACETS)
@@ -110,9 +112,8 @@ public class QuickFilterResource {
             Locale locale = StringUtils.isNotBlank(lang) ? Locale.forLanguageTag(lang) : BeanUtils.getLocale();
 
             String facetField = SearchHelper.facetifyField(field);
-            String query = "+(ISWORK:true OR ISANCHOR:true)" + SearchHelper.getAllSuffixes();
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
+            String query = "+(ISWORK:true OR ISANCHOR:true)" + SearchHelper.getScopeSuffixes(false, true, true);
+            QueryResponse resp = IndexAccess.filtered()
                     .searchFacetsAndStatistics(query, null, Collections.singletonList(facetField), 1, null, null, false);
 
             FacetField solrFacetField = resp != null ? resp.getFacetField(facetField) : null;

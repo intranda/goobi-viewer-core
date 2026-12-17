@@ -22,15 +22,19 @@
 package io.goobi.viewer.managedbeans;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
 import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.managedbeans.utils.BeanUtils;
+import jakarta.servlet.http.HttpSession;
 
 class TermBrowseBeanTest extends AbstractTest {
 
@@ -190,5 +194,22 @@ class TermBrowseBeanTest extends AbstractTest {
 
         assertEquals("+(+(FOO:bar) +( (SOURCEDOCFORMAT:LIDO) (DOCSTRCT:monograph) (+DOCSTRCT:\"cms_page\" +MD_CATEGORY:\"story\")))",
                 bb.generateFilterQuery(DataManager.getInstance().getConfiguration().getSearchResultGroups()));
+    }
+
+    /**
+     * @see BeanUtils#wipeSessionAttributes(HttpSession)
+     * @verifies drop browse term filters computed for the previous user
+     */
+    @Test
+    void wipeSessionAttributes_shouldDropBrowseTermFiltersComputedForThePreviousUser() {
+        TermBrowseBean bb = new TermBrowseBean();
+        bb.getAvailableStringFiltersMap().put("MD_TITLE", List.of("A", "B"));
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute("termBrowseBean")).thenReturn(bb);
+        Mockito.when(session.getAttributeNames()).thenReturn(Collections.emptyEnumeration());
+
+        BeanUtils.wipeSessionAttributes(session);
+
+        assertTrue(bb.getAvailableStringFiltersMap().isEmpty());
     }
 }

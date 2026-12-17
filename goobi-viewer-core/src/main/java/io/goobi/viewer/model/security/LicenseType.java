@@ -48,6 +48,8 @@ import io.goobi.viewer.model.security.LicenseTypePlaceholderInfo.LicenseTypeImag
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -307,17 +309,17 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
     }
 
     /**
-     * Checks whether only Solr documents of the UGC type have the access condition upon which this license type is based.
+     * Checks whether only Solr documents of the ANNOTATION type have the access condition upon which this license type is based.
      *
-     * @return true if only UGC documents carry this license type's access condition, false otherwise
+     * @return true if only annotation documents carry this license type's access condition, false otherwise
      * @throws IndexUnreachableException
      * @throws PresentationException
+     * @should count annotation documents as ugc
      */
     public boolean isUgcType() {
         if (ugcType == null) {
             try {
-                ugcType = DataManager.getInstance()
-                        .getSearchIndex()
+                ugcType = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .getHitCount(
                                 "+"
                                         + SolrConstants.DOCTYPE
@@ -328,13 +330,11 @@ public class LicenseType extends AbstractPrivilegeHolder implements ILicenseType
                                         + ":\""
                                         + name
                                         + "\"") == 0
-                        && DataManager.getInstance()
-                                .getSearchIndex()
+                        && IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                                 .getHitCount(
                                         "+"
                                                 + SolrConstants.DOCTYPE
-                                                + ":"
-                                                + DocType.UGC
+                                                + ":" + DocType.ANNOTATION
                                                 + " +"
                                                 + SolrConstants.ACCESSCONDITION
                                                 + ":\""

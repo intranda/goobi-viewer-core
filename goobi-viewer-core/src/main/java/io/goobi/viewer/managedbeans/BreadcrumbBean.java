@@ -408,6 +408,7 @@ public class BreadcrumbBean implements Serializable {
      * @throws IndexUnreachableException
      * @throws DAOException
      * @throws PresentationException
+     * @should skip anchor if parent may not be listed
      */
     public void addRecordBreadcrumbs(ViewManager viewManager, IMetadataValue name, URL url)
             throws IndexUnreachableException, PresentationException, DAOException {
@@ -428,19 +429,23 @@ public class BreadcrumbBean implements Serializable {
             logger.trace("anchor breadcrumb");
             // Anchor breadcrumb
             StructElement anchorDocument = viewManager.getTopStructElement().getParent();
-            anchorName = anchorDocument.getMultiLanguageDisplayLabel();
-            for (String language : anchorName.getLanguages()) {
-                String translation = anchorName.getValue(language).orElse("");
-                if (translation != null && translation.length() > DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()) {
-                    translation = new StringBuilder(translation.substring(0, DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()))
-                            .append("...")
-                            .toString();
-                    anchorName.setValue(translation, language);
+            // The anchor is missing if the request may not list it
+            if (anchorDocument != null) {
+                anchorName = anchorDocument.getMultiLanguageDisplayLabel();
+                for (String language : anchorName.getLanguages()) {
+                    String translation = anchorName.getValue(language).orElse("");
+                    if (translation != null && translation.length() > DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()) {
+                        translation = new StringBuilder(
+                                translation.substring(0, DataManager.getInstance().getConfiguration().getBreadcrumbsClipping()))
+                                .append("...")
+                                .toString();
+                        anchorName.setValue(translation, language);
+                    }
                 }
+                PageType pageType = PageType.determinePageType(anchorDocument.getDocStructType(), null, true, false, false);
+                String anchorUrl = '/' + DataManager.getInstance().getUrlBuilder().buildPageUrl(anchorDocument.getPi(), 1, null, pageType, true);
+                updateBreadcrumbs(new LabeledLink(anchorName, BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + anchorUrl, weight++));
             }
-            PageType pageType = PageType.determinePageType(anchorDocument.getDocStructType(), null, true, false, false);
-            String anchorUrl = '/' + DataManager.getInstance().getUrlBuilder().buildPageUrl(anchorDocument.getPi(), 1, null, pageType, true);
-            updateBreadcrumbs(new LabeledLink(anchorName, BeanUtils.getServletPathWithHostAsUrlFromJsfContext() + anchorUrl, weight++));
         }
         // If volume name is the same as anchor name, add the volume number, otherwise the volume breadcrumb will be rejected as a duplicate
         Optional<String> nameValue = name.getValue();

@@ -14,7 +14,10 @@
 	</Appenders>
 	
 	<Loggers>
-		<Logger name="io.goobi.viewer" level="ERROR" additivity="true" />
+		<Logger name="io.goobi.viewer" level="ERROR" additivity="true">
+			<!-- The test configurations have no local configuration by design (see TestSolr); each instance would report it -->
+			<RegexFilter regex=".*Disabling local configuration until next file reload\.$" onMatch="DENY" onMismatch="NEUTRAL" />
+		</Logger>
 		<Logger name="io.goobi.viewer.exceptions.MyExceptionHandler" level="FATAL" additivity="false" />
 		<Logger name="de.intranda" level="ERROR" additivity="true" />
 		<Logger name="com.ocpsoft" level="ERROR" additivity="true" />

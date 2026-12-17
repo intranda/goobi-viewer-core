@@ -68,6 +68,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -355,6 +356,17 @@ public class Search implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
      * @throws io.goobi.viewer.exceptions.ViewerConfigurationException if any.
+     * @should list only works accessible to the request
+     * @should count as many works as are listed
+     * @should list accessible sections without aggregation
+     * @should count collection facet for accessible works
+     * @should count docstruct facet for accessible works
+     * @should exclude hidden record for every scenario
+     * @should return open sections and pages as child hits
+     * @should return open pages of work with inaccessible section as child hits
+     * @should find expected works for configured queries
+     * @should sort works by sort title ascending and descending
+     * @should sort works by year ascending and descending
      */
     public void execute(SearchFacets facets, Map<String, Set<String>> searchTerms, int hitsPerPage, Locale locale, boolean keepSolrDoc,
             SearchAggregationType aggregationType)
@@ -475,8 +487,7 @@ public class Search implements Serializable {
                             .append(subElementQueryFilterSuffix)
                             .toString();
             logger.trace("extra query: {}", extraQuery);
-            QueryResponse resp = DataManager.getInstance()
-                    .getSearchIndex()
+            QueryResponse resp = IndexAccess.filtered()
                     .search(extraQuery, 0, 0, null, facets.getConfiguredSubelementFacetFields(),
                             Collections.singletonList(SolrConstants.IDDOC),
                             allFilterQueries, params);
@@ -521,8 +532,7 @@ public class Search implements Serializable {
         }
 
         // Search for hit count + facets
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, maxResults, null, allFacetFields, fieldList, allFilterQueries, params);
         if (resp.getResults() != null) {
             resultGroup.setHitsCount(resp.getResults().getNumFound());
@@ -609,9 +619,12 @@ public class Search implements Serializable {
 
         // Expand query (child hits)
         String useExpandQuery = "";
-        if (StringUtils.isNotEmpty(expandQuery)) {
+        // Precise expand queries get the current user's filter suffix inside their nested join (or are dropped if the index lacks IDDOC_OWNERS)
+        String preparedExpandQuery = SearchHelper.prepareExpandQuery(expandQuery);
+        if (StringUtils.isNotEmpty(preparedExpandQuery)) {
             // Search for child hits only if initial search query is not empty (empty query means collection listing)
-            useExpandQuery = SearchHelper.buildFinalQuery(expandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
+            useExpandQuery =
+                    SearchHelper.buildFinalQuery(preparedExpandQuery, false, SearchAggregationType.NO_AGGREGATION) + subElementQueryFilterSuffix;
         } else if (!allFilterQueries.isEmpty() && DataManager.getInstance().getConfiguration().isUseFacetsAsExpandQuery()) {
             // If explicitly configured to use facets for expand query to produce child hits
             useExpandQuery = SearchHelper.buildFinalQuery(SearchHelper.buildExpandQueryFromFacets(allFilterQueries,
@@ -669,8 +682,7 @@ public class Search implements Serializable {
         }
 
         logger.trace("final query: {}", finalQuery);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, 0, null, rangeFacetFields, Collections.singletonList(SolrConstants.IDDOC),
                         activeFilterQueries, params);
         if (resp == null || resp.getFacetFields() == null) {
@@ -711,8 +723,7 @@ public class Search implements Serializable {
         }
 
         logger.trace("final query: {}", finalQuery);
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, 0, null, unfilteredFacetFields, Collections.singletonList(SolrConstants.IDDOC),
                         activeFilterQueries, params);
         if (resp == null || resp.getFacetFields() == null) {
@@ -772,8 +783,7 @@ public class Search implements Serializable {
             activeFilterQueries.add(resultGroup.getQuery());
         }
 
-        QueryResponse resp = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse resp = IndexAccess.filtered()
                 .search(finalQuery, 0, 0, null, null, facetQueries, null, Collections.singletonList(SolrConstants.IDDOC), activeFilterQueries,
                         params);
         if (resp == null || resp.getFacetQuery() == null) {
@@ -1432,6 +1442,7 @@ public class Search implements Serializable {
      *
      * @param hitsPerPage number of hits displayed per page
      * @return a int.
+     * @should match hit count and page size
      */
     public int getLastPage(int hitsPerPage) {
         long hitsCount = resultGroups.isEmpty() ? 0 : resultGroups.get(0).getHitsCount();

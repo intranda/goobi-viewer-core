@@ -61,6 +61,8 @@ import io.goobi.viewer.model.translations.admin.TranslationGroup;
 import io.goobi.viewer.model.translations.admin.TranslationGroupItem;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Bean handling CMS settings for collections.
@@ -748,7 +750,7 @@ public class CmsCollectionsBean implements Serializable {
      */
     public static boolean validatePI(String pi) throws IndexUnreachableException, PresentationException {
         if (StringUtils.isNotBlank(pi)) {
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getDocumentByPI(pi);
             return doc != null;
         }
 

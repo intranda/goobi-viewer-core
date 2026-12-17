@@ -164,6 +164,29 @@ persistent customizations, place a `config_viewer.xml` (and any other config fil
 `/opt/digiverso/viewer/config` directory or bind-mount an entire config directory directly to it. <br>
 However, it is recommended to use the environment variables as much as possible, as any changes to the config_viewer.xml might have to be manually migrated during updates.
 
+## Running the test suite (developers)
+
+The database and Solr tests run against two sidecar containers defined as the `test` profile in `docker-compose.yml`: a
+MariaDB database (`test-mariadb`) and the Solr test index (`test-solr`, image `goobi-viewer-test-solr` with the records from
+the repository `goobi-viewer-test-data`). They are not part of the viewer stack and only start when requested explicitly. The
+version of the test index is the Maven property `test-data.version`; Maven unpacks the matching data folders of the records to
+`goobi-viewer-core/target/viewer-test-data`.
+
+Only the integration tests (`*IT`) need the sidecars. `mvn test -DskipTests=false` runs the unit tests (`*Test`) alone and works
+without them; a test class that uses the test index or the test database has to be named `*IT`.
+
+```bash
+# start the sidecars (database on localhost:13306, Solr on localhost:18983)
+export TEST_DATA_VERSION=$(mvn -q help:evaluate -Dexpression=test-data.version -DforceStdout -N)
+docker compose --profile test up -d --wait test-mariadb test-solr
+
+# run the tests: unit tests (*Test) with Surefire, then the tests that need the sidecars (*IT) with Failsafe
+mvn verify -DskipTests=false
+
+# stop them again; their data lives in the containers only
+docker compose --profile test rm -sf test-mariadb test-solr
+```
+
 ## Information and Feedback
 
 - Goobi Website: <https://goobi.io>

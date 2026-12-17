@@ -62,6 +62,8 @@ import io.goobi.viewer.exceptions.ViewerConfigurationException;
 import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Servlet that delivers images in the format expected by the DFG Viewer image protocol.
@@ -219,7 +221,7 @@ public class DFGViewerImage extends HttpServlet implements Serializable {
      * that order.
      */
     private Optional<String> findIndexedName(String pi, String baseName) throws IndexUnreachableException, PresentationException {
-        MediaIndexLookup indexLookup = lookup != null ? lookup : new MediaIndexLookup(DataManager.getInstance().getSearchIndex());
+        MediaIndexLookup indexLookup = lookup != null ? lookup : new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP));
         Optional<String> ret = indexLookup.findFileNameByBaseName(pi, baseName);
         if (ret.isEmpty() && baseName.matches("\\d{1,9}")) {
             ret = indexLookup.findFileNameByOrder(pi, Integer.parseInt(baseName));

@@ -98,7 +98,8 @@ class MediaFileRouteCompletenessTest {
 
     private static final String EXCEPTIONS = "src/test/resources/media/media-file-route-exceptions.txt";
     private static final String REDIRECT_CALL = ".redirectToInfo(";
-    private static final Pattern APPLICATION_PACKAGES = Pattern.compile("packages\\(\\s*true\\s*,\\s*\"([\\w.]+)\"\\s*\\)");
+    private static final Pattern APPLICATION_PACKAGES = Pattern.compile("registerPackages\\(\\s*this\\s*,([^;]+)\\)\\s*;");
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"([\\w.]+)\"");
     /** Resource classes that the applications register from packages other than the api version packages, with reason. */
     private static final Map<String, String> RESOURCES_OUTSIDE_VERSION_PACKAGES = Map.of(
             "io.swagger.v3.jaxrs2.integration.resources.OpenApiResource", "OpenAPI description generated from the resource classes, no stored file",
@@ -252,7 +253,10 @@ class MediaFileRouteCompletenessTest {
                     StandardCharsets.UTF_8);
             Matcher matcher = APPLICATION_PACKAGES.matcher(source);
             while (matcher.find()) {
-                packages.add(matcher.group(1));
+                Matcher literal = STRING_LITERAL.matcher(matcher.group(1));
+                while (literal.find()) {
+                    packages.add(literal.group(1));
+                }
             }
         }
         assertTrue(packages.containsAll(Set.of(MediaFileRoutes.V1_PACKAGE, MediaFileRoutes.V2_PACKAGE)), "Packages not found: " + packages);

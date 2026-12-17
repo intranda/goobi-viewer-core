@@ -72,8 +72,9 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.controller.DateTools;
-import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Builds and serves the per-collection BagIt archives described by {@code <collectionArchives>} in {@code config_viewer.xml}.
@@ -279,11 +280,10 @@ public class CollectionArchiveService {
      * collection name is escaped both as a phrase and as a wildcard prefix to prevent query injection.
      *
      * <p>
-     * Access, static-query and collection-blacklist filtering are delegated to {@link SearchHelper#getAllSuffixes(HttpServletRequest,
-     * boolean, boolean)} with a {@code null} request, which evaluates the access filter for an <b>anonymous</b> principal (failing closed
-     * to {@code OPENACCESS}-only), appends the configured {@code <staticQuerySuffix>}, and excludes blacklisted DC collections. This is a
-     * coarse record-level pre-filter; page-level access is enforced per file when the payload is assembled (see
-     * {@link #populateAccessFilteredFolders} and {@link #hasRestrictedFulltextPage}).
+     * The query appends the configured {@code <staticQuerySuffix>} and excludes blacklisted DC collections
+     * ({@link SearchHelper#getScopeSuffixes(boolean, boolean, boolean)}). It runs on {@link IndexAccess#anonymous()}, which applies the
+     * access filter of an <b>anonymous</b> principal. This is a coarse record-level pre-filter; page-level access is enforced per file when
+     * the payload is assembled (see {@link #populateAccessFilteredFolders} and {@link #hasRestrictedFulltextPage}).
      *
      * @param field the collection Solr field
      * @param collectionName the collection name
@@ -294,7 +294,7 @@ public class CollectionArchiveService {
         String prefix = ClientUtils.escapeQueryChars(collectionName);
         return "+(" + field + ":\"" + phrase + "\" " + field + ":" + prefix + ".*)"
                 + " +(" + SolrConstants.ISWORK + ":* " + SolrConstants.ISANCHOR + ":*)"
-                + SearchHelper.getAllSuffixes(null, true, true);
+                + SearchHelper.getScopeSuffixes(false, true, true);
     }
 
     /**
@@ -309,11 +309,11 @@ public class CollectionArchiveService {
     }
 
     static long getRecordCount(String query) throws IndexUnreachableException, PresentationException {
-        return DataManager.getInstance().getSearchIndex().getHitCount(query);
+        return IndexAccess.anonymous().getHitCount(query);
     }
 
     static long getMaxIndexedMillis(String query) throws IndexUnreachableException, PresentationException {
-        SolrDocumentList docs = DataManager.getInstance().getSearchIndex().search(query, 1,
+        SolrDocumentList docs = IndexAccess.anonymous().search(query, 1,
                 Collections.singletonList(new StringPair(SolrConstants.DATEINDEXED, "desc")),
                 Collections.singletonList(SolrConstants.DATEINDEXED));
         if (docs == null || docs.isEmpty()) {
@@ -433,7 +433,7 @@ public class CollectionArchiveService {
     }
 
     private static List<SolrDocument> fetchRecords(String query) throws PresentationException, IndexUnreachableException {
-        SolrDocumentList docs = DataManager.getInstance().getSearchIndex().search(query, MAX_RECORDS, null,
+        SolrDocumentList docs = IndexAccess.anonymous().search(query, MAX_RECORDS, null,
                 List.of(SolrConstants.PI, SolrConstants.SOURCEDOCFORMAT, SolrConstants.DATAREPOSITORY));
         if (docs != null && docs.getNumFound() > MAX_RECORDS) {
             logger.warn("Collection has {} records; only the first {} are included in the archive.", docs.getNumFound(), MAX_RECORDS);
@@ -578,7 +578,7 @@ public class CollectionArchiveService {
         int accessible = AccessConditionUtils
                 .fetchAccessibleFileNames(pi, SolrConstants.FILENAME_FULLTEXT, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, null).size();
         String escaped = ClientUtils.escapeQueryChars(pi);
-        long total = DataManager.getInstance().getSearchIndex().getHitCount("+" + SolrConstants.PI_TOPSTRUCT + ":" + escaped
+        long total = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION).getHitCount("+" + SolrConstants.PI_TOPSTRUCT + ":" + escaped
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE + " +" + SolrConstants.FILENAME_FULLTEXT + ":[* TO *]");
         return accessible < total;
     }
@@ -626,7 +626,7 @@ public class CollectionArchiveService {
             throws PresentationException, IndexUnreachableException, DAOException, ViewerConfigurationException, IOException {
         Files.createDirectories(targetDir);
         try (Writer writer = Files.newBufferedWriter(targetDir.resolve(slugify(collectionName) + ".csv"), StandardCharsets.UTF_8)) {
-            SearchHelper.exportSearchAsCsv(writer, query, query, null, null, null, null, Locale.ENGLISH, 0);
+            SearchHelper.exportSearchAsCsv(IndexAccess.anonymous(), writer, query, query, null, null, null, null, Locale.ENGLISH, 0);
         }
         stats.record(ArchiveContentType.EXPORT_CSV, true);
     }
@@ -636,7 +636,7 @@ public class CollectionArchiveService {
             throws PresentationException, IndexUnreachableException, IOException {
         Optional<ExportFormat> format = config.getSearchExportFormat(formatName);
         String xslt = format.map(ExportFormat::getXslt).filter(StringUtils::isNotBlank).orElse(defaultXslt);
-        SolrDocumentList docs = DataManager.getInstance().getSearchIndex().search(query, MAX_RECORDS, null, null);
+        SolrDocumentList docs = IndexAccess.anonymous().search(query, MAX_RECORDS, null, null);
         try {
             String result = XsltSearchExport.transform(docs, xslt);
             Files.createDirectories(targetDir);

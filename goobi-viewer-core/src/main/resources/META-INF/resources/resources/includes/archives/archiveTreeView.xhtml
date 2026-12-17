@@ -149,10 +149,10 @@
                                         </ui:fragment>
                                         <div class="archives-tree__record-link-wrapper">
                                             <ui:fragment rendered="#{selectEntryAction == 'open'}">
-                                                <ui:fragment rendered="#{not empty entry.associatedRecordPi}">
+                                                <ui:fragment rendered="#{not empty archiveBean.getListableRecordPi(entry, visibleTree)}">
                                                     <a
                                                         class="testet archives-tree__record-link #{archiveTree.expandEntryOnSelection ? 'collapsible' : ''}"
-                                                        href="#{navigationHelper.objectUrl}/#{entry.associatedRecordPi}/"
+                                                        href="#{navigationHelper.objectUrl}/#{archiveBean.getListableRecordPi(entry, visibleTree)}/"
                                                         target="GoobiArchiveRecord"
                                                         data-trigger="expand"
                                                         data-select-entry="#{entry.id}">
@@ -180,7 +180,7 @@
                                                         </ui:fragment>
                                                     </a>
                                                 </ui:fragment>
-                                                <ui:fragment rendered="#{empty entry.associatedRecordPi}">
+                                                <ui:fragment rendered="#{empty archiveBean.getListableRecordPi(entry, visibleTree)}">
                                                     <h:commandLink
                                                         action="#{archiveTree.toggleSelectedEntry(entry)}"
                                                         class="archives-tree__record-link #{archiveTree.expandEntryOnSelection ? 'collapsible' : ''}"

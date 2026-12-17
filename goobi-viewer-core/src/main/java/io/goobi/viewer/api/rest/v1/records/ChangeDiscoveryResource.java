@@ -54,6 +54,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.iiif.discovery.ActivityCollectionBuilder;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -89,6 +90,9 @@ public class ChangeDiscoveryResource {
      * @return An {@link de.intranda.api.iiif.discovery.OrderedCollection} of {@link Activity Activities}
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should list open record
+     * @should accept configured filter value
+     * @should not list inaccessible record
      */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -109,7 +113,7 @@ public class ChangeDiscoveryResource {
             @Parameter(description = "Optional Solr query to filter results",
                     schema = @Schema(pattern = "^[ -~]*$")) @QueryParam("filter") String filterQuery)
             throws PresentationException, IndexUnreachableException, IllegalRequestException {
-        ActivityCollectionBuilder builder = new ActivityCollectionBuilder(apiUrlManager, DataManager.getInstance().getSearchIndex(),
+        ActivityCollectionBuilder builder = new ActivityCollectionBuilder(apiUrlManager, IndexAccess.filtered(servletRequest),
                 DataManager.getInstance().getConfiguration().getIIIFDiscoveryAvtivitiesPerPage());
         if (startDate != null) {
             // Validate the format against the documented pattern before trying to parse.
@@ -184,7 +188,7 @@ public class ChangeDiscoveryResource {
             @Parameter(description = "Optional Solr query to filter results",
                     schema = @Schema(pattern = "^[ -~]*$")) @QueryParam("filter") String filterQuery)
             throws PresentationException, IndexUnreachableException, IllegalRequestException {
-        ActivityCollectionBuilder builder = new ActivityCollectionBuilder(apiUrlManager, DataManager.getInstance().getSearchIndex(),
+        ActivityCollectionBuilder builder = new ActivityCollectionBuilder(apiUrlManager, IndexAccess.filtered(servletRequest),
                 DataManager.getInstance().getConfiguration().getIIIFDiscoveryAvtivitiesPerPage());
         if (startDate != null) {
             // Validate the format against the documented pattern before trying to parse.

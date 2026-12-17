@@ -26,6 +26,7 @@ import java.io.Serializable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
+import org.eclipse.persistence.annotations.Mutable;
 
 import io.goobi.viewer.dao.converter.TranslatedTextConverter;
 import io.goobi.viewer.model.translations.TranslatedText;
@@ -71,6 +72,7 @@ public abstract class CMSRecordNote implements Serializable {
      */
     @Column(name = "note_title", nullable = true, columnDefinition = "TINYTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText noteTitle = new TranslatedText();
 
     /**
@@ -78,6 +80,7 @@ public abstract class CMSRecordNote implements Serializable {
      */
     @Column(name = "note_text", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText noteText = new TranslatedText();
 
     @Column(name = "display_note", nullable = false, columnDefinition = "boolean default true")

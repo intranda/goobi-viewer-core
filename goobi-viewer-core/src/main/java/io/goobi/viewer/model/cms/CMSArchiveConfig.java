@@ -27,6 +27,7 @@ import java.util.Collections;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.eclipse.persistence.annotations.Mutable;
 
 import io.goobi.viewer.controller.HtmlParser;
 import io.goobi.viewer.controller.StringTools;
@@ -111,14 +112,17 @@ public class CMSArchiveConfig implements CMSMediaMultiHolder, Serializable {
 
     @Column(name = "title", nullable = false, columnDefinition = "TEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText title = new TranslatedText();
 
     @Column(name = "preview_text", nullable = false, columnDefinition = "TEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText previewText = new TranslatedText();
 
     @Column(name = "description", nullable = false, columnDefinition = "TEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText description = new TranslatedText();
 
     @JoinColumn(name = "tile_media_item_id")

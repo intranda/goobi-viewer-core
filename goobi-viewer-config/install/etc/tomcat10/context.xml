@@ -10,4 +10,18 @@
 
     <!-- Set mode for the JSESSONID cookie. Google authentication needs "lax" -->
     <CookieProcessor sameSiteCookies="strict" />
+
+    <!-- Scan only the JARs that contribute annotations, web fragments, ServletContainerInitializers   -->
+    <!-- or META-INF/resources. Scanning all JARs in WEB-INF/lib noticeably slows down the startup.   -->
+    <!-- A JAR that ships a ServletContainerInitializer must stay in this list: the web fragments     -->
+    <!-- declare a relative ordering, so Tomcat loads initializers only from scanned JARs.            -->
+    <!-- TomcatJarScanFilterTest in goobi-viewer-core fails if a dependency outside this list needs   -->
+    <!-- to be scanned. Keep pluggabilityScan and tldScan identical.                                  -->
+    <JarScanner>
+        <JarScanFilter
+            defaultPluggabilityScan="false"
+            pluggabilityScan="viewer-*.jar,module-*.jar,jakarta.faces-*.jar,omnifaces-*.jar,weld-servlet-*.jar,jersey-*.jar,jackson-jakarta-rs-*.jar,rewrite-*.jar,swagger-*.jar,solr-api-*.jar,content-view-*.jar"
+            defaultTldScan="false"
+            tldScan="viewer-*.jar,module-*.jar,jakarta.faces-*.jar,omnifaces-*.jar,weld-servlet-*.jar,jersey-*.jar,jackson-jakarta-rs-*.jar,rewrite-*.jar,swagger-*.jar,solr-api-*.jar,content-view-*.jar" />
+    </JarScanner>
 </Context>

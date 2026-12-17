@@ -2232,6 +2232,18 @@ public class Configuration extends AbstractConfiguration {
     }
 
     /**
+     * If enabled, advanced searches combining full-text items with metadata items only list those structure elements as child hits that
+     * match all items, plus their pages. Requires the IDDOC_OWNERS index field, which the indexer writes if
+     * init.aggregateFulltextToDocstructs is enabled.
+     *
+     * @return true if precise child hits are enabled for the advanced search; false otherwise
+     * @should return correct value
+     */
+    public boolean isSearchAdvancedPreciseChildHits() {
+        return getLocalBoolean("search.advanced.preciseChildHits[@enabled]", false);
+    }
+
+    /**
      * 
      * @return List of configured template names
      * @should return all values
@@ -4633,6 +4645,7 @@ public class Configuration extends AbstractConfiguration {
      * isFullAccessForLocalhost.
      *
      * @should return correct value
+     * @should return configured value after temporary override
      * @return true if full access is granted to requests from localhost, false otherwise
      */
     public boolean isFullAccessForLocalhost() {

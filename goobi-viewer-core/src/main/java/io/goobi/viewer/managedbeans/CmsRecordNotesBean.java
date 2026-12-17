@@ -58,6 +58,8 @@ import io.goobi.viewer.model.cms.recordnotes.CMSRecordNote;
 import io.goobi.viewer.model.cms.recordnotes.CMSSingleRecordNote;
 import io.goobi.viewer.servlets.IdentifierResolver;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.inject.Inject;
@@ -150,8 +152,8 @@ public class CmsRecordNotesBean implements Serializable {
         if (note != null && StringUtils.isNotBlank(note.getRecordPi())) {
             // return images.getThumbs().getThumbnailUrl(note.getRecordPi(), width, height);
             if (note.getSolrDoc() == null) {
-                note.setSolrDoc(
-                        DataManager.getInstance().getSearchIndex().getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
+                note.setSolrDoc(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
+                        .getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
             }
             if (note.getSolrDoc() != null) {
                 return BeanUtils.getImageDeliveryBean().getThumbs().getThumbnailUrl(note.getSolrDoc(), width, height);
@@ -182,8 +184,8 @@ public class CmsRecordNotesBean implements Serializable {
         }
         if (note != null) {
             if (note.getSolrDoc() == null) {
-                note.setSolrDoc(
-                        DataManager.getInstance().getSearchIndex().getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
+                note.setSolrDoc(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
+                        .getFirstDoc("+" + SolrConstants.PI + ":\"" + note.getRecordPi() + '"', null));
             }
             if (note.getSolrDoc() != null) {
                 return navigationHelper.getApplicationUrl() + IdentifierResolver.constructUrl(note.getSolrDoc(), false).substring(1);

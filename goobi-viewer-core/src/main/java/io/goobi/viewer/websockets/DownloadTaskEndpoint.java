@@ -53,9 +53,11 @@ import io.goobi.viewer.controller.JsonObjectSignatureBuilder;
 import io.goobi.viewer.controller.JsonTools;
 import io.goobi.viewer.controller.mq.MessageQueueManager;
 import io.goobi.viewer.controller.mq.ViewerMessage;
+import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.MessageQueueException;
 import io.goobi.viewer.exceptions.PresentationException;
+import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.managedbeans.storage.ApplicationBean;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.model.job.TaskType;
@@ -63,6 +65,9 @@ import io.goobi.viewer.model.job.download.ExternalFilesDownloadJob;
 import io.goobi.viewer.model.job.mq.DownloadExternalResourceHandler;
 import io.goobi.viewer.model.resources.download.ExternalResourceUrlService;
 import io.goobi.viewer.model.resources.download.ResourceDownload;
+import io.goobi.viewer.model.security.AccessConditionUtils;
+import io.goobi.viewer.model.security.AccessContext;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import jakarta.servlet.http.HttpSession;
 import jakarta.websocket.CloseReason.CloseCodes;
 import jakarta.websocket.EndpointConfig;
@@ -88,6 +93,24 @@ public class DownloadTaskEndpoint {
     private Session session;
 
     private ExternalResourceUrlService urlService = new ExternalResourceUrlService();
+    private RecordAccessCheck recordAccessCheck = DownloadTaskEndpoint::isExternalResourceDownloadGranted;
+
+    /**
+     * Decides whether the agent of the given HTTP session may download the external resources of a record.
+     */
+    @FunctionalInterface
+    interface RecordAccessCheck {
+        /**
+         * Checks whether the agent of the given HTTP session may download the external resources of the given record.
+         *
+         * @param pi record identifier sent by the client
+         * @param httpSession HTTP session of the web socket handshake; may be null
+         * @return true if the download is granted; false otherwise, also for unknown records
+         * @throws IndexUnreachableException if the index cannot be reached
+         * @throws DAOException if the license types cannot be loaded
+         */
+        boolean isGranted(String pi, HttpSession httpSession) throws IndexUnreachableException, DAOException;
+    }
 
     @OnOpen
     public void onOpen(Session session, EndpointConfig config) {
@@ -120,6 +143,24 @@ public class DownloadTaskEndpoint {
 
     void setUrlService(ExternalResourceUrlService urlService) {
         this.urlService = urlService;
+    }
+
+    void setRecordAccessCheck(RecordAccessCheck recordAccessCheck) {
+        this.recordAccessCheck = recordAccessCheck;
+    }
+
+    /**
+     * Checks the privilege the record page uses to offer the external resource download.
+     *
+     * <p>The handshake exposes no IP address, so IP ranges apply through the decision the record page has stored in the session.
+     */
+    static boolean isExternalResourceDownloadGranted(String pi, HttpSession httpSession) throws IndexUnreachableException, DAOException {
+        try {
+            return AccessConditionUtils.checkAccessPermissionByIdentifierAndLogIdInContext(pi, null,
+                    IPrivilegeHolder.PRIV_DOWNLOAD_BORN_DIGITAL_FILES, AccessContext.ofSession(httpSession, null)).isGranted();
+        } catch (RecordNotFoundException e) {
+            return false;
+        }
     }
 
     @OnMessage
@@ -170,10 +211,14 @@ public class DownloadTaskEndpoint {
      * @return {@code true} if the URL is permitted and processing should continue
      * @should send error response for unknown url
      * @should use server side url template instead of client provided value
+     * @should reject url like an unknown url if record privilege is missing
+     * @should accept permitted url if record privilege is granted
      */
     private boolean validateAndSetUrlTemplate(SocketMessage message) throws JsonProcessingException {
         try {
-            Map<String, String> allowedUrls = urlService.getAllowedUrls(message.pi);
+            // A record whose external resources the agent may not download is answered like a URL that is not permitted
+            Map<String, String> allowedUrls =
+                    recordAccessCheck.isGranted(message.pi, httpSession) ? urlService.getAllowedUrls(message.pi) : Collections.emptyMap();
             if (!allowedUrls.containsKey(message.url)) {
                 logger.warn("Rejected download request for non-permitted URL '{}' from PI '{}'", message.url, message.pi);
                 sendError(message, "Requested URL is not permitted for this record");
@@ -181,7 +226,7 @@ public class DownloadTaskEndpoint {
             }
             message.urlTemplate = allowedUrls.get(message.url);
             return true;
-        } catch (PresentationException | IndexUnreachableException e) {
+        } catch (PresentationException | IndexUnreachableException | DAOException e) {
             logger.error("Error validating download URL '{}' for PI '{}': {}", message.url, message.pi, e.getMessage());
             sendError(message, "Error validating request");
             return false;

@@ -489,17 +489,22 @@ public class SolrSearchIndex implements Closeable {
     /**
      * Creates a list with all available values for the given field (minus any blacklisted values).
      *
+     * <p>Only values of records matching <code>filterQuerySuffix</code> are returned.
+     *
      * @param field a {@link java.lang.String} object.
+     * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.List} object.
      * @throws IOException
      * @throws SolrServerException
      * @should return all values
+     * @should only return values of records matching filter query suffix
      */
-    public List<String> getSets(String field) throws SolrServerException, IOException {
+    public List<String> getSets(String field, String filterQuerySuffix) throws SolrServerException, IOException {
         List<String> ret = new ArrayList<>();
 
         SolrQuery solrQuery = new SolrQuery();
-        solrQuery.setQuery(field + ":* " + SearchHelper.getCollectionBlacklistFilterSuffix(field));
+        solrQuery.setQuery(
+                "+" + field + ":* " + SearchHelper.getCollectionBlacklistFilterSuffix(field) + StringUtils.defaultString(filterQuerySuffix));
         solrQuery.setStart(0);
         solrQuery.setRows(0);
         solrQuery.addFacetField(field);
@@ -566,7 +571,8 @@ public class SolrSearchIndex implements Closeable {
      * @param params a {@link java.util.Map} object.
      * @param additionalQuery Additional query applied to the record-level sub-query (URN prefix blacklist + additional docstruct types).
      * @param urnPrefixBlacklistSuffix URN prefix blacklist suffix applied to the page-level query.
-     * @param filterQuerySuffix Filter query suffix for the client's session (applied to the record-level sub-query, matching getListRecords).
+     * @param filterQuerySuffix Filter query suffix for the client's session (applied to the record-level sub-query, matching getListRecords; its
+     *            access part is applied to the page-level query, matching the page records of EpicurFormat).
      * @return number of matching page documents
      * @throws IOException
      * @throws SolrServerException
@@ -586,6 +592,7 @@ public class SolrSearchIndex implements Closeable {
         if (StringUtils.isNotEmpty(urnPrefixBlacklistSuffix)) {
             sbQuery.append(urnPrefixBlacklistSuffix);
         }
+        sbQuery.append(SolrSearchTools.getAccessSuffix(filterQuerySuffix));
         logger.debug("OAI page count query: {}, sub-query: {}", sbQuery, sbRecordQuery);
         SolrQuery solrQuery = new SolrQuery(sbQuery.toString());
         solrQuery.addFilterQuery("{!join from=" + SolrConstants.PI_TOPSTRUCT + " to=" + SolrConstants.PI_TOPSTRUCT + " v=$recq}");
@@ -701,12 +708,15 @@ public class SolrSearchIndex implements Closeable {
      * </p>
      *
      * @param pi a {@link java.lang.String} object.
+     * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.Map} object.
      * @throws org.apache.solr.client.solrj.SolrServerException
      * @throws IOException
      * @should return file names correctly
+     * @should only return file names of pages matching filter query suffix
+     * @should apply only access part of filter query suffix to pages
      */
-    public Map<Integer, String> getFulltextFileNames(String pi) throws SolrServerException, IOException {
+    public Map<Integer, String> getFulltextFileNames(String pi, String filterQuerySuffix) throws SolrServerException, IOException {
         if (pi == null) {
             throw new IllegalArgumentException("pi may not be null");
         }
@@ -727,6 +737,7 @@ public class SolrSearchIndex implements Closeable {
                 .append(SolrConstants.ACCESSCONDITION)
                 .append(':')
                 .append(SolrConstants.OPEN_ACCESS_VALUE)
+                .append(SolrSearchTools.getAccessSuffix(filterQuerySuffix))
                 .toString();
 
         QueryResponse qr = search(query, 0, MAX_HITS, Collections.singletonList(SolrConstants.ORDER),

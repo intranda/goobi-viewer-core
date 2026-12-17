@@ -54,11 +54,13 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.metadata.Metadata;
 import io.goobi.viewer.model.search.SearchHelper;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Loads and parses EAD documents from the Solr index.
@@ -109,8 +111,7 @@ public class SolrEADParser extends ArchiveParser {
      */
     @Override
     public List<ArchiveResource> getPossibleDatabases() throws PresentationException, IndexUnreachableException {
-        List<SolrDocument> docs = DataManager.getInstance()
-                .getSearchIndex()
+        List<SolrDocument> docs = treeIndex()
                 .search("+" + SolrConstants.PI + ":* +" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name(), SOLR_FIELDS_DATABASES);
 
         List<ArchiveResource> ret = new ArrayList<>();
@@ -178,7 +179,7 @@ public class SolrEADParser extends ArchiveParser {
         logger.trace("loadDatabase: {}", pi);
         seenNodeIds.clear();
         List<String> solrFields = getSolrFields();
-        SolrDocument topDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.PI + ":" + quote(pi), solrFields);
+        SolrDocument topDoc = treeIndex().getFirstDoc(SolrConstants.PI + ":" + quote(pi), solrFields);
         if (topDoc == null) {
             return null;
         }
@@ -186,8 +187,7 @@ public class SolrEADParser extends ArchiveParser {
         String query = getArchiveNodesQuery(pi);
 
         // Count the nodes and determine which nodes have children (and how many) without fetching any node documents
-        QueryResponse facetResponse = DataManager.getInstance()
-                .getSearchIndex()
+        QueryResponse facetResponse = treeIndex()
                 .searchFacetsAndStatistics(query, null, Collections.singletonList(SolrConstants.IDDOC_PARENT), 1, false);
         long nodeCount = facetResponse.getResults().getNumFound();
         if (nodeCount >= lazyLoadingThreshold) {
@@ -206,9 +206,8 @@ public class SolrEADParser extends ArchiveParser {
         }
 
         logger.trace("archive query: {}", query); //NOSONAR Debug
-        SolrDocumentList archiveDocs = DataManager.getInstance()
-                .getSearchIndex()
-                .search(query, SolrSearchIndex.MAX_HITS,
+        SolrDocumentList archiveDocs = treeIndex()
+                .search(query, IndexAccess.MAX_HITS,
                         Arrays.asList(new StringPair(SolrConstants.IDDOC_PARENT, "asc"), new StringPair(FIELD_ARCHIVE_ORDER, "asc")), solrFields);
         logger.trace("Loaded {} archive docs.", archiveDocs.size());
 
@@ -445,8 +444,7 @@ public class SolrEADParser extends ArchiveParser {
         logger.trace("getChildDocsForIddoc: {}", iddoc);
         String query = "+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":" + quote(pi) + " +"
                 + SolrConstants.IDDOC_PARENT + ":" + quote(iddoc);
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return treeIndex()
                 .search(query, rows, Collections.singletonList(new StringPair(FIELD_ARCHIVE_ORDER, "asc")), getSolrFields());
     }
 
@@ -467,8 +465,7 @@ public class SolrEADParser extends ArchiveParser {
             return null;
         }
 
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = treeIndex()
                 .getFirstDoc("+" + SolrConstants.DOCTYPE + ":" + DocType.ARCHIVE.name() + " +" + SolrConstants.PI_TOPSTRUCT + ":"
                         + quote(root.getTopstructPi()) + " +" + SolrConstants.EAD_NODE_ID + ":" + quote(nodeId), SOLR_FIELDS_PATH);
         if (doc == null) {
@@ -603,7 +600,7 @@ public class SolrEADParser extends ArchiveParser {
         if (parentIddocCache.containsKey(iddoc)) {
             return parentIddocCache.get(iddoc);
         }
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(SolrConstants.IDDOC + ":" + quote(iddoc), SOLR_FIELDS_PATH);
+        SolrDocument doc = treeIndex().getFirstDoc(SolrConstants.IDDOC + ":" + quote(iddoc), SOLR_FIELDS_PATH);
         String ret = doc != null ? SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC_PARENT) : null;
         parentIddocCache.put(iddoc, ret);
         return ret;
@@ -672,13 +669,13 @@ public class SolrEADParser extends ArchiveParser {
         }
 
         String query = getArchiveNodesQuery(pi) + " +(" + SolrConstants.EAD_NODE_ID + ":" + quote(searchValue.trim()) + " " + SolrConstants.TITLE
-                + ":(" + buildTitleQuery(searchValue) + "))" + SearchHelper.getAllSuffixes();
+                + ":(" + buildTitleQuery(searchValue) + "))" + SearchHelper.getScopeSuffixes(false, true, true);
         // logger.trace("Unparsed node search query: {}", query); //NOSONAR Debug
 
         MutableBoolean childrenLoaded = new MutableBoolean();
         boolean incomplete = false;
         try {
-            SolrDocumentList result = DataManager.getInstance().getSearchIndex().search(query, maxHits, null, SOLR_FIELDS_PATH);
+            SolrDocumentList result = IndexAccess.filtered().search(query, maxHits, null, SOLR_FIELDS_PATH);
             if (result.getNumFound() > maxHits) {
                 logger.debug("Archive search for '{}' found {} nodes, loading only the first {}.", searchValue, result.getNumFound(), maxHits);
                 incomplete = true;
@@ -764,9 +761,17 @@ public class SolrEADParser extends ArchiveParser {
         return ret;
     }
 
+    /**
+     * Returns the index access for loading archive trees. The trees are shared by all users; each node is checked with
+     * {@link IPrivilegeHolder#PRIV_ARCHIVE_DISPLAY_NODE} when it is displayed.
+     */
+    private static IndexAccess treeIndex() {
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+    }
+
     @Override
     public String getUrl() {
-        return DataManager.getInstance().getSearchIndex().getSolrServerUrl();
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getSolrServerUrl();
     }
 
     @Override

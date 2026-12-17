@@ -29,6 +29,8 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import org.eclipse.persistence.annotations.Mutable;
+
 import io.goobi.viewer.dao.converter.TranslatedTextConverter;
 import io.goobi.viewer.model.cms.media.CMSMediaItem;
 import io.goobi.viewer.model.translations.TranslatedText;
@@ -63,6 +65,7 @@ public class HighlightData implements Serializable {
 
     @Column(name = "name", nullable = true, columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText name = new TranslatedText();
 
     @Column(name = "record_identifier")

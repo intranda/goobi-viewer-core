@@ -107,6 +107,8 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.UriBuilder;
 
@@ -548,10 +550,10 @@ public abstract class AbstractBuilder {
     /**
      * getCommentAnnotationURI.
      *
-     * @param id database ID of the comment annotation
+     * @param id identifier of the comment annotation
      * @return the REST API URI for the comment annotation with the given ID
      */
-    public URI getCommentAnnotationURI(long id) {
+    public URI getCommentAnnotationURI(String id) {
         String urlString = this.urls.path(ANNOTATIONS, ANNOTATIONS_COMMENT).params(id).build();
 
         return URI.create(urlString);
@@ -805,7 +807,7 @@ public abstract class AbstractBuilder {
      */
     protected ImageResource getThumbnail(StructElement ele, int pageNo) {
         try {
-            PhysicalElement page = DataManager.getInstance().getSearchIndex().getPage(ele.getPi(), pageNo);
+            PhysicalElement page = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(ele.getPi(), pageNo);
             if (page != null) {
                 String thumbUrl = this.thumbs.getThumbnailUrl(page);
                 if (StringUtils.isNotBlank(thumbUrl)) {
@@ -907,7 +909,7 @@ public abstract class AbstractBuilder {
     private Optional<URI> readURIFromSolr(String pi) throws URISyntaxException, PresentationException, IndexUnreachableException {
         String solrField = this.config.getExternalManifestSolrField();
         if (StringUtils.isNotBlank(solrField)) {
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(String.format("PI:%s", pi), List.of(solrField));
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(String.format("PI:%s", pi), List.of(solrField));
             if (doc != null && doc.containsKey(solrField)) {
                 String uriString = SolrTools.getMetadataValues(doc, solrField).stream().findAny().orElse("");
                 if (StringUtils.isNotBlank(uriString)) {

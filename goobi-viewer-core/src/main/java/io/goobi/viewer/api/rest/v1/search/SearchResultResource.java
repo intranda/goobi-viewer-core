@@ -78,6 +78,7 @@ import io.goobi.viewer.model.search.SearchFacets;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StringPair;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -132,6 +133,7 @@ public class SearchResultResource {
      * @param rows maximum number of results to return (default 100, limited to the configured maximum result rows)
      * @return a {@link Response} containing the Solr XML
      * @should limit rows to configured maximum
+     * @should export accessible works only
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_XML)
@@ -175,6 +177,11 @@ public class SearchResultResource {
      * @return a {@link Response} with the export content
      * @should return text plain 404 for unknown format
      * @should not echo unknown format name
+     * @should export accessible works sorted asc and desc
+     * @should export all listable works for superuser
+     * @should return 403 when matching records are listable but not downloadable
+     * @should export only works the user may list and download
+     * @should export only header row when no listable record matches
      */
     @GET
     @jakarta.ws.rs.Path(SEARCH_EXPORT_FORMAT)
@@ -278,10 +285,9 @@ public class SearchResultResource {
             throws PresentationException, IndexUnreachableException, DAOException {
         String currentQuery = SearchHelper.prepareQuery(query);
         String listQuery = SearchHelper.buildFinalQuery(currentQuery, true, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        String downloadQuery = addDownloadMetadataFilter(listQuery);
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        if (DataManager.getInstance().getSearchIndex().getHitCount(downloadQuery, filterQueries) == 0
-                && DataManager.getInstance().getSearchIndex().getHitCount(listQuery, filterQueries) > 0) {
+        if (downloadableIndex().getHitCount(listQuery, filterQueries) == 0
+                && IndexAccess.filtered(servletRequest).getHitCount(listQuery, filterQueries) > 0) {
             return errorResponse(Status.FORBIDDEN, "You are not permitted to download metadata for the matching record(s)");
         }
         return null;
@@ -342,16 +348,18 @@ public class SearchResultResource {
 
         List<String> filterQueries = exportFilterQueries(activeFacetString);
         List<StringPair> sortFields = SearchHelper.parseSortString(sortString, null);
+        // The export runs in a worker thread without a bound request, so the access filter is taken from the servlet request
+        IndexAccess index = IndexAccess.filtered(servletRequest);
 
         byte[] content;
         if ("csv".equals(exportFormat.getName())) {
             StringWriter writer = new StringWriter();
-            SearchHelper.exportSearchAsCsv(writer, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
+            SearchHelper.exportSearchAsCsv(index, writer, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
                     proximitySearchDistance);
             content = writer.toString().getBytes(StandardCharsets.UTF_8);
         } else if ("excel".equals(exportFormat.getName())) {
             try (SXSSFWorkbook wb = new SXSSFWorkbook(25); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                SearchHelper.exportSearchAsExcel(wb, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
+                SearchHelper.exportSearchAsExcel(index, wb, finalQuery, currentQuery, sortFields, filterQueries, null, null, locale,
                         proximitySearchDistance);
                 wb.write(baos);
                 content = baos.toByteArray();
@@ -436,10 +444,15 @@ public class SearchResultResource {
         String currentQuery = SearchHelper.prepareQuery(query);
         // Pass the servlet request so the access-condition filter suffix is resolved from the caller's session.
         String finalQuery = SearchHelper.buildFinalQuery(currentQuery, true, servletRequest, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
-        finalQuery = addDownloadMetadataFilter(finalQuery);
 
         List<String> filterQueries = exportFilterQueries(activeFacetString);
-        return DataManager.getInstance().getSearchIndex().search(finalQuery, 0, rows, null, null, null, null, filterQueries, null)
-                .getResults();
+        return downloadableIndex().search(finalQuery, 0, rows, null, null, null, null, filterQueries, null).getResults();
+    }
+
+    /**
+     * Returns the index access filtered to records the caller may both list and download as metadata, as exports are metadata downloads.
+     */
+    private IndexAccess downloadableIndex() {
+        return IndexAccess.filtered(servletRequest, IPrivilegeHolder.PRIV_LIST, IPrivilegeHolder.PRIV_DOWNLOAD_METADATA);
     }
 }

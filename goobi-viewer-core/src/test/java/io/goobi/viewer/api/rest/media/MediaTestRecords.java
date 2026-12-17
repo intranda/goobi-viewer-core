@@ -33,7 +33,7 @@ import io.goobi.viewer.controller.imaging.ImageHandler;
  * Holds the identifiers and file names of the synthetic media test records in the test index.
  *
  * <p>All records carry the otherwise unused collection <code>mediatest</code>. Their data files live under
- * <code>src/test/resources/data/viewer/data/1/&lt;folder&gt;/&lt;pi&gt;/</code>.
+ * <code>1/&lt;folder&gt;/&lt;pi&gt;/</code> of the test index data folders ({@link io.goobi.viewer.TestSolr#dataDir()}).
  */
 public final class MediaTestRecords {
 

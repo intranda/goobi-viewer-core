@@ -68,6 +68,7 @@ import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Represents a named list of bookmarks owned by a user, optionally shareable with others.
@@ -253,6 +254,7 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
      * Returns a Solr query that would retrieve the Solr documents representing the items listed on this bookshelf.
      *
      * @should return correct query
+     * @should match exactly the bookmarked records
      * @return the Solr query string matching all records in this bookmark list
      */
     public String generateSolrQueryForItems() {
@@ -620,6 +622,7 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
         String queryRoot = SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT + " AND " + SolrConstants.PI_TOPSTRUCT + ":";
         //        int row = 1;
         //        int col = 1;
+        IndexAccess index = IndexAccess.filtered();
         for (Bookmark bi : items) {
             String pi = bi.getPi();
             String manifestUrl;
@@ -631,7 +634,7 @@ public class BookmarkList implements Serializable, Comparable<BookmarkList> {
                         .params(pi)
                         .build();
             }
-            boolean sidePanel = DataManager.getInstance().getSearchIndex().getHitCount(queryRoot + bi.getPi()) > 1;
+            boolean sidePanel = index.getHitCount(queryRoot + bi.getPi()) > 1;
 
             JSONObject dataItem = new JSONObject();
             dataItem.put("manifestUri", manifestUrl);

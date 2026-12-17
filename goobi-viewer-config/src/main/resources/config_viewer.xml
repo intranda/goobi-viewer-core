@@ -704,6 +704,15 @@
         <!-- advanced/@enabled: If true, the advanced search is enabled. Default is true. -->
         <advanced enabled="true">
 
+            <!-- preciseChildHits/@enabled: If true, advanced searches that combine full-text items with metadata items (e.g. author and
+                 full text) only list those structure elements inside a record that match all items, plus their pages (including the
+                 pages of their sub-elements). If false, all structure elements and pages matching any of the items are listed.
+                 Requires the IDDOC_OWNERS field in the Solr schema and records indexed with init.aggregateFulltextToDocstructs enabled
+                 in the indexer. Records indexed before that will not show any page hits for such searches, so a full reindex is
+                 recommended. The setting is ignored as long as the index contains no IDDOC_OWNERS values; after the first such
+                 records have been indexed, the viewer must be restarted. Default is false. -->
+            <preciseChildHits enabled="false" />
+
             <!-- advancedSearchFields: index fields to be used in advanced search -->
             <searchFields>
                 <template name="_DEFAULT">

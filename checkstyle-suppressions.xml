@@ -19,10 +19,36 @@
 	     exceptions outside a faces request; such a failure must drop the field, not the whole episode response. -->
 	<suppress checks="IllegalCatch"
 		  files="PodloveEpisodeResourceBuilder.java"
-		  lines="623,632"/>
+		  lines="624,633"/>
 	<!-- getRequestFromCdi must never throw: the CDI container signals an inactive or non-servlet request context
 	     with various runtime exceptions (ContextNotActiveException, IllegalStateException, ClassCastException, ...). -->
 	<suppress checks="IllegalCatch"
 		  files="BeanUtils.java"
-		  lines="140"/>
+		  lines="143"/>
+	<!-- Stored annotation bodies and targets are read with the ResourceDeserializer of iiif-api-model, which throws undeclared runtime
+	     exceptions (NullPointerException for missing properties, NumberFormatException for bad selectors, ...) on malformed data; org.json
+	     throws JSONException. One broken annotation must not break the conversion (tolerant mode) or must become an IOException (strict mode). -->
+	<suppress checks="IllegalCatch"
+		  files="AnnotationConverter.java"
+		  lines="401,409"/>
+	<suppress checks="IllegalCatch"
+		  files="SearchResultConverter.java"
+		  lines="257"/>
+	<!-- Executor boundary: an exception escaping a submitted reindex task is lost in its Future, so the user would get no failure message.
+	     Module augmenters are third-party code: a faulty module must neither stop the other augmenters nor the reindexing. -->
+	<suppress checks="IllegalCatch"
+		  files="IndexerTools.java"
+		  lines="122,145,240,337"/>
+	<!-- Application start boundary: database updates (core and modules, i.e. third-party code) must neither stop each other nor the start. -->
+	<suppress checks="IllegalCatch"
+		  files="[\\/]DatabaseUpdater\.java$"
+		  lines="99,104,111"/>
+	<suppress checks="IllegalCatch"
+		  files="ModuleDatabaseUpdater.java"
+		  lines="129,140"/>
+	<!-- Annotation export at the application start: a broken table or row must neither stop the export of the others nor the start; the
+	     export is repeated at the next start. -->
+	<suppress checks="IllegalCatch"
+		  files="AnnotationTableExportUpdate.java"
+		  lines="209,216,324"/>
 </suppressions>

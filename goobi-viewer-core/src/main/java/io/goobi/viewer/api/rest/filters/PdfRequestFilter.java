@@ -67,7 +67,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -175,7 +176,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
         filterForDownloadQuota(pi, null, fileNames, servletRequest);
         addRequestParameters(pi, null, fileNames.get(0), request);
         if (fileNames.stream().noneMatch(name -> name.toLowerCase(Locale.ROOT).endsWith(PDF_EXTENSION))) {
-            addPagePdfParameters(pi, servletRequest, request, new MediaIndexLookup(DataManager.getInstance().getSearchIndex()));
+            addPagePdfParameters(pi, servletRequest, request, new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)));
         }
     }
 
@@ -218,7 +219,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
             throws IndexUnreachableException, PresentationException, DAOException {
         if (StringUtils.isNotBlank(pi)) {
             WatermarkHandler watermarkHandler = BeanUtils.getImageDeliveryBean().getPdf().getWatermarkHandler();
-            StructElement topDocument = Optional.ofNullable(DataManager.getInstance().getSearchIndex().getDocumentByPI(pi))
+            StructElement topDocument = Optional.ofNullable(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi))
                     .map(StructElement::create)
                     .orElse(null);
             if (topDocument != null) {
@@ -243,7 +244,7 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                             });
 
                 } else {
-                    Optional.ofNullable(DataManager.getInstance().getSearchIndex().getDocumentByPIAndLogId(pi, divId))
+                    Optional.ofNullable(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPIAndLogId(pi, divId))
                             .map(StructElement::create)
                             .flatMap(watermarkHandler::getWatermarkTextIfExists)
                             .ifPresent(text -> request.setProperty("param:watermarkText", text));
@@ -334,17 +335,15 @@ public class PdfRequestFilter implements ContainerRequestFilter {
                 throw new ServiceNotAllowedException(INSUFFICIENT_QUOTA_PREFIX + pi + "': " + percentage + "%");
             }
 
-            int numTotalRecordPages = (int) DataManager.getInstance()
-                    .getSearchIndex()
+            int numTotalRecordPages = (int) IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":PAGE");
 
             if (StringUtils.isNotEmpty(divId) && fileNames.isEmpty()) {
                 // Chapter PDF
                 String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + " +" + SolrConstants.LOGID + ":"
                         + ClientUtils.escapeQueryChars(divId) + " +" + SolrConstants.DOCTYPE + ":PAGE";
-                SolrDocumentList docs = DataManager.getInstance()
-                        .getSearchIndex()
-                        .search(query, SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
+                SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                        .search(query, IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")),
                                 Arrays.asList(SolrConstants.ORDER, SolrConstants.FILENAME));
                 logger.trace(query);
                 if (docs.isEmpty()) {

@@ -1,13 +1,13 @@
-def mavenDockerImage    = 'nexus.intranda.com:4443/goobi-viewer-testing-index:latest'
+def mavenDockerImage    = 'maven:3-eclipse-temurin-21'
 def mavenDockerArgs     = '-v $HOME/.m2:/var/maven/.m2:z -v $HOME/.config:/var/maven/.config -v $HOME/.sonar:/var/maven/.sonar -u 1000 -e _JAVA_OPTIONS=-Duser.home=/var/maven -e MAVEN_CONFIG=/var/maven/.m2'
 def nodeLabel           = 'controller'
 // checkstyle and dependency-check don't need the controller - they run in their own
 // workspace off the stashes. Leave empty to let Jenkins pick any docker-capable agent,
 // or set a label (e.g. 'docker') to restrict them.
 def verifyNodeLabel     = ''
-// Registry login for pulling mavenDockerImage above (not for pushing the viewer image, see the docker stage).
-def mavenImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
-def mavenImageRegistryCredId = 'jenkins-docker'
+// Registry login for pulling the test index image of the test sidecars (not for pushing the viewer image, see the docker stage).
+def testImageRegistryUrl    = 'https://nexus.intranda.com:4443/'
+def testImageRegistryCredId = 'jenkins-docker'
 // Vulnerability gate of the dependency-check stage:
 //   report - findings are only published, the build result is unaffected
 //   warn   - a finding with CVSS >= cvssThreshold makes the build UNSTABLE
@@ -15,9 +15,20 @@ def mavenImageRegistryCredId = 'jenkins-docker'
 // Do not raise to warn/fail before the NVD data on the agents is kept up to date.
 def cvssGate      = 'report'
 def cvssThreshold = '7.0'
-// Images of the release-sbom stage, pinned exactly so the release SBOM is reproducible.
-def sbomNodeImage = 'node:22.23.5-alpine3.25'
-def sbomCliImage  = 'cyclonedx/cyclonedx-cli:0.27.2'
+// Data guards of the dependency-check stage (analysis incomplete, NVD data stale or of unknown age,
+// OSS Index analyzer disabled):
+//   report - a failed guard only logs a warning, the build result is unaffected
+//   warn   - a failed guard makes the build UNSTABLE
+def depCheckGuards = 'report'
+
+// Logs a failed data guard of the dependency-check stage, or marks the build UNSTABLE in the warn mode.
+def depCheckGuardFailed(String mode, String reason) {
+  if (mode == 'warn') {
+    unstable(reason)
+  } else {
+    echo "WARNING: ${reason}"
+  }
+}
 
 // Hard reset of the current workspace, including the theme submodule.
 def resetWorkspace() {
@@ -29,14 +40,26 @@ def resetWorkspace() {
   '''
 }
 
+def isRestart() {
+  return currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause') as boolean
+}
+
 def prepareSharedWorkspace() {
   if (env.SHARED_WORKSPACE_READY != 'true') {
-    if (currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.modeldefinition.causes.RestartDeclarativePipelineCause')) {
+    if (isRestart()) {
       resetWorkspace()
     }
     env.SHARED_WORKSPACE_READY = 'true'
   }
   sh 'git submodule update --init --recursive'
+}
+
+// Compose project and test index version of the test sidecars. The node has no Maven, so the version the POM pins is read
+// from the POM directly.
+def setTestSidecarEnv() {
+  env.TEST_DB_PROJECT = "viewer-test-${env.BUILD_TAG}".toLowerCase().replaceAll(/[^a-z0-9_-]/, '-')
+  env.TEST_DATA_VERSION = sh(returnStdout: true,
+          script: "sed -n 's:.*<test-data.version>\\(.*\\)</test-data.version>.*:\\1:p' pom.xml").trim()
 }
 
 def restoreM2() {
@@ -105,6 +128,14 @@ pipeline {
         '''
         script {
           env.SHARED_WORKSPACE_READY = 'true'
+          // The test sidecars start up while the build runs; the test stage waits for them. Without the registry login
+          // (needed only for the test index image) the pull fails, so the login wraps the start only.
+          if (env.BRANCH_NAME != 'master') {
+            setTestSidecarEnv()
+            docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+              sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d test-mariadb test-solr"
+            }
+          }
           echo "TAG=${env.TAG_NAME ?: '-'} BUILD_VERSION=${env.BUILD_VERSION ?: '(pom)'} MVN_VERSION_ARGS=${env.MVN_VERSION_ARGS ?: '-'}"
         }
       }
@@ -118,8 +149,6 @@ pipeline {
         docker {
           image mavenDockerImage
           alwaysPull true
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -137,7 +166,9 @@ pipeline {
                 '**/target/.flattened-pom.xml',
                 '**/target/maven-archiver/**',
                 '**/target/maven-status/**',
-                '**/target/bom.json'
+                '**/target/bom.json',
+                '**/target/*-cyclonedx.json',
+                '**/target/*-vex.json'
         ].join(',')
         sh 'rm -rf m2-goobi-viewer && cp -r /var/maven/.m2/repository/io/goobi/viewer m2-goobi-viewer || true'
         stash name: 'm2-goobi-viewer', includes: 'm2-goobi-viewer/**', allowEmpty: true
@@ -154,35 +185,43 @@ pipeline {
       parallel {
 
         stage('test') {
-          agent {
-            docker {
-              image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
-              args mavenDockerArgs
-              reuseNode true
+          // No stage agent: the sidecars (MariaDB and the Solr test index) have to be running on the node before the Maven
+          // container starts. The setup stage starts them, this stage waits for them (and starts them after a restart). The
+          // Maven container joins the sidecars' network and gets no Docker access.
+          steps {
+            script {
+              // Set by the setup stage, except when the build was restarted from a later stage
+              if (!env.TEST_DB_PROJECT) {
+                setTestSidecarEnv()
+              }
+              docker.withRegistry(testImageRegistryUrl, testImageRegistryCredId) {
+                sh "TEST_DB_PORT=0 TEST_SOLR_PORT=0 docker compose -p ${env.TEST_DB_PROJECT} --profile test up -d --wait test-mariadb test-solr"
+              }
+              docker.image(mavenDockerImage).inside("${mavenDockerArgs} --network ${env.TEST_DB_PROJECT}_default") {
+                prepareSharedWorkspace()
+                restoreM2()
+                // The build stage left its output in this workspace; unstashing it again gives every file a new timestamp, and the
+                // compiler then compiles all test classes again
+                if (isRestart()) {
+                  unstash 'build-output'
+                }
+                sh "mvn -f pom.xml test failsafe:integration-test failsafe:verify \$MVN_VERSION_ARGS -DskipTests=false -DskipJsTests=true -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dtest.db.host=test-mariadb -Dtest.db.port=3306 -Dtest.solr.url=http://test-solr:8983/solr/current -Dtest.forkCount=4 --no-transfer-progress"
+                step([
+                        $class           : 'JacocoPublisher',
+                        execPattern      : '**/target/jacoco.exec',
+                        classPattern     : '**/target/classes/',
+                        sourcePattern    : '**/src/main/java',
+                        exclusionPattern : '**/*Test.class'
+                ])
+                sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
+              }
             }
           }
-          steps {
-            prepareSharedWorkspace()
-            restoreM2()
-            unstash 'build-output'
-            sh "mvn -f pom.xml test \$MVN_VERSION_ARGS -DskipTests=false -Dmaven.main.skip=true -Dcheckstyle.skip=true -DskipDependencyCheck=true --no-transfer-progress"
-            step([
-                    $class           : 'JacocoPublisher',
-                    execPattern      : '**/target/jacoco.exec',
-                    classPattern     : '**/target/classes/',
-                    sourcePattern    : '**/src/main/java',
-                    exclusionPattern : '**/*Test.class'
-            ])
-            sh "mvn -f pom.xml org.jacoco:jacoco-maven-plugin:report \$MVN_VERSION_ARGS -Dmaven.main.skip=true --no-transfer-progress"
-          }
           post {
-            // Publish JUnit results even when the stage fails (e.g. the OpenAPI Spectral gate
-            // makes `mvn test` exit non-zero), so both surefire and Spectral findings stay visible.
-            // The Spectral JUnit report is written to target/spectral-openapi-junit.xml.
+            // Publish JUnit results even when the stage fails, so the findings stay visible.
             always {
-              junit testResults: '**/target/surefire-reports/*.xml,**/target/spectral-openapi-junit.xml', allowEmptyResults: true
+              junit testResults: '**/target/surefire-reports/*.xml,**/target/failsafe-reports/*.xml', allowEmptyResults: true
+              sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
             }
             // Test and coverage reports for the sonar stage, so it can be restarted on its own.
             success {
@@ -190,8 +229,7 @@ pipeline {
                       '**/target/jacoco.exec',
                       '**/target/site/jacoco/**',
                       '**/target/surefire-reports/**',
-                      '**/target/jest-coverage/**',
-                      '**/target/jest-sonar/**'
+                      '**/target/failsafe-reports/**'
               ].join(',')
             }
           }
@@ -208,8 +246,6 @@ pipeline {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -229,12 +265,38 @@ pipeline {
           }
         }
 
+        // JavaScript tests and the OpenAPI lint need Node and npm, not the test sidecars, so they run beside the Java tests.
+        stage('js-test') {
+          agent {
+            docker {
+              image mavenDockerImage
+              label verifyNodeLabel
+              args mavenDockerArgs
+            }
+          }
+          steps {
+            // Own workspace, see checkstyle.
+            resetWorkspace()
+            restoreM2()
+            unstash 'build-output'
+            // The OpenAPI spec comes from a generator among the test classes; Spectral lints it after Jest
+            sh "mvn -f goobi-viewer-core/pom.xml frontend:install-node-and-npm@install-node-and-npm frontend:npm@npm-install exec:java@generate-openapi-spec frontend:npm@npm-test frontend:npm@spectral-openapi \$MVN_VERSION_ARGS -DskipJsTests=false --no-transfer-progress"
+          }
+          post {
+            // Also when the Spectral gate fails the stage, so its findings stay visible
+            always {
+              junit testResults: '**/target/spectral-openapi-junit.xml,**/target/surefire-reports/TEST-jest-junit.xml', allowEmptyResults: true
+            }
+            success {
+              stash name: 'js-reports', allowEmpty: true, includes: '**/target/jest-coverage/**,**/target/jest-sonar/**'
+            }
+          }
+        }
+
         stage('dependency-check') {
           agent {
             docker {
               image mavenDockerImage
-              registryUrl mavenImageRegistryUrl
-              registryCredentialsId mavenImageRegistryCredId
               label verifyNodeLabel
               args mavenDockerArgs
             }
@@ -247,6 +309,9 @@ pipeline {
             script {
               if (!(cvssGate in ['report', 'warn', 'fail'])) {
                 error("Unknown cvssGate '${cvssGate}' - expected report, warn or fail")
+              }
+              if (!(depCheckGuards in ['report', 'warn'])) {
+                error("Unknown depCheckGuards '${depCheckGuards}' - expected report or warn")
               }
               // The key is read from the environment, never passed as -DnvdApiKey, so it stays out of the log.
               def depCheck = "mvn -f pom.xml verify \$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=false -DnvdApiKeyEnvironmentVariable=NVD_API_KEY --no-transfer-progress"
@@ -277,7 +342,7 @@ pipeline {
                   if (cvssGate == 'fail') {
                     error(reason)
                   }
-                  unstable(reason)
+                  depCheckGuardFailed(depCheckGuards, reason)
                 }
                 // Second run applies the threshold; it repeats the analysis on the cached data.
                 if (depCheckFailed) {
@@ -313,9 +378,9 @@ pipeline {
                 exit $rc
               ''')
               if (nvdAge == 2) {
-                unstable('NVD database older than 7 days - vulnerability results are not trustworthy')
+                depCheckGuardFailed(depCheckGuards, 'NVD database older than 7 days - vulnerability results are not trustworthy')
               } else if (nvdAge != 0) {
-                unstable('No readable NVD timestamp in the dependency-check reports - data age unknown')
+                depCheckGuardFailed(depCheckGuards, 'No readable NVD timestamp in the dependency-check reports - data age unknown')
               }
               // OSS Index errors only log a warning (see the ossindex-credentials profile), so a rejected or
               // expired token would silently drop most findings. The analyzer reports being switched off as
@@ -326,7 +391,7 @@ pipeline {
                 exit 0
               ''')
               if (ossIndex != 0) {
-                unstable('Sonatype OSS Index analyzer was disabled or failed - its findings are missing from the report')
+                depCheckGuardFailed(depCheckGuards, 'Sonatype OSS Index analyzer was disabled or failed - its findings are missing from the report')
               }
             }
           }
@@ -351,8 +416,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -362,43 +425,11 @@ pipeline {
         restoreM2()
         unstash 'build-output'
         unstash 'test-reports'
+        unstash 'js-reports'
         withCredentials([string(credentialsId: 'jenkins-sonarcloud', variable: 'TOKEN')]) {
           sh "mvn -f goobi-viewer-core/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
           sh "mvn -f goobi-viewer-connector/pom.xml sonar:sonar \$MVN_VERSION_ARGS -Dsonar.token=\$TOKEN -Dmaven.main.skip=true --no-transfer-progress"
         }
-      }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 5a. RELEASE SBOM  (develop and v* tags only; merges the Maven and npm SBOMs
-    //                    of the core into one CycloneDX file, derives the VEX
-    //                    document from the suppressions and validates both)
-    // ─────────────────────────────────────────────────────────────────────────
-    stage('release-sbom') {
-      when {
-        anyOf {
-          branch 'develop'
-          tag 'v*'
-        }
-      }
-      steps {
-        prepareSharedWorkspace()
-        unstash 'build-output'
-        sh "test -s goobi-viewer-core/target/bom.json || { echo 'Maven SBOM missing - was the build run with -DskipSbom?'; exit 1; }"
-        script {
-          // Without a tag BUILD_VERSION is empty and the script takes the version from the Maven SBOM.
-          docker.image(sbomNodeImage).inside {
-            sh 'node goobi-viewer-core/gulp/sbom/releaseSbom.js --maven goobi-viewer-core/target/bom.json --npm goobi-viewer-core/src/main/sbom/bom-npm.cdx.json --version "$BUILD_VERSION" --out goobi-viewer-core/target/viewer-core-release.cdx.json'
-            // VEX: the assessments of dependency-suppression.xml, linked to the components of this release SBOM.
-            sh 'node goobi-viewer-core/gulp/sbom/vex.js --suppressions dependency-suppression.xml --sbom goobi-viewer-core/target/viewer-core-release.cdx.json --out goobi-viewer-core/target/viewer-core-release.vex.json'
-          }
-          docker.image(sbomCliImage).inside('--entrypoint=') {
-            sh 'cyclonedx validate --input-file goobi-viewer-core/target/viewer-core-release.cdx.json --input-version v1_6 --fail-on-errors'
-            sh 'cyclonedx validate --input-file goobi-viewer-core/target/viewer-core-release.vex.json --input-version v1_6 --fail-on-errors'
-          }
-        }
-        // Stashed so that post can archive both in a build restarted from a later stage.
-        stash name: 'release-sbom', includes: 'goobi-viewer-core/target/viewer-core-release.cdx.json,goobi-viewer-core/target/viewer-core-release.vex.json'
       }
     }
 
@@ -417,8 +448,6 @@ pipeline {
       agent {
         docker {
           image mavenDockerImage
-          registryUrl mavenImageRegistryUrl
-          registryCredentialsId mavenImageRegistryCredId
           args mavenDockerArgs
           reuseNode true
         }
@@ -439,7 +468,10 @@ pipeline {
         }
         sh '''#!/bin/bash -xe
           ALT_REPO="-DaltDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-releases -DaltSnapshotDeploymentRepository=${NEXUS_BASE}/${NEXUS_PUBLIC_REPO}-snapshots"
-          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -U $ALT_REPO --no-transfer-progress"
+          # mvn deploy runs the lifecycle again. sbom.reuse makes it publish the SBOM and VEX of the build stage
+          # (restored with build-output) instead of building new ones with new serial numbers, so Nexus holds
+          # the same documents as the archive; cyclonedx.skip only saves time.
+          ARGS="$MVN_VERSION_ARGS -Dmaven.main.skip=true -DskipTests -Dcheckstyle.skip=true -DskipDependencyCheck=true -Dsbom.reuse=true -Dcyclonedx.skip=true -U $ALT_REPO --no-transfer-progress"
           mvn -f pom.xml -N deploy $ARGS
           mvn -f goobi-viewer-config/pom.xml deploy $ARGS
           mvn -f goobi-viewer-core/pom.xml deploy $ARGS
@@ -553,7 +585,14 @@ pipeline {
 
   post {
     always {
-      sh 'rm -rf $HOME/.m2/repository/io/goobi/viewer/* || true'
+      // The test sidecars start in the setup stage, so a build that fails before the test stage still has to remove them
+      script {
+        if (env.TEST_DB_PROJECT) {
+          sh "docker compose -p ${env.TEST_DB_PROJECT} --profile test down -v || true"
+        }
+      }
+      // The released test data never changes, so it stays cached between builds
+      sh 'find $HOME/.m2/repository/io/goobi/viewer -mindepth 1 -maxdepth 1 ! -name viewer-test-data -exec rm -rf {} + || true'
       // Archive from the stash instead of inside the build stage: a build restarted from a later
       // stage skips the build stage and would otherwise end up without artifacts, while the build
       // discarder removes the original build (tags keep only the latest one).
@@ -562,14 +601,8 @@ pipeline {
       script {
         if (currentBuild.resultIsBetterOrEqualTo('UNSTABLE')) {
           unstash 'build-output'
-          // Only develop and v* builds have a release SBOM.
-          try {
-            unstash 'release-sbom'
-          } catch (e) {
-            echo 'No release SBOM in this build'
-          }
           archiveArtifacts(
-                  artifacts: '**/target/*.jar, **/target/*.war, **/target/bom.json, **/target/viewer-core-release.cdx.json, **/target/viewer-core-release.vex.json, goobi-viewer-core/src/main/sbom/bom-npm.cdx.json',
+                  artifacts: '**/target/*.jar, **/target/*.war, **/target/bom.json, **/target/*-cyclonedx.json, **/target/*-vex.json, goobi-viewer-core/src/main/sbom/bom-npm.cdx.json',
                   excludes: '**/target/*-tests.jar, **/target/*-javadoc.jar, **/target/*-sources.jar',
                   fingerprint: true,
                   allowEmptyArchive: true

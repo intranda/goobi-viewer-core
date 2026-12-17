@@ -333,7 +333,7 @@ public class OAIDCFormat extends Format {
                                 continue;
                             }
                             for (Element eleOaiFullText : generateFulltextUrls((String) topstructDoc.getFieldValue(SolrConstants.PI_TOPSTRUCT),
-                                    DC_NS)) {
+                                    DC_NS, filterQuerySuffix)) {
                                 eleOaiDc.addContent(eleOaiFullText);
                             }
                             break;
@@ -597,16 +597,17 @@ public class OAIDCFormat extends Format {
      * @param namespace a {@link org.jdom2.Namespace} object.
      * @throws org.apache.solr.client.solrj.SolrServerException
      * @param pi a {@link java.lang.String} object.
+     * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link java.util.List} object.
      * @throws IOException
      */
-    protected static List<Element> generateFulltextUrls(String pi, Namespace namespace)
+    protected static List<Element> generateFulltextUrls(String pi, Namespace namespace, String filterQuerySuffix)
             throws SolrServerException, IOException {
         if (pi == null) {
             throw new IllegalArgumentException("pi may not be null");
         }
 
-        Map<Integer, String> fulltextFilePaths = DataManager.getInstance().getSearchIndex().getFulltextFileNames(pi);
+        Map<Integer, String> fulltextFilePaths = DataManager.getInstance().getSearchIndex().getFulltextFileNames(pi, filterQuerySuffix);
         if (fulltextFilePaths.isEmpty()) {
             return Collections.emptyList();
         }

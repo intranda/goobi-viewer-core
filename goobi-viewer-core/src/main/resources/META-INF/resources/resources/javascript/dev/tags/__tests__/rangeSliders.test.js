@@ -103,14 +103,64 @@ function expectPositions(actual, expected) {
     expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 5));
 }
 
-beforeAll(() => loadShippedJqueryUi('template'));
+beforeAll(() => {
+    loadShippedJqueryUi('template');
+    // viewer.min.js extends the jQuery UI slider (touch input, ARIA) after jQuery UI is loaded
+    require('../../modules/viewer/viewerJS.uiSlider.js');
+});
 
 afterEach(() => {
+    jest.restoreAllMocks();
     document.body.innerHTML = '';
     sessionStorage.clear();
 });
 
 const YEARS = [1900, 1910, 1920, 1930, 1940, 1950, 1960, 1970, 1980, 1990, 2000];
+const START_LABEL = 'Start year';
+const END_LABEL = 'End year';
+
+/**
+ * Dispatches a pointer event (jsdom has no PointerEvent) at the given visual position
+ * (percent from the left) of the track. A vertical offset in px can be added.
+ */
+function pointer(target, type, percent, { dy = 0, pointerType = 'touch', pointerId = 1 } = {}) {
+    const x = (TRACK_WIDTH * percent) / 100;
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: dy, button: 0 });
+    Object.defineProperties(event, {
+        pointerType: { value: pointerType },
+        pointerId: { value: pointerId },
+        isPrimary: { value: true },
+        pageX: { value: x },
+        pageY: { value: dy },
+    });
+    target.dispatchEvent(event);
+    return event;
+}
+
+/** The handle sitting at the given visual position (percent from the left). */
+function handleAt($slider, percent) {
+    return $slider
+        .find('.ui-slider-handle')
+        .toArray()
+        .find((h) => Math.abs(handlePosition(h) - percent) < 1e-6);
+}
+
+/** The handle with the given accessible name. */
+function handleLabelled($slider, label) {
+    return $slider.find(`.ui-slider-handle[aria-label="${label}"]`)[0];
+}
+
+/**
+ * jsdom has no layout, so the offset of every element is 0. jQuery UI measures where a
+ * handle was grabbed from the handle's offset; give the handles the offset of their position.
+ */
+function mockHandleOffsets() {
+    return jest.spyOn($.fn, 'offset').mockImplementation(function () {
+        const el = this[0];
+        const left = el && el.classList && el.classList.contains('ui-slider-handle') ? (TRACK_WIDTH * handlePosition(el)) / 100 : 0;
+        return { left, top: 0 };
+    });
+}
 
 /*
  * Both sliders start with the range 1910-1960 on a scale 1900-2000. Left to
@@ -170,7 +220,7 @@ describe.each(LAYOUTS)('chronologySlider.tag ($dir)', (layout) => {
                 startYear: '1910',
                 endYear: '1960',
                 loader: 'loader',
-                msg: {},
+                msg: { enterYearStart: START_LABEL, enterYearEnd: END_LABEL },
                 valueInput: 'valueInput',
                 updateFacet: 'updateFacet',
             },
@@ -241,6 +291,98 @@ describe.each(LAYOUTS)('chronologySlider.tag ($dir)', (layout) => {
         expect(refs.inputEnd.value).toBe('1950');
         expect(document.getElementById('valueInput').value).toBe('[1910 TO 1950]');
     });
+
+    test('should expose the handles as labelled sliders that announce years', () => {
+        const start = handleLabelled($slider, START_LABEL);
+        const end = handleLabelled($slider, END_LABEL);
+
+        expect(handlePosition(start)).toBeCloseTo(layout.position(1910), 5);
+        expect(start.getAttribute('role')).toBe('slider');
+        expect(start.getAttribute('aria-valuenow')).toBe('1910');
+        expect(start.getAttribute('aria-valuemin')).toBe('1900');
+        expect(start.getAttribute('aria-valuemax')).toBe('1960');
+        expect(start.getAttribute('aria-orientation')).toBe('horizontal');
+
+        expect(handlePosition(end)).toBeCloseTo(layout.position(1960), 5);
+        expect(end.getAttribute('role')).toBe('slider');
+        expect(end.getAttribute('aria-valuenow')).toBe('1960');
+        expect(end.getAttribute('aria-valuemin')).toBe('1910');
+        expect(end.getAttribute('aria-valuemax')).toBe('2000');
+    });
+
+    test('should announce the new year and the new bounds of the other handle after a key press', () => {
+        pressKeyOnHandleAt($slider, layout.position(1910), layout.laterKey);
+
+        expect(handleLabelled($slider, START_LABEL).getAttribute('aria-valuenow')).toBe('1920');
+        expect(handleLabelled($slider, END_LABEL).getAttribute('aria-valuemin')).toBe('1920');
+    });
+
+    test('should let the page scroll vertically across the slider on touch screens', () => {
+        expect(refs.slider.style.touchAction).toBe('pan-y');
+    });
+
+    test('should move the start handle when it is dragged with a finger', () => {
+        mockHandleOffsets();
+        const handle = handleAt($slider, layout.position(1910));
+
+        pointer(handle, 'pointerdown', layout.position(1910));
+        pointer(handle, 'pointermove', layout.position(1920));
+        pointer(handle, 'pointermove', layout.position(1930));
+        expect(submit).not.toHaveBeenCalled();
+        pointer(handle, 'pointerup', layout.position(1930));
+
+        expect(refs.inputStart.value).toBe('1930');
+        expect(document.getElementById('valueInput').value).toBe('[1930 TO 1960]');
+        expect(submit).toHaveBeenCalledTimes(1);
+    });
+
+    test('should select the earliest year when the track is tapped at its early end', () => {
+        pointer(refs.slider, 'pointerdown', layout.nearEarliest);
+        pointer(refs.slider, 'pointerup', layout.nearEarliest);
+
+        expect(refs.inputStart.value).toBe('1900');
+        expect(document.getElementById('valueInput').value).toBe('[1900 TO 1960]');
+        expect(submit).toHaveBeenCalledTimes(1);
+    });
+
+    test('should leave the range as it is when a finger swipes across the slider to scroll the page', () => {
+        pointer(refs.slider, 'pointerdown', layout.nearEarliest);
+        pointer(refs.slider, 'pointermove', layout.nearEarliest, { dy: 30 });
+        // the browser takes the gesture over as a scroll
+        pointer(refs.slider, 'pointercancel', layout.nearEarliest, { dy: 30 });
+
+        expectPositions(handlePositions($slider), layout.positions);
+        expect(handleLabelled($slider, START_LABEL).getAttribute('aria-valuenow')).toBe('1910');
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test('should not reload the results when a handle is only tapped', () => {
+        mockHandleOffsets();
+        const handle = handleAt($slider, layout.position(1960));
+
+        pointer(handle, 'pointerdown', layout.position(1960));
+        pointer(handle, 'pointerup', layout.position(1960));
+
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test('should not reload the results when a handle is only clicked', () => {
+        mockHandleOffsets();
+        const handle = handleAt($slider, layout.position(1960));
+        const pageX = (TRACK_WIDTH * layout.position(1960)) / 100;
+
+        $(handle).trigger($.Event('mousedown', { which: 1, pageX, pageY: 0 }));
+        $(document).trigger($.Event('mouseup', { which: 1, pageX, pageY: 0 }));
+
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test('should leave mouse input to the mouse handling of jQuery UI', () => {
+        pointer(refs.slider, 'pointerdown', layout.nearEarliest, { pointerType: 'mouse' });
+        pointer(refs.slider, 'pointerup', layout.nearEarliest, { pointerType: 'mouse' });
+
+        expect(submit).not.toHaveBeenCalled();
+    });
 });
 
 describe.each(LAYOUTS)('timematrix.tag ($dir)', (layout) => {
@@ -261,7 +403,7 @@ describe.each(LAYOUTS)('timematrix.tag ($dir)', (layout) => {
             inputStartYear: document.getElementById('inputStartYear'),
             inputEndYear: document.getElementById('inputEndYear'),
         };
-        tag = createTag(scriptFn, { msg: {} }, refs);
+        tag = createTag(scriptFn, { msg: { aria_label__timeline_period_start: START_LABEL, aria_label__timeline_period_end: END_LABEL } }, refs);
         tag.updateTimeMatrix = { next: jest.fn() };
         tag.initSlider(null, 1910, 1960, 1900, 2000);
         $slider = $(refs.sliderRange);
@@ -291,6 +433,29 @@ describe.each(LAYOUTS)('timematrix.tag ($dir)', (layout) => {
         expect(refs.inputEndYear.value).toBe('1998');
         expect(tag.startYear).toBe(1910);
         expect(tag.endYear).toBe(1998);
+    });
+
+    test('should expose the handles as labelled sliders that announce years', () => {
+        const start = handleLabelled($slider, START_LABEL);
+        const end = handleLabelled($slider, END_LABEL);
+
+        expect(handlePosition(start)).toBeCloseTo(layout.position(1910), 5);
+        expect(start.getAttribute('role')).toBe('slider');
+        expect(start.getAttribute('aria-valuenow')).toBe('1910');
+        expect(start.getAttribute('aria-valuemin')).toBe('1900');
+        expect(start.getAttribute('aria-valuemax')).toBe('1960');
+
+        expect(handlePosition(end)).toBeCloseTo(layout.position(1960), 5);
+        expect(end.getAttribute('aria-valuenow')).toBe('1960');
+        expect(end.getAttribute('aria-valuemin')).toBe('1910');
+        expect(end.getAttribute('aria-valuemax')).toBe('2000');
+    });
+
+    test('should announce the new year after a key press', () => {
+        pressKeyOnHandleAt($slider, layout.position(1910), layout.laterKey);
+
+        expect(handleLabelled($slider, START_LABEL).getAttribute('aria-valuenow')).toBe('1911');
+        expect(handleLabelled($slider, END_LABEL).getAttribute('aria-valuemin')).toBe('1911');
     });
 
     test('should move the start year one year later with the arrow key pointing towards later years', () => {

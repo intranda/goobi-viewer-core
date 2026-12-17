@@ -41,6 +41,7 @@ public class ExcelExport {
     /**
      * @param os output stream to write the workbook to
      * @return True if successful; false otherwise
+     * @should return true if workbook written successfully
      */
     public boolean writeToResponse(OutputStream os) {
         if (os == null) {
@@ -53,7 +54,7 @@ public class ExcelExport {
 
         try {
             workbook.write(os);
-            return Thread.interrupted();
+            return true;
         } catch (IOException e) {
             logger.error(e.getMessage(), e.getCause());
             return false;

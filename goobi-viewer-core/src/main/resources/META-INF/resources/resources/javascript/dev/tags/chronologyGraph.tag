@@ -147,20 +147,49 @@
 			this.refs.draw.style.height = height + "px";
 			this.refs.draw.style.position = "absolute";
 			this.refs.draw.style.top = 0;
+			// a sideways drag selects a range, a swipe up or down still scrolls the page on touch screens
+			this.refs.draw.style.touchAction = "pan-y";
 			this.refs.container.style.position = "relative";
- 
+
 			let startPoint = undefined;
  			let initialYear = undefined;
 			let drawing = false;
-			
-			this.refs.draw.addEventListener("mousedown", e => {
-				if(!this.refs["button_search"].disabled) {					
+			let pointerId = undefined;
+			let rangeBefore = undefined;
+
+			// Pointer events cover mouse, touch and pen alike
+			this.refs.draw.addEventListener("pointerdown", e => {
+				if(!e.isPrimary || e.button !== 0 || drawing) {
+					return;
+				}
+				if(!this.refs["button_search"].disabled) {
+					// no compatibility mouse events afterwards, no text selection while dragging
+					e.preventDefault();
+					try {
+						this.refs.draw.setPointerCapture(e.pointerId);
+					} catch(error) {
+						// moves still arrive while the pointer stays on the graph
+					}
+					pointerId = e.pointerId;
+					rangeBefore = [this.startYear, this.endYear];
 					initialYear = this.calculateYearFromEvent(e);
 					this.startYear = initialYear;
 					this.endYear = initialYear;
 					startPoint = this.getPointFromEvent(e, this.refs.draw);
 					drawing = true;
 					this.refs.draw.getContext("2d").clearRect(0, 0, this.refs.draw.width, this.refs.draw.height);
+					this.update();
+				}
+			})
+			// The browser cancels a touch that turns into a page scroll: restore the range shown before
+			this.refs.draw.addEventListener("pointercancel", e => {
+				if(drawing && e.pointerId === pointerId) {
+					drawing = false;
+					[this.startYear, this.endYear] = rangeBefore;
+					this.refs.draw.getContext("2d").clearRect(0, 0, this.refs.draw.width, this.refs.draw.height);
+					if(this.startYear > this.yearList[0] || this.endYear < this.yearList[this.yearList.length-1]) {
+						this.drawInitialRange();
+					}
 					this.update();
 				}
 			})
@@ -177,8 +206,11 @@
 				});
 				this.refs.chart.dispatchEvent(event);	
 			});
-			this.refs.draw.addEventListener("mousemove", e => {
-				if(drawing) {			
+			this.refs.draw.addEventListener("pointermove", e => {
+				if(drawing) {
+					if(e.pointerId !== pointerId) {
+						return;
+					}
 					let year = this.calculateYearFromEvent(e);
 					if(!isNaN(year)) {
 						if(year < initialYear) {
@@ -204,8 +236,8 @@
 					this.refs.chart.dispatchEvent(event);			
 				}
 			})
-			this.refs.draw.addEventListener("mouseup", e => {
-				if(drawing) {	
+			this.refs.draw.addEventListener("pointerup", e => {
+				if(drawing && e.pointerId === pointerId) {
 					drawing = false;
 					if(this.startYear && this.endYear) {
 						this.setRange();

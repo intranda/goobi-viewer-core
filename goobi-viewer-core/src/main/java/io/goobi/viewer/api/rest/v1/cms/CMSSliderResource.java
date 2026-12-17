@@ -64,6 +64,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * REST resource providing slider configuration and media items for CMS carousel components.
@@ -208,8 +209,7 @@ public class CMSSliderResource {
         }
 
         List<StringPair> sortFields = StringUtils.isBlank(sortField) ? null : SearchHelper.parseSortString(sortField, null);
-        SolrDocumentList solrDocs = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocumentList solrDocs = IndexAccess.filtered()
                 .search(useQuery, 0, maxResults, sortFields, null, Arrays.asList(SolrConstants.PI))
                 .getResults();
         for (SolrDocument doc : solrDocs) {

@@ -45,6 +45,7 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Resolves the cards displayed by the related-groups widget/section.
@@ -79,6 +80,8 @@ public class RelatedGroupsResolver {
      * @return list of cards (possibly empty), sorted and capped according to configuration
      * @throws PresentationException if the underlying Solr query fails irrecoverably
      * @throws IndexUnreachableException if the Solr index is not reachable
+     * @should not query the anchor as a group if a group id equals the anchor pi
+     * @should query groups other than the anchor
      */
     public List<GroupMemberDetail> resolve(ViewManager vm) throws PresentationException, IndexUnreachableException {
         if (vm == null) {
@@ -116,10 +119,9 @@ public class RelatedGroupsResolver {
             return Collections.emptyList();
         }
 
-        // Enforce listing access control; without this suffix the related-groups section would expose
-        // metadata of access-restricted records. Wrap the OR-clauses in a required group so the appended
-        // +(ACCESSCONDITION...) suffix constrains the whole query.
-        String filteredQuery = "+(" + query + ")" + SearchHelper.getAllSuffixes();
+        // Wrap the OR-clauses in a required group so the appended scope suffixes constrain the whole query; the filtered index access
+        // adds the listing access condition.
+        String filteredQuery = "+(" + query + ")" + SearchHelper.getScopeSuffixes(false, true, true);
         SolrDocumentList docs = searchWithSortFallback(filteredQuery, maxResults, sortFields, fields);
         if (docs == null || docs.isEmpty()) {
             return Collections.emptyList();
@@ -145,10 +147,13 @@ public class RelatedGroupsResolver {
                 SolrConstants.ISANCHOR, SolrConstants.ISWORK, SolrConstants.FILENAME));
     }
 
-    /** De-duplicated GROUPID_* PIs from the given struct, defensively handling null maps. */
+    /**
+     * De-duplicated GROUPID_* PIs from the given struct, defensively handling null maps. A group ID that equals the anchor PI is left out, since
+     * the anchor branch already covers that relationship and the anchor itself must not become a card.
+     */
     private static List<String> collectGroupMembershipPis(StructElement topStruct) {
         List<String> groupPis = new ArrayList<>();
-        Map<String, String> memberships = topStruct.getGroupMemberships();
+        Map<String, String> memberships = topStruct.getGroupMembershipsExcludingAnchor();
         if (memberships == null || memberships.isEmpty()) {
             return groupPis;
         }
@@ -182,13 +187,13 @@ public class RelatedGroupsResolver {
     private SolrDocumentList searchWithSortFallback(String query, int rows, List<StringPair> sortFields, List<String> fields)
             throws PresentationException, IndexUnreachableException {
         try {
-            return DataManager.getInstance().getSearchIndex().search(query, rows, sortFields, fields);
+            return IndexAccess.filtered().search(query, rows, sortFields, fields);
         } catch (PresentationException e) {
             if (sortFields == null) {
                 throw e;
             }
             logger.warn("Related-groups sort on '{}' failed, retrying unsorted: {}", sortFields, e.getMessage());
-            return DataManager.getInstance().getSearchIndex().search(query, rows, null, fields);
+            return IndexAccess.filtered().search(query, rows, null, fields);
         }
     }
 
@@ -253,14 +258,14 @@ public class RelatedGroupsResolver {
      */
     private String findFallbackThumbnailUrl(String pi) {
         String escapedPi = ClientUtils.escapeQueryChars(pi);
-        // Wrap in a required group and append the access-control suffix so a restricted member cannot
-        // leak its thumbnail for an otherwise permitted series/anchor record.
+        // Only members the request may list supply the thumbnail of a series/anchor record. Wrap in a required group so the scope
+        // suffixes bind.
         String fallbackQuery = "+((" + SolrConstants.PI_ANCHOR + ":" + escapedPi
                 + " OR " + GROUPID_SERIES + ":" + escapedPi + ")"
                 + " AND " + SolrConstants.THUMBNAIL + ":*)"
-                + SearchHelper.getAllSuffixes();
+                + SearchHelper.getScopeSuffixes(false, true, true);
         try {
-            SolrDocumentList fallbackDocs = DataManager.getInstance().getSearchIndex()
+            SolrDocumentList fallbackDocs = IndexAccess.filtered()
                     .search(fallbackQuery, 1, null,
                             List.of(SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.IDDOC, SolrConstants.THUMBNAIL,
                                     SolrConstants.MIMETYPE, SolrConstants.DOCSTRCT, SolrConstants.DATAREPOSITORY, SolrConstants.ISANCHOR,

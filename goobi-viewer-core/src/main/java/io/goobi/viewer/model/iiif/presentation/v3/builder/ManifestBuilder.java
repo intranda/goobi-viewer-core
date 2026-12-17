@@ -89,6 +89,8 @@ import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.core.UriBuilder;
 
@@ -125,11 +127,15 @@ public class ManifestBuilder extends AbstractBuilder {
      * @throws URISyntaxException
      * @throws DAOException
      * @throws ViewerConfigurationException
+     * @should throw ContentNotFoundException if no document found
      */
     public IPresentationModelElement3 build(String pi)
             throws PresentationException, IndexUnreachableException, ContentLibException, URISyntaxException, DAOException {
 
         List<StructElement> documents = this.dataRetriever.getDocumentWithChildren(pi);
+        if (documents.isEmpty()) {
+            throw new ContentNotFoundException("No document found for pi " + pi);
+        }
 
         StructElement mainDocument = documents.get(0);
         List<StructElement> childDocuments = documents.subList(1, documents.size());
@@ -166,7 +172,7 @@ public class ManifestBuilder extends AbstractBuilder {
     }
 
     /**
-     * addAnchor.
+     * Adds the anchor record to the given volume manifest as <code>partOf</code>, if the request may list the anchor.
      *
      * @param manifest volume manifest to add the anchor reference to
      * @param anchorPI persistent identifier of the anchor record
@@ -174,16 +180,22 @@ public class ManifestBuilder extends AbstractBuilder {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws java.net.URISyntaxException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should add anchor if it may be listed
+     * @should omit anchor if it may not be listed
      */
     public void addAnchor(Manifest3 manifest, String anchorPI)
             throws PresentationException, IndexUnreachableException, URISyntaxException, DAOException {
 
         /*ANCHOR*/
         if (StringUtils.isNotBlank(anchorPI)) {
+            // The anchor is a different record, so it is shown only if the request may list it
+            SolrDocument anchorDoc = IndexAccess.filtered(request)
+                    .getFirstDoc(SolrConstants.PI + ":\"" + anchorPI + '"', List.of(SolrConstants.LABEL));
+            if (anchorDoc == null) {
+                return;
+            }
             Collection3 anchor = new Collection3(getManifestURI(anchorPI), anchorPI);
-            SolrDocument anchorDoc = dataRetriever.getSolrDocument(anchorPI, List.of(SolrConstants.LABEL));
-            String anchorTitle = Optional.ofNullable(anchorDoc)
-                    .map(doc -> SolrTools.getSingleFieldValue(doc, SolrConstants.LABEL))
+            String anchorTitle = Optional.ofNullable(SolrTools.getSingleFieldValue(anchorDoc, SolrConstants.LABEL))
                     .map(Object::toString)
                     .orElse(null);
             if (StringUtils.isNotBlank(anchorTitle)) {
@@ -408,7 +420,7 @@ public class ManifestBuilder extends AbstractBuilder {
         pageNo
                 .map(no -> {
                     try {
-                        return DataManager.getInstance().getSearchIndex().getPage(ele.getPi(), no);
+                        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getPage(ele.getPi(), no);
                     } catch (IndexUnreachableException | PresentationException | DAOException e) {
                         logger.error("Error retrieving page from solr: {}", e.toString());
                         return null;

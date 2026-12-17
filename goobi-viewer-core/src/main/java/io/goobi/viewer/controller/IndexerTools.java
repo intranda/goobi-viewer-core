@@ -48,11 +48,12 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.exceptions.RecordNotFoundException;
 import io.goobi.viewer.messages.Messages;
-import io.goobi.viewer.model.annotation.serialization.AnnotationIndexAugmenter;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.modules.interfaces.IndexAugmenter;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Utility class for Solr indexer interactions (indexing, deleting, etc.).
@@ -74,6 +75,8 @@ public final class IndexerTools {
     public static final String SUFFIX_ALTO_CROWDSOURCING = "_altocrowd";
     /** Constant <code>SUFFIX_USER_GENERATED_CONTENT="_ugc"</code>. */
     public static final String SUFFIX_USER_GENERATED_CONTENT = "_ugc";
+    /** Constant <code>SUFFIX_ANNOTATIONS="_annotations"</code>. */
+    public static final String SUFFIX_ANNOTATIONS = "_annotations";
     /** Constant <code>SUFFIX_CMS="_cms"</code>. */
     public static final String SUFFIX_CMS = "_cms";
 
@@ -116,7 +119,7 @@ public final class IndexerTools {
                 } else {
                     Messages.info("reIndexRecordSuccess");
                 }
-            } catch (DAOException | RecordNotFoundException e) {
+            } catch (DAOException | RecordNotFoundException | RuntimeException e) {
                 logger.error("Failed to reindex record {}: {}", pi, e.getMessage(), e);
                 Messages.error("reIndexRecordFailure");
             }
@@ -132,11 +135,15 @@ public final class IndexerTools {
         logger.debug("Re-indexing CMS page {}", page.getId());
         // Submit to managed executor instead of creating an untracked thread
         EXECUTOR.submit(() -> {
-            if (!reIndexCMSPage(page, augmenters)) {
-                logger.error("Failed to re-index CMS page {}", page);
-                Messages.error("reIndexCmsPageFailure");
-            } else {
-                Messages.info("reIndexCmsPageSuccess");
+            try {
+                if (!reIndexCMSPage(page, augmenters)) {
+                    logger.error("Failed to re-index CMS page {}", page);
+                    Messages.error("reIndexCmsPageFailure");
+                } else {
+                    Messages.info("reIndexCmsPageSuccess");
+                }
+            } catch (RuntimeException e) {
+                logger.error("Failed to re-index CMS page {}: {}", page, e.getMessage(), e);
             }
         });
     }
@@ -152,7 +159,7 @@ public final class IndexerTools {
      * @throws io.goobi.viewer.exceptions.RecordNotFoundException if any.
      */
     public static synchronized boolean reIndexRecord(String pi) throws DAOException, RecordNotFoundException {
-        return reIndexRecord(pi, getAllAugmenters(pi, null));
+        return reIndexRecord(pi, getAllAugmenters());
     }
 
     /**
@@ -175,8 +182,7 @@ public final class IndexerTools {
         String dataRepository = null;
         String recordType = null;
         try {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
                     .getFirstDoc(SolrConstants.PI + ":" + pi,
                             Arrays.asList(SolrConstants.DATAREPOSITORY, SolrConstants.SOURCEDOCFORMAT));
             if (doc == null) {
@@ -207,10 +213,11 @@ public final class IndexerTools {
                 new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_ALTO_CROWDSOURCING);
         File annotationsDir =
                 new File(DataManager.getInstance().getConfiguration().getHotfolder(),
-                        pi + AnnotationIndexAugmenter.SUFFIX_ANNOTATIONS);
+                        pi + SUFFIX_USER_GENERATED_CONTENT);
+        File webAnnotationsDir = new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_ANNOTATIONS);
         File cmsDir = new File(DataManager.getInstance().getConfiguration().getHotfolder(), pi + SUFFIX_CMS);
 
-        String namingScheme = findNamingScheme(pi, "xml", fulltextDir, altoDir, annotationsDir, cmsDir);
+        String namingScheme = findNamingScheme(pi, "xml", fulltextDir, altoDir, annotationsDir, webAnnotationsDir, cmsDir);
 
         // Export related CMS page contents
         try {
@@ -230,6 +237,9 @@ public final class IndexerTools {
                 module.augmentReIndexRecord(pi, dataRepository, namingScheme);
             } catch (IndexAugmenterException e) {
                 logger.error(e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // A faulty module must neither prevent other augmenters nor the record XML copy
+                logger.error("Module augmentation of record {} failed: {}", pi, e.getMessage(), e);
             }
         }
 
@@ -258,33 +268,14 @@ public final class IndexerTools {
      */
     public static synchronized boolean reIndexPage(String pi, int page)
             throws DAOException, PresentationException, IndexUnreachableException, IOException {
-        return reIndexPage(pi, page, getAllAugmenters(pi, page));
+        return reIndexPage(pi, page, getAllAugmenters());
     }
 
     /**
-     * @param pi record identifier
-     * @param page page order number, or null for record-level augmenters only
-     * @return Collection<? extends IndexAugmenter>
-     * @throws DAOException
+     * @return Collection<? extends IndexAugmenter> of all registered modules
      */
-    @SuppressWarnings({ "unchecked", "rawtypes" })
-    private static Collection<? extends IndexAugmenter> getAllAugmenters(String pi, Integer page) throws DAOException {
-        List<IndexAugmenter> augmenters = new ArrayList<>();
-        augmenters.addAll(DataManager.getInstance().getModules());
-
-        //Don't index crowdsourcing campaign annotations. At least some (authority data) cause an exception when indexing
-        //        List annos = DataManager.getInstance().getDao().getAnnotationsForTarget(pi, page);
-        //        IndexAugmenter annoAugmenter = new AnnotationIndexAugmenter(annos);
-        //        augmenters.add(annoAugmenter);
-
-        if (page != null) {
-            // Only add comments if a page number is given, or else NPE
-            List comments = DataManager.getInstance().getDao().getCommentsForPage(pi, page);
-            IndexAugmenter commentAugmenter = new AnnotationIndexAugmenter(comments);
-            augmenters.add(commentAugmenter);
-        }
-
-        return augmenters;
+    private static Collection<? extends IndexAugmenter> getAllAugmenters() {
+        return new ArrayList<>(DataManager.getInstance().getModules());
     }
 
     /**
@@ -309,7 +300,7 @@ public final class IndexerTools {
             throw new IllegalArgumentException("Illegal page number: " + page);
         }
 
-        String dataRepository = DataManager.getInstance().getSearchIndex().findDataRepositoryName(pi);
+        String dataRepository = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE).findDataRepositoryName(pi);
 
         String query = new StringBuilder().append('+')
                 .append(SolrConstants.PI_TOPSTRUCT)
@@ -324,8 +315,7 @@ public final class IndexerTools {
                 .append(':')
                 .append(DocType.PAGE.name())
                 .toString();
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
                 .getFirstDoc(query,
                         Arrays.asList(SolrConstants.FILENAME_ALTO, SolrConstants.FILENAME_FULLTEXT, SolrConstants.UGCTERMS));
 
@@ -344,6 +334,9 @@ public final class IndexerTools {
                 }
             } catch (IndexAugmenterException e) {
                 logger.error(e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // A faulty module must not prevent other augmenters; trigger file is still written
+                logger.error("Module augmentation of page {}/{} failed: {}", pi, page, e.getMessage(), e);
             }
         }
 
@@ -420,6 +413,7 @@ public final class IndexerTools {
      * @return Available file naming scheme
      * @should return original baseName if no files exist
      * @should return alternative naming scheme if initial name already exists
+     * @should return alternative naming scheme if annotations folder exists
      */
     static String findNamingScheme(String baseName, String extension, File... otherFiles) {
         String namingScheme = baseName;

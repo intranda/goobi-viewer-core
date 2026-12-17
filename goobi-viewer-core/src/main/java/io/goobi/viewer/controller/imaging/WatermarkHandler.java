@@ -50,7 +50,8 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Applies configured watermarks to images delivered through the image service.
@@ -190,9 +191,8 @@ public class WatermarkHandler implements Serializable {
                 if (Strings.CI.startsWith(text, WATERMARK_TEXT_TYPE_SOLR)) {
                     String field = text.substring(WATERMARK_TEXT_TYPE_SOLR.length());
                     try {
-                        SolrDocumentList res = DataManager.getInstance()
-                                .getSearchIndex()
-                                .search(new StringBuilder(SolrConstants.PI).append(":").append(page.getPi()).toString(), SolrSearchIndex.MAX_HITS,
+                        SolrDocumentList res = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                                .search(new StringBuilder(SolrConstants.PI).append(":").append(page.getPi()).toString(), IndexAccess.MAX_HITS,
                                         null, Collections.singletonList(field));
                         if (res != null && !res.isEmpty() && res.get(0).getFirstValue(field) != null) {
                             // logger.debug(field + ":" + res.get(0).getFirstValue(field));
@@ -251,9 +251,8 @@ public class WatermarkHandler implements Serializable {
                     if (Strings.CI.startsWith(text, WATERMARK_TEXT_TYPE_SOLR)) {
                         String field = text.substring(WATERMARK_TEXT_TYPE_SOLR.length());
                         try {
-                            SolrDocumentList res = DataManager.getInstance()
-                                    .getSearchIndex()
-                                    .search(new StringBuilder(SolrConstants.PI).append(":").append(doc.getPi()).toString(), SolrSearchIndex.MAX_HITS,
+                            SolrDocumentList res = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                                    .search(new StringBuilder(SolrConstants.PI).append(":").append(doc.getPi()).toString(), IndexAccess.MAX_HITS,
                                             null, Collections.singletonList(field));
                             if (res != null && !res.isEmpty() && res.get(0).getFirstValue(field) != null) {
                                 // logger.debug(field + ":" + res.get(0).getFirstValue(field));
@@ -342,7 +341,7 @@ public class WatermarkHandler implements Serializable {
     public Map<String, String> getFooterParameters(String pi, String fileName)
             throws IndexUnreachableException, PresentationException, DAOException {
         Map<String, String> ret = new HashMap<>();
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(pi);
         if (doc == null) {
             return ret;
         }

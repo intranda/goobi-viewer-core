@@ -62,6 +62,8 @@ import io.goobi.viewer.model.viewer.collections.BrowseElementInfo;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.model.viewer.collections.HierarchicalBrowseDcElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Builds IIIF Presentation API v2 Collection resources from Solr index data.
@@ -214,7 +216,8 @@ public class CollectionBuilder extends AbstractBuilder {
      * @throws PresentationException
      */
     private static SolrDocumentList getContainedWorks(String query) throws PresentationException, IndexUnreachableException {
-        return DataManager.getInstance().getSearchIndex().getDocs(query, Arrays.asList(CONTAINED_WORKS_QUERY_FIELDS));
+        return IndexAccess.filtered().getDocs("+(" + query + ")" + SearchHelper.getScopeSuffixes(false, true, true),
+                Arrays.asList(CONTAINED_WORKS_QUERY_FIELDS));
     }
 
     /**
@@ -434,7 +437,7 @@ public class CollectionBuilder extends AbstractBuilder {
                 facetField = "MD_" + collectionField;
             }
             try {
-                if (!DataManager.getInstance().getSearchIndex().getAllFieldNames().contains(facetField)) {
+                if (!IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames().contains(facetField)) {
                     facetField = collectionField;
                 }
             } catch (IndexUnreachableException e) {

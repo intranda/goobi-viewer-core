@@ -26,6 +26,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -50,8 +51,12 @@ public class DatabaseUpdater {
 
     private static final Logger logger = LogManager.getLogger(DatabaseUpdater.class);
 
+    private static final String UPDATE_CLASSES_PACKAGE_NAME = "io.goobi.viewer.dao.update";
+
     private final IDAO dao;
     private final CMSTemplateManager templateManager;
+    private final Supplier<List<IModelUpdate>> coreUpdates;
+    private final ModuleDatabaseUpdater moduleDatabaseUpdater;
 
     /**
      * Creates a new DatabaseUpdater instance.
@@ -60,22 +65,51 @@ public class DatabaseUpdater {
      * @param templateManager CMS template manager used during update
      */
     public DatabaseUpdater(IDAO dao, CMSTemplateManager templateManager) {
+        this(dao, templateManager, DatabaseUpdater::instantiateUpdater, DataManager.getInstance().getModuleDatabaseUpdater());
+    }
+
+    /**
+     * @param dao DAO of the viewer
+     * @param templateManager CMS template manager used during update
+     * @param coreUpdates supplies the core updates to run
+     * @param moduleDatabaseUpdater runs the database updates of the modules after the core updates
+     */
+    DatabaseUpdater(IDAO dao, CMSTemplateManager templateManager, Supplier<List<IModelUpdate>> coreUpdates,
+            ModuleDatabaseUpdater moduleDatabaseUpdater) {
         this.dao = dao;
         this.templateManager = templateManager;
+        this.coreUpdates = coreUpdates;
+        this.moduleDatabaseUpdater = moduleDatabaseUpdater;
     }
 
     /**
      * update.
+     *
+     * @should run module updates after core updates
+     * @should not propagate exceptions of module updates
+     * @should run remaining core and module updates if a core update throws a runtime exception
      */
     public void update() {
-        List<IModelUpdate> updates = instantiateUpdater();
-        for (IModelUpdate update : updates) {
-            try {
-                if (update.update(dao, templateManager)) {
-                    logger.info("Successfully updated database using {}", update.getClass().getSimpleName());
+        try {
+            for (IModelUpdate update : coreUpdates.get()) {
+                try {
+                    if (update.update(dao, templateManager)) {
+                        logger.info("Successfully updated database using {}", update.getClass().getSimpleName());
+                    }
+                } catch (SQLException | DAOException | RuntimeException e) {
+                    // a failing update must neither stop the other updates nor the application start
+                    logger.error("Failed to update database using {}", update.getClass().getSimpleName(), e);
                 }
-            } catch (SQLException | DAOException e) {
-                logger.error("Failed to update database using {}", update.getClass().getSimpleName(), e);
+            }
+        } catch (RuntimeException e) {
+            logger.error("Failed to run the core database updates", e);
+        } finally {
+            // Database updates of the modules, after the core updates. Modules registered later are updated at their registration
+            // Nothing may escape into the application start
+            try {
+                moduleDatabaseUpdater.coreUpdatesFinished(dao);
+            } catch (Exception e) {
+                logger.error("Failed to run the database updates of the modules", e);
             }
         }
 
@@ -100,9 +134,18 @@ public class DatabaseUpdater {
         }
     }
 
-    private static List<IModelUpdate> instantiateUpdater() {
+    /**
+     * Creates one instance of every {@link IModelUpdate} implementation in the package {@value #UPDATE_CLASSES_PACKAGE_NAME}.
+     *
+     * @return list of model updates
+     * @should find core model updates
+     * @should return every model update of the package
+     * @should run every model update without exception on fresh schema
+     * @should run every model update twice without error
+     */
+    static List<IModelUpdate> instantiateUpdater() {
         List<IModelUpdate> updaterList = new ArrayList<>();
-        Set<Class<? extends IModelUpdate>> classList = new Reflections("io.goobi.viewer.dao.update.*").getSubTypesOf(IModelUpdate.class);
+        Set<Class<? extends IModelUpdate>> classList = new Reflections(UPDATE_CLASSES_PACKAGE_NAME).getSubTypesOf(IModelUpdate.class);
         for (Class<? extends IModelUpdate> clazz : classList) {
             try {
                 IModelUpdate updater = clazz.getDeclaredConstructor().newInstance();

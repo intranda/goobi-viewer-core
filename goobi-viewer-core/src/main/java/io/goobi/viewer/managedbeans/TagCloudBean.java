@@ -35,11 +35,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.Tag;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Bean for the tag cloud page.
@@ -163,9 +163,17 @@ public class TagCloudBean implements Serializable {
      * @param query optional Solr filter query; null or empty for all records.
      * @return a list of Tag objects for the given Solr field, optionally shuffled and limited in count
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
+     * @should not contain term of hidden record
      */
     public List<Tag> getTags(String luceneField, boolean shuffle, int topCount, String query) throws IndexUnreachableException {
         return this.getTagsForField(luceneField, shuffle, topCount, query);
+    }
+
+    /**
+     * Drops the cached tag lists so that they are computed anew with the access of the current user.
+     */
+    public void invalidate() {
+        lists.clear();
     }
 
     private List<Tag> getTagsForField(String luceneField, boolean shuffle, int topCount, String query) throws IndexUnreachableException {
@@ -174,11 +182,11 @@ public class TagCloudBean implements Serializable {
 
             // int byzero = 1/0;
 
-            String suffix = SearchHelper.getAllSuffixes();
+            String suffix = SearchHelper.getScopeSuffixes(false, true, true);
             if (StringUtils.isEmpty(query)) {
-                mytags = DataManager.getInstance().getSearchIndex().generateFilteredTagCloud(luceneField, suffix);
+                mytags = IndexAccess.filtered().generateFilteredTagCloud(luceneField, suffix);
             } else {
-                mytags = DataManager.getInstance().getSearchIndex().generateFilteredTagCloud(luceneField, query + suffix);
+                mytags = IndexAccess.filtered().generateFilteredTagCloud(luceneField, query + suffix);
             }
 
             if (topCount > 0) {

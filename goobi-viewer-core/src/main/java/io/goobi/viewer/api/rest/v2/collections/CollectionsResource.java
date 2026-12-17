@@ -108,6 +108,8 @@ public class CollectionsResource {
      *
      * @param collectionName name of the collection. Must be a value of the SOLR field the collection is based on
      * @return the {@link Collection3} for the given collection
+     * @should count accessible members v3
+     * @should list only accessible works as items
      */
     @GET
     @jakarta.ws.rs.Path(COLLECTIONS_COLLECTION)

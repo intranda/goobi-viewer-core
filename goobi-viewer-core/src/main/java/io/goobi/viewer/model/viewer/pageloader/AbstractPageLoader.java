@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,8 +49,9 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.model.SelectItem;
 
 /**
@@ -65,10 +67,16 @@ public abstract class AbstractPageLoader implements IPageLoader {
     protected static final String[] FIELDS = { SolrConstants.PI_TOPSTRUCT, SolrConstants.PHYSID, SolrConstants.ORDER, SolrConstants.ORDERLABEL,
             SolrConstants.IDDOC, SolrConstants.IDDOC_OWNER, SolrConstants.MIMETYPE, SolrConstants.FILEIDROOT, SolrConstants.FILENAME,
             SolrConstants.FILENAME_ALTO, SolrConstants.FILENAME_FULLTEXT, SolrConstants.FILENAME_HTML_SANDBOXED, SolrConstants.FILENAME + "_JPEG",
-            SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3, SolrConstants.FILENAME_MP4, SolrConstants.FILENAME_OGG,
-            SolrConstants.FILENAME + "_TIFF", SolrConstants.FILENAME_WEBM, SolrConstants.FULLTEXTAVAILABLE, SolrConstants.DATAREPOSITORY,
+            SolrConstants.FILENAME_MPEG, SolrConstants.FILENAME_MPEG3, SolrConstants.FILENAME_MP4, SolrConstants.FILENAME + "_M4A",
+            SolrConstants.FILENAME + "_X-M4A", SolrConstants.FILENAME_OGG, SolrConstants.FILENAME + "_TIFF", SolrConstants.FILENAME_WEBM,
+            SolrConstants.FULLTEXTAVAILABLE, SolrConstants.DATAREPOSITORY,
             SolrConstants.IMAGEURN, SolrConstants.WIDTH, SolrConstants.HEIGHT, SolrConstants.ACCESSCONDITION, SolrConstants.MDNUM_FILESIZE,
             SolrConstants.BOOL_IMAGEAVAILABLE, SolrConstants.BOOL_DOUBLE_IMAGE, "MD_*", "MD2_*", "MDNUM_*" };
+
+    /** Media format key under which MP4 audio files are listed, whatever MIME subtype names them. */
+    private static final String FORMAT_MP4 = "mp4";
+    /** MIME subtypes that name MP4 audio files besides <code>mp4</code>. */
+    private static final Set<String> MP4_AUDIO_SUBTYPES = Set.of("m4a", "x-m4a");
 
     /**
      * Creates and returns the appropriate loader instance for the given <code>StructElement</code>. Only creates loaders that load pages.
@@ -215,14 +223,28 @@ public abstract class AbstractPageLoader implements IPageLoader {
                 .append(SolrConstants.ORDER)
                 .append(':')
                 .append(page);
-        SolrDocumentList result = DataManager.getInstance()
-                .getSearchIndex()
-                .search(sbQuery.toString(), SolrSearchIndex.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")), fields);
+        SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                .search(sbQuery.toString(), IndexAccess.MAX_HITS, Collections.singletonList(new StringPair(SolrConstants.ORDER, "asc")), fields);
         if (result == null || result.isEmpty()) {
             return null;
         }
 
         return loadPageFromDoc(result.get(0), pi, topElement, null);
+    }
+
+    /**
+     * Returns the key under which a file of the given MIME subtype is listed in {@link PhysicalElement#getFileNames()}.
+     *
+     * <p>MP4 audio is named <code>audio/mp4</code>, <code>audio/x-m4a</code> or <code>audio/m4a</code>; all of them are listed as
+     * <code>mp4</code>, so that one media url and one <code>type</code> attribute serve them.
+     *
+     * @param subtype lower case MIME subtype or format suffix of a <code>FILENAME_*</code> field
+     * @return <code>mp4</code> for the MIME subtypes of MP4 audio; subtype otherwise
+     * @should map m4a subtypes to mp4
+     * @should keep other subtypes
+     */
+    static String getMediaFormatKey(String subtype) {
+        return MP4_AUDIO_SUBTYPES.contains(subtype) ? FORMAT_MP4 : subtype;
     }
 
     /**
@@ -233,6 +255,7 @@ public abstract class AbstractPageLoader implements IPageLoader {
      * @param topElement StructElement of the top record element
      * @param pageOwnerIddocMap Optional map containing relationships between pages and owner IDDOCs
      * @return Constructed PhysicalElement
+     * @should list m4a audio file under mp4
      */
     protected static PhysicalElement loadPageFromDoc(SolrDocument doc, String pi, StructElement topElement, Map<Integer, String> pageOwnerIddocMap) {
         if (doc == null) {
@@ -328,7 +351,7 @@ public abstract class AbstractPageLoader implements IPageLoader {
         if (mimeType != null && mimeType.contains("/")) {
             String[] mimeTypeSplit = mimeType.split("/");
             if (("audio".equals(mimeTypeSplit[0]) || "video".equals(mimeTypeSplit[0])) && StringUtils.isNotEmpty(mimeTypeSplit[1])) {
-                pe.getFileNames().put(mimeTypeSplit[1].trim().toLowerCase(), fileName);
+                pe.getFileNames().put(getMediaFormatKey(mimeTypeSplit[1].trim().toLowerCase()), fileName);
             }
         }
 
@@ -337,7 +360,7 @@ public abstract class AbstractPageLoader implements IPageLoader {
         for (String fieldName : doc.getFieldNames()) {
             if (fieldName.startsWith(filenameRoot)) {
                 // logger.trace("Format: {}", fieldName); //NOSONAR Debug
-                String format = fieldName.split("_")[1].toLowerCase();
+                String format = getMediaFormatKey(fieldName.split("_")[1].toLowerCase());
                 String value = (String) doc.getFieldValue(fieldName);
                 pe.getFileNames().put(format, value);
             }

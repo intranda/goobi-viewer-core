@@ -41,12 +41,12 @@ import io.goobi.viewer.model.administration.legal.ConsentScope;
 import io.goobi.viewer.model.administration.legal.Disclaimer;
 import io.goobi.viewer.model.administration.legal.DisplayScope.PageScope;
 import io.goobi.viewer.model.viewer.PageType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class DisclaimerBeanTest extends AbstractTest {
 
     private IDAO dao;
-    private SolrSearchIndex searchIndex;
+    private IndexAccess searchIndex;
     private Disclaimer storedDisclaimer;
     private DisclaimerBean bean;
     private NavigationHelper navigationHelper;
@@ -67,7 +67,7 @@ class DisclaimerBeanTest extends AbstractTest {
         dao = Mockito.mock(IDAO.class);
         Mockito.when(dao.getDisclaimer()).thenReturn(storedDisclaimer);
 
-        searchIndex = Mockito.mock(SolrSearchIndex.class);
+        searchIndex = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndex.getHitCount(Mockito.anyString())).thenReturn(1l);
 
         navigationHelper = Mockito.mock(NavigationHelper.class);

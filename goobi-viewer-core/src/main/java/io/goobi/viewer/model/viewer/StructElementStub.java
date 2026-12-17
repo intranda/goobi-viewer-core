@@ -46,6 +46,8 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * StructElement essentials with a reduced memory footprint.
@@ -430,7 +432,7 @@ public class StructElementStub implements Comparable<StructElementStub>, Seriali
                     .append(DocType.PAGE.name())
                     .toString();
             SolrDocumentList result =
-                    DataManager.getInstance().getSearchIndex().search(query, 0, null, Collections.singletonList(SolrConstants.ORDER));
+                    IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, 0, null, Collections.singletonList(SolrConstants.ORDER));
             return (int) result.getNumFound();
         } catch (PresentationException e) {
             logger.debug(StringConstants.LOG_PRESENTATION_EXCEPTION_THROWN_HERE, e.getMessage());

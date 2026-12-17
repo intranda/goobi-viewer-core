@@ -42,6 +42,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.solr.common.SolrDocument;
 
+import de.intranda.api.annotation.wa.Motivation;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.StringTools;
@@ -59,8 +60,8 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Factory class that constructs {@link SearchHit} objects from Solr documents, enriching them with metadata,
@@ -228,8 +229,7 @@ public class SearchHitFactory {
         if (StringUtils.isNotEmpty(entryId) && HitType.DOCSTRCT.equals(hitType)) {
             // Related record link 
             SolrDocument relatedRecordDoc =
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.filtered()
                             .getFirstDoc(
                                     '+' + SolrConstants.DOCTYPE + ':' + DocType.ARCHIVE.name() + " +" + SolrConstants.EAD_NODE_ID
                                             + ":\"" + entryId + '"',
@@ -249,6 +249,17 @@ public class SearchHitFactory {
         return hit;
     }
 
+    /**
+     * Determines the hit type for the given document.
+     *
+     * @param overrideType hit type that takes precedence if not null
+     * @param se struct element of the hit document
+     * @param docType value of the DOCTYPE field
+     * @return the hit type
+     * @should map commenting annotation to comment
+     * @should map other annotation to ugc
+     * @should keep override type
+     */
     public HitType getHitType(HitType overrideType, StructElement se, String docType) {
         HitType hitType = overrideType;
         if (hitType == null) {
@@ -262,14 +273,9 @@ public class SearchHitFactory {
                         hitType = HitType.METADATA;
                     }
                 }
-            } else if (DocType.UGC.name().equals(docType)) {
-                // For user-generated content hits use the metadata type for the hit type
-                String ugcType = se.getMetadataValue(SolrConstants.UGCTYPE);
-                logger.trace("ugcType: {}", ugcType);
-                if (StringUtils.isNotEmpty(ugcType)) {
-                    hitType = HitType.getByName(ugcType);
-                    logger.trace("hit type found: {}", hitType);
-                }
+            } else if (DocType.ANNOTATION.name().equals(docType)) {
+                // Comments are shown as comment hits, all other annotations as generic user-generated content
+                hitType = se.getMetadataValues(SolrConstants.ANNOTATION_MOTIVATION).contains(Motivation.COMMENTING) ? HitType.COMMENT : HitType.UGC;
             }
         }
         return hitType;
@@ -347,8 +353,8 @@ public class SearchHitFactory {
     }
 
     /**
-     * Loads the documents with the given PI values with all fields and without access condition filter, like
-     * {@link StructElement#getParent()} does for a single anchor.
+     * Loads the documents with the given PI values that the request may list, with all fields, like {@link StructElement#getParent()} does for
+     * a single anchor.
      *
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
@@ -356,6 +362,7 @@ public class SearchHitFactory {
      * @throws IndexUnreachableException
      * @should map documents to their PI
      * @should return empty map for empty input
+     * @should omit records the request may not list
      */
     static Map<String, SolrDocument> loadDocsByPi(Collection<String> pis) throws PresentationException, IndexUnreachableException {
         Map<String, SolrDocument> ret = new HashMap<>();
@@ -371,7 +378,7 @@ public class SearchHitFactory {
                             .map(pi -> '"' + pi.replace("\\", "\\\\").replace("\"", "\\\"") + '"')
                             .collect(Collectors.joining(" OR "))
                     + ')';
-            for (SolrDocument doc : DataManager.getInstance().getSearchIndex().search(query, SolrSearchIndex.MAX_HITS, null, null)) {
+            for (SolrDocument doc : IndexAccess.filtered().search(query, IndexAccess.MAX_HITS, null, null)) {
                 String pi = SolrTools.getSingleFieldStringValue(doc, SolrConstants.PI);
                 if (pi != null) {
                     ret.putIfAbsent(pi, doc);

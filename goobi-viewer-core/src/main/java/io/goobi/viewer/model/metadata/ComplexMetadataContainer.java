@@ -36,7 +36,7 @@ import org.apache.solr.common.SolrDocumentList;
 
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Container that groups multiple {@link ComplexMetadata} instances by their Solr field name,
@@ -138,20 +138,20 @@ public class ComplexMetadataContainer {
         return getMetadataValues(metadataField, filterField, filterValue, valueField, locale).stream().findFirst().orElse("");
     }
 
-    public static ComplexMetadataContainer loadMetadataDocuments(String pi, SolrSearchIndex searchIndex)
+    public static ComplexMetadataContainer loadMetadataDocuments(String pi, IndexAccess searchIndex)
             throws PresentationException, IndexUnreachableException {
         SolrDocumentList metadataDocs = searchIndex.search(String.format(QUERY_FORMAT, pi));
         return new ComplexMetadataContainer(metadataDocs);
     }
 
-    public static ComplexMetadataContainer loadMetadataDocuments(String pi, SolrSearchIndex searchIndex,
+    public static ComplexMetadataContainer loadMetadataDocuments(String pi, IndexAccess searchIndex,
             Predicate<String> fieldNameFilter)
             throws PresentationException, IndexUnreachableException {
         SolrDocumentList metadataDocs = searchIndex.search(String.format(QUERY_FORMAT, pi));
         return new ComplexMetadataContainer(metadataDocs, fieldNameFilter);
     }
 
-    public static ComplexMetadataContainer loadMetadataDocuments(String pi, SolrSearchIndex searchIndex, List<String> fieldList)
+    public static ComplexMetadataContainer loadMetadataDocuments(String pi, IndexAccess searchIndex, List<String> fieldList)
             throws PresentationException, IndexUnreachableException {
         SolrDocumentList metadataDocs = searchIndex.search(String.format(QUERY_FORMAT, pi), fieldList);
         return new ComplexMetadataContainer(metadataDocs);

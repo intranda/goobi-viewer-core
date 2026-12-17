@@ -1,1 +1,52 @@
-[]
+[
+  {
+    "id": "title-beats-fulltext",
+    "description": "A title match ranks above a fulltext match.",
+    "query": "quellmoorkunde",
+    "sort": "RELEVANCE",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "expectedOrder": [
+      "idxtest_rang_titel",
+      "idxtest_rang_volltext"
+    ]
+  },
+  {
+    "id": "title-beats-chapter-title",
+    "description": "A title match ranks above a chapter title match.",
+    "query": "quellmoorkunde",
+    "sort": "RELEVANCE",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "expectedOrder": [
+      "idxtest_rang_titel",
+      "idxtest_offen"
+    ]
+  },
+  {
+    "id": "sort-title-asc-overrides-relevance",
+    "description": "An ascending title sort overrides relevance.",
+    "query": "quellmoorkunde",
+    "sort": "SORT_TITLE",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "expectedOrder": [
+      "idxtest_offen",
+      "idxtest_rang_volltext",
+      "idxtest_rang_titel"
+    ]
+  },
+  {
+    "id": "sort-year-desc-overrides-relevance",
+    "description": "A descending year sort overrides relevance.",
+    "query": "quellmoorkunde",
+    "sort": "!SORTNUM_YEAR",
+    "language": "en",
+    "aggregation": "AGGREGATE_TO_TOPSTRUCT",
+    "expectedOrder": [
+      "idxtest_rang_volltext",
+      "idxtest_rang_titel",
+      "idxtest_offen"
+    ]
+  }
+]

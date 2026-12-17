@@ -77,6 +77,7 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants.DocType;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Utility class providing static helpers for constructing Solr queries, parsing responses, and field value extraction.
@@ -845,10 +846,7 @@ public final class SolrTools {
         try {
             String facettifiedField = useFacetField ? SearchHelper.facetifyField(field) : field;
             String fq = SearchHelper.buildFinalQuery(filterQuery, false, SearchAggregationType.NO_AGGREGATION);
-            QueryResponse qr =
-                    DataManager.getInstance()
-                            .getSearchIndex()
-                            .searchFacetsAndStatistics(fq, null, Collections.singletonList(facettifiedField), 1, false);
+            QueryResponse qr = IndexAccess.filtered().searchFacetsAndStatistics(fq, null, Collections.singletonList(facettifiedField), 1, false);
             if (qr != null) {
                 FacetField facet = qr.getFacetField(facettifiedField);
                 if (facet != null) {

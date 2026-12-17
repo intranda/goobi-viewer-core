@@ -94,6 +94,8 @@ import io.goobi.viewer.model.viewer.ViewManager;
 import io.goobi.viewer.model.viewer.collections.Sorting;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.FacesContext;
@@ -1072,7 +1074,7 @@ public class CmsBean implements Serializable {
     public List<String> getLuceneFields(boolean includeUntokenized, boolean excludeTokenizedMetadataFields) {
         try {
             if (this.luceneFields == null) {
-                this.luceneFields = DataManager.getInstance().getSearchIndex().getAllFieldNames();
+                this.luceneFields = IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames();
             }
 
             Stream<String> filteredLuceneFields = this.luceneFields.stream()
@@ -1306,7 +1308,8 @@ public class CmsBean implements Serializable {
         String subThemeDiscriminatorField = DataManager.getInstance().getConfiguration().getSubthemeDiscriminatorField();
         if (StringUtils.isNotBlank(subThemeDiscriminatorField)) {
             try {
-                return SearchHelper.getFacetValues(subThemeDiscriminatorField + ":*", subThemeDiscriminatorField, 0);
+                return SearchHelper.getFacetValues(IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION), subThemeDiscriminatorField + ":*",
+                        subThemeDiscriminatorField, 0);
             } catch (IndexUnreachableException e) {
                 logger.error(e.getMessage());
                 Messages.error("errIndexUnreachableMsg");
@@ -1501,7 +1504,7 @@ public class CmsBean implements Serializable {
             throw new IllegalStateException("Item " + item + " does not define a solr query");
         }
         SolrDocument doc =
-                DataManager.getInstance().getSearchIndex().getFirstDoc(item.getSolrQuery(), new ArrayList<>(ThumbnailHandler.REQUIRED_SOLR_FIELDS));
+                IndexAccess.filtered().getFirstDoc(item.getSolrQuery(), new ArrayList<>(ThumbnailHandler.REQUIRED_SOLR_FIELDS));
         if (doc != null) {
             return BeanUtils.getImageDeliveryBean().getThumbs().getThumbnailUrl(doc, width, height);
         }
@@ -1524,7 +1527,7 @@ public class CmsBean implements Serializable {
             this.solrSortFields.add(SolrConstants.CURRENTNOSORT);
             this.solrSortFields.add(SolrConstants.DATECREATED);
             this.solrSortFields.add(SolrConstants.DATEUPDATED);
-            this.solrSortFields.addAll(DataManager.getInstance().getSearchIndex().getAllSortFieldNames());
+            this.solrSortFields.addAll(IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllSortFieldNames());
         }
         return this.solrSortFields;
     }
@@ -1541,12 +1544,10 @@ public class CmsBean implements Serializable {
 
         if (this.solrGroupFields == null) {
             this.solrGroupFields = Stream.concat(
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.unrestricted(UnrestrictedUse.SCHEMA)
                             .getAllFieldNames()
                             .stream(),
-                    DataManager.getInstance()
-                            .getSearchIndex()
+                    IndexAccess.unrestricted(UnrestrictedUse.SCHEMA)
                             .getAllBooleanFieldNames()
                             .stream())
                     .filter(field -> !field.startsWith("SORT_") && !field.startsWith("FACET_") && !field.endsWith("_UNTOKENIZED")

@@ -83,11 +83,13 @@
                                 </span>
 
                                 <!-- DESCRIPTION -->
-                                <div
-                                    class="archives-list__description"
-                                    id="archiveDesc-#{archiveWrapper.archiveResource.resourceId}">
-                                    <h:outputText value="#{archiveWrapper.archiveConfig.getShortDescription(200)}" />
-                                </div>
+                                <ui:fragment rendered="#{not empty archiveWrapper.archiveConfig.getShortDescription(200)}">
+                                    <div
+                                        class="archives-list__description"
+                                        id="archiveDesc-#{archiveWrapper.archiveResource.resourceId}">
+                                        <h:outputText value="#{archiveWrapper.archiveConfig.getShortDescription(200)}" />
+                                    </div>
+                                </ui:fragment>
                             </a>
 
                             <!-- ADMIN EDIT BUTTON -->

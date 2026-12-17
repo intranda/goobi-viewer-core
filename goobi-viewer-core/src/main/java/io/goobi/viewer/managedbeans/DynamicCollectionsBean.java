@@ -44,6 +44,8 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.cms.collections.DynamicCollection;
 import io.goobi.viewer.model.cms.collections.DynamicCollectionTranslation;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.component.UIComponent;
@@ -388,7 +390,7 @@ public class DynamicCollectionsBean implements Serializable {
      */
     public static boolean validatePI(String pi) throws IndexUnreachableException, PresentationException {
         if (StringUtils.isNotBlank(pi)) {
-            SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getDocumentByPI(pi);
             return doc != null;
         }
 

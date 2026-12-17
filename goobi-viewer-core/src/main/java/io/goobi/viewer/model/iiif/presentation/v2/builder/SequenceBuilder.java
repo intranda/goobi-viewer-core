@@ -83,18 +83,20 @@ import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
 import io.goobi.viewer.model.annotation.AltoAnnotationBuilder;
 import io.goobi.viewer.model.annotation.comments.Comment;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.iiif.presentation.v2.builder.LinkingProperty.LinkingTarget;
 import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.security.PagePermissions;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.model.viewer.pageloader.AbstractPageLoader;
 import io.goobi.viewer.model.viewer.pageloader.IPageLoader;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -113,6 +115,8 @@ public class SequenceBuilder extends AbstractBuilder {
     // Cached page dimensions keyed by ORDER; populated in addBaseSequence() before the page loop.
     // Empty map means no batch data available — falls back to per-page disk I/O in getSize().
     private Map<Integer, Dimension> pageDimensions = Map.of();
+    /** Lister for comments; {@link SolrAnnotationLister#publishedOnly()} is applied on every access. */
+    private SolrAnnotationLister<Comment> commentLister = SolrAnnotationLister.comments().publishedOnly();
 
     /**
      * Injects pre-fetched page permissions; package-private to allow test injection without reflection.
@@ -130,6 +134,15 @@ public class SequenceBuilder extends AbstractBuilder {
      */
     void setPageDimensions(Map<Integer, Dimension> pageDimensions) {
         this.pageDimensions = pageDimensions;
+    }
+
+    /**
+     * Use the given lister for comments (for tests). Only published comments are read from it.
+     *
+     * @param commentLister the lister to use
+     */
+    void setCommentLister(SolrAnnotationLister<Comment> commentLister) {
+        this.commentLister = commentLister;
     }
 
     /**
@@ -259,16 +272,16 @@ public class SequenceBuilder extends AbstractBuilder {
     public List<AnnotationList> addComments(Map<Integer, Canvas2> canvases, String pi, boolean populate)
             throws DAOException, URISyntaxException, ViewerConfigurationException {
         List<AnnotationList> list = new ArrayList<>();
-        List<Integer> pages = DataManager.getInstance().getDao().getPagesWithComments(pi);
+        List<Integer> pages = commentLister.publishedOnly().getPagesWithAnnotations(pi);
         for (Integer order : pages) {
             Canvas2 canvas = canvases.get(order);
             if (canvas != null) {
                 AnnotationList annoList = new AnnotationList(getAnnotationListURI(pi, order, AnnotationType.COMMENT, true));
                 annoList.setLabel(ViewerResourceBundle.getTranslations(AnnotationType.COMMENT.name()));
                 if (populate) {
-                    List<Comment> comments = DataManager.getInstance().getDao().getCommentsForPage(pi, order);
+                    List<Comment> comments = commentLister.publishedOnly().getAnnotationsForTarget(pi, order);
                     for (Comment comment : comments) {
-                        OpenAnnotation anno = new OpenAnnotation(getCommentAnnotationURI(comment.getId()));
+                        OpenAnnotation anno = new OpenAnnotation(getCommentAnnotationURI(comment.getAnnotationId()));
                         anno.setMotivation(Motivation.COMMENTING);
                         anno.setTarget(createSpecificResource(canvas, 0, 0, canvas.getWidth(), canvas.getHeight()));
                         TextualResource body = new TextualResource(comment.getContentString());
@@ -659,8 +672,8 @@ public class SequenceBuilder extends AbstractBuilder {
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            org.apache.solr.common.SolrDocumentList docs = DataManager.getInstance().getSearchIndex()
-                    .search(query, SolrSearchIndex.MAX_HITS, null,
+            org.apache.solr.common.SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
+                    .search(query, IndexAccess.MAX_HITS, null,
                             List.of(SolrConstants.ORDER, SolrConstants.WIDTH, SolrConstants.HEIGHT));
             if (docs == null || docs.isEmpty()) {
                 return Map.of();

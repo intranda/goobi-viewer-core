@@ -30,6 +30,7 @@ import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
@@ -50,6 +51,8 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -69,13 +72,18 @@ public class LayoutTagBuilder {
      * @param start first page order (inclusive), or null
      * @param end last page order (inclusive), or null
      * @param rangeSize number of pages per result group
-     * @param request HTTP servlet request (for per-page access control)
-     * @return {@link DocumentReference}
+     * @param request HTTP servlet request (for access control)
+     * @return {@link DocumentReference}; empty if the record is unknown or the request may not list it
      * @throws PresentationException if the ALTO documents cannot be parsed or the query is not a single topstruct
      * @throws IndexUnreachableException if the index cannot be reached
+     * @should return empty document if record may not be listed
      */
     public DocumentReference getLayoutTags(String pi, String label, Integer start, Integer end, int rangeSize, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException {
+        // A record the request may not list is answered like an unknown one
+        if (IndexAccess.filtered(request).getHitCount("+" + SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(pi)) == 0) {
+            return new DocumentReference();
+        }
         StringBuilder query = new StringBuilder();
         query.append(SolrConstants.PI_TOPSTRUCT).append(':').append(pi);
 
@@ -96,7 +104,8 @@ public class LayoutTagBuilder {
             throws PresentationException, IndexUnreachableException {
         final List<String> fieldList = Arrays.asList(SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.IDDOC,
                 SolrConstants.IDDOC_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.FILENAME_ALTO);
-        SolrDocumentList solrDocuments = DataManager.getInstance().getSearchIndex().search(query, fieldList);
+        // Each page is checked for fulltext access before its ALTO file is read
+        SolrDocumentList solrDocuments = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, fieldList);
 
         if (solrDocuments != null && !solrDocuments.isEmpty()) {
             Collections.sort(solrDocuments, docOrderComparator);

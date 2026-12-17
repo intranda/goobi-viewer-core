@@ -36,15 +36,13 @@ import io.goobi.viewer.model.annotation.PersistentAnnotation;
 import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.controller.DateTools;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 
 /**
  * @author Florian Alpers
  */
-@Entity
-@Table(name = "annotations_comments")
 public class Comment extends PersistentAnnotation implements Comparable<Comment>, Serializable {
 
     private static final long serialVersionUID = 1482656593761912187L;
@@ -101,7 +99,7 @@ public class Comment extends PersistentAnnotation implements Comparable<Comment>
             return false;
         }
 
-        return DataManager.getInstance().getSearchIndex().getHitCount(SolrConstants.PI + ":" + getTargetPI()) > 0;
+        return IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getHitCount(SolrConstants.PI + ":" + getTargetPI()) > 0;
     }
 
     /**

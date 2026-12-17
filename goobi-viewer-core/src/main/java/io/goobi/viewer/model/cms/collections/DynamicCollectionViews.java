@@ -21,23 +21,23 @@
  */
 package io.goobi.viewer.model.cms.collections;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.solr.client.solrj.SolrServerException;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.IllegalRequestException;
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
+import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.faces.validators.SolrQueryValidator;
 import io.goobi.viewer.model.search.CollectionResult;
 import io.goobi.viewer.model.viewer.collections.CollectionView;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Factory for building a {@link CollectionView} whose entries are the database-defined {@link DynamicCollection}s. Used by every rendering path that
@@ -82,15 +82,17 @@ public final class DynamicCollectionViews {
      *
      * @param filterQuery additional filter query to AND-combine with each collection's query, may be blank
      * @return map of identifier to {@link CollectionResult}
+     * @should count only records the request may list
      */
     public static Map<String, CollectionResult> buildMap(String filterQuery) {
         Map<String, CollectionResult> map = new HashMap<>();
+        IndexAccess index = IndexAccess.filtered();
         try {
             for (DynamicCollection dynamicCollection : DataManager.getInstance().getDao().getAllDynamicCollections()) {
                 if (StringUtils.isBlank(dynamicCollection.getSolrQuery())) {
                     continue;
                 }
-                long count = getHitCount(dynamicCollection.getSolrQuery(), filterQuery);
+                long count = getHitCount(index, dynamicCollection.getSolrQuery(), filterQuery);
                 map.put(dynamicCollection.getIdentifier(), new CollectionResult(dynamicCollection.getIdentifier(), count));
             }
         } catch (DAOException e) {
@@ -100,15 +102,16 @@ public final class DynamicCollectionViews {
     }
 
     /**
+     * @param index index access to count on
      * @param solrQuery the dynamic collection's stored Solr query
      * @param filterQuery additional filter query to AND-combine, may be blank
      * @return the number of records matching the combined query, or 0 on error
      */
-    private static long getHitCount(String solrQuery, String filterQuery) {
+    private static long getHitCount(IndexAccess index, String solrQuery, String filterQuery) {
         String query = StringUtils.isNotBlank(filterQuery) ? "(" + solrQuery + ") AND (" + filterQuery + ")" : solrQuery;
         try {
-            return SolrQueryValidator.getHitCount(query);
-        } catch (SolrServerException | IOException e) {
+            return SolrQueryValidator.getHitCount(index, query);
+        } catch (PresentationException | IndexUnreachableException e) {
             logger.error("Error counting hits for dynamic collection query '{}': {}", query, e.getMessage());
             return 0;
         }

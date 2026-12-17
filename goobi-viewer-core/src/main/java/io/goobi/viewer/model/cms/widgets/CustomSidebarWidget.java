@@ -27,6 +27,7 @@ import java.util.Locale;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.eclipse.persistence.annotations.Mutable;
 
 import de.intranda.metadata.multilanguage.IMetadataValue;
 import de.intranda.metadata.multilanguage.SimpleMetadataValue;
@@ -77,6 +78,7 @@ public class CustomSidebarWidget implements IPolyglott, Serializable {
 
     @Column(name = "widget_title", columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText title = new TranslatedText(IPolyglott.getLocalesStatic(), IPolyglott.getCurrentLocale());
 
     /**
@@ -84,6 +86,7 @@ public class CustomSidebarWidget implements IPolyglott, Serializable {
      */
     @Column(name = "widget_description", columnDefinition = "MEDIUMTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText description = new TranslatedText(IPolyglott.getLocalesStatic(), IPolyglott.getCurrentLocale());
 
     @Column(name = "style_class", nullable = true)

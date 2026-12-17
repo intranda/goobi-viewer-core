@@ -65,7 +65,8 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -147,14 +148,13 @@ public class RecordWebArchiveResource {
     @ApiResponse(responseCode = "404", description = "Record not found or has no web archive resources")
     public Response getWebarchiveJson() throws IndexUnreachableException, PresentationException {
 
-        SolrSearchIndex search = DataManager.getInstance().getSearchIndex();
+        IndexAccess search = IndexAccess.filtered(servletRequest);
         String query = "+PI_TOPSTRUCT:%s +DOCTYPE:PAGE +MIMETYPE:application/warc".formatted(this.pi);
-        String filteredQuery = query + SearchHelper.getAllSuffixes(servletRequest, false, false);
 
-        SolrDocumentList docs = search.getDocs(filteredQuery, Collections.emptyList());
+        SolrDocumentList docs = search.getDocs(query, Collections.emptyList());
 
         if (docs != null && !docs.isEmpty()) {
-            return buildLocalWebarchiveJson(search, docs);
+            return buildLocalWebarchiveJson(docs);
         }
 
         List<String> externalUrls = findExternalWebArchiveUrls(search);
@@ -166,12 +166,12 @@ public class RecordWebArchiveResource {
             return Response.status(Status.FOUND).location(URI.create(externalUrls.get(0))).build();
         }
 
-        return buildExternalWebarchiveJson(search, externalUrls);
+        return buildExternalWebarchiveJson(externalUrls);
     }
 
-    private Response buildLocalWebarchiveJson(SolrSearchIndex search, SolrDocumentList docs)
+    private Response buildLocalWebarchiveJson(SolrDocumentList docs)
             throws IndexUnreachableException, PresentationException {
-        StructElement topStruct = new StructElement(search.getDocumentByPI(this.pi));
+        StructElement topStruct = getTopStruct();
 
         List<WebArchiveResource> resources = new ArrayList<>();
         List<WebArchivePage> initialPages = new ArrayList<>();
@@ -207,12 +207,12 @@ public class RecordWebArchiveResource {
      * Finds all external web archive URLs referenced via {@code MD_WEBARCHIVE_IDENTIFIER} on the document matching {@code PI:<pi>}, resolving each
      * raw identifier via {@link #resolveWebArchiveUrl(String)}.
      *
-     * @param search Solr search index to query
+     * @param search filtered index access to query
      * @return resolved URLs; empty if no matching document is found or none of its identifiers could be resolved
      */
-    private List<String> findExternalWebArchiveUrls(SolrSearchIndex search) throws IndexUnreachableException, PresentationException {
+    private List<String> findExternalWebArchiveUrls(IndexAccess search) throws IndexUnreachableException, PresentationException {
         String query = "+PI:%s +MD_WEBARCHIVE_IDENTIFIER:*".formatted(this.pi);
-        String filteredQuery = query + SearchHelper.getAllSuffixes(servletRequest, true, true);
+        String filteredQuery = query + SearchHelper.getScopeSuffixes(false, true, true);
         SolrDocumentList docs = search.getDocs(filteredQuery, Collections.emptyList());
         if (docs == null || docs.isEmpty()) {
             return Collections.emptyList();
@@ -234,9 +234,9 @@ public class RecordWebArchiveResource {
         return resolvedUrls;
     }
 
-    private Response buildExternalWebarchiveJson(SolrSearchIndex search, List<String> externalUrls)
+    private Response buildExternalWebarchiveJson(List<String> externalUrls)
             throws IndexUnreachableException, PresentationException {
-        StructElement topStruct = new StructElement(search.getDocumentByPI(this.pi));
+        StructElement topStruct = getTopStruct();
 
         List<WebArchiveResource> resources = new ArrayList<>();
         for (String url : externalUrls) {
@@ -244,6 +244,13 @@ public class RecordWebArchiveResource {
         }
 
         return Response.ok(buildReplayJson(topStruct, resources, Collections.emptyList())).build();
+    }
+
+    /**
+     * Returns the record of the web archives found by the filtered queries, for its label.
+     */
+    private StructElement getTopStruct() throws IndexUnreachableException, PresentationException {
+        return new StructElement(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getDocumentByPI(this.pi));
     }
 
     private ReplayJson buildReplayJson(StructElement topStruct, List<WebArchiveResource> resources, List<WebArchivePage> initialPages) {

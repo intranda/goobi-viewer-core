@@ -43,7 +43,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Looks up client requested media file names in the Solr index by exact term.
@@ -81,14 +81,14 @@ public class MediaIndexLookup {
     private static final String ALTO_EXTENSION = ".xml";
     private static final String PATH_SEPARATORS = "/\\";
 
-    private final SolrSearchIndex index;
+    private final IndexAccess index;
 
     /**
      * Creates a new MediaIndexLookup instance.
      *
-     * @param index the search index to query
+     * @param index the index access to query; callers decide access to the found files themselves
      */
-    public MediaIndexLookup(SolrSearchIndex index) {
+    public MediaIndexLookup(IndexAccess index) {
         this.index = index;
     }
 

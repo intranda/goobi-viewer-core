@@ -82,8 +82,8 @@ import io.goobi.viewer.faces.validators.PIValidator;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.Messages;
 import io.goobi.viewer.messages.ViewerResourceBundle;
-import io.goobi.viewer.model.annotation.PublicationStatus;
 import io.goobi.viewer.model.annotation.comments.CommentGroup;
+import io.goobi.viewer.model.annotation.serialization.SolrAnnotationLister;
 import io.goobi.viewer.model.calendar.CalendarView;
 import io.goobi.viewer.model.cms.pages.CMSPage;
 import io.goobi.viewer.model.crowdsourcing.DisplayUserGeneratedContent;
@@ -124,8 +124,9 @@ import io.goobi.viewer.model.viewer.record.relatedgroups.RelatedGroupsResolver;
 import io.goobi.viewer.modules.IModule;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
@@ -481,7 +482,7 @@ public class ActiveDocumentBean implements Serializable {
                     logger.info("IDDOC for the current record '{}' ({}) no longer seems to exist, attempting to retrieve an updated IDDOC...",
                             lookupPi, topDocumentIddoc);
                     topDocumentIddoc = StringUtils.isNotEmpty(lookupPi)
-                            ? DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(lookupPi) : null;
+                            ? IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocFromIdentifier(lookupPi) : null;
                     if (topDocumentIddoc == null) {
                         logger.warn("New IDDOC for the current record '{}' could not be found. Perhaps this record has been deleted?", lookupPi);
                         reset();
@@ -601,8 +602,7 @@ public class ActiveDocumentBean implements Serializable {
                         .append(':')
                         .append(DocType.DOCSTRCT.name())
                         .toString();
-                SolrDocumentList docList = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocumentList docList = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .search(query, 1, null, Collections.singletonList(SolrConstants.IDDOC));
                 String subElementIddoc = null;
                 // TODO check whether creating a new ViewManager can be avoided here
@@ -1012,8 +1012,7 @@ public class ActiveDocumentBean implements Serializable {
         String identifier = this.lastReceivedIdentifier;
         String image = "1";
         if (StringUtils.isNotEmpty(identifier) && !"-".equals(identifier)) {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getFirstDoc(SolrConstants.PI + ":" + identifier, Collections.singletonList(SolrConstants.THUMBPAGENO));
             if (doc != null && doc.getFieldValue(SolrConstants.THUMBPAGENO) != null) {
                 image = String.valueOf(doc.getFieldValue(SolrConstants.THUMBPAGENO));
@@ -1169,7 +1168,7 @@ public class ActiveDocumentBean implements Serializable {
      */
     public String getPIFromFieldValue(String value, String field) throws PresentationException, IndexUnreachableException {
         String query = "{field}:\"{value}\"".replace("{field}", field).replace("{value}", value);
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, List.of(SolrConstants.PI));
+        SolrDocument doc = IndexAccess.filtered().getFirstDoc(query, List.of(SolrConstants.PI));
         return Optional.ofNullable(doc).map(d -> d.getFirstValue(SolrConstants.PI)).map(Object::toString).orElse("");
     }
 
@@ -1200,7 +1199,8 @@ public class ActiveDocumentBean implements Serializable {
         String id = null;
         ViewManager vm = viewManager;
         if (!"-".equals(persistentIdentifier) && (vm == null || !persistentIdentifier.equals(vm.getPi()))) {
-            id = DataManager.getInstance().getSearchIndex().getIddocFromIdentifier(persistentIdentifier);
+            // Opening the record checks LIST for the current request
+            id = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getIddocFromIdentifier(persistentIdentifier);
             if (id == null) {
                 // Demoted from WARN to DEBUG: the downstream "Record load failed" WARN in getViewManager
                 // already reports the missing PI via the RecordNotFoundException, so a WARN here produced
@@ -2091,8 +2091,7 @@ public class ActiveDocumentBean implements Serializable {
         }
         try {
             String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + currentPi + " +" + SolrConstants.DOCTYPE + ":PAGE";
-            List<SolrDocument> pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
+            List<SolrDocument> pageDocs = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getDocs(query, List.of(SolrConstants.MDNUM_FILESIZE));
             long totalBytes = 0;
             if (pageDocs != null) {
@@ -2527,7 +2526,7 @@ public class ActiveDocumentBean implements Serializable {
             return Collections.emptyList();
         }
 
-        List<SearchHit> ret = SearchHelper.searchWithAggregation(query, 0, SolrSearchIndex.MAX_HITS, null, null, null, null, null, null, null,
+        List<SearchHit> ret = SearchHelper.searchWithAggregation(query, 0, IndexAccess.MAX_HITS, null, null, null, null, null, null, null,
                 navigationHelper.getLocale(), false, 0);
 
         logger.trace("{} related items found", ret.size());
@@ -2971,7 +2970,8 @@ public class ActiveDocumentBean implements Serializable {
 
             String mainDocQuery = String.format("PI:%s", pi);
             List<String> mainDocFields = PrettyUrlTools.getSolrFieldsToDeterminePageType();
-            SolrDocument mainDoc = DataManager.getInstance().getSearchIndex().getFirstDoc(mainDocQuery, mainDocFields);
+            // Only determines the page type of the feature links
+            SolrDocument mainDoc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(mainDocQuery, mainDocFields);
             PageType pageType = PrettyUrlTools.getPreferredPageType(mainDoc);
 
             boolean addMetadataFeatures = DataManager.getInstance().getConfiguration().includeCoordinateFieldsFromMetadataDocs();
@@ -2994,11 +2994,10 @@ public class ActiveDocumentBean implements Serializable {
 
             Collection<GeoMapFeature> features = new ArrayList<>();
             CoordinateReaderProvider coordinateReaderProvider = new CoordinateReaderProvider();
-            List<DisplayUserGeneratedContent> annos = DataManager.getInstance()
-                    .getDao()
+            List<DisplayUserGeneratedContent> annos = SolrAnnotationLister.campaignAnnotations()
+                    .publishedOnly()
                     .getAnnotationsForWork(pi)
                     .stream()
-                    .filter(a -> PublicationStatus.PUBLISHED.equals(a.getPublicationStatus()))
                     .filter(a -> StringUtils.isNotBlank(a.getBody()))
                     .map(DisplayUserGeneratedContent::new)
                     .filter(a -> ContentType.GEOLOCATION.equals(a.getType()))
@@ -3012,7 +3011,7 @@ public class ActiveDocumentBean implements Serializable {
                 }
             }
 
-            SolrDocumentList subDocs = DataManager.getInstance().getSearchIndex().getDocs(subDocQuery, subDocFields);
+            SolrDocumentList subDocs = IndexAccess.filtered().getDocs(subDocQuery, subDocFields);
             if (subDocs != null) {
                 for (SolrDocument solrDocument : subDocs) {
                     List<GeoMapFeature> docFeatures = new ArrayList<>();
@@ -3190,8 +3189,8 @@ public class ActiveDocumentBean implements Serializable {
             // A concurrent double-init race (two threads both see null) is benign: same Solr
             // query, same result, idempotent write to volatile Boolean in ViewManager.
             try {
-                if (StringUtils.isNotEmpty(commentGroupAll.getSolrQuery()) && DataManager.getInstance()
-                        .getSearchIndex()
+                // Configuration match of the opened record
+                if (StringUtils.isNotEmpty(commentGroupAll.getSolrQuery()) && IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getHitCount(new StringBuilder("+").append(SolrConstants.PI)
                                 .append(':')
                                 .append(vm.getPi())

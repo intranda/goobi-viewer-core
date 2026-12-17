@@ -76,6 +76,13 @@
 		</dependency>
 
 		<dependency>
+			<groupId>org.dbunit</groupId>
+			<artifactId>dbunit</artifactId>
+			<version>${dbunit.version}</version>
+			<scope>test</scope>
+		</dependency>
+
+		<dependency>
 			<groupId>org.apache.commons</groupId>
 			<artifactId>commons-configuration2</artifactId>
 		</dependency>
@@ -103,6 +110,21 @@
 			<groupId>jakarta.servlet</groupId>
 			<artifactId>jakarta.servlet-api</artifactId>
 			<scope>provided</scope>
+		</dependency>
+		<!-- Must follow jakarta.servlet-api: the transitive weld-servlet-shaded bundles the servlet classes and would otherwise
+			make the dependency analysis report jakarta.servlet-api as unused -->
+		<dependency>
+			<groupId>io.goobi.viewer</groupId>
+			<artifactId>viewer-core</artifactId>
+			<version>${project.version}</version>
+			<type>test-jar</type>
+			<scope>test</scope>
+			<exclusions>
+				<exclusion>
+					<groupId>xml-apis</groupId>
+					<artifactId>xml-apis</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 		<dependency>
 			<groupId>org.jdom</groupId>
@@ -185,6 +207,20 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<skipTests>${skipTests}</skipTests>
+					<excludes>
+						<exclude>**/Abstract*.java</exclude>
+					</excludes>
+					<systemPropertyVariables>
+						<java.util.logging.config.file>src/test/resources/log4j2.test.xml</java.util.logging.config.file>
+					</systemPropertyVariables>
+					<argLine>@{argLine} -javaagent:${mockito.agent.jar}</argLine>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<skipITs>${skipTests}</skipITs>
 					<excludes>
 						<exclude>**/Abstract*.java</exclude>
 					</excludes>
@@ -295,7 +331,7 @@
 					</execution>
 					<execution>
 						<id>report</id>
-						<phase>test</phase>
+						<phase>verify</phase>
 						<goals>
 							<goal>report</goal>
 						</goals>
@@ -305,6 +341,10 @@
 			<plugin>
 				<groupId>org.cyclonedx</groupId>
 				<artifactId>cyclonedx-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>io.goobi.build</groupId>
+				<artifactId>intranda-sbom-maven-plugin</artifactId>
 			</plugin>
 			<plugin>
 				<groupId>org.owasp</groupId>

@@ -21,6 +21,8 @@
  */
 package io.goobi.viewer.api.rest.v2;
 
+import java.util.function.Supplier;
+
 import jakarta.servlet.ServletConfig;
 import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Context;
@@ -28,11 +30,13 @@ import jakarta.ws.rs.core.Context;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.glassfish.jersey.internal.inject.AbstractBinder;
+import org.glassfish.jersey.internal.inject.PerLookup;
 import org.glassfish.jersey.media.multipart.MultiPartFeature;
 import org.glassfish.jersey.server.ResourceConfig;
 import org.glassfish.jersey.server.ServerProperties;
 
 import de.unigoettingen.sub.commons.cache.ContentServerCacheManager;
+import io.goobi.viewer.api.rest.RestPackageScanner;
 import io.goobi.viewer.api.rest.bindings.ViewerRestServiceBinding;
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
@@ -66,9 +70,7 @@ public class Application extends ResourceConfig {
 
             @Override
             protected void configure() {
-                String apiUrl = DataManager.getInstance().getConfiguration().getRestApiUrl();
-                apiUrl = apiUrl.replace("/rest", "/api/v2").replace("/api/v1", "/api/v2");
-                bind(new ApiUrls(apiUrl)).to(ApiUrls.class);
+                bindApiUrls(this, () -> DataManager.getInstance().getConfiguration().getRestApiUrl());
                 CMSTemplateManager templateManager = applicationBean.getTemplateManager();
                 MessageQueueManager messageBroker = applicationBean.getMessageBroker();
                 bind(templateManager).to(CMSTemplateManager.class);
@@ -107,15 +109,58 @@ public class Application extends ResourceConfig {
         register(MultiPartFeature.class);
         //inject properties into Resources classes
         register(injectionBinder);
-        //define Java packages to observe
-        packages(true, "io.goobi.viewer.api.rest.v2");
-        packages(true, "io.goobi.viewer.api.rest.filters");
-        packages(true, "io.goobi.viewer.api.rest.exceptions");
-        packages(true, "io.goobi.viewer.api.rest.media");
-        packages(true, "io.swagger");
+        RestPackageScanner.registerPackages(this, "io.goobi.viewer.api.rest.v2", "io.goobi.viewer.api.rest.filters",
+                "io.goobi.viewer.api.rest.exceptions", "io.goobi.viewer.api.rest.media", "io.swagger");
         // Use setStatus() instead of sendError() so the servlet container's <error-page> mapping
         // does not intercept JAX-RS error responses and replace them with HTML pages.
         property(ServerProperties.RESPONSE_SET_STATUS_OVER_SEND_ERROR, true);
+    }
+
+    /**
+     * Binds {@link ApiUrls} so that every injection gets an instance built from the REST API URL configured at that moment. A changed
+     * &lt;urls&gt;&lt;rest&gt; thus takes effect without a restart.
+     *
+     * @param binder binder to add the binding to
+     * @param restApiUrl supplier of the current value of &lt;urls&gt;&lt;rest&gt;
+     * @should inject api urls of current rest api url
+     */
+    static void bindApiUrls(AbstractBinder binder, Supplier<String> restApiUrl) {
+        binder.bindFactory(new ApiUrlsSupplier(restApiUrl)).to(ApiUrls.class).in(PerLookup.class);
+    }
+
+    /**
+     * Rewrites the configured REST API URL to the base URL of the v2 API.
+     *
+     * @param restApiUrl value of &lt;urls&gt;&lt;rest&gt;
+     * @return the v2 API URL
+     * @should replace rest and v1 path with v2 path
+     */
+    static String toApiUrl(String restApiUrl) {
+        return restApiUrl.replace("/rest", ApiUrls.API).replace(io.goobi.viewer.api.rest.v1.ApiUrls.API, ApiUrls.API);
+    }
+
+    /**
+     * Supplies the {@link ApiUrls} for each injection, built from the REST API URL configured at that moment.
+     */
+    static final class ApiUrlsSupplier implements Supplier<ApiUrls> {
+
+        private final Supplier<String> restApiUrl;
+
+        /**
+         * @param restApiUrl supplier of the current value of &lt;urls&gt;&lt;rest&gt;
+         */
+        ApiUrlsSupplier(Supplier<String> restApiUrl) {
+            this.restApiUrl = restApiUrl;
+        }
+
+        /**
+         * @return {@link ApiUrls} for the currently configured REST API URL
+         * @should read rest api url on every call
+         */
+        @Override
+        public ApiUrls get() {
+            return new ApiUrls(toApiUrl(restApiUrl.get()));
+        }
     }
 
 }

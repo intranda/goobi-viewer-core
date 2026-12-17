@@ -56,7 +56,7 @@ import org.mockito.Mockito;
 
 import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class CardCatalogManagerTest {
 
@@ -104,7 +104,7 @@ class CardCatalogManagerTest {
         for (int i = 1; i <= entryCount; i++) {
             labels.add("title" + i);
         }
-        SolrSearchIndex searchIndex = registerSearchIndex(labels);
+        IndexAccess searchIndex = registerSearchIndex(labels);
 
         List<CardCatalogRegisterRange> ranges = drawerRegister(managerWith(searchIndex), entryCount);
         assertEquals(3, ranges.size());
@@ -140,7 +140,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getDrawerRegister_shouldReturnEmptyListForEmptyDrawerWithoutSolrQuery() throws Exception {
-        SolrSearchIndex searchIndex = registerSearchIndex(Collections.emptyList());
+        IndexAccess searchIndex = registerSearchIndex(Collections.emptyList());
         assertTrue(drawerRegister(managerWith(searchIndex), 0).isEmpty());
         Mockito.verifyNoInteractions(searchIndex);
     }
@@ -151,7 +151,7 @@ class CardCatalogManagerTest {
         for (int i = 1; i <= 1005; i++) {
             labels.add("title" + i);
         }
-        SolrSearchIndex searchIndex = registerSearchIndex(labels);
+        IndexAccess searchIndex = registerSearchIndex(labels);
 
         List<CardCatalogRegisterRange> ranges = drawerRegister(managerWith(searchIndex), labels.size());
         assertFalse(ranges.isEmpty());
@@ -202,7 +202,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getCatalog_shouldBuildOnceForConcurrentRequests() throws Exception {
-        SolrSearchIndex searchIndex = emptyCatalogSearchIndex();
+        IndexAccess searchIndex = emptyCatalogSearchIndex();
         CountDownLatch buildEntered = new CountDownLatch(1);
         CountDownLatch releaseBuild = new CountDownLatch(1);
         AtomicInteger builds = new AtomicInteger();
@@ -233,7 +233,7 @@ class CardCatalogManagerTest {
 
     @Test
     void unloadCatalogs_shouldNotAllowInFlightBuildToRepopulateCache() throws Exception {
-        SolrSearchIndex searchIndex = emptyCatalogSearchIndex();
+        IndexAccess searchIndex = emptyCatalogSearchIndex();
         CountDownLatch buildEntered = new CountDownLatch(1);
         CountDownLatch releaseBuild = new CountDownLatch(1);
         AtomicInteger builds = new AtomicInteger();
@@ -271,7 +271,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getEntryRange_shouldNotLinkAmbiguousAssociatedRecords() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument card = new SolrDocument();
         card.setField(SolrConstants.EAD_NODE_ID, "shared");
         card.setField(SolrConstants.TITLE, "Card");
@@ -300,7 +300,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getEntryRange_shouldLinkOnlyUniqueAssociatedRecord() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         QueryResponse cardResponse = cardPage(List.of("unique"), 1, 0);
         SolrDocument record = new SolrDocument();
         record.setField(SolrConstants.EAD_NODE_ID, "unique");
@@ -327,9 +327,45 @@ class CardCatalogManagerTest {
         assertTrue(entry.isHasImage());
     }
 
+    /**
+     * @see CardCatalogManager#getEntryRange(CardCatalogDrawer, int, int)
+     * @verifies query linked records through the record index
+     */
+    @Test
+    void getEntryRange_shouldQueryLinkedRecordsThroughTheRecordIndex() throws Exception {
+        IndexAccess nodeIndex = Mockito.mock(IndexAccess.class);
+        IndexAccess recordIndex = Mockito.mock(IndexAccess.class);
+        QueryResponse cardResponse = cardPage(List.of("unique"), 1, 0);
+        Mockito.when(nodeIndex.search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList())).thenReturn(cardResponse);
+        SolrDocument record = new SolrDocument();
+        record.setField(SolrConstants.EAD_NODE_ID, "unique");
+        record.setField(SolrConstants.PI, "record");
+        SolrDocumentList records = new SolrDocumentList();
+        records.add(record);
+        records.setNumFound(1);
+        QueryResponse recordResponse = Mockito.mock(QueryResponse.class);
+        Mockito.when(recordResponse.getResults()).thenReturn(records);
+        Mockito.when(recordIndex.search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList())).thenReturn(recordResponse);
+        FacetField facet = new FacetField(SolrConstants.EAD_NODE_ID);
+        facet.add("unique", 1);
+        QueryResponse facetResponse = Mockito.mock(QueryResponse.class);
+        Mockito.when(facetResponse.getFacetField(SolrConstants.EAD_NODE_ID)).thenReturn(facet);
+        Mockito.when(recordIndex.searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false))).thenReturn(facetResponse);
+        CardCatalogManager manager = Mockito.spy(new CardCatalogManager());
+        Mockito.doReturn(nodeIndex).when(manager).nodeIndex();
+        Mockito.doReturn(recordIndex).when(manager).recordIndex();
+
+        CardCatalogEntry entry = manager.getEntryRange(new CardCatalogDrawer("drawer", "iddoc", "A", 1), 1, 1).get(0);
+        assertEquals("record", entry.getRecordPi());
+        Mockito.verify(recordIndex).searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false));
+        Mockito.verify(recordIndex).search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList());
+        Mockito.verify(nodeIndex, Mockito.never()).searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false));
+        Mockito.verify(nodeIndex, Mockito.times(1)).search(anyString(), anyInt(), anyInt(), anyList(), isNull(), anyList());
+    }
+
     @Test
     void findEntryPosition_shouldUseVerifiedIndexedSiblingOrder() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument location = new SolrDocument();
         location.setField(SolrConstants.IDDOC_PARENT, "drawerDoc");
         location.setField("SORTNUM_ARCHIVE_ORDER", 5);
@@ -345,7 +381,7 @@ class CardCatalogManagerTest {
 
     @Test
     void findEntryPosition_shouldScanWhenIndexedOrderDoesNotMatchSortedPage() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument location = new SolrDocument();
         location.setField(SolrConstants.IDDOC, "targetDoc");
         location.setField(SolrConstants.IDDOC_PARENT, "drawerDoc");
@@ -366,7 +402,7 @@ class CardCatalogManagerTest {
 
     @Test
     void findEntryPosition_shouldCountPrecedingSiblingsInsteadOfScanning() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument location = new SolrDocument();
         location.setField(SolrConstants.IDDOC, "targetDoc");
         location.setField(SolrConstants.IDDOC_PARENT, "drawerDoc");
@@ -390,7 +426,7 @@ class CardCatalogManagerTest {
 
     @Test
     void findEntryPosition_shouldGiveUpAfterTheBoundedScan() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument location = new SolrDocument();
         location.setField(SolrConstants.IDDOC_PARENT, "drawerDoc");
         Mockito.when(searchIndex.getFirstDoc(anyString(), anyList())).thenReturn(location);
@@ -416,7 +452,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getEntriesAtPositions_shouldResolveSparseRanksInOneQuery() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocumentList cards = new SolrDocumentList();
         for (int rank : List.of(0, 4, 9)) {
             SolrDocument card = new SolrDocument();
@@ -440,7 +476,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getEntryRange_shouldUseOldOffsetIndexWhenRanksAreMissing() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocumentList missingRanks = new SolrDocumentList();
         missingRanks.setNumFound(0);
         QueryResponse missingResponse = Mockito.mock(QueryResponse.class);
@@ -463,7 +499,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getEntryRange_shouldRejectStaleDrawerCountOnOffsetFallback() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocumentList missingRanks = new SolrDocumentList();
         missingRanks.setNumFound(0);
         QueryResponse missingResponse = Mockito.mock(QueryResponse.class);
@@ -480,7 +516,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getCatalog_shouldBoundStructureQueries() throws Exception {
-        SolrSearchIndex searchIndex = emptyCatalogSearchIndex();
+        IndexAccess searchIndex = emptyCatalogSearchIndex();
         FacetField parents = new FacetField(SolrConstants.IDDOC_PARENT);
         for (int i = 0; i < 257; i++) {
             parents.add("parent" + i, 1);
@@ -509,7 +545,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getCatalog_shouldRejectIncompleteStructureBatches() throws Exception {
-        SolrSearchIndex searchIndex = emptyCatalogSearchIndex();
+        IndexAccess searchIndex = emptyCatalogSearchIndex();
         FacetField parents = new FacetField(SolrConstants.IDDOC_PARENT);
         parents.add("parent1", 1);
         QueryResponse facets = Mockito.mock(QueryResponse.class);
@@ -524,7 +560,7 @@ class CardCatalogManagerTest {
 
     @Test
     void getCatalog_shouldRetryWhenRootChangesDuringBuild() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument first = new SolrDocument();
         first.setField(SolrConstants.PI, "archive");
         first.setField(SolrConstants.DATEINDEXED, 1L);
@@ -541,9 +577,10 @@ class CardCatalogManagerTest {
         Mockito.verify(searchIndex, Mockito.times(2)).searchFacetsAndStatistics(anyString(), isNull(), anyList(), eq(1), eq(false));
     }
 
-    private static CardCatalogManager managerWith(SolrSearchIndex searchIndex) {
+    private static CardCatalogManager managerWith(IndexAccess searchIndex) {
         CardCatalogManager manager = Mockito.spy(new CardCatalogManager());
-        Mockito.doReturn(searchIndex).when(manager).getSearchIndex();
+        Mockito.doReturn(searchIndex).when(manager).nodeIndex();
+        Mockito.doReturn(searchIndex).when(manager).recordIndex();
         return manager;
     }
 
@@ -553,8 +590,8 @@ class CardCatalogManagerTest {
         return manager.getDrawerRegister(index, drawer).orElseThrow();
     }
 
-    private static SolrSearchIndex registerSearchIndex(List<String> labels) throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+    private static IndexAccess registerSearchIndex(List<String> labels) throws Exception {
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         Mockito.when(searchIndex.search(anyString(), eq(0), anyInt(), anyList(), isNull(), anyList())).thenAnswer(invocation -> {
             String query = invocation.getArgument(0);
             Matcher matcher = Pattern.compile("SORTNUM_ARCHIVE_ORDER:\\[(\\d+) TO (\\d+)\\]").matcher(query);
@@ -580,8 +617,8 @@ class CardCatalogManagerTest {
         return searchIndex;
     }
 
-    private static SolrSearchIndex emptyCatalogSearchIndex() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+    private static IndexAccess emptyCatalogSearchIndex() throws Exception {
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         SolrDocument root = new SolrDocument();
         root.setField(SolrConstants.PI, "archive");
         root.setField(SolrConstants.TITLE, "Archive");
@@ -607,7 +644,7 @@ class CardCatalogManagerTest {
         pages.add(page("single", 1, "e0001.tif", 2224, 3306));
         QueryResponse response = Mockito.mock(QueryResponse.class);
         Mockito.when(response.getResults()).thenReturn(pages);
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
         Mockito.when(searchIndex.search(query.capture(), eq(0), anyInt(), isNull(), isNull(), anyList())).thenReturn(response);
 
@@ -624,7 +661,7 @@ class CardCatalogManagerTest {
      */
     @Test
     void getBackSideFiles_shouldNotQueryTheIndexWithoutRecords() throws Exception {
-        SolrSearchIndex searchIndex = Mockito.mock(SolrSearchIndex.class);
+        IndexAccess searchIndex = Mockito.mock(IndexAccess.class);
 
         assertTrue(managerWith(searchIndex).getBackSideFiles(List.of()).isEmpty());
         Mockito.verifyNoInteractions(searchIndex);

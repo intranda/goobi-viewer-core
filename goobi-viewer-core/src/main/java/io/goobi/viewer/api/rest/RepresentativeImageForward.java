@@ -29,10 +29,11 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
 import de.unigoettingen.sub.commons.contentlib.exceptions.ContentNotFoundException;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.ws.rs.BadRequestException;
 
 /**
@@ -119,17 +120,17 @@ public final class RepresentativeImageForward {
      * @throws ContentNotFoundException if no record with the given identifier exists
      */
     public static String getRepresentativeFilename(String pi) throws PresentationException, IndexUnreachableException, ContentNotFoundException {
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getDocumentByPI(pi);
+        // The image resource the request is forwarded to checks access to the image
+        IndexAccess index = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+        SolrDocument doc = index.getDocumentByPI(pi);
         if (doc == null) {
             throw new ContentNotFoundException("No record found with identifier " + pi);
         }
         if (doc.containsKey(SolrConstants.THUMBNAIL)) {
             return (String) doc.getFieldValue(SolrConstants.THUMBNAIL);
         }
-        SolrDocumentList docs = DataManager.getInstance()
-                .getSearchIndex()
-                .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + " +" + SolrConstants.DOCTYPE + ":PAGE +"
-                        + SolrConstants.ORDER + ":1", Collections.singletonList(SolrConstants.FILENAME));
+        SolrDocumentList docs = index.search("+" + SolrConstants.PI_TOPSTRUCT + ":" + ClientUtils.escapeQueryChars(pi) + " +" + SolrConstants.DOCTYPE
+                + ":PAGE +" + SolrConstants.ORDER + ":1", Collections.singletonList(SolrConstants.FILENAME));
         if (docs != null && !docs.isEmpty()) {
             return (String) docs.get(0).getFieldValue(SolrConstants.FILENAME);
         }

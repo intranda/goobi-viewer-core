@@ -217,6 +217,7 @@ public final class SimpleQueryBuilder {
             sbOuter.append(") ").append(SolrConstants.FULLTEXT).append(":(").append(innerQuery);
             sbOuter.append(") ").append(SolrConstants.NORMDATATERMS).append(":(").append(innerQuery);
             sbOuter.append(") ").append(SolrConstants.UGCTERMS).append(":(").append(innerQuery);
+            sbOuter.append(") ").append(SolrConstants.ANNOTATION_TEXT).append(":(").append(innerQuery);
             sbOuter.append(") ").append(SolrConstants.SEARCHTERMS_ARCHIVE).append(":(").append(innerQuery);
             sbOuter.append(") ").append(SolrConstants.CMS_TEXT_ALL).append(":(").append(innerQuery).append(')');
         } else {
@@ -273,6 +274,9 @@ public final class SimpleQueryBuilder {
         sb.append(SolrConstants.SOLR_QUERY_OR);
 
         appendPhraseField(sb, SolrConstants.UGCTERMS, phrase, 0);
+        sb.append(SolrConstants.SOLR_QUERY_OR);
+
+        appendPhraseField(sb, SolrConstants.ANNOTATION_TEXT, phrase, 0);
         sb.append(SolrConstants.SOLR_QUERY_OR);
 
         appendPhraseField(sb, SolrConstants.SEARCHTERMS_ARCHIVE, phrase, 0);

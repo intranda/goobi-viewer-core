@@ -69,8 +69,9 @@ import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -253,11 +254,19 @@ public final class AccessConditionUtils {
         switch (extension) {
             case "webm":
             case "mp4":
+            case "m4a":
+            case "m4v":
             case "mp3":
+            case "aac":
+            case "flac":
             case "ogg":
+            case "oga":
+            case "opus":
             case "ogv":
             case "flv":
             case "wav":
+            case "mov":
+            case "mkv":
                 sbQuery.append(" +").append(useFileField).append(':');
                 // Escape whitespaces etc. for wildcard searches
                 sbQuery.append(escapeTerm(baseFileName)).append(".*");
@@ -387,9 +396,9 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Builds the Solr query for the access check of a content file. For image files, the query from
-     * {@link #generateAccessCheckQuery(String, String)} is extended by {@link #generateGroupThumbnailAccessCheckClause(String, String)}, so that
-     * the image of a group (e.g. a podcast) that is located in the media folder of a member record is found by the same single query.
+     * Builds the Solr query for the access check of a content file. For image files, the query from {@link #generateAccessCheckQuery(String, String)}
+     * is extended by {@link #generateGroupThumbnailAccessCheckClause(String, String)}, so that the image of a group (e.g. a podcast) that is located
+     * in the media folder of a member record is found by the same single query.
      *
      * @param identifier Work identifier (PI).
      * @param fileName Content file name.
@@ -460,9 +469,8 @@ public final class AccessConditionUtils {
         // logger.trace("query: {}", query); //NOSONAR Sonar considers this log msg a security issue, so leave it commented out when not needed
         try {
             List<String> fields = Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.DOCTYPE);
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, "*".equals(fileName) ? SolrSearchIndex.MAX_HITS : 2, null, fields);
+            SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(query, "*".equals(fileName) ? IndexAccess.MAX_HITS : 2, null, fields);
             if (results == null) {
                 return Collections.emptyMap();
             }
@@ -470,8 +478,7 @@ public final class AccessConditionUtils {
                 //if thumbnail request, get hits for record THUMBNAIL
                 if (requiredPrivileges.contains(IPrivilegeHolder.PRIV_VIEW_THUMBNAILS)) {
                     query = generateThumbnailAccessCheckQuery(identifier, fileName);
-                    results = DataManager.getInstance()
-                            .getSearchIndex()
+                    results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                             .search(query, 1, null, fields);
                 }
                 if (results.isEmpty()) {
@@ -504,8 +511,8 @@ public final class AccessConditionUtils {
      * @param ipAddress client IP address
      * @param client client application requesting access
      * @param query Solr query used to retrieve the hits (used for moving wall checks)
-     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege
-     *         requires one; denied if hits are empty
+     * @return First denied {@link AccessPermission}; otherwise the first granted one, requiring a download ticket if any granted privilege requires
+     *         one; denied if hits are empty
      * @throws IndexUnreachableException
      * @throws PresentationException
      * @throws DAOException
@@ -636,9 +643,8 @@ public final class AccessConditionUtils {
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            SolrDocumentList pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, SolrSearchIndex.MAX_HITS, null,
+            SolrDocumentList pageDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(query, IndexAccess.MAX_HITS, null,
                             Arrays.asList(SolrConstants.ORDER, SolrConstants.ACCESSCONDITION));
             if (pageDocs == null || pageDocs.isEmpty()) {
                 return PagePermissions.EMPTY;
@@ -743,9 +749,8 @@ public final class AccessConditionUtils {
         String permissionQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi
                 + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            SolrDocumentList docs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(query, SolrSearchIndex.MAX_HITS, null,
+            SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(query, IndexAccess.MAX_HITS, null,
                             Arrays.asList(filenameField, SolrConstants.ACCESSCONDITION,
                                     SolrConstants.ORDER));
             if (docs == null || docs.isEmpty()) {
@@ -811,10 +816,23 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Checks whether a PDF (or EPUB) of the given record or structure element may be delivered with regard to the access conditions of the
-     * contained pages. Such a PDF contains every page of the structure element and its descendants, and pages can be more restricted than the
-     * structure element itself (e.g. pages containing a restricted area or chapter). The access conditions of the structure element itself are
-     * not checked here.
+     * Builds the query for the PAGE document with the given page order. ANNOTATION documents carry PI_TOPSTRUCT and ORDER as well, so the doctype
+     * restriction is required.
+     *
+     * @param pi identifier of the record
+     * @param pageOrder order property of the page
+     * @return Solr query for the page document
+     * @should restrict to page documents
+     */
+    static String getPageQuery(String pi, int pageOrder) {
+        return "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageOrder + " +" + SolrConstants.DOCTYPE + ":"
+                + DocType.PAGE.name();
+    }
+
+    /**
+     * Checks whether a PDF (or EPUB) of the given record or structure element may be delivered with regard to the access conditions of the contained
+     * pages. Such a PDF contains every page of the structure element and its descendants, and pages can be more restricted than the structure element
+     * itself (e.g. pages containing a restricted area or chapter). The access conditions of the structure element itself are not checked here.
      *
      * @param pi persistent identifier of the record
      * @param logId LOGID of the structure element; blank or "-" for the entire record
@@ -872,9 +890,9 @@ public final class AccessConditionUtils {
 
     /**
      * Determines the LOGIDs of all structure elements of the given record that contain at least one page for which the given privilege is not
-     * granted. A page is mapped to its owning (lowest) structure element via IDDOC_OWNER and from there to all ancestors via IDDOC_PARENT.
-     * Structure elements that are only mapped to an area (mets:area) of a page contain that page's image as well; they are found via the SHAPE
-     * metadata documents, which carry the owning structure element and the page ORDER. The result is cached in the user session.
+     * granted. A page is mapped to its owning (lowest) structure element via IDDOC_OWNER and from there to all ancestors via IDDOC_PARENT. Structure
+     * elements that are only mapped to an area (mets:area) of a page contain that page's image as well; they are found via the SHAPE metadata
+     * documents, which carry the owning structure element and the page ORDER. The result is cached in the user session.
      *
      * @param pi persistent identifier of the record
      * @param privilegeName access privilege name to verify for each page
@@ -886,9 +904,8 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Determines the LOGIDs of all structure elements of the given record, and the LOGIDs of those that contain at least one page for which the
-     * given privilege is not granted (see {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}). The result is cached in the user
-     * session.
+     * Determines the LOGIDs of all structure elements of the given record, and the LOGIDs of those that contain at least one page for which the given
+     * privilege is not granted (see {@link #getLogIdsWithDeniedPages(String, String, HttpServletRequest)}). The result is cached in the user session.
      *
      * @param pi persistent identifier of the record
      * @param privilegeName access privilege name to verify for each page
@@ -910,17 +927,15 @@ public final class AccessConditionUtils {
         StructurePagePermissions ret;
         String pageQuery = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE;
         try {
-            SolrDocumentList pageDocs = DataManager.getInstance()
-                    .getSearchIndex()
-                    .search(pageQuery, SolrSearchIndex.MAX_HITS, null,
+            SolrDocumentList pageDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                    .search(pageQuery, IndexAccess.MAX_HITS, null,
                             Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ACCESSCONDITION, SolrConstants.ORDER));
             if (pageDocs == null || pageDocs.isEmpty()) {
                 ret = new StructurePagePermissions(new HashSet<>(), new HashSet<>());
             } else {
-                SolrDocumentList docstructDocs = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocumentList docstructDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.DOCSTRCT,
-                                SolrSearchIndex.MAX_HITS, null, Arrays.asList(SolrConstants.IDDOC, SolrConstants.IDDOC_PARENT, SolrConstants.LOGID));
+                                IndexAccess.MAX_HITS, null, Arrays.asList(SolrConstants.IDDOC, SolrConstants.IDDOC_PARENT, SolrConstants.LOGID));
 
                 // Evaluate each distinct combination of access conditions only once
                 List<LicenseType> licenseTypes = DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes();
@@ -938,10 +953,9 @@ public final class AccessConditionUtils {
                 // Areas only matter if they lie on a denied page, so only load them in that case
                 List<SolrDocument> shapeDocs = Collections.emptyList();
                 if (grantedMap.containsValue(false)) {
-                    shapeDocs = DataManager.getInstance()
-                            .getSearchIndex()
+                    shapeDocs = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                             .search("+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.METADATA + " +"
-                                    + SolrConstants.METADATATYPE + ":" + MetadataGroupType.SHAPE, SolrSearchIndex.MAX_HITS, null,
+                                    + SolrConstants.METADATATYPE + ":" + MetadataGroupType.SHAPE, IndexAccess.MAX_HITS, null,
                                     Arrays.asList(SolrConstants.IDDOC_OWNER, SolrConstants.ORDER));
                 }
                 Set<String> knownLogIds = new HashSet<>();
@@ -975,6 +989,7 @@ public final class AccessConditionUtils {
      * @should mark owner and all ancestors of denied page
      * @should not mark anything if all pages granted
      * @should mark top element for denied page without known owner
+     * @should mark top element of volume for denied page without known owner
      * @should mark owner and all ancestors of area on denied page
      * @should not mark owner of area on granted page
      */
@@ -982,7 +997,6 @@ public final class AccessConditionUtils {
             Predicate<Set<String>> granted) {
         Map<String, String> logIdMap = new HashMap<>();
         Map<String, String> parentMap = new HashMap<>();
-        Set<String> rootIddocs = new HashSet<>();
         for (SolrDocument doc : docstructDocs) {
             String iddoc = SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC);
             if (iddoc == null) {
@@ -992,10 +1006,13 @@ public final class AccessConditionUtils {
             String parentIddoc = SolrTools.getSingleFieldStringValue(doc, SolrConstants.IDDOC_PARENT);
             if (StringUtils.isNotEmpty(parentIddoc)) {
                 parentMap.put(iddoc, parentIddoc);
-            } else {
-                rootIddocs.add(iddoc);
             }
         }
+        // Only parents within this record count: the top element of a volume refers to its anchor (a different record) via IDDOC_PARENT,
+        // so a root is an element without a parent in this record rather than an element without IDDOC_PARENT
+        parentMap.values().removeIf(parentIddoc -> !logIdMap.containsKey(parentIddoc));
+        Set<String> rootIddocs = new HashSet<>(logIdMap.keySet());
+        rootIddocs.removeAll(parentMap.keySet());
 
         // Owners of denied pages, plus owners of areas on denied pages (their PDF contains the image of the whole page)
         List<String> deniedOwnerIddocs = new ArrayList<>();
@@ -1061,7 +1078,7 @@ public final class AccessConditionUtils {
             throw new IllegalArgumentException("page may not be null");
         }
 
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + page.getPi() + " +" + SolrConstants.ORDER + ":" + page.getOrder();
+        String query = getPageQuery(page.getPi(), page.getOrder());
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);
             return checkAccessPermission(DataManager.getInstance().getLicenseTypeCache().getRecordLicenseTypes(), page.getAccessConditions(),
@@ -1093,16 +1110,12 @@ public final class AccessConditionUtils {
             throw new IllegalArgumentException("page order may not be null");
         }
 
-        // Restrict to PAGE docs: other docs of the record (e.g. SHAPE metadata or UGC docs) may carry the same ORDER value
-        // but different access conditions
-        String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.ORDER + ":" + pageOrder + " +" + SolrConstants.DOCTYPE
-                + ":" + DocType.PAGE;
+        String query = getPageQuery(pi, pageOrder);
 
         try {
             User user = retrieveUserFromContext(request != null ? request.getSession(false) : null);
 
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                     .search(query, 1, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
             if (results != null && !results.isEmpty()) {
                 Collection<Object> acValues = results.getFirst().getFieldValues(SolrConstants.ACCESSCONDITION);
@@ -1175,8 +1188,7 @@ public final class AccessConditionUtils {
         // Fetch two rows so that an ambiguous LOGID can be detected
         int rows = StringUtils.isNotEmpty(logId) ? 2 : 1;
         try {
-            SolrDocumentList results = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                     .search(query, rows, null, Collections.singletonList(SolrConstants.ACCESSCONDITION));
             if (results == null || results.isEmpty()) {
                 throw new RecordNotFoundException(identifier);
@@ -1199,8 +1211,8 @@ public final class AccessConditionUtils {
     }
 
     /**
-     * Builds the query for {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}. Both values are
-     * escaped, so that neither can change the structure of the query.
+     * Builds the query for {@link #checkAccessPermissionByIdentifierAndLogId(String, String, String, HttpServletRequest)}. Both values are escaped,
+     * so that neither can change the structure of the query.
      *
      * @param identifier record identifier
      * @param logId LOGID of the structure element (optional)
@@ -1423,9 +1435,8 @@ public final class AccessConditionUtils {
             String fetchQuery = buildTermsPermissionQuery(chunk);
             try {
                 logger.trace(fetchQuery); //NOSONAR Debug
-                SolrDocumentList results = DataManager.getInstance()
-                        .getSearchIndex()
-                        .search(fetchQuery, SolrSearchIndex.MAX_HITS, null,
+                SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
+                        .search(fetchQuery, IndexAccess.MAX_HITS, null,
                                 Arrays.asList(SolrConstants.LOGID, SolrConstants.ACCESSCONDITION, SolrConstants.PI_TOPSTRUCT));
                 if (results == null) {
                     continue;
@@ -1540,8 +1551,7 @@ public final class AccessConditionUtils {
             try {
                 Set<String> requiredAccessConditions = new HashSet<>();
                 String query = "+" + SolrConstants.PI + ":" + identifier;
-                SolrDocumentList results = DataManager.getInstance()
-                        .getSearchIndex()
+                SolrDocumentList results = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                         .search(query, 1, null, Arrays.asList(SolrConstants.ACCESSCONDITION));
                 if (results != null) {
                     for (SolrDocument doc : results) {
@@ -1603,8 +1613,7 @@ public final class AccessConditionUtils {
                 .toString();
         try {
             Set<String> requiredAccessConditions = new HashSet<>();
-            SolrDocumentList hits = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList hits = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                     .search(query, 1, null, Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.PI_TOPSTRUCT));
             for (SolrDocument doc : hits) {
                 Collection<Object> fieldsAccessConddition = doc.getFieldValues(SolrConstants.ACCESSCONDITION);
@@ -2254,7 +2263,7 @@ public final class AccessConditionUtils {
                         .append(')');
                 logger.trace("License relevance query: {}", //NOSONAR Debug
                         StringTools.stripPatternBreakingChars(StringTools.stripPatternBreakingChars(sbQuery.toString()))); //NOSONAR Debug
-                if (DataManager.getInstance().getSearchIndex().getHitCount(sbQuery.toString()) == 0) {
+                if (IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION).getHitCount(sbQuery.toString()) == 0) {
                     // logger.trace("LicenseType '{}' does not apply to resource described by '{}' due to the moving wall condition.", //NOSONAR Debug
                     // licenseType.getName(), StringTools.stripPatternBreakingChars(query)); //NOSONAR Debug
                     if (licenseType.isMovingWall()) {
@@ -2296,8 +2305,7 @@ public final class AccessConditionUtils {
             return 0;
         }
 
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.ACCESS_DECISION)
                 .getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + '"',
                         Arrays.asList(SolrConstants.ACCESSCONDITION, SolrConstants.ACCESSCONDITION_PDF_PERCENTAGE_QUOTA));
         if (doc == null) {
@@ -2536,7 +2544,8 @@ public final class AccessConditionUtils {
     /**
      * Stores the given pi as the current record of the session and removes the cached permissions of the previous record if the record changed.
      *
-     * <p>Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
+     * <p>
+     * Only the PRIV_ keys that refer to the previous pi are removed. Keeping them would let stale entries accumulate in the session; removing all
      * PRIV_ keys would cost multi-tab users a Solr roundtrip on every tab switch.
      *
      * @param session HTTP session; may be null

@@ -72,7 +72,22 @@ public final class OaiServletInvoker {
      * @return the parsed response
      */
     public static Document call(Map<String, String> parameters, Map<String, String[]> repeatedValues) throws Exception {
-        HttpServletRequest request = mock(HttpServletRequest.class);
+        return call(mock(HttpServletRequest.class), parameters, repeatedValues);
+    }
+
+    /**
+     * Runs the servlet with the given request parameters on the given request and asserts that the response is schema-valid.
+     *
+     * @param request request that carries the client of the call; the protocol parameters are stubbed onto it
+     * @param parameters query parameters of the protocol request
+     * @return the parsed response
+     */
+    public static Document call(HttpServletRequest request, Map<String, String> parameters) throws Exception {
+        return call(request, parameters, Map.of());
+    }
+
+    private static Document call(HttpServletRequest request, Map<String, String> parameters, Map<String, String[]> repeatedValues)
+            throws Exception {
         when(request.getRequestURL()).thenReturn(new StringBuffer("http://localhost:8080/viewer/oai"));
         when(request.getQueryString()).thenReturn(null);
 

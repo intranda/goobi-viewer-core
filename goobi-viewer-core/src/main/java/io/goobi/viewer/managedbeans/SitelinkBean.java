@@ -49,6 +49,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * SitelinkBean.
@@ -93,6 +94,7 @@ public class SitelinkBean implements Serializable {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      * @throws io.goobi.viewer.exceptions.DAOException if any.
+     * @should return accessible works
      */
     public String searchAction() throws IndexUnreachableException, PresentationException, DAOException {
         String field = DataManager.getInstance().getConfiguration().getSitelinksField();
@@ -111,7 +113,7 @@ public class SitelinkBean implements Serializable {
                 SearchAggregationType.NO_AGGREGATION);
         logger.trace("q: {}", query);
 
-        SolrDocumentList docList = DataManager.getInstance().getSearchIndex().search(query, Arrays.asList(fields));
+        SolrDocumentList docList = IndexAccess.filtered().search(query, Arrays.asList(fields));
         if (docList != null && !docList.isEmpty()) {
             // Build into a local list and publish once at the end. Do NOT assign `hits = new ArrayList<>(...)`
             // up front and then mutate it in the loop — concurrent renders in the same session would then
@@ -229,8 +231,7 @@ public class SitelinkBean implements Serializable {
 
         // PI:(val1 OR val2 OR ...) — a single round-trip for all anchors regardless of count
         String batchQuery = SolrConstants.PI + ":(" + String.join(" OR ", anchorPis) + ")";
-        SolrDocumentList anchorDocList = DataManager.getInstance().getSearchIndex()
-                .search(batchQuery, Arrays.asList(anchorFields));
+        SolrDocumentList anchorDocList = IndexAccess.filtered().search(batchQuery, Arrays.asList(anchorFields));
         if (anchorDocList == null || anchorDocList.isEmpty()) {
             return Collections.emptyMap();
         }

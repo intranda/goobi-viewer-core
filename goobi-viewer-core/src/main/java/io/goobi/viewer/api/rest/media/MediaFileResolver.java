@@ -59,6 +59,8 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.model.security.RequiredPrivileges;
 import io.goobi.viewer.model.translations.language.Language;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Resolves a requested media file to a confined path and decides access to it, in this order: canonicalization of the raw name, lookup in the
@@ -168,7 +170,7 @@ public class MediaFileResolver {
      * Creates a new MediaFileResolver instance that uses the search index of the application.
      */
     public MediaFileResolver() {
-        this(new MediaIndexLookup(DataManager.getInstance().getSearchIndex()), new MediaAccessDecider());
+        this(new MediaIndexLookup(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)), new MediaAccessDecider());
     }
 
     /**

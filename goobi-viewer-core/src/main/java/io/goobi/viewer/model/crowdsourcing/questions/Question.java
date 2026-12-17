@@ -51,6 +51,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import org.eclipse.persistence.annotations.Mutable;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -67,6 +68,8 @@ import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.normdata.NormdataAuthority;
 import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.translations.TranslatedText;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * An annotation generator to create a specific type of annotation for a specific question. One or more of these may be contained within a
@@ -99,6 +102,7 @@ public class Question implements Serializable {
 
     @Column(name = "text", nullable = true, columnDefinition = "LONGTEXT")
     @Convert(converter = TranslatedTextConverter.class)
+    @Mutable
     private TranslatedText text;
 
     @Enumerated(EnumType.STRING)
@@ -114,6 +118,7 @@ public class Question implements Serializable {
 
     @Column(name = "metadata_fields", nullable = true, columnDefinition = "LONGTEXT")
     @Convert(converter = StringListConverter.class)
+    @Mutable
     private List<String> metadataFields = new ArrayList<>();
 
     @Transient
@@ -333,8 +338,7 @@ public class Question implements Serializable {
     @JsonIgnore
     public List<String> getAvailableMetadataFields() throws IndexUnreachableException {
         Locale locale = BeanUtils.getLocale();
-        return DataManager.getInstance()
-                .getSearchIndex()
+        return IndexAccess.unrestricted(UnrestrictedUse.SCHEMA)
                 .getAllFieldNames()
                 .stream()
                 .filter(field -> field.startsWith("MD_"))

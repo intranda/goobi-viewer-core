@@ -27,13 +27,11 @@ import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.solr.common.SolrDocument;
 import org.json.JSONObject;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -42,14 +40,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.intranda.api.annotation.IResource;
 import de.intranda.api.annotation.ITypedResource;
 import de.intranda.api.annotation.wa.SpecificResource;
+import de.intranda.api.annotation.wa.Dataset;
 import de.intranda.api.annotation.wa.TextualResource;
 import de.intranda.api.annotation.wa.TypedResource;
 import io.goobi.viewer.controller.DateTools;
 import io.goobi.viewer.controller.HtmlParser;
 import io.goobi.viewer.controller.StringConstants;
-import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.exceptions.DAOException;
-import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.managedbeans.NavigationHelper;
 import io.goobi.viewer.managedbeans.utils.BeanUtils;
 import io.goobi.viewer.messages.ViewerResourceBundle;
@@ -59,6 +56,7 @@ import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.PhysicalElement;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
+import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
 
 /**
@@ -100,7 +98,7 @@ public class DisplayUserGeneratedContent {
     /** Constant <code>format</code>. */
     public static final NumberFormat FORMAT = new DecimalFormat("00000000");
 
-    private Long id;
+    private String id;
 
     private ContentType type;
 
@@ -124,8 +122,6 @@ public class DisplayUserGeneratedContent {
 
     private String accessCondition;
 
-    private boolean crowdsourcingModuleContent;
-
     /**
      * Default constructor (needed for persistence).
      */
@@ -133,7 +129,7 @@ public class DisplayUserGeneratedContent {
     }
 
     public DisplayUserGeneratedContent(PersistentAnnotation a) {
-        this.id = a.getId();
+        this.id = a.getAnnotationId();
         this.annotationBody = getAsResource(a.getBody());
         this.type = getTypeFromBody(this.annotationBody);
         this.accessCondition = a.getAccessCondition();
@@ -144,7 +140,6 @@ public class DisplayUserGeneratedContent {
         this.extendendLabel = createExtendedLabelFromBody(this.type, this.annotationBody);
         this.page = a.getTargetPageOrder();
         this.pi = a.getTargetPI();
-        this.crowdsourcingModuleContent = false;
         try {
             this.updatedBy = a.getCreator();
         } catch (DAOException e) {
@@ -173,18 +168,18 @@ public class DisplayUserGeneratedContent {
     /**
      * Getter for the field <code>id</code>.
      *
-     * @return the database primary key of this user-generated content entry, or null if not persisted
+     * @return the identifier of the annotation shown by this entry
      */
-    public Long getId() {
+    public String getId() {
         return id;
     }
 
     /**
      * Setter for the field <code>id</code>.
      *
-     * @param id database primary key to set
+     * @param id identifier of the annotation shown by this entry
      */
-    public void setId(Long id) {
+    public void setId(String id) {
         this.id = id;
     }
 
@@ -528,61 +523,6 @@ public class DisplayUserGeneratedContent {
     }
 
     /**
-     * buildFromSolrDoc.
-     *
-     * @param doc Solr document containing UGC field values
-     * @return UserGeneratedContent generated from the given Solr document
-     * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
-     * @should populate type, coordinates, label, and access condition from SolrDocument fields
-     */
-    public static DisplayUserGeneratedContent buildFromSolrDoc(SolrDocument doc) throws IndexUnreachableException {
-        if (doc == null) {
-            throw new IllegalArgumentException("doc may not be null");
-        }
-
-        ITypedResource body = Optional.ofNullable(doc.getFieldValue(SolrConstants.MD_BODY))
-                .map(DisplayUserGeneratedContent::getAsResource)
-                .orElse(null);
-        ContentType type = Optional.ofNullable(getTypeFromBody(body))
-                .orElse(Optional.ofNullable(doc.getFieldValue(SolrConstants.UGCTYPE))
-                        .map(SolrTools::getAsString)
-                        .map(ContentType::getByName)
-                        .orElse(null));
-
-        if (type == null) {
-            logger.error("Cannot build UGC Solr doc, UGCTYPE '{}' not found.", type);
-            return null;
-        }
-
-        DisplayUserGeneratedContent ret = new DisplayUserGeneratedContent();
-        String iddoc = (String) doc.getFieldValue(SolrConstants.IDDOC);
-        // long iddoc = System.currentTimeMillis();
-        // ret.setId(iddoc);
-        ret.setType(type);
-        ret.setAreaString((String) doc.getFieldValue(SolrConstants.UGCCOORDS));
-        ret.setDisplayCoordinates((String) doc.getFieldValue(SolrConstants.UGCCOORDS));
-        ret.setPi((String) doc.getFieldValue(SolrConstants.PI_TOPSTRUCT));
-        ret.setAccessCondition(SolrTools.getSingleFieldStringValue(doc, SolrConstants.ACCESSCONDITION));
-        ret.setCrowdsourcingModuleContent(!doc.containsKey(SolrConstants.MD_ANNOTATION_ID));
-        if (body != null) {
-            ret.setAnnotationBody(body);
-        }
-        Object pageNo = doc.getFieldValue(SolrConstants.ORDER);
-        if (pageNo instanceof Number number) {
-            ret.setPage(number.intValue());
-        }
-        if (StringUtils.isNotBlank(ret.getAnnotationBody().getType())) {
-            ret.setLabel(createLabelFromBody(ret.getType(), ret.getAnnotationBody()));
-            ret.setExtendendLabel(createExtendedLabelFromBody(ret.getType(), ret.getAnnotationBody()));
-        } else {
-            StructElement se = new StructElement(iddoc, doc);
-            ret.setLabel(generateUgcLabel(se));
-        }
-
-        return ret;
-    }
-
-    /**
      * @param type content type of the annotation
      * @param body annotation body resource to extract text from
      * @return the text if the body is a TextualResource. Otherwise return null
@@ -611,6 +551,17 @@ public class DisplayUserGeneratedContent {
                 return Paths.get(body.getId().getPath()).getFileName().toString();
             case DATASET:
                 return getDataSetForDisplay(body);
+            case PERSON:
+            case CORPORATION:
+            case ADDRESS:
+            case PICTURE:
+                if (body instanceof Dataset) {
+                    return getDataSetForDisplay(body);
+                }
+                if (body instanceof TextualResource text) {
+                    return HtmlParser.getPlaintext(text.getText());
+                }
+                return "admin__crowdsourcing_question_type_" + type.toString();
             case COMMENT:
             default:
                 if (body instanceof TextualResource text) {
@@ -640,9 +591,11 @@ public class DisplayUserGeneratedContent {
 
     /**
      * If the annotation body has a type property of one of "Feature", "AuthorityResource" or "TextualBody" then the {@link #type} is set accordingly.
+     * A "Dataset" body yields the {@link ContentType} named by its ugcType, or {@link ContentType#DATASET} if it has none or an unknown one.
      *
      * @param body annotation body resource whose type property is inspected
      * @return {@link ContentType}
+     * @should map dataset ugcType to content type
      */
     private static ContentType getTypeFromBody(ITypedResource body) {
         if (body != null && StringUtils.isNotBlank(body.getType())) {
@@ -654,6 +607,12 @@ public class DisplayUserGeneratedContent {
                 case "TextualBody":
                     return ContentType.COMMENT;
                 case "Dataset":
+                    if (body instanceof Dataset dataset) {
+                        ContentType datasetType = ContentType.getByName(dataset.getUgcType());
+                        if (datasetType != null) {
+                            return datasetType;
+                        }
+                    }
                     return ContentType.DATASET;
                 default:
                     return null;
@@ -663,112 +622,31 @@ public class DisplayUserGeneratedContent {
     }
 
     /**
-     * Builds label out of user-generated content metadata.
+     * Builds label out of the metadata of a user-generated content (annotation) document. The annotation text may contain HTML (comments); the
+     * label is its plain text without tags, scripts and entities. Like all labels, it is HTML-escaped when rendered (see SearchHit).
      *
-     * @param se struct element containing UGC type and metadata fields
-     * @return the generated label
-     * @should generate person label correctly
-     * @should generate corporation label correctly
-     * @should generate address label correctly
-     * @should generate comment label correctly
-     * @should return label field value if ugc type unknown
-     * @should return text value for all types if no other fields exist
+     * @param se struct element containing the annotation fields
+     * @return the generated label (plain text, not escaped)
+     * @should use annotation text
+     * @should use plain text of html annotation text
+     * @should fall back to label if annotation has no text
+     * @should return label field value if document is not an annotation
      */
     public static String generateUgcLabel(StructElement se) {
         if (se == null) {
             throw new IllegalArgumentException("se may not be null");
         }
 
-        String text = StringTools.escapeHtmlChars(se.getMetadataValue("MD_TEXT"));
-        if (se.getMetadataValue(SolrConstants.UGCTYPE) != null) {
-            switch (se.getMetadataValue(SolrConstants.UGCTYPE)) {
-                case "PERSON":
-                    return generatePersonLabel(se);
-                case "CORPORATION":
-                    return generateCorporationLabel(se);
-                case "ADDRESS":
-                    return generateAddressLabel(se, text);
-                case "COMMENT":
-                    return text;
-                default:
-                    return se.getMetadataValue(SolrConstants.LABEL);
+        if (DocType.ANNOTATION.name().equals(se.getMetadataValue(SolrConstants.DOCTYPE))) {
+            String rawText = se.getMetadataValue(SolrConstants.ANNOTATION_TEXT);
+            String annotationText = StringUtils.isNotBlank(rawText) ? HtmlParser.getPlaintext(rawText).trim() : null;
+            if (StringUtils.isNotEmpty(annotationText)) {
+                return annotationText;
             }
+            return se.getMetadataValue(SolrConstants.LABEL);
         }
 
         return se.getMetadataValue(SolrConstants.LABEL);
-    }
-
-    /**
-     *
-     * @param se struct element containing address metadata fields
-     * @param text fallback text used when no address fields are present
-     * @return {@link String}
-     */
-    public static String generateAddressLabel(StructElement se, String text) {
-        StringBuilder sb = new StringBuilder();
-
-        appendIfNotEmpty(sb, se.getMetadataValue("MD_STREET"));
-        if (sb.length() > 0) {
-            appendIfNotEmpty(sb, se.getMetadataValue("MD_HOUSENUMBER"));
-        }
-        appendIfNotEmpty(sb, se.getMetadataValue("MD_DISTRICT"));
-        appendIfNotEmpty(sb, se.getMetadataValue("MD_CITY"));
-        appendIfNotEmpty(sb, se.getMetadataValue("MD_COUNTRY"));
-
-        // Text fallback
-        if (sb.length() == 0 && StringUtils.isNotEmpty(text)) {
-            sb.append(text);
-        }
-
-        return sb.toString();
-    }
-
-    /**
-     *
-     * @param sb the string builder to append to
-     * @param value the value to append if non-empty, preceded by a comma separator
-     */
-    private static void appendIfNotEmpty(StringBuilder sb, String value) {
-        if (StringUtils.isNotEmpty(value)) {
-            if (sb.length() > 0) {
-                sb.append(", ");
-            }
-            sb.append(value);
-        }
-    }
-
-    /**
-     *
-     * @param se struct element containing corporation metadata fields
-     * @return {@link String}
-     */
-    public static String generateCorporationLabel(StructElement se) {
-        StringBuilder sb = new StringBuilder();
-        String address = se.getMetadataValue("MD_ADDRESS");
-        String corp = se.getMetadataValue("MD_CORPORATION");
-        if (StringUtils.isNotEmpty(corp)) {
-            sb.append(corp);
-        }
-        if (StringUtils.isNotEmpty(address)) {
-            sb.append(" (").append(corp).append(')');
-        }
-        return sb.toString();
-    }
-
-    public static String generatePersonLabel(StructElement se) {
-        StringBuilder sb = new StringBuilder();
-        String first = se.getMetadataValue("MD_FIRSTNAME");
-        String last = se.getMetadataValue("MD_LASTNAME");
-        if (StringUtils.isNotEmpty(last)) {
-            sb.append(last);
-        }
-        if (StringUtils.isNotEmpty(first)) {
-            if (sb.length() > 0) {
-                sb.append(", ");
-            }
-            sb.append(first);
-        }
-        return sb.toString();
     }
 
     public boolean isOnThisPage(PhysicalElement page) {
@@ -835,14 +713,6 @@ public class DisplayUserGeneratedContent {
             pageUrl = pageUrl + getPage() + "/#ugc=" + getId();
         }
         return pageUrl;
-    }
-
-    public boolean isCrowdsourcingModuleContent() {
-        return crowdsourcingModuleContent;
-    }
-
-    public void setCrowdsourcingModuleContent(boolean crowdsourcingModuleContent) {
-        this.crowdsourcingModuleContent = crowdsourcingModuleContent;
     }
 
 }

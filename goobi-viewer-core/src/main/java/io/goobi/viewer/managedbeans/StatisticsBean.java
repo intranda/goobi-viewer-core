@@ -56,6 +56,8 @@ import io.goobi.viewer.model.statistics.usage.StatisticsSummary;
 import io.goobi.viewer.model.statistics.usage.StatisticsSummaryBuilder;
 import io.goobi.viewer.model.statistics.usage.StatisticsSummaryFilter;
 import io.goobi.viewer.model.viewer.StringPair;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Bean for the statistics page.
@@ -138,7 +140,8 @@ public class StatisticsBean implements Serializable {
     protected StatisticsSummary loadSummary(String pi) throws IndexUnreachableException, PresentationException, DAOException {
         StatisticsSummaryFilter filter = StatisticsSummaryFilter.forRecord(pi);
         try {
-            return new StatisticsSummaryBuilder().loadSummary(filter);
+            // Usage statistics documents carry no access condition; only the usage counts of the record in view are read
+            return new StatisticsSummaryBuilder(IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)).loadSummary(filter);
         } catch (WebApplicationException e) {
             logger.error(e.getMessage());
             return new StatisticsSummary(Collections.emptyMap());
@@ -153,8 +156,8 @@ public class StatisticsBean implements Serializable {
      */
     public LocalDate getLastUsageStatisticsCheck() throws IndexUnreachableException {
         try {
-            SolrDocumentList docs = DataManager.getInstance()
-                    .getSearchIndex()
+            // Usage statistics documents carry no access condition.
+            SolrDocumentList docs = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION)
                     .search(
                             "DOCTYPE:" + io.goobi.viewer.model.statistics.usage.StatisticsLuceneFields.USAGE_STATISTICS_DOCTYPE,
                             1, Arrays.asList(new StringPair(StatisticsLuceneFields.DATE, "desc")),

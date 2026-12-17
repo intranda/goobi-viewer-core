@@ -256,13 +256,24 @@ public class PdfDownloadJob extends DownloadJob {
     }
 
     public static int removeFilesForRecord(String pi) {
-        Path pdfFolder = Path.of(DataManager.getInstance().getConfiguration().getDownloadFolder(TYPE));
+        return removeFilesForRecord(pi, Path.of(DataManager.getInstance().getConfiguration().getDownloadFolder(TYPE)));
+    }
 
+    /**
+     * Deletes all unlocked cached PDF files of the given record from the given folder.
+     *
+     * @param pi persistent identifier of the record
+     * @param pdfFolder folder containing the cached PDF files
+     * @return number of deleted files
+     * @should delete only files of the given record
+     * @should not delete locked files
+     */
+    static int removeFilesForRecord(String pi, Path pdfFolder) {
         List<Path> pdfFiles = getDownloadPdfFiles(pdfFolder);
 
         int filesRemoved = 0;
         for (Path pdfFile : pdfFiles) {
-            if (pdfFile.startsWith(pi + "_")) {
+            if (pdfFile.getFileName().toString().startsWith(pi + "_")) {
                 PdfDownloadJob job = new PdfDownloadJob(pdfFile);
                 try {
                     if (!job.isLocked()) {

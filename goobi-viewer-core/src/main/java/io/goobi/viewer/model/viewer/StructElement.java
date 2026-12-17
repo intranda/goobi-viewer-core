@@ -58,8 +58,9 @@ import io.goobi.viewer.model.security.IPrivilegeHolder;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrConstants.MetadataGroupType;
-import io.goobi.viewer.solr.SolrSearchIndex;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -279,7 +280,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             logid = getMetadataValue(SolrConstants.LOGID);
             docStructType = getMetadataValue(SolrConstants.DOCSTRCT);
             if (docStructType != null) {
-                docStructType.intern();
+                docStructType = docStructType.intern();
             }
             cmsPage = "cms_page".equals(docStructType);
             volumeNo = getMetadataValue(SolrConstants.CURRENTNO);
@@ -356,8 +357,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      */
     private SolrDocument getDocument() throws PresentationException, IndexUnreachableException {
         // logger.trace("getDocument(): {}", luceneId); //NOSONAR Debug
-        SolrDocument doc = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                 .getFirstDoc(SolrConstants.IDDOC + ":" + luceneId, null);
         if (doc != null) {
             exists = true;
@@ -376,7 +376,10 @@ public class StructElement extends StructElementStub implements Comparable<Struc
     }
 
     private ComplexMetadataContainer loadMetadataDocuments() throws PresentationException, IndexUnreachableException {
-        return RelationshipMetadataContainer.loadRelationshipMetadata(this.pi, DataManager.getInstance().getSearchIndex());
+        // Metadata documents of this record itself; the related records they point to are a list
+        ComplexMetadataContainer container =
+                ComplexMetadataContainer.loadMetadataDocuments(this.pi, IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP));
+        return RelationshipMetadataContainer.loadRelationships(container, IndexAccess.filtered());
     }
 
     /**
@@ -449,6 +452,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @should use preloaded anchor document without querying Solr
      * @should return null if preloaded anchor document is null
      * @should return null if parent IDDOC does not exist
+     * @should return null if anchor may not be listed
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      */
     public StructElement getParent() throws IndexUnreachableException {
@@ -459,9 +463,9 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             // since this volume was indexed, so IDDOC_PARENT cannot be relied on for the cross-record link).
             String parentPi = getMetadataValue(SolrConstants.PI_PARENT);
             if (parentPi != null) {
+                // The anchor is a different record, so it is returned only if the request may list it
                 SolrDocument anchorDoc = anchorDocPreloaded ? preloadedAnchorDoc
-                        : DataManager.getInstance()
-                                .getSearchIndex()
+                        : IndexAccess.filtered()
                                 .getFirstDoc(new StringBuilder(SolrConstants.PI).append(":\"").append(parentPi).append('"').toString(), null);
                 if (anchorDoc != null) {
                     // Shape regions are only displayed for sub-elements, never for anchors, so the SHAPE query is skipped
@@ -520,7 +524,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             String query = anchor
                     ? new StringBuilder(SolrConstants.PI_PARENT).append(":\"").append(getPi()).append('"').toString()
                     : new StringBuilder(SolrConstants.IDDOC_PARENT).append(':').append(luceneId).toString();
-            hasChildren = DataManager.getInstance().getSearchIndex().getHitCount(query) > 0;
+            hasChildren = IndexAccess.filtered().getHitCount(query) > 0;
         }
 
         return hasChildren;
@@ -588,8 +592,8 @@ public class StructElement extends StructElementStub implements Comparable<Struc
 
         if (groupLabels.get(groupIdentifier) == null) {
             try {
-                SolrDocument doc = DataManager.getInstance()
-                        .getSearchIndex()
+                // Only the label of the group is shown
+                SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                         .getFirstDoc(SolrConstants.PI + ":" + groupIdentifier, Collections.singletonList(SolrConstants.LABEL));
                 if (doc != null) {
                     String label = (String) doc.getFieldValue(SolrConstants.LABEL);
@@ -626,8 +630,8 @@ public class StructElement extends StructElementStub implements Comparable<Struc
         }
 
         try {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
+            // Only the docstruct type of the group is used
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getFirstDoc(SolrConstants.PI + ":\"" + groupIdentifier + "\"", Collections.singletonList(SolrConstants.DOCSTRCT));
             if (doc != null) {
                 return (String) doc.getFieldValue(SolrConstants.DOCSTRCT);
@@ -721,15 +725,14 @@ public class StructElement extends StructElementStub implements Comparable<Struc
         logger.trace("generateEventElements");
         try {
             // Return all fields here because the metadata fields are needed to populate the event objects
-            SolrDocumentList result = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocumentList result = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .search(new StringBuilder(SolrConstants.IDDOC_OWNER).append(':')
                             .append(getLuceneId())
                             .append(" AND ")
                             .append(SolrConstants.DOCTYPE)
                             .append(':')
                             .append(DocType.EVENT)
-                            .toString(), SolrSearchIndex.MAX_HITS, null, null);
+                            .toString(), IndexAccess.MAX_HITS, null, null);
             if (!result.isEmpty()) {
                 logger.trace("{} events found", result.size());
             }
@@ -803,8 +806,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      */
     public boolean isAltoAvailable() throws IndexUnreachableException, PresentationException {
         if (altoAvailable == null) {
-            altoAvailable = DataManager.getInstance()
-                    .getSearchIndex()
+            altoAvailable = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(SolrConstants.PI_TOPSTRUCT + ":" + pi + " AND " + SolrConstants.FILENAME_ALTO + ":*") > 0;
         }
 
@@ -820,8 +822,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      */
     public boolean isNerAvailable() throws IndexUnreachableException, PresentationException {
         if (nerAvailable == null) {
-            nerAvailable = DataManager.getInstance()
-                    .getSearchIndex()
+            nerAvailable = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(SolrConstants.PI_TOPSTRUCT + ":" + pi + " AND (NE_PERSON" + SolrConstants.SUFFIX_UNTOKENIZED + ":* OR NE_LOCATION"
                             + SolrConstants.SUFFIX_UNTOKENIZED + ":* OR NE_CORPORATION" + SolrConstants.SUFFIX_UNTOKENIZED + ":*)") > 0;
         }
@@ -838,8 +839,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      */
     public boolean isLayoutTagAvailable() throws IndexUnreachableException, PresentationException {
         if (layoutTagAvailable == null) {
-            layoutTagAvailable = DataManager.getInstance()
-                    .getSearchIndex()
+            layoutTagAvailable = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP)
                     .getHitCount(SolrConstants.PI_TOPSTRUCT + ":" + pi + " AND " + SolrConstants.MD_LAYOUTTAG + ":*") > 0;
         }
 
@@ -1035,8 +1035,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             throw new IllegalArgumentException("field may not be null");
         }
         if (anchor) {
-            SolrDocument docParent = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument docParent = IndexAccess.filtered()
                     .getFirstDoc(new StringBuilder(SolrConstants.PI_PARENT).append(":\"").append(getPi()).append('"').toString(),
                             Collections.singletonList(field), Collections.singletonList(new StringPair(SolrConstants.CURRENTNOSORT, "asc")));
             if (docParent == null) {
@@ -1051,8 +1050,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
                 return null;
             }
             String groupOrderField = groupIdField.replace(SolrConstants.PREFIX_GROUPID, SolrConstants.PREFIX_GROUPORDER);
-            SolrDocument docChild = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument docChild = IndexAccess.filtered()
                     .getFirstDoc(
                             new StringBuilder("+").append(groupIdField)
                                     .append(":\"")
@@ -1111,8 +1109,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
                 }
             }
 
-            SolrDocument docVolume = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument docVolume = IndexAccess.filtered()
                     .getFirstDoc(sbQuery.toString(), fields, sortFields);
             if (docVolume == null) {
                 logger.warn("Anchor has no child element: Cannot determine appropriate value");
@@ -1145,8 +1142,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
             }
             String query = sbQuery.toString();
             logger.trace("Group first volume query: {}", query);
-            SolrDocument docVolume = DataManager.getInstance()
-                    .getSearchIndex()
+            SolrDocument docVolume = IndexAccess.filtered()
                     .getFirstDoc(query, fields, sortFields);
             if (docVolume == null) {
                 logger.warn("Group (PI: {}) has no child element: Cannot determine appropriate value", getPi());
@@ -1202,7 +1198,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
         if (work) {
             String query = new StringBuilder("DOCTYPE:PAGE AND ").append(SolrConstants.PI_TOPSTRUCT).append(':').append(pi).toString();
             List<StringPair> sortFields = Collections.singletonList(new StringPair("ORDER", ORDER.asc.name()));
-            SolrDocumentList pages = DataManager.getInstance().getSearchIndex().search(query, 1, sortFields, null);
+            SolrDocumentList pages = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, 1, sortFields, null);
             if (!pages.isEmpty()) {
                 return SolrTools.getSingleFieldStringValue(pages.get(0), field);
             }
@@ -1223,7 +1219,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
                         .append(':')
                         .append(thumbPageNo)
                         .toString();
-                SolrDocumentList pages = DataManager.getInstance().getSearchIndex().search(query, 1, null, null);
+                SolrDocumentList pages = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, 1, null, null);
                 if (!pages.isEmpty()) {
                     return SolrTools.getSingleFieldStringValue(pages.get(0), field);
                 }

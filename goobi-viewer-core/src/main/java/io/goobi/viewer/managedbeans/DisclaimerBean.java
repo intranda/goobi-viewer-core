@@ -50,7 +50,8 @@ import io.goobi.viewer.model.security.user.IpRange;
 import io.goobi.viewer.model.security.user.IpRangeCache;
 import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.security.user.UserGroup;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * JSF backing bean that checks whether the disclaimer applies to a page/record and provides a configuration JSON object for the disclaimer
@@ -78,7 +79,7 @@ public class DisclaimerBean implements Serializable {
     private final LicenseType licenseType;
 
     private final IDAO dao;
-    private final SolrSearchIndex searchIndex;
+    private final IndexAccess searchIndex;
 
     /**
      * the current user, which may be empty. Licenses applying to the disclaimer are only updated if the user changes
@@ -97,16 +98,16 @@ public class DisclaimerBean implements Serializable {
      * Default constructor using the IDAO from the {@link DataManager} class.
      */
     public DisclaimerBean() {
-        this(retrieveDAO(), DataManager.getInstance().getSearchIndex());
+        this(retrieveDAO(), IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP));
     }
 
     /**
      * Creates a new testing purposes instance.
      *
      * @param dao the IDAO implementation to use
-     * @param searchIndex Solr search index used for access condition checks
+     * @param searchIndex index access used to match the current record against the disclaimer filter
      */
-    public DisclaimerBean(IDAO dao, SolrSearchIndex searchIndex) {
+    public DisclaimerBean(IDAO dao, IndexAccess searchIndex) {
         this.dao = dao;
         this.searchIndex = searchIndex;
         this.licenseType = getDisclaimerLicenseType(this.dao);

@@ -43,7 +43,8 @@ import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.goobi.viewer.controller.DateTools;
 
 /**
@@ -62,16 +63,16 @@ public class StatisticsIndexTask {
 
     private final IDAO dao;
     private final StatisticsIndexer indexer;
-    private final SolrSearchIndex solrIndex;
+    private final IndexAccess solrIndex;
 
     /**
      * Default constructor.
      * 
      * @param dao the DAO from which to collect the usage statistics
      * @param indexer the {@link StatisticsIndexer} to use for indexing
-     * @param solrIndex the {@link SolrSearchIndex} for querying the SOLR for indexed STATISTICS_USAGE documents
+     * @param solrIndex the {@link IndexAccess} for querying the SOLR for indexed STATISTICS_USAGE documents
      */
-    public StatisticsIndexTask(IDAO dao, StatisticsIndexer indexer, SolrSearchIndex solrIndex) {
+    public StatisticsIndexTask(IDAO dao, StatisticsIndexer indexer, IndexAccess solrIndex) {
         this.dao = dao;
         this.indexer = indexer;
         this.solrIndex = solrIndex;
@@ -85,7 +86,7 @@ public class StatisticsIndexTask {
     public StatisticsIndexTask() throws DAOException {
         this.dao = DataManager.getInstance().getDao();
         this.indexer = new StatisticsIndexer();
-        this.solrIndex = DataManager.getInstance().getSearchIndex();
+        this.solrIndex = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE);
     }
 
     /**

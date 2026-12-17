@@ -1,0 +1,313 @@
+/*
+ * This file is part of the Goobi viewer - a content presentation and management
+ * application for digitized objects.
+ *
+ * Visit these websites for more information.
+ *          - http://www.intranda.com
+ *          - http://digiverso.com
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation; either version 2 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package io.goobi.viewer.solr.access;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrRequest.METHOD;
+import org.apache.solr.common.SolrInputDocument;
+import org.apache.solr.common.params.CommonParams;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.mockito.invocation.Invocation;
+
+import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.controller.DataManager;
+import io.goobi.viewer.dao.IDAO;
+import io.goobi.viewer.model.security.IPrivilegeHolder;
+import io.goobi.viewer.model.security.LicenseType;
+import io.goobi.viewer.model.security.user.User;
+import io.goobi.viewer.solr.SolrSearchIndex;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+
+class IndexAccessTest extends AbstractTest {
+
+    private static final String QUERY = "+DC:foo";
+
+    private SolrSearchIndex previousIndex;
+    private SolrSearchIndex searchIndex;
+
+    @Override
+    @BeforeEach
+    public void setUp() throws Exception {
+        super.setUp();
+        IDAO dao = Mockito.mock(IDAO.class);
+        Mockito.when(dao.getAllLicenseTypesHydrated()).thenReturn(List.of(new LicenseType("restricted")));
+        DataManager.getInstance().injectDao(dao);
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        previousIndex = DataManager.getInstance().getSearchIndex();
+        searchIndex = Mockito.mock(SolrSearchIndex.class);
+        DataManager.getInstance().injectSearchIndex(searchIndex);
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataManager.getInstance().injectSearchIndex(previousIndex);
+        DataManager.getInstance().getLicenseTypeCache().invalidate();
+        DataManager.getInstance().injectDao(null);
+    }
+
+    /**
+     * @see IndexAccess#filtered(HttpServletRequest)
+     * @verifies add access filter query to search
+     */
+    @Test
+    void filtered_shouldAddAccessFilterQueryToSearch() throws Exception {
+        IndexAccess.filtered(null).getHitCount(QUERY);
+
+        List<String> filterQueries = captureHitCountFilterQueries();
+        assertEquals(AccessFilter.filterQueries(null, IPrivilegeHolder.PRIV_LIST), filterQueries);
+        assertEquals(1, filterQueries.size());
+        assertTrue(filterQueries.get(0).contains("ACCESSCONDITION:\"OPENACCESS\""), filterQueries.get(0));
+    }
+
+    /**
+     * @see IndexAccess#filtered(HttpServletRequest)
+     * @verifies keep caller filter queries
+     */
+    @Test
+    void filtered_shouldKeepCallerFilterQueries() throws Exception {
+        List<String> callerFilterQueries = new ArrayList<>(List.of("+DOCTYPE:DOCSTRCT"));
+
+        IndexAccess.filtered(null).getHitCount(QUERY, callerFilterQueries);
+
+        List<String> filterQueries = captureHitCountFilterQueries();
+        assertEquals(2, filterQueries.size());
+        assertEquals(AccessFilter.condition(null, IPrivilegeHolder.PRIV_LIST), filterQueries.get(0));
+        assertEquals("+DOCTYPE:DOCSTRCT", filterQueries.get(1));
+        assertEquals(List.of("+DOCTYPE:DOCSTRCT"), callerFilterQueries);
+    }
+
+    /**
+     * @see IndexAccess#filtered(HttpServletRequest)
+     * @verifies add no filter query for superuser
+     */
+    @Test
+    void filtered_shouldAddNoFilterQueryForSuperuser() throws Exception {
+        User superuser = Mockito.mock(User.class);
+        Mockito.when(superuser.isSuperuser()).thenReturn(true);
+
+        IndexAccess access = IndexAccess.filtered(newRequest(superuser));
+        access.getHitCount(QUERY);
+
+        assertTrue(captureHitCountFilterQueries().isEmpty());
+        assertEquals("", access.accessFilterQuery());
+    }
+
+    /**
+     * @see IndexAccess#filtered(HttpServletRequest)
+     * @verifies add no filter query for localhost with full access
+     */
+    @Test
+    void filtered_shouldAddNoFilterQueryForLocalhostWithFullAccess() throws Exception {
+        assertTrue(DataManager.getInstance().getConfiguration().isFullAccessForLocalhost());
+        HttpServletRequest request = newRequest(null);
+        Mockito.when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+
+        IndexAccess access = IndexAccess.filtered(request);
+        access.getHitCount(QUERY);
+
+        assertTrue(captureHitCountFilterQueries().isEmpty());
+        assertEquals("", access.accessFilterQuery());
+    }
+
+    /**
+     * @see IndexAccess#filtered(HttpServletRequest)
+     * @verifies reject maintenance calls
+     */
+    @Test
+    void filtered_shouldRejectMaintenanceCalls() {
+        IndexAccess access = IndexAccess.filtered(null);
+
+        assertThrows(IllegalStateException.class, () -> access.findDataRepositoryName("PPN123"));
+        assertThrows(IllegalStateException.class, () -> access.updateDataRepositoryNames("PPN123", "repo"));
+        assertThrows(IllegalStateException.class, () -> access.writeDocuments(List.of(new SolrInputDocument())));
+        assertThrows(IllegalStateException.class, () -> access.deleteDocuments(List.of("1")));
+        assertThrows(IllegalStateException.class, access::getAllFieldNames);
+        assertThrows(IllegalStateException.class, access::pingSolrIndex);
+        assertThrows(IllegalStateException.class, access::getSolrServerUrl);
+        assertThrows(IllegalStateException.class, () -> access.testQuery(QUERY));
+        Mockito.verifyNoInteractions(searchIndex);
+    }
+
+    /**
+     * @see IndexAccess#anonymous()
+     * @verifies add anonymous filter query
+     */
+    @Test
+    void anonymous_shouldAddAnonymousFilterQuery() throws Exception {
+        IndexAccess access = IndexAccess.anonymous();
+        access.getHitCount(QUERY);
+
+        assertEquals(List.of(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST)), captureHitCountFilterQueries());
+        assertEquals(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST), access.accessFilterQuery());
+    }
+
+    /**
+     * @see IndexAccess#unrestricted(UnrestrictedUse)
+     * @verifies not add filter query
+     */
+    @Test
+    void unrestricted_shouldNotAddFilterQuery() throws Exception {
+        IndexAccess access = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
+        access.getHitCount(QUERY);
+
+        assertTrue(captureHitCountFilterQueries().isEmpty());
+        assertEquals("", access.accessFilterQuery());
+    }
+
+    /**
+     * @see IndexAccess#unrestricted(UnrestrictedUse)
+     * @verifies reject missing use
+     */
+    @Test
+    void unrestricted_shouldRejectMissingUse() {
+        assertThrows(IllegalArgumentException.class, () -> IndexAccess.unrestricted(null));
+    }
+
+    /**
+     * @see IndexAccess#search(String, int, int, List, List, String, List, List, Map)
+     * @verifies keep access filter if params contain filter query
+     */
+    @Test
+    void search_shouldKeepAccessFilterIfParamsContainFilterQuery() throws Exception {
+        Map<String, String> params = new HashMap<>();
+        params.put(CommonParams.FQ, "+DOCTYPE:DOCSTRCT");
+        params.put("rq", "x");
+
+        IndexAccess.filtered(null).search(QUERY, 0, 10, null, null, null, null, null, params);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> filterCaptor = ArgumentCaptor.forClass(List.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> paramsCaptor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(searchIndex)
+                .search(ArgumentMatchers.eq(QUERY), ArgumentMatchers.eq(0), ArgumentMatchers.eq(10), ArgumentMatchers.isNull(),
+                        ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), ArgumentMatchers.isNull(), filterCaptor.capture(),
+                        paramsCaptor.capture());
+        assertEquals(List.of(AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST), "+DOCTYPE:DOCSTRCT"), filterCaptor.getValue());
+        assertEquals(Map.of("rq", "x"), paramsCaptor.getValue());
+        assertEquals("+DOCTYPE:DOCSTRCT", params.get(CommonParams.FQ));
+    }
+
+    /**
+     * @see IndexAccess#filtered(HttpServletRequest)
+     * @verifies pass access filter to every query method
+     */
+    @Test
+    void filtered_shouldPassAccessFilterToEveryQueryMethod() throws Exception {
+        String condition = AccessFilter.anonymousCondition(IPrivilegeHolder.PRIV_LIST);
+        List<String> fields = List.of("PI");
+        List<String> fqs = List.of("+DOCTYPE:DOCSTRCT");
+        Map<String, String> params = Map.of("rq", "x");
+        Map<String, QueryCall> calls = new LinkedHashMap<>();
+        calls.put("search(9)", a -> a.search(QUERY, 0, 1, null, null, "count", fields, fqs, params));
+        calls.put("search(10)", a -> a.search(QUERY, 0, 1, null, null, null, "count", fields, fqs, params));
+        calls.put("search(11)", a -> a.search(QUERY, 0, 1, null, null, null, "count", fields, fqs, params, METHOD.POST));
+        calls.put("search(8)", a -> a.search(QUERY, 0, 1, null, null, fields, fqs, params));
+        calls.put("search(6)", a -> a.search(QUERY, 0, 1, null, null, fields));
+        calls.put("search(4)", a -> a.search(QUERY, 1, null, fields));
+        calls.put("search(2)", a -> a.search(QUERY, fields));
+        calls.put("search(1)", a -> a.search(QUERY));
+        calls.put("searchWithLocalParams", a -> a.searchWithLocalParams(new SolrQuery(QUERY)));
+        calls.put("getFirstDoc(2)", a -> a.getFirstDoc(QUERY, fields));
+        calls.put("getFirstDoc(3)", a -> a.getFirstDoc(QUERY, fields, null));
+        calls.put("getDocs", a -> a.getDocs(QUERY, fields));
+        calls.put("getHitCount(1)", a -> a.getHitCount(QUERY));
+        calls.put("getHitCount(2)", a -> a.getHitCount(QUERY, fqs));
+        calls.put("getDocumentByPI", a -> a.getDocumentByPI("PPN1"));
+        calls.put("getDocumentByIddoc", a -> a.getDocumentByIddoc("1"));
+        calls.put("getDocumentByPIAndLogId", a -> a.getDocumentByPIAndLogId("PPN1", "LOG_0001"));
+        calls.put("getIddocFromIdentifier", a -> a.getIddocFromIdentifier("PPN1"));
+        calls.put("getIdentifierFromIddoc", a -> a.getIdentifierFromIddoc("1"));
+        calls.put("getIddocByLogid", a -> a.getIddocByLogid("PPN1", "LOG_0001"));
+        calls.put("getImageOwnerIddoc", a -> a.getImageOwnerIddoc("PPN1", 1));
+        calls.put("searchFacetsAndStatistics(5)", a -> a.searchFacetsAndStatistics(QUERY, fqs, fields, 1, false));
+        calls.put("searchFacetsAndStatistics(6)", a -> a.searchFacetsAndStatistics(QUERY, fqs, fields, 1, params, false));
+        calls.put("searchFacetsAndStatistics(7)", a -> a.searchFacetsAndStatistics(QUERY, fqs, fields, 1, "p", params, false));
+        calls.put("getHeatMap", a -> a.getHeatMap("WKT_COORDS", "[-90 -180 TO 90 180]", QUERY, "+DOCTYPE:DOCSTRCT", 3));
+        calls.put("generateFilteredTagCloud", a -> a.generateFilteredTagCloud("MD_TITLE", ""));
+        calls.put("getPage", a -> a.getPage("PPN1", 1));
+        calls.put("getLabelValuesForFacetField", a -> a.getLabelValuesForFacetField("MD_X", "MD_Y", Set.of("a")));
+
+        IndexAccess access = IndexAccess.filtered(null);
+        for (Map.Entry<String, QueryCall> call : calls.entrySet()) {
+            Mockito.clearInvocations(searchIndex);
+            call.getValue().run(access);
+            List<Invocation> invocations = Mockito.mockingDetails(searchIndex)
+                    .getInvocations()
+                    .stream()
+                    .filter(inv -> !"checkReloadNeeded".equals(inv.getMethod().getName()))
+                    .toList();
+            assertEquals(1, invocations.size(), call.getKey() + " " + invocations);
+            boolean hasCondition = Arrays.stream(invocations.get(0).getArguments())
+                    .anyMatch(arg -> arg instanceof List<?> list && list.contains(condition));
+            assertTrue(hasCondition, call.getKey());
+        }
+    }
+
+    /**
+     * Calls one query method of an {@link IndexAccess}.
+     */
+    @FunctionalInterface
+    private interface QueryCall {
+        void run(IndexAccess access) throws Exception;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> captureHitCountFilterQueries() throws Exception {
+        ArgumentCaptor<List<String>> captor = ArgumentCaptor.forClass(List.class);
+        Mockito.verify(searchIndex).getHitCount(ArgumentMatchers.eq(QUERY), captor.capture());
+        return captor.getValue();
+    }
+
+    private static HttpServletRequest newRequest(User user) {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put("user", user);
+        HttpSession session = Mockito.mock(HttpSession.class);
+        Mockito.when(session.getAttribute(Mockito.anyString())).thenAnswer(inv -> attributes.get(inv.<String> getArgument(0)));
+        Mockito.doAnswer(inv -> attributes.put(inv.getArgument(0), inv.getArgument(1)))
+                .when(session)
+                .setAttribute(Mockito.anyString(), Mockito.any());
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(request.getRemoteAddr()).thenReturn("203.0.113.7");
+        Mockito.when(request.getSession(false)).thenReturn(session);
+        Mockito.when(request.getSession()).thenReturn(session);
+        return request;
+    }
+}

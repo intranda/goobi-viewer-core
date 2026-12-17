@@ -79,6 +79,7 @@ import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -409,8 +410,7 @@ public class IIIFPresentation2ResourceBuilder {
         String finalQuery = SearchHelper.buildFinalQuery(query, false, request, SearchAggregationType.AGGREGATE_TO_TOPSTRUCT);
 
         List<StringPair> sortFieldList = SolrTools.getSolrSortFieldsAsList(sortFields == null ? "" : sortFields, ",", " ");
-        SolrDocumentList queryResults = DataManager.getInstance()
-                .getSearchIndex()
+        SolrDocumentList queryResults = IndexAccess.filtered(request)
                 .search(finalQuery, first, rows, sortFieldList, null, getContainedRecordsFieldList())
                 .getResults();
 

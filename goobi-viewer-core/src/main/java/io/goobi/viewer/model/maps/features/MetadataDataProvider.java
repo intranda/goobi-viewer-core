@@ -35,7 +35,7 @@ import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.search.SearchAggregationType;
 import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Feature data provider that retrieves Solr metadata documents (DOCTYPE:METADATA) and their parent top-level records for use in geo map feature
@@ -45,8 +45,8 @@ public class MetadataDataProvider extends AbstractFeatureDataProvider {
 
     private static final int MAX_METATA_PER_RECORD = 1000;
 
-    public MetadataDataProvider(SolrSearchIndex searchIndex, List<String> requiredFields) {
-        super(searchIndex, requiredFields);
+    public MetadataDataProvider(IndexAccess indexAccess, List<String> requiredFields) {
+        super(indexAccess, requiredFields);
     }
 
     public List<MetadataDocument> getResults(String query, List<String> facetFilterQueries, int maxResults)

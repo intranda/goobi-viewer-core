@@ -297,6 +297,8 @@ public class ViewerResourceBundle extends ResourceBundle {
                 // logger.debug("URL: " + file.getParentFile().toURI().toURL()); //NOSONAR Debug
                 URLClassLoader urlLoader = new URLClassLoader(new URL[] { resourceURL });
                 return ResourceBundle.getBundle(BUNDLE_NAME, locale, urlLoader);
+            } catch (MissingResourceException e) {
+                logger.debug("No local messages file for locale '{}' in {}", locale, file.getParent());
             } catch (NullPointerException | IllegalArgumentException | MalformedURLException e) {
                 // some error while loading bundle from file system; use default bundle now ...
             }

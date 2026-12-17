@@ -32,7 +32,7 @@ import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.model.metadata.ComplexMetadataContainer;
 import io.goobi.viewer.model.metadata.RelationshipMetadataContainer;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 /**
  * Feature data provider that extends {@link MetadataDataProvider} to additionally resolve
@@ -42,8 +42,8 @@ public class RelationshipDataProvider extends MetadataDataProvider {
 
     private static final Logger logger = LogManager.getLogger(RelationshipDataProvider.class);
 
-    public RelationshipDataProvider(SolrSearchIndex searchIndex, List<String> requiredFields) {
-        super(searchIndex, requiredFields);
+    public RelationshipDataProvider(IndexAccess indexAccess, List<String> requiredFields) {
+        super(indexAccess, requiredFields);
     }
 
     protected MetadataDocument getMetadataDocument(QueryResponse response, SolrDocument topDocument) {
@@ -51,7 +51,7 @@ public class RelationshipDataProvider extends MetadataDataProvider {
         ComplexMetadataContainer mdGroups = doc.getMetadataGroups();
         try {
             RelationshipMetadataContainer relations =
-                    RelationshipMetadataContainer.loadRelationships(mdGroups, getFieldList(), this.getSearchIndex());
+                    RelationshipMetadataContainer.loadRelationships(mdGroups, getFieldList(), getIndexAccess());
             return new MetadataDocument(doc.getPi(), doc.getIddoc(), doc.getMainDocMetadata(), relations, doc.getChildDocuments());
         } catch (PresentationException | IndexUnreachableException e) {
             logger.error("Error loading related documents for {}. Reason: {}", doc.getPi(), e.toString());

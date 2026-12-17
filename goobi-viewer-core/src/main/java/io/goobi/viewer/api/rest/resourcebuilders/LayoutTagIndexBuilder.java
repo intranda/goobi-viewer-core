@@ -41,7 +41,6 @@ import org.apache.solr.common.SolrDocumentList;
 import io.goobi.viewer.api.rest.model.LayoutTagIndex;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.Configuration;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.model.alto.AltoHtmlBuilder.AnnotationStyle;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -55,6 +54,8 @@ import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrConstants.DocType;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -132,7 +133,7 @@ public class LayoutTagIndexBuilder {
         String query = "+" + SolrConstants.PI_TOPSTRUCT + ":" + pi + " +" + SolrConstants.DOCTYPE + ":" + DocType.PAGE.name() + " +"
                 + SolrConstants.MD_LAYOUTTAG + ":*";
         SolrDocumentList docs =
-                DataManager.getInstance().getSearchIndex().search(query, Arrays.asList(SolrConstants.ORDER, SolrConstants.MD_LAYOUTTAG));
+                IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, Arrays.asList(SolrConstants.ORDER, SolrConstants.MD_LAYOUTTAG));
         if (docs == null || docs.isEmpty()) {
             return build(pi, pageCount, docs);
         }

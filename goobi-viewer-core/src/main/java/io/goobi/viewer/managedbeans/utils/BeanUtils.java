@@ -50,10 +50,12 @@ import io.goobi.viewer.managedbeans.CollectionViewBean;
 import io.goobi.viewer.managedbeans.ContentBean;
 import io.goobi.viewer.managedbeans.CreateRecordBean;
 import io.goobi.viewer.managedbeans.DisplayConditions;
+import io.goobi.viewer.managedbeans.HighlightsBean;
 import io.goobi.viewer.managedbeans.ImageDeliveryBean;
 import io.goobi.viewer.managedbeans.MetadataBean;
 import io.goobi.viewer.managedbeans.NavigationHelper;
 import io.goobi.viewer.managedbeans.SearchBean;
+import io.goobi.viewer.managedbeans.TagCloudBean;
 import io.goobi.viewer.managedbeans.TermBrowseBean;
 import io.goobi.viewer.managedbeans.UserBean;
 import io.goobi.viewer.managedbeans.storage.ApplicationBean;
@@ -102,6 +104,7 @@ public final class BeanUtils {
      * Gets the current Request from the faces context.
      *
      * @return the current HTTP servlet request, or null if unavailable
+     * @should return request bound to current rest call
      */
     public static HttpServletRequest getRequest() {
         // Check FacesContext first — it is a cheap thread-local lookup with no CDI overhead.
@@ -763,6 +766,9 @@ public final class BeanUtils {
      * Removes the user and permission attributes from the session.
      * 
      * @param session {@link HttpSession}
+     * @should drop tag cloud lists computed for the previous user
+     * @should drop browse term filters computed for the previous user
+     * @should drop collection browse lists computed for the previous user
      */
     public static void wipeSessionAttributes(HttpSession session) {
         logger.trace("wipeSession");
@@ -781,6 +787,9 @@ public final class BeanUtils {
         getBeanFromSession(session, "collectionViewBean", CollectionViewBean.class)
                 .ifPresentOrElse(CollectionViewBean::invalidate,
                         () -> logger.trace("Cannot invalidate CollectionViewBean. Not instantiated yet?"));
+        getBeanFromSession(session, "collectionBrowseBean", CollectionBrowseBean.class)
+                .ifPresentOrElse(CollectionBrowseBean::invalidate,
+                        () -> logger.trace("Cannot invalidate CollectionBrowseBean. Not instantiated yet?"));
         getBeanFromSession(session, "activeDocumentBean", ActiveDocumentBean.class)
                 .ifPresentOrElse(ActiveDocumentBean::resetAccess,
                         () -> logger.trace("Cannot reset access permissions in ActiveDocumentBean. Not instantiated yet?"));
@@ -791,6 +800,19 @@ public final class BeanUtils {
         getBeanFromSession(session, "contentBean", ContentBean.class)
                 .ifPresentOrElse(ContentBean::resetContentList,
                         () -> logger.trace("Cannot reset content list. Not instantiated yet?"));
+        // Drop lists computed with the access of the previous user
+        getBeanFromSession(session, "tagCloudBean", TagCloudBean.class)
+                .ifPresentOrElse(TagCloudBean::invalidate,
+                        () -> logger.trace("Cannot invalidate TagCloudBean. Not instantiated yet?"));
+        getBeanFromSession(session, "searchBean", SearchBean.class)
+                .ifPresentOrElse(SearchBean::clearSearchItemLists,
+                        () -> logger.trace("Cannot clear search item lists. Not instantiated yet?"));
+        getBeanFromSession(session, "highlightsBean", HighlightsBean.class)
+                .ifPresentOrElse(HighlightsBean::resetProviders,
+                        () -> logger.trace("Cannot reset highlights. Not instantiated yet?"));
+        getBeanFromSession(session, "termBrowseBean", TermBrowseBean.class)
+                .ifPresentOrElse(TermBrowseBean::resetTerms,
+                        () -> logger.trace("Cannot reset browse terms. Not instantiated yet?"));
         // Reset visible navigation menu
         getBeanFromSession(session, "cmsBean", CmsBean.class)
                 .ifPresentOrElse(CmsBean::resetNavigationMenuItems,

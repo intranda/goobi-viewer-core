@@ -53,6 +53,8 @@ import io.goobi.viewer.model.translations.IPolyglott;
 import io.goobi.viewer.model.translations.TranslatedText;
 import io.goobi.viewer.model.viewer.PageType;
 import io.goobi.viewer.model.viewer.StructElement;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.faces.context.FacesContext;
 import jakarta.faces.view.ViewScoped;
 import jakarta.inject.Inject;
@@ -242,7 +244,7 @@ public class CmsRecordNoteEditBean implements Serializable, IPolyglott {
             return null;
         }
 
-        SolrDocument solrDoc = DataManager.getInstance().getSearchIndex().getDocumentByPI(recordPi);
+        SolrDocument solrDoc = IndexAccess.unrestricted(UnrestrictedUse.ADMINISTRATION).getDocumentByPI(recordPi);
         if (solrDoc == null) {
             return null;
         }

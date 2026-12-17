@@ -50,6 +50,8 @@ import io.goobi.viewer.model.search.SearchHelper;
 import io.goobi.viewer.model.viewer.StructElement;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Responsible for retrieving data from Index to build any IIIF resources.
@@ -101,7 +103,7 @@ public class DataRetriever {
             displayFields.add(SolrConstants.EVENTTYPE);
         }
 
-        List<SolrDocument> docs = DataManager.getInstance().getSearchIndex().getDocs(query, null);
+        List<SolrDocument> docs = IndexAccess.filtered().getDocs(query, null);
         List<StructElement> eles = new ArrayList<>();
         List<SolrDocument> events = new ArrayList<>();
         if (docs != null) {
@@ -188,7 +190,7 @@ public class DataRetriever {
         List<String> displayFields =
                 new ArrayList<>(addLanguageFields(Arrays.asList(CONTAINED_WORKS_QUERY_FIELDS), ViewerResourceBundle.getAllLocales()));
 
-        List<SolrDocument> docs = DataManager.getInstance().getSearchIndex().getDocs(query, displayFields);
+        List<SolrDocument> docs = IndexAccess.filtered().getDocs(query + SearchHelper.getScopeSuffixes(false, true, true), displayFields);
         if (docs == null) {
             return Collections.emptyList();
         }
@@ -198,7 +200,7 @@ public class DataRetriever {
 
     public long countContainedRecords(String solrField, String collectionName) throws IndexUnreachableException, PresentationException {
         String query = "+{field}:{collection} +(ISWORK:* ISANCHOR:*)".replace("{field}", solrField).replace("{collection}", collectionName);
-        return DataManager.getInstance().getSearchIndex().getHitCount(query, List.of(SearchHelper.getAllSuffixes()));
+        return IndexAccess.filtered().getHitCount(query + SearchHelper.getScopeSuffixes(false, true, true));
     }
 
     /**
@@ -289,7 +291,8 @@ public class DataRetriever {
         // logger.trace("getDocument: {}", pi); //NOSONAR Debug
         String query = "PI:" + pi;
         // List<String> displayFields = addLanguageFields(getSolrFieldList(), ViewerResourceBundle.getAllLocales());
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, null);
+        // Access to the record is checked by the caller (IIIF presentation request filter or the privilege of the requested resource)
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, null);
         if (doc != null) {
             StructElement ele = createStructElement(doc);
             if (ele != null) {
@@ -311,7 +314,7 @@ public class DataRetriever {
      */
     public SolrDocument getSolrDocument(String pi, List<String> fieldList) throws PresentationException, IndexUnreachableException {
         String query = "PI:" + pi;
-        SolrDocument doc = DataManager.getInstance().getSearchIndex().getFirstDoc(query, fieldList);
+        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, fieldList);
         return doc;
     }
 

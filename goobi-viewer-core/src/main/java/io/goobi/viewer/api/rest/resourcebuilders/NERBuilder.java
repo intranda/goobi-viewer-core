@@ -29,6 +29,7 @@ import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.solr.client.solrj.util.ClientUtils;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 
@@ -41,7 +42,6 @@ import io.goobi.viewer.api.rest.model.ner.TagCount;
 import io.goobi.viewer.api.rest.model.ner.TagGroup;
 import io.goobi.viewer.controller.ALTOTools;
 import io.goobi.viewer.controller.DataFileTools;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.exceptions.DAOException;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
@@ -51,6 +51,8 @@ import io.goobi.viewer.model.security.AccessConditionUtils;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -60,8 +62,26 @@ public class NERBuilder {
 
     private static final Logger logger = LogManager.getLogger(NERBuilder.class);
 
+    /**
+     * Returns the named-entity tags of the given record, grouped into page ranges.
+     *
+     * @param pi record identifier (topstruct PI)
+     * @param type NER tag type label to filter (e.g. "PERSON", "LOCATION"); null lists all types
+     * @param start first page order (inclusive), or null
+     * @param end last page order (inclusive), or null
+     * @param rangeSize number of pages per result group
+     * @param request HTTP servlet request (for access control)
+     * @return {@link DocumentReference}; empty if the record is unknown or the request may not list it
+     * @throws PresentationException if the ALTO documents cannot be parsed or the query is not a single topstruct
+     * @throws IndexUnreachableException if the index cannot be reached
+     * @should return empty document if record may not be listed
+     */
     public DocumentReference getNERTags(String pi, String type, Integer start, Integer end, int rangeSize, HttpServletRequest request)
             throws PresentationException, IndexUnreachableException {
+        // A record the request may not list is answered like an unknown one
+        if (IndexAccess.filtered(request).getHitCount("+" + SolrConstants.PI + ":" + ClientUtils.escapeQueryChars(pi)) == 0) {
+            return new DocumentReference();
+        }
         StringBuilder query = new StringBuilder();
         query.append(SolrConstants.PI_TOPSTRUCT).append(':').append(pi);
 
@@ -71,9 +91,9 @@ public class NERBuilder {
             query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.ORDER).append(":[").append(start).append(" TO *]");
         } else if (end != null) {
             query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.ORDER).append(":[* TO ").append(end).append("]");
-        } else {
-            query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.DOCTYPE).append(":PAGE");
         }
+        // Always restrict to PAGE documents: ANNOTATION documents carry PI_TOPSTRUCT and ORDER as well
+        query.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.DOCTYPE).append(":PAGE");
 
         return getNERTagsByQuery(request, query.toString(), type, rangeSize);
     }
@@ -94,7 +114,8 @@ public class NERBuilder {
             throws PresentationException, IndexUnreachableException {
         final List<String> fieldList = Arrays.asList(SolrConstants.PI, SolrConstants.PI_TOPSTRUCT, SolrConstants.IDDOC,
                 SolrConstants.IDDOC_TOPSTRUCT, SolrConstants.ORDER, SolrConstants.FILENAME_ALTO);
-        SolrDocumentList solrDocuments = DataManager.getInstance().getSearchIndex().search(query, fieldList);
+        // Each page is checked for fulltext access before its ALTO file is read
+        SolrDocumentList solrDocuments = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).search(query, fieldList);
         Collections.sort(solrDocuments, docOrderComparator);
 
         if (solrDocuments != null && !solrDocuments.isEmpty()) {

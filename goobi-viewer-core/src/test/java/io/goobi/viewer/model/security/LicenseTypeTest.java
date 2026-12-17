@@ -29,13 +29,18 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 import io.goobi.viewer.AbstractTest;
+import io.goobi.viewer.MockedSearchIndex;
+import io.goobi.viewer.solr.SolrSearchIndex;
 
 /**
  * @author Florian Alpers
  *
  */
+
 class LicenseTypeTest extends AbstractTest {
     
     /**
@@ -107,5 +112,25 @@ class LicenseTypeTest extends AbstractTest {
         Assertions.assertTrue(result.contains(IPrivilegeHolder.PRIV_DOWNLOAD_PDF));
         // Should NOT contain only the single UGC privilege
         Assertions.assertTrue(result.size() > 1);
+    }
+
+    /**
+     * @verifies count annotation documents as ugc
+     * @see LicenseType#isUgcType()
+     */
+    @Test
+    void isUgcType_shouldCountAnnotationDocumentsAsUgc() throws Exception {
+        MockedSearchIndex index = MockedSearchIndex.install();
+        try {
+            SolrSearchIndex mockIndex = index.getMock();
+            Mockito.when(mockIndex.getHitCount(ArgumentMatchers.anyString(), ArgumentMatchers.anyList())).thenReturn(0L);
+            Mockito.when(mockIndex.getHitCount(ArgumentMatchers.eq("+DOCTYPE:ANNOTATION +ACCESSCONDITION:\"foo\""), ArgumentMatchers.anyList()))
+                    .thenReturn(1L);
+            LicenseType type = new LicenseType();
+            type.setName("foo");
+            Assertions.assertTrue(type.isUgcType());
+        } finally {
+            index.restore();
+        }
     }
 }
