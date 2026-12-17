@@ -58,7 +58,7 @@ public enum Metadata {
      * @param oaiSet Use format for SRU
      * @param sruSet Use format for OAI-PMH
      */
-    private Metadata(String metadataPrefix, String schema, String metadataNamespacePrefix, String metadataNamespaceUri, boolean oaiSet,
+    Metadata(String metadataPrefix, String schema, String metadataNamespacePrefix, String metadataNamespaceUri, boolean oaiSet,
             boolean sruSet) {
         this.metadataPrefix = metadataPrefix;
         this.schema = schema;

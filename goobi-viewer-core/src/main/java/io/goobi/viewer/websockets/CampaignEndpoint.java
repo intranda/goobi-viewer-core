@@ -65,7 +65,7 @@ public class CampaignEndpoint {
 
     private static class PageLock {
 
-        public PageLock(Session session, long campaignId, String recordIdentifier, int pageNumber) {
+        PageLock(Session session, long campaignId, String recordIdentifier, int pageNumber) {
             this.session = session;
             this.campaignId = campaignId;
             this.recordIdentifier = recordIdentifier;

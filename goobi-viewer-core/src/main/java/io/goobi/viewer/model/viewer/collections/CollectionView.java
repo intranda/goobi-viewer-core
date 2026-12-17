@@ -702,7 +702,7 @@ public class CollectionView implements Serializable {
         return selectedIndex == null ? 0 : selectedIndex;
     }
 
-    public static interface BrowseDataProvider {
+    public interface BrowseDataProvider {
 
         /**
          * @return Map&lt;String, CollectionResult&gt;

@@ -28,15 +28,15 @@ import org.apache.commons.lang3.StringUtils;
  */
 public class ThemeLink {
 
-    public static interface Service {
-        public String getLabelKey();
+    public interface Service {
+        String getLabelKey();
 
-        public String getHelpKey();
+        String getHelpKey();
 
-        public String getInternalName();
+        String getInternalName();
     }
 
-    public static enum InternalService implements Service {
+    public enum InternalService implements Service {
         contact("admin__themes__footer_contact__label", "admin__themes__footer_contact__help"),
         legal("admin__themes__footer_legal__label", "admin__themes__footer_legal__help"),
         privacy("admin__themes__footer_privacy__label", "admin__themes__footer_privacy__help");
@@ -44,7 +44,7 @@ public class ThemeLink {
         private String labelKey;
         private String helpKey;
 
-        private InternalService(String labelKey, String helpKey) {
+        InternalService(String labelKey, String helpKey) {
             this.labelKey = labelKey;
             this.helpKey = helpKey;
         }
@@ -62,7 +62,7 @@ public class ThemeLink {
         }
     }
 
-    public static enum SocialMediaService implements Service {
+    public enum SocialMediaService implements Service {
         github("admin__themes__social_media_github__label", "admin__themes__social_media_github__help"),
         twitter("admin__themes__social_media_twitter__label", "admin__themes__social_media_twitter__help"),
         youtube("admin__themes__social_media_youtube__label", "admin__themes__social_media_youtube__help"),
@@ -73,7 +73,7 @@ public class ThemeLink {
 
         private String helpKey;
 
-        private SocialMediaService(String labelKey, String helpKey) {
+        SocialMediaService(String labelKey, String helpKey) {
             this.labelKey = labelKey;
             this.helpKey = helpKey;
         }

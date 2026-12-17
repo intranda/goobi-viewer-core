@@ -651,7 +651,7 @@ public class CMSComponent implements Comparable<CMSComponent>, Serializable {
     /**
      * Additional properties that can be passed to the component to set certain behaviour.
      */
-    public static enum Property {
+    public enum Property {
         /**
          * Applicable to any search related content: Enforce faceting on page load.
          */

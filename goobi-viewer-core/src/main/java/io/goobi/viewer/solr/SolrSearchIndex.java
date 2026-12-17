@@ -1749,7 +1749,7 @@ public class SolrSearchIndex implements java.io.Closeable {
 
         private final Map<String, Long> weightMap;
 
-        public TermWeightComparator(Map<String, Long> weightMap) {
+        TermWeightComparator(Map<String, Long> weightMap) {
             this.weightMap = weightMap;
         }
 

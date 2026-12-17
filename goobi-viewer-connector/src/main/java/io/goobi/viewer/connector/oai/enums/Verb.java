@@ -32,7 +32,7 @@ public enum Verb {
 
     private String title;
 
-    private Verb(String title) {
+    Verb(String title) {
         this.title = title;
     }
 

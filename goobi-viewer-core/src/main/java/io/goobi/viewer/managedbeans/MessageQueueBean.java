@@ -478,7 +478,7 @@ public class MessageQueueBean implements Serializable {
         }
     }
 
-    public static enum MessageQueueState {
+    public enum MessageQueueState {
         INACTIVE,
         STOPPED,
         RUNNING,

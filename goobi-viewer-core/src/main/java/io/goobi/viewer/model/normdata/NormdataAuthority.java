@@ -36,7 +36,7 @@ public enum NormdataAuthority {
     private final String context;
     private final String baseUri;
 
-    private NormdataAuthority(String context, String uri) {
+    NormdataAuthority(String context, String uri) {
         this.context = context;
         this.baseUri = uri;
     }

@@ -33,12 +33,12 @@ public interface Harvestable {
      *
      * @return the persistent identifier (PI) of this harvestable record
      */
-    public String getPi();
+    String getPi();
 
     /**
      * getDateUpdated.
      *
      * @return the date and time when this record was last updated
      */
-    public LocalDateTime getDateUpdated();
+    LocalDateTime getDateUpdated();
 }

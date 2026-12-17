@@ -40,20 +40,20 @@ public interface ILicensee {
      *
      * @return the name of this licensee
      */
-    public String getName();
+    String getName();
 
     /**
      * 
      * @return AccessType corresponding to the licensee's class
      */
-    public AccessType getAccessType();
+    AccessType getAccessType();
 
     /**
      * getLicenses.
      *
      * @return a list of licenses assigned to this licensee
      */
-    public List<License> getLicenses();
+    List<License> getLicenses();
 
     /**
      * Checks whether the licensee has a license with the given name. IF a privilege name is passed, the licensee must also have this privilege for
@@ -67,6 +67,6 @@ public interface ILicensee {
      * @throws io.goobi.viewer.exceptions.IndexUnreachableException if any.
      * @throws io.goobi.viewer.exceptions.PresentationException if any.
      */
-    public AccessPermission hasLicense(String licenseName, String privilegeName, String pi)
+    AccessPermission hasLicense(String licenseName, String privilegeName, String pi)
             throws DAOException, IndexUnreachableException, PresentationException;
 }

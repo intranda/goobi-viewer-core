@@ -154,7 +154,7 @@ public class ViewerResourceBundle extends ResourceBundle {
 
             @Override
             public void run() {
-                try (final WatchService watchService = FileSystems.getDefault().newWatchService()) {
+                try (WatchService watchService = FileSystems.getDefault().newWatchService()) {
                     path.register(watchService, StandardWatchEventKinds.ENTRY_MODIFY);
                     while (!Thread.currentThread().isInterrupted()) {
                         final WatchKey wk = watchService.take();

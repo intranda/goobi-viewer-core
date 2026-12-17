@@ -445,7 +445,7 @@ public class MediaDeliveryService {
          * @param end End of the byte range.
          * @param total Total length of the byte source.
          */
-        public Section(long start, long end, long total) {
+        Section(long start, long end, long total) {
             this.start = start;
             this.end = end;
             this.length = end - start + 1;
@@ -457,7 +457,7 @@ public class MediaDeliveryService {
          *
          * @param total total byte length of the content to serve
          */
-        public Section(long total) {
+        Section(long total) {
             this.start = 0;
             this.end = total - 1;
             this.length = total;

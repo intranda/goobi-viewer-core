@@ -248,7 +248,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @param solrDoc SolrDocument
      * @throws IndexUnreachableException if the index cannot be reached
      */
-    private final void init(final SolrDocument solrDoc) throws IndexUnreachableException {
+    private void init(final SolrDocument solrDoc) throws IndexUnreachableException {
         init(solrDoc, null);
     }
 
@@ -260,7 +260,7 @@ public class StructElement extends StructElementStub implements Comparable<Struc
      * @param preloadedShapeDocs pre-fetched SHAPE child docs keyed by IDDOC_OWNER, or null to query
      * @throws IndexUnreachableException if the index cannot be reached
      */
-    private final void init(final SolrDocument solrDoc, final List<SolrDocument> preloadedShapeDocs) throws IndexUnreachableException {
+    private void init(final SolrDocument solrDoc, final List<SolrDocument> preloadedShapeDocs) throws IndexUnreachableException {
         try {
             SolrDocument doc = solrDoc;
             if (doc == null) {

@@ -36,7 +36,7 @@ public interface ChangeNotificator {
      * @param locale locale used to format the notification message
      * @param viewerRootUrl base URL of the viewer application
      */
-    public void notifyCreation(PersistentAnnotation annotation, Locale locale, String viewerRootUrl);
+    void notifyCreation(PersistentAnnotation annotation, Locale locale, String viewerRootUrl);
 
     /**
      *
@@ -45,19 +45,19 @@ public interface ChangeNotificator {
      * @param locale locale used to format the notification message
      * @param viewerRootUrl base URL of the viewer application
      */
-    public void notifyEdit(PersistentAnnotation oldAnnotation, PersistentAnnotation newAnnotation, Locale locale, String viewerRootUrl);
+    void notifyEdit(PersistentAnnotation oldAnnotation, PersistentAnnotation newAnnotation, Locale locale, String viewerRootUrl);
 
     /**
      *
      * @param annotation the deleted annotation to notify about
      * @param locale locale used to format the notification message
      */
-    public void notifyDeletion(PersistentAnnotation annotation, Locale locale);
+    void notifyDeletion(PersistentAnnotation annotation, Locale locale);
 
     /**
      *
      * @param exception the exception that caused the error
      * @param locale locale used to format the notification message
      */
-    public void notifyError(Exception exception, Locale locale);
+    void notifyError(Exception exception, Locale locale);
 }

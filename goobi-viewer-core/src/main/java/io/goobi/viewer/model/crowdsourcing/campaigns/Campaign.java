@@ -147,7 +147,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
         private final String label;
 
-        private ReviewMode(String label) {
+        ReviewMode(String label) {
             this.label = label;
         }
 
@@ -165,7 +165,7 @@ public class Campaign implements CMSMediaHolder, ILicenseType, IPolyglott, Seria
 
         private final String label;
 
-        private StatisticMode(String label) {
+        StatisticMode(String label) {
             this.label = label;
         }
 

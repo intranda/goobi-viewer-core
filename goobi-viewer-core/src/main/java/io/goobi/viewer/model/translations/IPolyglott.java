@@ -43,7 +43,7 @@ public interface IPolyglott {
      *         locale. For the default locale, {@link #isComplete(Locale)} and {@link #isValid(Locale)} are identical. For implementations with only
      *         one field, both methods are also always identical
      */
-    public boolean isComplete(Locale locale);
+    boolean isComplete(Locale locale);
 
     /**
      * Only meaningful for the default language for which all required fields must be filled.
@@ -51,7 +51,7 @@ public interface IPolyglott {
      * @param locale the locale to validate required fields for
      * @return true if all required fields contain a value in the given locale
      */
-    public boolean isValid(Locale locale);
+    boolean isValid(Locale locale);
 
     /**
      * If this returns true, an associated language tab should have neither the 'already-translated' nor the '-partly-translated' class.
@@ -59,27 +59,27 @@ public interface IPolyglott {
      * @param locale the locale to check for empty fields
      * @return true if no fields are filled for the given locale
      */
-    public boolean isEmpty(Locale locale);
+    boolean isEmpty(Locale locale);
 
     /**
      *
      * @return the locale currently set by {@link #setSelectedLocale(Locale)}
      */
-    public Locale getSelectedLocale();
+    Locale getSelectedLocale();
 
     /**
      * Sets the locale to use for display and editing.
      *
      * @param locale the locale to select
      */
-    public void setSelectedLocale(Locale locale);
+    void setSelectedLocale(Locale locale);
 
     /**
      * Convenience method. Calls {@link #setSelectedLocale(Locale)} with the {@link Locale} given by the passed argument
      *
      * @param language IETF language tag string (e.g. "de", "en")
      */
-    public default void setSelectedLocale(String language) {
+    default void setSelectedLocale(String language) {
         Locale locale = Locale.forLanguageTag(language);
         if (locale != null) {
             this.setSelectedLocale(locale);
@@ -92,7 +92,7 @@ public interface IPolyglott {
      *
      * @return true if the currently selected locale is also the default locale
      */
-    public default boolean isDefaultLocaleSelected() {
+    default boolean isDefaultLocaleSelected() {
         return getSelectedLocale() != null && getSelectedLocale().equals(getDefaultLocale());
     }
 
@@ -101,7 +101,7 @@ public interface IPolyglott {
      * @param locale the locale to compare against the currently selected locale
      * @return return true if the currently selected locale is the given locale
      */
-    public default boolean isSelected(Locale locale) {
+    default boolean isSelected(Locale locale) {
         return locale != null && locale.equals(getSelectedLocale());
     }
 
@@ -110,7 +110,7 @@ public interface IPolyglott {
      *
      * @return Collection<Locale>
      */
-    public default Collection<Locale> getLocales() {
+    default Collection<Locale> getLocales() {
         return IPolyglott.getLocalesStatic();
     }
 
@@ -119,14 +119,14 @@ public interface IPolyglott {
      *
      * @return Collection<Locale>
      */
-    public static Collection<Locale> getLocalesStatic() {
+    static Collection<Locale> getLocalesStatic() {
         return ViewerResourceBundle.getAllLocales();
     }
 
     /**
      * @return the default locale configured in the faces-configuration file
      */
-    public static Locale getDefaultLocale() {
+    static Locale getDefaultLocale() {
         return ViewerResourceBundle.getDefaultLocale();
     }
 
@@ -134,7 +134,7 @@ public interface IPolyglott {
      *
      * @return the locale set in the current faces context
      */
-    public static Locale getCurrentLocale() {
+    static Locale getCurrentLocale() {
         try {
             return BeanUtils.getInitialLocale();
         } catch (NullPointerException e) {

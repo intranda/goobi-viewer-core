@@ -36,7 +36,7 @@ public enum HitListView {
     private final String cssClass;
     private final String label;
 
-    private HitListView(String label, String cssClass) {
+    HitListView(String label, String cssClass) {
         this.cssClass = cssClass;
         this.label = label;
     }

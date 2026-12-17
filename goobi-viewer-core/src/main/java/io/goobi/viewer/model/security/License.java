@@ -92,7 +92,7 @@ public class License extends AbstractPrivilegeHolder implements Serializable {
          *
          * @param labelKey Message key for the access type label
          */
-        private AccessType(String labelKey) {
+        AccessType(String labelKey) {
             this.labelKey = labelKey;
         }
 

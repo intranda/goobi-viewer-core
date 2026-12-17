@@ -33,7 +33,7 @@ public enum SruOperation {
     /**
      * @param title
      */
-    private SruOperation(String title) {
+    SruOperation(String title) {
         this.title = title;
     }
 

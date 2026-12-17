@@ -38,5 +38,5 @@ public interface IAccessDeniedThumbnailOutput {
      * @throws IndexUnreachableException if the index cannot be reached
      * @throws DAOException if a database error occurs
      */
-    public String getAccessDeniedThumbnailUrl(Locale locale) throws IndexUnreachableException, DAOException;
+    String getAccessDeniedThumbnailUrl(Locale locale) throws IndexUnreachableException, DAOException;
 }

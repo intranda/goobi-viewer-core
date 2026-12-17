@@ -48,7 +48,7 @@ public enum RequestType {
     private final int uniqueCountIndex;
     private final String label;
 
-    private RequestType(int totalCountIndex, int uniqueCountIndex, String label) {
+    RequestType(int totalCountIndex, int uniqueCountIndex, String label) {
         this.totalCountIndex = totalCountIndex;
         this.uniqueCountIndex = uniqueCountIndex;
         this.label = label;

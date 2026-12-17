@@ -28,8 +28,8 @@ package io.goobi.viewer.controller;
  */
 public interface DataStorage {
 
-    public DataStorage put(String key, Object value);
+    DataStorage put(String key, Object value);
 
-    public Object get(String key);
+    Object get(String key);
 
 }

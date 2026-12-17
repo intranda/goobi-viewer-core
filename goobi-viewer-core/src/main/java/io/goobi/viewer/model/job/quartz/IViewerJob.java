@@ -40,15 +40,15 @@ import it.burning.cron.CronExpressionDescriptor;
 public interface IViewerJob extends Job {
 
     @Override
-    public abstract void execute(JobExecutionContext context) throws JobExecutionException;
+    void execute(JobExecutionContext context) throws JobExecutionException;
 
-    public abstract void setRunning(String jobName, boolean running);
+    void setRunning(String jobName, boolean running);
 
-    public abstract boolean isRunning(String jobName);
+    boolean isRunning(String jobName);
 
-    public abstract String getJobName();
+    String getJobName();
 
-    public abstract void execute(Map<String, Object> params, MessageQueueManager messageBroker);
+    void execute(Map<String, Object> params, MessageQueueManager messageBroker);
 
     default String getCronExpression() {
         return "";

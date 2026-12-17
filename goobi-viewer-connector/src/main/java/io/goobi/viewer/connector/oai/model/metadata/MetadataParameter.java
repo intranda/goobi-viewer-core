@@ -49,7 +49,7 @@ public class MetadataParameter implements Serializable {
 
         private final String key;
 
-        private MetadataParameterType(String key) {
+        MetadataParameterType(String key) {
             this.key = key;
         }
 

@@ -41,21 +41,21 @@ public interface BrowseElementInfo {
      *
      * @return the description of this browse element in the default language
      */
-    public String getDescription();
+    String getDescription();
 
     /**
      *
      * @param language language code for the requested description
      * @return the description of this browse element in the given language
      */
-    public String getDescription(String language);
+    String getDescription(String language);
 
     /**
      * getName.
      *
      * @return the name of this browse element
      */
-    public String getName();
+    String getName();
 
     /**
      * getLinkURI.
@@ -63,21 +63,21 @@ public interface BrowseElementInfo {
      * @param request a {@link jakarta.servlet.http.HttpServletRequest} object.
      * @return the link URI for this browse element, resolved relative to the given request context
      */
-    public URI getLinkURI(HttpServletRequest request);
+    URI getLinkURI(HttpServletRequest request);
 
     /**
      * getLinkURI.
      *
      * @return the link URI for this browse element
      */
-    public URI getLinkURI();
+    URI getLinkURI();
 
     /**
      * getIconURI.
      *
      * @return the icon URI for this browse element, or null if no icon is set
      */
-    public URI getIconURI();
+    URI getIconURI();
 
     /**
      * getIconURI.
@@ -86,7 +86,7 @@ public interface BrowseElementInfo {
      * @param height a int.
      * @return the icon URI scaled to the given width and height, or null if no icon is set
      */
-    public URI getIconURI(int width, int height);
+    URI getIconURI(int width, int height);
 
     /**
      * getIconURI.
@@ -94,7 +94,7 @@ public interface BrowseElementInfo {
      * @param size a int.
      * @return the icon URI scaled to the given square size, or null if no icon is set
      */
-    public URI getIconURI(int size);
+    URI getIconURI(int size);
 
     /**
      * hasDescription.
@@ -110,7 +110,7 @@ public interface BrowseElementInfo {
      *
      * @return the multilingual name translations for this browse element
      */
-    public IMetadataValue getTranslationsForName();
+    IMetadataValue getTranslationsForName();
 
     /**
      * @return {@link IMetadataValue}

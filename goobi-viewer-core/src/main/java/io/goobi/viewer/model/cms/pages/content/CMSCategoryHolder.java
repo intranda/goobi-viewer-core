@@ -31,10 +31,10 @@ import io.goobi.viewer.model.cms.CMSCategory;
  */
 public interface CMSCategoryHolder {
 
-    public List<CMSCategory> getCategories();
+    List<CMSCategory> getCategories();
 
-    public boolean addCategory(CMSCategory category);
+    boolean addCategory(CMSCategory category);
 
-    public boolean removeCategory(CMSCategory category);
+    boolean removeCategory(CMSCategory category);
 
 }

@@ -33,45 +33,45 @@ public interface ICalendarItem extends Comparable<ICalendarItem> {
      *
      * @return the display name of this calendar item
      */
-    public String getName();
+    String getName();
 
     /**
      * getValue.
      *
      * @return a int.
      */
-    public int getValue();
+    int getValue();
 
     /**
      * getHits.
      *
      * @return a int.
      */
-    public int getHits();
+    int getHits();
 
     /**
      * setHits.
      *
      * @param hits number of search hits for this item
      */
-    public void setHits(int hits);
+    void setHits(int hits);
 
     /**
      * isSelected.
      *
      * @return true if this calendar item is currently selected, false otherwise
      */
-    public boolean isSelected();
+    boolean isSelected();
 
     /**
      * setSelected.
      *
      * @param selected true to mark this item as selected
      */
-    public void setSelected(boolean selected);
+    void setSelected(boolean selected);
 
     @Override
-    public default int compareTo(ICalendarItem other) {
+    default int compareTo(ICalendarItem other) {
         return Integer.compare(getValue(), other.getValue());
     }
 
