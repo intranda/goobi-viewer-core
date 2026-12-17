@@ -144,4 +144,31 @@ class ExcelRendererTest {
             }
         }
     }
+
+    /**
+     * @see ExcelRenderer#render(Map)
+     * @verifies write empty value cell if annotation body is empty
+     */
+    @Test
+    void render_shouldWriteEmptyValueCellIfAnnotationBodyIsEmpty() throws IOException {
+        Map<String, List<CrowdsourcingAnnotation>> map = Map.of("TextualBody", List.of(createAnnotation("1", "PPN1", 1, "alice", null)));
+
+        try (XSSFWorkbook wb = renderer.render(map)) {
+            assertEquals("", wb.getSheetAt(0).getRow(1).getCell(5).getStringCellValue());
+        }
+    }
+
+    /**
+     * @see ExcelRenderer#render(Map)
+     * @verifies write raw body if body type is unknown
+     */
+    @Test
+    void render_shouldWriteRawBodyIfBodyTypeIsUnknown() throws IOException {
+        String body = "{\"id\":\"https://example.org/resource/1\"}";
+        Map<String, List<CrowdsourcingAnnotation>> map = Map.of("Unknown", List.of(createAnnotation("1", "PPN1", 1, "alice", body)));
+
+        try (XSSFWorkbook wb = renderer.render(map)) {
+            assertEquals(body, wb.getSheetAt(0).getRow(1).getCell(5).getStringCellValue());
+        }
+    }
 }
