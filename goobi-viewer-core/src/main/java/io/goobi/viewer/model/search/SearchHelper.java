@@ -3718,7 +3718,7 @@ public final class SearchHelper {
      */
     private static boolean isIddocOwnersFieldAvailable() {
         try {
-            if (DataManager.getInstance().getSearchIndex().getAllFieldNames().contains(SolrConstants.IDDOC_OWNERS)) {
+            if (IndexAccess.unrestricted(UnrestrictedUse.SCHEMA).getAllFieldNames().contains(SolrConstants.IDDOC_OWNERS)) {
                 return true;
             }
             logger.debug("Precise child hits are enabled, but the index contains no {} values.", SolrConstants.IDDOC_OWNERS);

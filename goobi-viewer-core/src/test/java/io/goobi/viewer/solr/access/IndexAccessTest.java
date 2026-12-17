@@ -35,6 +35,7 @@ import java.util.Set;
 
 import org.apache.solr.client.solrj.SolrQuery;
 import org.apache.solr.client.solrj.SolrRequest.METHOD;
+import org.apache.solr.common.SolrInputDocument;
 import org.apache.solr.common.params.CommonParams;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -155,6 +156,8 @@ class IndexAccessTest extends AbstractTest {
 
         assertThrows(IllegalStateException.class, () -> access.findDataRepositoryName("PPN123"));
         assertThrows(IllegalStateException.class, () -> access.updateDataRepositoryNames("PPN123", "repo"));
+        assertThrows(IllegalStateException.class, () -> access.writeDocuments(List.of(new SolrInputDocument())));
+        assertThrows(IllegalStateException.class, () -> access.deleteDocuments(List.of("1")));
         assertThrows(IllegalStateException.class, access::getAllFieldNames);
         assertThrows(IllegalStateException.class, access::pingSolrIndex);
         assertThrows(IllegalStateException.class, access::getSolrServerUrl);

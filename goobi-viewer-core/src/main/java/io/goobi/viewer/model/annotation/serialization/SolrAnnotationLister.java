@@ -74,7 +74,8 @@ import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.viewer.StringPair;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Lists annotations from the ANNOTATION documents of the search index. The annotation itself is read from the stored WebAnnotation JSON
@@ -91,7 +92,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     private static final String ASC = "asc";
     private static final String DESC = "desc";
 
-    private final SolrSearchIndex index;
+    private final IndexAccess index;
     private final AnnotationConverter converter;
     private final Class<T> type;
     private final String baseQuery;
@@ -100,18 +101,18 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     private IDAO dao;
 
     /**
-     * @param index search index; null to use the index of the {@link DataManager}
+     * @param index index access; null for unrestricted access to the index of the {@link DataManager}
      * @param converter converter used to read the stored annotations
      * @param type type of the listed annotations; annotations of other types are skipped
      * @param baseQuery query selecting the annotation documents to list
      * @param publishedOnly if true, only annotations with status PUBLISHED are listed
      */
-    SolrAnnotationLister(SolrSearchIndex index, AnnotationConverter converter, Class<T> type, String baseQuery, boolean publishedOnly) {
+    SolrAnnotationLister(IndexAccess index, AnnotationConverter converter, Class<T> type, String baseQuery, boolean publishedOnly) {
         this(index, converter, type, baseQuery, publishedOnly, false);
     }
 
     /**
-     * @param index search index; null to use the index of the {@link DataManager}
+     * @param index index access; null for unrestricted access to the index of the {@link DataManager}
      * @param converter converter used to read the stored annotations
      * @param type type of the listed annotations; annotations of other types are skipped
      * @param baseQuery query selecting the annotation documents to list
@@ -119,7 +120,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
      * @param inheritAccessCondition if true, annotations without rights take the access condition of their index document (for display only,
      *            so that inherited conditions are not written back when annotations are edited)
      */
-    SolrAnnotationLister(SolrSearchIndex index, AnnotationConverter converter, Class<T> type, String baseQuery, boolean publishedOnly,
+    SolrAnnotationLister(IndexAccess index, AnnotationConverter converter, Class<T> type, String baseQuery, boolean publishedOnly,
             boolean inheritAccessCondition) {
         this.index = index;
         this.converter = converter;
@@ -224,8 +225,9 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
         return dao != null ? dao : DataManager.getInstance().getDao();
     }
 
-    private SolrSearchIndex getIndex() {
-        return index != null ? index : DataManager.getInstance().getSearchIndex();
+    private IndexAccess getIndex() {
+        // Display paths check the privilege to view each listed annotation through AnnotationAccess
+        return index != null ? index : IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -373,7 +375,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
     public List<Integer> getPagesWithAnnotations(String pi) {
         String query = query(List.of(clause(PI_TOPSTRUCT, pi), "+" + ORDER + ":[* TO *]"));
         try {
-            QueryResponse response = getIndex().search(query, 0, SolrSearchIndex.MAX_HITS, null, null, List.of(ORDER), null, null);
+            QueryResponse response = getIndex().search(query, 0, IndexAccess.MAX_HITS, null, null, List.of(ORDER), null, null);
             return response.getResults()
                     .stream()
                     .map(doc -> doc.getFirstValue(ORDER))
@@ -694,7 +696,7 @@ public class SolrAnnotationLister<T extends PersistentAnnotation> implements Ann
 
     private List<T> listStrict(String query, List<String> filterQueries, int first, Integer rows, String sortField, boolean descending)
             throws PresentationException, IndexUnreachableException {
-        int useRows = rows != null ? rows : SolrSearchIndex.MAX_HITS;
+        int useRows = rows != null ? rows : IndexAccess.MAX_HITS;
         QueryResponse response = getIndex().search(query, first, useRows, sortFields(sortField, descending), null, FIELDS, filterQueries, null);
         List<T> ret = new ArrayList<>();
         for (SolrDocument doc : response.getResults()) {

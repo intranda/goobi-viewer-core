@@ -49,16 +49,16 @@ import de.intranda.api.annotation.wa.WebAnnotation;
 import de.intranda.api.annotation.wa.index.AnnotationIndexFields;
 import de.intranda.api.annotation.wa.index.AnnotationTargetContext;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 
 class AnnotationIndexWriterTest {
 
-    private SolrSearchIndex index;
+    private IndexAccess index;
     private AnnotationIndexWriter writer;
 
     @BeforeEach
     void setUp() {
-        index = mock(SolrSearchIndex.class);
+        index = mock(IndexAccess.class);
         writer = new AnnotationIndexWriter(index);
     }
 

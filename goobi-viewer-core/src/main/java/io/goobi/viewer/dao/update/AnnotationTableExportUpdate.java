@@ -63,6 +63,8 @@ import io.goobi.viewer.model.cms.pages.CMSTemplateManager;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.SolrTools;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Exports the rows of the legacy tables {@code annotations_crowdsourcing} and {@code annotations_comments} to WebAnnotation files in the data
@@ -138,9 +140,9 @@ public class AnnotationTableExportUpdate implements IModelUpdate {
      */
     private static Optional<String> findDataRepository(String pi) {
         try {
-            SolrDocument doc = DataManager.getInstance()
-                    .getSearchIndex()
-                    .getFirstDoc("+" + SolrConstants.PI + ":\"" + SolrTools.escapeSpecialCharacters(pi) + "\"", List.of(SolrConstants.DATAREPOSITORY));
+            SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE)
+                    .getFirstDoc("+" + SolrConstants.PI + ":\"" + SolrTools.escapeSpecialCharacters(pi) + "\"",
+                            List.of(SolrConstants.DATAREPOSITORY));
             if (doc == null) {
                 return Optional.empty();
             }

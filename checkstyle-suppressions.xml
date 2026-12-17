@@ -50,5 +50,5 @@
 	     export is repeated at the next start. -->
 	<suppress checks="IllegalCatch"
 		  files="AnnotationTableExportUpdate.java"
-		  lines="207,214,322"/>
+		  lines="209,216,324"/>
 </suppressions>

@@ -72,12 +72,12 @@ import io.goobi.viewer.model.annotation.comments.Comment;
 import io.goobi.viewer.model.crowdsourcing.campaigns.Campaign;
 import io.goobi.viewer.model.crowdsourcing.questions.Question;
 import io.goobi.viewer.model.viewer.StringPair;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
 import io.goobi.viewer.solr.SolrTools;
 
 class SolrAnnotationListerTest extends AbstractTest {
 
-    private SolrSearchIndex index;
+    private IndexAccess index;
     private AnnotationConverter converter;
     private SolrAnnotationLister<Comment> comments;
     private SolrAnnotationLister<CrowdsourcingAnnotation> campaignAnnotations;
@@ -85,7 +85,7 @@ class SolrAnnotationListerTest extends AbstractTest {
 
     @BeforeEach
     void setUpLister() throws Exception {
-        index = mock(SolrSearchIndex.class);
+        index = mock(IndexAccess.class);
         converter = new AnnotationConverter(new ApiUrls(DataManager.getInstance().getConfiguration().getRestApiUrl()));
         comments = new SolrAnnotationLister<>(index, converter, Comment.class, SolrAnnotationLister.commentsQuery(), false);
         campaignAnnotations =

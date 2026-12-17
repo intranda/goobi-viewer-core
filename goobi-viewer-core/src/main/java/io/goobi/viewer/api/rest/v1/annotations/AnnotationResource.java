@@ -94,6 +94,7 @@ import io.goobi.viewer.model.security.user.User;
 import io.goobi.viewer.model.viewer.StringPair;
 import io.goobi.viewer.solr.SolrConstants;
 import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -626,7 +627,7 @@ public class AnnotationResource {
      */
     private static boolean recordExistsInIndex(String pi) {
         try {
-            return DataManager.getInstance().getSearchIndex().getHitCount("+" + SolrConstants.PI + ":\"" + pi + "\"") > 0;
+            return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getHitCount("+" + SolrConstants.PI + ":\"" + pi + "\"") > 0;
         } catch (IndexUnreachableException | PresentationException e) {
             logger.error("Cannot check whether record {} exists: {}", pi, e.getMessage());
             return false;

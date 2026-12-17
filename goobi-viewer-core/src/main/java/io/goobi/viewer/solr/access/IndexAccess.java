@@ -23,6 +23,7 @@ package io.goobi.viewer.solr.access;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +37,7 @@ import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
+import org.apache.solr.common.SolrInputDocument;
 import org.apache.solr.common.params.CommonParams;
 
 import io.goobi.viewer.controller.DataManager;
@@ -700,6 +702,28 @@ public final class IndexAccess {
      */
     public void updateDataRepositoryNames(String pi, String dataRepositoryName) {
         unrestrictedIndex().updateDataRepositoryNames(pi, dataRepositoryName);
+    }
+
+    /**
+     * Adds or replaces the given documents in the index and makes them searchable immediately. Only on unrestricted instances.
+     *
+     * @param docs documents to write; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void writeDocuments(Collection<SolrInputDocument> docs) throws IndexUnreachableException {
+        unrestrictedIndex().writeDocuments(docs);
+    }
+
+    /**
+     * Deletes the documents with the given IDDOC values and makes the change searchable immediately. Only on unrestricted instances.
+     *
+     * @param iddocs IDDOC values of the documents to delete; nothing happens if null or empty
+     * @throws IndexUnreachableException if the index cannot be written
+     * @throws IllegalStateException if this instance is filtered
+     */
+    public void deleteDocuments(Collection<String> iddocs) throws IndexUnreachableException {
+        unrestrictedIndex().deleteDocuments(iddocs);
     }
 
     /**

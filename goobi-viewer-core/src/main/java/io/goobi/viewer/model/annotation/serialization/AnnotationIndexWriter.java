@@ -43,7 +43,8 @@ import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.exceptions.IndexUnreachableException;
 import io.goobi.viewer.exceptions.PresentationException;
 import io.goobi.viewer.solr.SolrConstants;
-import io.goobi.viewer.solr.SolrSearchIndex;
+import io.goobi.viewer.solr.access.IndexAccess;
+import io.goobi.viewer.solr.access.UnrestrictedUse;
 
 /**
  * Writes and deletes ANNOTATION documents in the search index. The target context (record, page, access conditions) is loaded from the index the same
@@ -55,24 +56,24 @@ public class AnnotationIndexWriter {
 
     private static final String FIELD_GROUPID_WILDCARD = SolrConstants.PREFIX_GROUPID + "*";
 
-    private final SolrSearchIndex index;
+    private final IndexAccess index;
 
     /**
-     * Uses the search index from the {@link DataManager}.
+     * Uses the search index from the {@link DataManager}, without access filter.
      */
     public AnnotationIndexWriter() {
         this(null);
     }
 
     /**
-     * @param index search index to use; if null, the index of the {@link DataManager} is used on demand
+     * @param index index access to use; if null, unrestricted access to the index of the {@link DataManager} is used on demand
      */
-    public AnnotationIndexWriter(SolrSearchIndex index) {
+    public AnnotationIndexWriter(IndexAccess index) {
         this.index = index;
     }
 
-    private SolrSearchIndex getIndex() {
-        return index != null ? index : DataManager.getInstance().getSearchIndex();
+    private IndexAccess getIndex() {
+        return index != null ? index : IndexAccess.unrestricted(UnrestrictedUse.INDEX_MAINTENANCE);
     }
 
     /**
@@ -89,7 +90,7 @@ public class AnnotationIndexWriter {
      * @should collect group ids
      */
     public Optional<AnnotationTargetContext> loadContext(String pi, Integer pageOrder) throws PresentationException, IndexUnreachableException {
-        SolrSearchIndex searchIndex = getIndex();
+        IndexAccess searchIndex = getIndex();
         SolrDocument record = searchIndex.getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + "\"",
                 List.of(SolrConstants.IDDOC, SolrConstants.PI_ANCHOR, SolrConstants.DOCSTRCT, SolrConstants.ACCESSCONDITION,
                         FIELD_GROUPID_WILDCARD));
