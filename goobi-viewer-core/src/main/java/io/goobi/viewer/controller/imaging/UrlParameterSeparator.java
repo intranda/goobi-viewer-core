@@ -28,7 +28,7 @@ package io.goobi.viewer.controller.imaging;
  */
 public class UrlParameterSeparator {
 
-    private char[] separators = new char[] { '?', '&' };
+    private final char[] separators = new char[] { '?', '&' };
     private int index = 0;
 
     /**

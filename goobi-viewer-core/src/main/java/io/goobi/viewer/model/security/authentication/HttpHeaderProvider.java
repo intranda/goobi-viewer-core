@@ -63,7 +63,7 @@ public class HttpHeaderProvider extends HttpAuthenticationProvider {
     /**
      * Locks to be opened once login is completed.
      */
-    private Object responseLock = new Object();
+    private final Object responseLock = new Object();
 
     /**
      *

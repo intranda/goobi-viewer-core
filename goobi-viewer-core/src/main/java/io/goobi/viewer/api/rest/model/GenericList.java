@@ -35,7 +35,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  */
 public class GenericList<T> {
 
-    private List<T> list;
+    private final List<T> list;
 
     /**
      * Creates a new GenericList instance.

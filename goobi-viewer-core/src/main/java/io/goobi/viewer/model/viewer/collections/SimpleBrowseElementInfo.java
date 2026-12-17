@@ -43,7 +43,7 @@ public class SimpleBrowseElementInfo implements BrowseElementInfo, Serializable 
     private String description = null;
     private URI linkURI = null;
     private URI iconURI = null;
-    private String collectionName;
+    private final String collectionName;
 
     /**
      * Creates a new SimpleBrowseElementInfo instance.

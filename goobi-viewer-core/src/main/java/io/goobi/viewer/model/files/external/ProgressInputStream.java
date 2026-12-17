@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  */
 public class ProgressInputStream extends FilterInputStream {
 
-    private AtomicLong bytesRead = new AtomicLong(0);
+    private final AtomicLong bytesRead = new AtomicLong(0);
     private final long totalBytes;
     private final Consumer<Progress> callback;
     private final Supplier<Progress> monitor;

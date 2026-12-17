@@ -58,7 +58,7 @@ public class ApplicationBean implements DataStorage, Serializable {
 
     private static final long serialVersionUID = -5127431137772735598L;
 
-    private Map<String, Pair<Object, Instant>> map = new HashMap<>();
+    private final Map<String, Pair<Object, Instant>> map = new HashMap<>();
 
     @Inject
     private transient CMSTemplateManager templateManager;

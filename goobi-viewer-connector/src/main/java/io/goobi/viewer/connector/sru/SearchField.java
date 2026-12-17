@@ -34,13 +34,13 @@ public enum SearchField {
     URN("urn", "dc.identifier", "urn", SolrConstants.URN, true, false, true),
     IDENTIFIER("identifier", "dc.identifier", "identifier", SolrConstants.PI, true, false, true);
 
-    private String internalName;
-    private String dcName;
-    private String cqlName;
-    private String solrName;
-    private boolean seachable;
-    private boolean scanable;
-    private boolean sortable;
+    private final String internalName;
+    private final String dcName;
+    private final String cqlName;
+    private final String solrName;
+    private final boolean seachable;
+    private final boolean scanable;
+    private final boolean sortable;
 
     /**
      * 

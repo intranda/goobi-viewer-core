@@ -49,8 +49,8 @@ public class EmptyPageLoader extends AbstractPageLoader implements Serializable 
     private static final Logger logger = LogManager.getLogger(EmptyPageLoader.class);
 
     private Map<Integer, PhysicalElement> pages = new HashMap<>();
-    private int firstPageOrder = 1;
-    private int lastPageOrder = 1;
+    private final int firstPageOrder = 1;
+    private final int lastPageOrder = 1;
 
     /**
      * Package private constructor for EagerPageLoader.

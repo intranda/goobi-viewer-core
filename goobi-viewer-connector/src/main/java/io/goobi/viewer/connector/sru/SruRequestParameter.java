@@ -34,7 +34,7 @@ public class SruRequestParameter {
     public static final String PARAM_VERSION = "version";
 
     // mandatory   The string: 'searchRetrieve'.
-    private SruOperation operation;
+    private final SruOperation operation;
 
     // mandatory    The version of the request, and a statement by the client that it wants the response to be less than, or preferably equal to,
     // that version. See http://www.loc.gov/standards/sru/specs/common.html#version.

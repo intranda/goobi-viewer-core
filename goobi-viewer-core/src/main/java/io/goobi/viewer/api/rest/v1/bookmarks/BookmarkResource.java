@@ -103,7 +103,7 @@ public class BookmarkResource {
 
     private static final Logger logger = LogManager.getLogger(BookmarkResource.class);
 
-    private AbstractBookmarkResourceBuilder builder;
+    private final AbstractBookmarkResourceBuilder builder;
     private final HttpServletRequest servletRequest;
     private final HttpServletResponse servletResponse;
 

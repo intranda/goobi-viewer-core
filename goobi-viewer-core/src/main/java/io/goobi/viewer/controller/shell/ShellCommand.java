@@ -41,7 +41,7 @@ public class ShellCommand {
 
     private static final long DEFAULT_TIMEOUT_MILLIS = 8000;
 
-    private String[] command;
+    private final String[] command;
     private ProcessOutputReader outputReader;
     private ProcessOutputReader errorReader;
     private boolean keepOutput = true;

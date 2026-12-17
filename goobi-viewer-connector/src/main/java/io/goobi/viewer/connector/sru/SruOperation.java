@@ -28,7 +28,7 @@ public enum SruOperation {
     SEARCHRETRIEVE("searchRetrieve"),
     UNSUPPORTETPARAMETER("unsupported");
 
-    private String title;
+    private final String title;
 
     /**
      * @param title

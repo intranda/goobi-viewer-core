@@ -35,7 +35,7 @@ public class Object {
     private URI uri;
     private Point3D center = new Point3D(0, 0, 0);
     private Point3D rotation = new Point3D(0, 0, 0);
-    private double distance = 0;
+    private final double distance = 0;
 
     /**
      * Creates a new Object instance.

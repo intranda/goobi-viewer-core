@@ -48,9 +48,9 @@ public class ProcessOutputReader implements Runnable {
 
     private static final Logger logger = LogManager.getLogger(ProcessOutputReader.class);
 
-    private InputStream inputStream;
+    private final InputStream inputStream;
     private String output = "";
-    private Charset charset = StandardCharsets.UTF_8;
+    private final Charset charset = StandardCharsets.UTF_8;
     private boolean keepOutput = true;
 
     /**

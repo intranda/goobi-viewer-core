@@ -30,7 +30,7 @@ public enum Verb {
     LISTRECORDS("ListRecords"),
     LISTSETS("ListSets");
 
-    private String title;
+    private final String title;
 
     Verb(String title) {
         this.title = title;

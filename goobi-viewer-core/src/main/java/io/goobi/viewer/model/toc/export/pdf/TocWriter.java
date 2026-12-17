@@ -60,8 +60,8 @@ public class TocWriter {
     private static final int TITLE_FONTSIZE = 20;
     private static final int ELEMENT_MARGIN = 10;
 
-    private String title;
-    private String author;
+    private final String title;
+    private final String author;
     private int levelIndent = DEFAULT_LEVEL_INDENT;
 
     /**

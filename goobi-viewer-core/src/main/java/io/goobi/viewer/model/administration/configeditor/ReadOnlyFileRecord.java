@@ -31,7 +31,7 @@ import org.apache.commons.lang3.StringUtils;
  */
 public class ReadOnlyFileRecord extends FileRecord {
 
-    private String fileName;
+    private final String fileName;
 
     /**
      * 

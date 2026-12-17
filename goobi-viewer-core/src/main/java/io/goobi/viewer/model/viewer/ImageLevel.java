@@ -28,9 +28,9 @@ import java.awt.Dimension;
  */
 public class ImageLevel implements Comparable<ImageLevel> {
 
-    private String url;
-    private Dimension size;
-    private int rotation;
+    private final String url;
+    private final Dimension size;
+    private final int rotation;
 
     /**
      * Creates a new ImageLevel instance.
