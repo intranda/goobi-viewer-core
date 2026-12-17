@@ -420,17 +420,6 @@ public class SolrSearchIndex implements Closeable {
     }
 
     /**
-     * 
-     * @param identifier Record identifier.
-     * @param rows Number of hits to return.
-     * @param fieldList Optional list of fields to return.
-     * @param filterQuerySuffix Filter query suffix for the client's session
-     * @return {@link SolrDocumentList}
-     * @throws SolrServerException
-     * @throws IOException
-     * @throws IndexUnreachableException
-     */
-    /**
      * Removes the repository prefix from an identifier as it arrives from a harvester.
      *
      * <p>The interface prepends the configured repositoryIdentifier to every identifier it publishes, and a harvester
@@ -452,6 +441,17 @@ public class SolrSearchIndex implements Closeable {
         return identifier;
     }
 
+    /**
+     * 
+     * @param identifier Record identifier.
+     * @param rows Number of hits to return.
+     * @param fieldList Optional list of fields to return.
+     * @param filterQuerySuffix Filter query suffix for the client's session
+     * @return {@link SolrDocumentList}
+     * @throws SolrServerException
+     * @throws IOException
+     * @throws IndexUnreachableException
+     */
     private SolrDocumentList queryForIdentifier(final String identifier, int rows, List<String> fieldList, String filterQuerySuffix)
             throws SolrServerException, IOException {
         // String useIdentifier = ClientUtils.escapeQueryChars(identifier);

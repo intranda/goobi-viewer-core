@@ -317,9 +317,9 @@ public final class SolrConstants {
     public static final String SOURCEDOCFORMAT_METS_MARC = "METS_MARC";
     /** Constant <code>SOURCEDOCFORMAT_LIDO="LIDO"</code>. */
     public static final String SOURCEDOCFORMAT_LIDO = "LIDO";
-    /** Constant <code>SOURCEDOCFORMAT_DENKXWEB="DENKXWEB"</code> */
     /** Constant <code>SOURCEDOCFORMAT_EAD="EAD"</code>. */
     public static final String SOURCEDOCFORMAT_EAD = "EAD";
+    /** Constant <code>SOURCEDOCFORMAT_DENKXWEB="DENKXWEB"</code>. */
     public static final String SOURCEDOCFORMAT_DENKXWEB = "DENKXWEB";
     /** Constant <code>SOURCEDOCFORMAT_DUBLINCORE="DUBLINCORE"</code>. */
     public static final String SOURCEDOCFORMAT_DUBLINCORE = "DUBLINCORE";

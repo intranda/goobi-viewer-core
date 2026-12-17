@@ -700,8 +700,7 @@ public class SearchBean implements SearchInterface, Serializable {
 
     /**
      * Resets general search options and type specific options for currently unused types.
-     */
-    /**
+     *
      * @should clear advancedSearchOrigin
      */
     public void resetSearchParameters() {

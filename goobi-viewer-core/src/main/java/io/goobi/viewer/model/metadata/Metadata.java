@@ -1151,9 +1151,7 @@ public class Metadata implements MetadataListElement, Serializable {
             if (groupedMdList == null || groupedMdList.isEmpty()) {
                 return false;
             }
-            /**
-             * Loads data of related documents if any params are of type "related". Otherwise generate an empty RelationshipMetadataContainer
-             */
+            // Loads data of related documents if any params are of type "related". Otherwise generate an empty RelationshipMetadataContainer
             RelationshipMetadataContainer relatedDocuments = new RelationshipMetadataContainer(Collections.emptyList(),
                     Collections.emptyMap());
             if (hasRelationshipMetadata()) {

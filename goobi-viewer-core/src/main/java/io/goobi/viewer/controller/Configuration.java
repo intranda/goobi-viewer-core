@@ -335,8 +335,6 @@ public class Configuration extends AbstractConfiguration {
         return stopwords;
     }
 
-    /*********************************** direct config results ***************************************/
-
     /**
      * getConfigLocalPath.
      *

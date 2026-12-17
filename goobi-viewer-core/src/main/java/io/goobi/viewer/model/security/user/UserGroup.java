@@ -188,8 +188,6 @@ public class UserGroup extends AbstractLicensee implements Serializable {
         return false;
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>id</code>.
      *

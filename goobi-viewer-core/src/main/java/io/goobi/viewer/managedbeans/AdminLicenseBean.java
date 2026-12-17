@@ -814,8 +814,6 @@ public class AdminLicenseBean implements Serializable {
         return "";
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>currentRole</code>.
      *

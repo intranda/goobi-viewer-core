@@ -2458,13 +2458,6 @@ public class ViewManager implements Serializable {
     }
 
     /**
-     * Record-level VIEW_IMAGES permission, carrying the admin-configured placeholder (image + text) of the record's access condition when denied.
-     * Resolved independent of the current page so the immersive view can show the configured placeholder on pages the user may not view even when it
-     * entered on a viewable page. Returns a granted permission for open records (no placeholder), or null only when the record cannot be resolved.
-     *
-     * @return the {@link AccessPermission} (denied ones carry placeholder info), or null if the record is not found
-     */
-    /**
      * Reset the record-level VIEW_IMAGES access permission. It will be evaluated again on the next call to
      * {@link #getRecordViewImagesAccessPermission()}.
      */
@@ -2473,6 +2466,13 @@ public class ViewManager implements Serializable {
         this.recordViewImagesAccessResolved = false;
     }
 
+    /**
+     * Record-level VIEW_IMAGES permission, carrying the admin-configured placeholder (image + text) of the record's access condition when denied.
+     * Resolved independent of the current page so the immersive view can show the configured placeholder on pages the user may not view even when it
+     * entered on a viewable page. Returns a granted permission for open records (no placeholder), or null only when the record cannot be resolved.
+     *
+     * @return the {@link AccessPermission} (denied ones carry placeholder info), or null if the record is not found
+     */
     private AccessPermission getRecordViewImagesAccessPermission() throws IndexUnreachableException, DAOException {
         // Memoized for this ViewManager's lifetime (mirrors PhysicalElement.getAccessPermission): the XHTML resolves the image URL + text separately
         // and via rendered conditions, which would otherwise repeat the Solr/DB access check several times.

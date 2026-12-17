@@ -343,8 +343,6 @@ public class Bookmark implements Serializable {
         throw new PresentationException("No iddoc found for pi = " + pi + " and logId = " + logId);
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>id</code>.
      *

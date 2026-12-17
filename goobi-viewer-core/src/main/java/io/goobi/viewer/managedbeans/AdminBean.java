@@ -761,8 +761,6 @@ public class AdminBean implements Serializable {
         saveMaintenanceModeAction();
     }
 
-    /*********************************** Getter and Setter ***************************************/
-
     /**
      * Getter for the field <code>currentUser</code>.
      *

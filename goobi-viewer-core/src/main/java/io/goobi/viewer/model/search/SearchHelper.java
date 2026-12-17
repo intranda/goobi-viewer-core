@@ -3383,9 +3383,7 @@ public final class SearchHelper {
             return null;
         }
 
-        /**
-         * If the given fieldname is a facetified version of a configured facet field, return the configured field
-         */
+        // If the given fieldname is a facetified version of a configured facet field, return the configured field
         for (String field : DataManager.getInstance().getConfiguration().getAllFacetFields()) {
             String facetField = facetifyField(field);
             if (fieldName.equals(facetField)) {

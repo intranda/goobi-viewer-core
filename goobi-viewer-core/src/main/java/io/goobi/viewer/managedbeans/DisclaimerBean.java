@@ -91,10 +91,6 @@ public class DisclaimerBean implements Serializable {
     private Optional<ConsentScope> currentConsentScope = Optional.empty();
 
     /**
-     * map storing PIs of records and whether the disclaimer applies to them
-     */
-
-    /**
      * Default constructor using the IDAO from the {@link DataManager} class.
      */
     public DisclaimerBean() {

@@ -259,13 +259,6 @@ public class EMailSender {
     }
 
     /**
-     *
-     * @param recipients list of email address strings to convert
-     * @return {@link InternetAddress}[]
-     * @throws AddressException
-     * @should parse addresses correctly
-     */
-    /**
      * Replaces CR and LF in a MIME header value with spaces to defend against header injection
      * (CWE-93). JavaMail performs its own header folding but does not guarantee removal of raw
      * CR/LF on every provider implementation, so the value is sanitized here before it reaches
@@ -294,6 +287,13 @@ public class EMailSender {
         return sanitized;
     }
 
+    /**
+     *
+     * @param recipients list of email address strings to convert
+     * @return {@link InternetAddress}[]
+     * @throws AddressException
+     * @should parse addresses correctly
+     */
     static InternetAddress[] prepareRecipients(List<String> recipients) throws AddressException {
         if (recipients == null) {
             return new InternetAddress[0];
