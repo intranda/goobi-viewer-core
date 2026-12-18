@@ -918,7 +918,7 @@ public class PhysicalElement implements Comparable<PhysicalElement>, IAccessDeni
                         .checkAccessPermissionByIdentifierAndPageOrder(this, IPrivilegeHolder.PRIV_VIEW_FULLTEXT, BeanUtils.getRequest())
                         .isGranted();
             } catch (IndexUnreachableException | DAOException e) {
-                logger.error(String.format("Cannot check fulltext access for pi %s and pageNo %d: %s", pi, order, e.toString()));
+                logger.error("Cannot check fulltext access for pi {} and pageNo {}: {}", pi, order, e.toString());
             }
         }
 

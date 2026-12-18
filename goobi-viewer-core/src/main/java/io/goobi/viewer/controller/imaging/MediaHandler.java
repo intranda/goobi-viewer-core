@@ -35,7 +35,7 @@ public class MediaHandler {
 
     private static final String URL_TEMPLATE = "media/{mimeType}/{identifier}/{filename}";
 
-    private AbstractApiUrlManager urls;
+    private final AbstractApiUrlManager urls;
 
     public MediaHandler() {
         this.urls = DataManager.getInstance().getRestApiManager().getContentApiManager().orElse(null);

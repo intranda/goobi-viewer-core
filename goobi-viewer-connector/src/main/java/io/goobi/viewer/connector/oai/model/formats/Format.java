@@ -404,7 +404,7 @@ public abstract class Format {
      * @param topstructDoc If not null, the datestamp value will be determined from this instead.
      * @param handler a {@link io.goobi.viewer.connector.oai.RequestHandler} object.
      * @param requestedVersion a {@link java.lang.String} object.
-     * @param setSpecFields
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return a {@link org.jdom2.Element} object.
      * @throws org.apache.solr.client.solrj.SolrServerException if the Solr server returns an error
@@ -527,7 +527,7 @@ public abstract class Format {
 
     /**
      * 
-     * @param token
+     * @param token resumption token to write to the token folder
      * @throws IOException if an I/O error occurs
      */
     private static void saveToken(ResumptionToken token) throws IOException {
@@ -609,7 +609,7 @@ public abstract class Format {
 
     /**
      * 
-     * @param tokenFile
+     * @param tokenFile file containing the serialized resumption token
      * @return {@link ResumptionToken}
      * @throws FileNotFoundException if the file cannot be found
      * @throws IOException if an I/O error occurs

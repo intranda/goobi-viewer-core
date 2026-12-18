@@ -91,17 +91,17 @@ public class AnnotationIndexWriter {
      */
     public Optional<AnnotationTargetContext> loadContext(String pi, Integer pageOrder) throws PresentationException, IndexUnreachableException {
         IndexAccess searchIndex = getIndex();
-        SolrDocument record = searchIndex.getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + "\"",
+        SolrDocument recordDoc = searchIndex.getFirstDoc("+" + SolrConstants.PI + ":\"" + pi + "\"",
                 List.of(SolrConstants.IDDOC, SolrConstants.PI_ANCHOR, SolrConstants.DOCSTRCT, SolrConstants.ACCESSCONDITION,
                         FIELD_GROUPID_WILDCARD));
-        if (record == null) {
+        if (recordDoc == null) {
             return Optional.empty();
         }
-        String anchorPi = (String) record.getFirstValue(SolrConstants.PI_ANCHOR);
+        String anchorPi = (String) recordDoc.getFirstValue(SolrConstants.PI_ANCHOR);
         Map<String, String> groupIds = new LinkedHashMap<>();
-        for (String field : record.getFieldNames()) {
+        for (String field : recordDoc.getFieldNames()) {
             if (field.startsWith(SolrConstants.PREFIX_GROUPID)) {
-                groupIds.put(field, String.valueOf(record.getFirstValue(field)));
+                groupIds.put(field, String.valueOf(recordDoc.getFirstValue(field)));
             }
         }
 
@@ -116,8 +116,8 @@ public class AnnotationIndexWriter {
             }
             logger.debug("Page {} of record {} not found in the index, using the record as annotation owner.", pageOrder, pi);
         }
-        return Optional.of(new AnnotationTargetContext(pi, anchorPi, null, String.valueOf(record.getFirstValue(SolrConstants.IDDOC)),
-                (String) record.getFirstValue(SolrConstants.DOCSTRCT), groupIds, toStringList(record.getFieldValues(
+        return Optional.of(new AnnotationTargetContext(pi, anchorPi, null, String.valueOf(recordDoc.getFirstValue(SolrConstants.IDDOC)),
+                (String) recordDoc.getFirstValue(SolrConstants.DOCSTRCT), groupIds, toStringList(recordDoc.getFieldValues(
                         SolrConstants.ACCESSCONDITION))));
     }
 
@@ -146,6 +146,8 @@ public class AnnotationIndexWriter {
      * @throws IndexUnreachableException if the index cannot be reached
      * @should write one batch
      * @should skip annotations of unindexed record
+     * @should load context only once per page
+     * @should look up unindexed record only once
      */
     public void write(String pi, Collection<WebAnnotation> annotations) throws PresentationException, IndexUnreachableException {
         Map<Integer, Optional<AnnotationTargetContext>> contexts = new HashMap<>();
@@ -153,11 +155,10 @@ public class AnnotationIndexWriter {
         for (WebAnnotation annotation : annotations) {
             Integer order = AnnotationTargets.parsePageOrder(annotation.getTarget());
             // HashMap permits the null key for record-level annotations
-            Optional<AnnotationTargetContext> context = contexts.get(order);
-            if (context == null) {
-                context = loadContext(pi, order);
-                contexts.put(order, context);
+            if (!contexts.containsKey(order)) {
+                contexts.put(order, loadContext(pi, order));
             }
+            Optional<AnnotationTargetContext> context = contexts.get(order);
             if (context.isEmpty()) {
                 // FileAndSolrAnnotationSaver checks this before writing the file, so this only happens if the record was removed in between
                 logger.error("Record '{}' is not indexed, annotation {} is not written to the index", pi, annotation.getId());

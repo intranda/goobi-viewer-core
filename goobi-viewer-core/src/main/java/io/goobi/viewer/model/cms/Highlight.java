@@ -74,7 +74,7 @@ public class Highlight implements CMSMediaHolder, IPolyglott {
     private final HighlightData data;
     private final ThumbnailHandler thumbs;
     private final Configuration configuration;
-    private Map<Locale, List<Metadata>> metadata = new HashMap<>();
+    private final Map<Locale, List<Metadata>> metadata = new HashMap<>();
     private MetadataElement metadataElement = null;
 
     public Highlight(HighlightData data, ThumbnailHandler thumbs, Configuration config) {

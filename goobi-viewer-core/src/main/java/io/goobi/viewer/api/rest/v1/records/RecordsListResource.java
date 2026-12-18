@@ -25,7 +25,6 @@ import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LIST;
 import static io.goobi.viewer.api.rest.v1.ApiUrls.RECORDS_LIST_JSON;
 
 import java.net.URISyntaxException;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;

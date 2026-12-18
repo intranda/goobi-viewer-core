@@ -86,6 +86,8 @@ public class CalendarBean implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(CalendarBean.class);
 
+    private static final String DOCSTRUCT_FILTER_QUERY = "";
+
     @Inject
     private SearchBean searchBean;
 
@@ -103,7 +105,6 @@ public class CalendarBean implements Serializable {
     private CalendarRow monthRow = new CalendarRow();
     private CalendarRow dayRow = new CalendarRow();
 
-    private String docstructFilterQuery = "";
     private String selectYear;
 
     private List<CalendarItemMonth> monthList;
@@ -151,7 +152,7 @@ public class CalendarBean implements Serializable {
         String end = DataManager.getInstance().getConfiguration().getEndYearForTimeline();
 
         if ("MIN".equalsIgnoreCase(start) || "MAX".equalsIgnoreCase(end)) {
-            StringBuilder sbSearchString = new StringBuilder(docstructFilterQuery);
+            StringBuilder sbSearchString = new StringBuilder(DOCSTRUCT_FILTER_QUERY);
             if (collection != null && !collection.isEmpty()) {
                 sbSearchString.append(SolrConstants.SOLR_QUERY_AND).append(SolrConstants.DC).append(':').append(collection);
             }
@@ -191,9 +192,9 @@ public class CalendarBean implements Serializable {
                     .append(':')
                     .append(collection)
                     .append('*')
-                    .append(docstructFilterQuery);
+                    .append(DOCSTRUCT_FILTER_QUERY);
         } else {
-            sbSearchString.append(SolrConstants.CALENDAR_YEAR).append(':').append(currentYear.getName()).append(docstructFilterQuery);
+            sbSearchString.append(SolrConstants.CALENDAR_YEAR).append(':').append(currentYear.getName()).append(DOCSTRUCT_FILTER_QUERY);
         }
         QueryResponse resp =
                 SearchHelper.searchCalendar(sbSearchString.toString(), Collections.singletonList(SolrConstants.CALENDAR_MONTH), 0, false);
@@ -354,9 +355,9 @@ public class CalendarBean implements Serializable {
                     .append(':')
                     .append(collection)
                     .append('*')
-                    .append(docstructFilterQuery);
+                    .append(DOCSTRUCT_FILTER_QUERY);
         } else {
-            sbSearchString.append(SolrConstants.CALENDAR_MONTH).append(':').append(value).append(docstructFilterQuery);
+            sbSearchString.append(SolrConstants.CALENDAR_MONTH).append(':').append(value).append(DOCSTRUCT_FILTER_QUERY);
         }
 
         QueryResponse resp = SearchHelper.searchCalendar(sbSearchString.toString(), Collections.singletonList(SolrConstants.CALENDAR_DAY), 0, false);
@@ -641,7 +642,7 @@ public class CalendarBean implements Serializable {
             builder.append(currentYear.getName());
         }
 
-        builder.append(docstructFilterQuery);
+        builder.append(DOCSTRUCT_FILTER_QUERY);
         searchBean.resetSearchResults();
         searchBean.setCurrentPage(1);
         searchBean.mirrorAdvancedSearchCurrentHierarchicalFacets();
@@ -758,7 +759,7 @@ public class CalendarBean implements Serializable {
                     .append(collection)
                     .append("*");
         }
-        sbSearchString.append(docstructFilterQuery);
+        sbSearchString.append(DOCSTRUCT_FILTER_QUERY);
         sbSearchString.append(SearchHelper.getScopeSuffixes(false, true, true));
 
         logger.trace("getAllActiveYears query: {}", sbSearchString);
@@ -792,7 +793,7 @@ public class CalendarBean implements Serializable {
             this.selectYear = selectYear;
             currentDay = null;
             currentMonth = null;
-            monthList = populateMonthsWithDays(selectYear, collection, docstructFilterQuery);
+            monthList = populateMonthsWithDays(selectYear, collection, DOCSTRUCT_FILTER_QUERY);
             Integer year = Integer.parseInt(selectYear);
             Integer century = getCentury(year);
             // Use getter for allActiveCenturies in case it's not populated yet
@@ -1116,7 +1117,7 @@ public class CalendarBean implements Serializable {
     public void setCollection(String collection) throws PresentationException, IndexUnreachableException {
         if (this.collection == null || !this.collection.equals(collection)) {
             this.collection = collection;
-            populateMonthsWithDays(selectYear, collection, docstructFilterQuery);
+            populateMonthsWithDays(selectYear, collection, DOCSTRUCT_FILTER_QUERY);
         }
     }
 
@@ -1218,7 +1219,7 @@ public class CalendarBean implements Serializable {
         }
         searchString.append(SolrConstants.CALENDAR_YEAR).append(':').append(date);
         searchString.append(" AND -").append(SolrConstants.CALENDAR_DAY).append(":*");
-        searchString.append(docstructFilterQuery);
+        searchString.append(DOCSTRUCT_FILTER_QUERY);
         return searchString.toString();
     }
 

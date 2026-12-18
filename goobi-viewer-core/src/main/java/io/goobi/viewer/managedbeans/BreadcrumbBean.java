@@ -112,7 +112,7 @@ public class BreadcrumbBean implements Serializable {
     /** Constant <code>WEIGHT_CROWDSOURCING_CAMPAIGN_PARENT=1</code>. */
     public static final int WEIGHT_CROWDSOURCING_CAMPAIGN_PARENT = 1;
 
-    private List<LabeledLink> breadcrumbs = new LinkedList<>();
+    private final List<LabeledLink> breadcrumbs = new LinkedList<>();
 
     @Inject
     private NavigationHelper navigationHelper;

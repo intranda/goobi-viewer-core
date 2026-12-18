@@ -46,7 +46,7 @@ public class MetadataValue implements Serializable {
     /**
      * Package-private constructor.
      * 
-     * @param masterValue
+     * @param masterValue master value pattern with numbered parameter placeholders such as {0}
      */
     MetadataValue(String masterValue) {
         this.masterValue = masterValue;

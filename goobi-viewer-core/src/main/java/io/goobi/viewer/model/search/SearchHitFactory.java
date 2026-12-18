@@ -399,8 +399,8 @@ public class SearchHitFactory {
      * @param index index access used for the query
      * @param pis PI values
      * @return map of PI to its document; PIs without a document are missing in the map
-     * @throws PresentationException
-     * @throws IndexUnreachableException
+     * @throws PresentationException if an error occurs while loading or presenting record data
+     * @throws IndexUnreachableException if the index cannot be reached
      * @should query through given index access
      */
     static Map<String, SolrDocument> loadDocsByPi(IndexAccess index, Collection<String> pis)
@@ -555,7 +555,7 @@ public class SearchHitFactory {
                                                 "$1" + translatedValue + "$3");
                                     }
                                     highlightedValue = SearchHelper.replaceHighlightingPlaceholders(highlightedValue);
-                                    if (sb.length() > 0) {
+                                    if (!sb.isEmpty()) {
                                         sb.append(", ");
                                     }
                                     if (additionalMetadataNoHighlightFields != null
@@ -567,7 +567,7 @@ public class SearchHitFactory {
                                     }
                                 }
                             }
-                            if (sb.length() > 0) {
+                            if (!sb.isEmpty()) {
                                 String val = sb.toString();
                                 if (!addedValues.contains(docFieldName + ":" + val)) {
                                     ret.add(new MetadataWrapper().setMetadata(new Metadata(iddoc, docFieldName, "", val))
@@ -664,7 +664,7 @@ public class SearchHitFactory {
                                                 "$1" + translatedValue + "$3");
                                     }
                                     highlightedValue = SearchHelper.replaceHighlightingPlaceholders(highlightedValue);
-                                    if (sb.length() > 0) {
+                                    if (!sb.isEmpty()) {
                                         sb.append(", ");
                                     }
                                     if (additionalMetadataNoHighlightFields != null
@@ -676,7 +676,7 @@ public class SearchHitFactory {
                                     }
                                 }
                             }
-                            if (sb.length() > 0) {
+                            if (!sb.isEmpty()) {
                                 String val = sb.toString();
                                 if (!addedValues.contains(entry.getKey() + ":" + val)) {
                                     ret.add(new MetadataWrapper()

@@ -30,7 +30,7 @@ public enum Sorting {
     numeric("label__sort_numeric"),
     defaultsorting("label__default");
 
-    private String label;
+    private final String label;
 
     Sorting(String label) {
         this.label = label;

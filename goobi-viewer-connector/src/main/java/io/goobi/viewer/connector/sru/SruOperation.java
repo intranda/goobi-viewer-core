@@ -28,10 +28,10 @@ public enum SruOperation {
     SEARCHRETRIEVE("searchRetrieve"),
     UNSUPPORTETPARAMETER("unsupported");
 
-    private String title;
+    private final String title;
 
     /**
-     * @param title
+     * @param title SRU operation name as used in the operation request parameter
      */
     SruOperation(String title) {
         this.title = title;

@@ -156,7 +156,7 @@ public final class Configuration {
 
     /**
      * 
-     * @param inPath
+     * @param inPath XPath of the configuration elements
      * @return {@code List<HierarchicalConfiguration<ImmutableNode>>}
      */
     private List<HierarchicalConfiguration<ImmutableNode>> getLocalConfigurationsAt(String inPath) {
@@ -170,8 +170,8 @@ public final class Configuration {
 
     /**
      * 
-     * @param inPath
-     * @param defaultList
+     * @param inPath XPath of the configuration element
+     * @param defaultList values to return if none are configured
      * @return {@code List<String>}
      */
     private List<String> getLocalList(String inPath, List<String> defaultList) {
@@ -180,8 +180,8 @@ public final class Configuration {
 
     /**
      * 
-     * @param inPath
-     * @param inDefault
+     * @param inPath XPath of the configuration element
+     * @param inDefault value to return if none is configured
      * @return a boolean
      */
     private boolean getLocalBoolean(String inPath, boolean inDefault) {
@@ -191,8 +191,8 @@ public final class Configuration {
 
     /**
      * 
-     * @param inPath
-     * @param inDefault
+     * @param inPath XPath of the configuration element
+     * @param inDefault value to return if none is configured or the value is not an int
      * @return an int
      */
     private int getLocalInt(String inPath, int inDefault) {
@@ -206,8 +206,8 @@ public final class Configuration {
 
     /**
      * 
-     * @param inPath
-     * @param inDefault
+     * @param inPath XPath of the configuration element
+     * @param inDefault value to return if none is configured
      * @return {@link String}
      */
     private String getLocalString(String inPath, String inDefault) {
@@ -762,7 +762,7 @@ public final class Configuration {
     /**
      * Reads metadata configuration for the given template configuration item. Returns empty list if template is null.
      * 
-     * @param usingTemplate
+     * @param usingTemplate template configuration element; may be null
      * @return {@code List<Metadata>}
      */
     @SuppressWarnings("rawtypes")

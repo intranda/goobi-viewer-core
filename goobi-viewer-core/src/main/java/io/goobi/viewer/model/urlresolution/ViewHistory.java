@@ -59,7 +59,7 @@ public final class ViewHistory {
      */
     static final String REQUEST_CURRENT_URL = ViewHistory.class.getName() + ".currentURL";
 
-    private static final PageType[] IGNORED_VIEWS = new PageType[] {};
+    private static final PageType[] IGNORED_VIEWS = {};
 
     private ViewHistory() {
     }

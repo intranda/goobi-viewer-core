@@ -402,7 +402,7 @@ public class PodcastFeedResourceBuilder {
         addText(ele, "language", null, channel.language());
         ele.addContent(new Element("link", NS_ATOM).setAttribute("href", cleanXmlText(channel.feedUrl()))
                 .setAttribute("rel", "self")
-                .setAttribute("type", "application/rss+xml"));
+                .setAttribute("type", MEDIA_TYPE_RSS));
         addText(ele, "subtitle", NS_ITUNES, channel.subtitle());
         addText(ele, "summary", NS_ITUNES, channel.description());
         if (channel.authors() != null && !channel.authors().isEmpty()) {

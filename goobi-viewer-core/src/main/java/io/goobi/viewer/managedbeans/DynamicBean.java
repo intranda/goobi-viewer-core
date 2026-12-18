@@ -51,7 +51,7 @@ public class DynamicBean implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(DynamicBean.class);
 
-    private List<DynamicContent> components = new ArrayList<>();
+    private final List<DynamicContent> components = new ArrayList<>();
     private transient HtmlPanelGroup formGroup = null;
     private transient HtmlPanelGroup headGroup = null;
 

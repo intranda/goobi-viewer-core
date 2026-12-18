@@ -23,7 +23,6 @@
 package io.goobi.viewer.model.job.quartz;
 
 import java.time.LocalDateTime;
-import java.util.Date;
 
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.JobKey;

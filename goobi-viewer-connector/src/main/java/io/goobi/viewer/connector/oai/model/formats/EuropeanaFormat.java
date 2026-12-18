@@ -83,12 +83,12 @@ public class EuropeanaFormat extends OAIDCFormat {
     /**
      * Mandatory elements: europeana:provider europeana:dataProvider europeana:rights europeana:type europeana:isShownBy and/or europeana:isShownAt
      * 
-     * @param records
-     * @param totalHits
-     * @param firstRow
-     * @param numRows
-     * @param handler
-     * @param recordType
+     * @param records Solr documents of the current batch
+     * @param totalHits total number of hits for the request
+     * @param firstRow index of the first record of the current batch
+     * @param numRows maximum number of records per batch
+     * @param handler OAI-PMH request handler
+     * @param recordType "GetRecord" or "ListRecords"
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
      * @throws SolrServerException if the Solr server returns an error
@@ -118,9 +118,9 @@ public class EuropeanaFormat extends OAIDCFormat {
 
     /**
      * 
-     * @param doc
-     * @param handler
-     * @param filterQuerySuffix
+     * @param doc Solr document of the record
+     * @param handler OAI-PMH request handler
+     * @param filterQuerySuffix filter query suffix for the client's session
      * @return {@link Element}
      * @throws SolrServerException if the Solr server returns an error
      * @throws IOException if an I/O error occurs

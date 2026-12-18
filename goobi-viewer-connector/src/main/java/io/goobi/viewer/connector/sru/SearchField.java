@@ -34,23 +34,23 @@ public enum SearchField {
     URN("urn", "dc.identifier", "urn", SolrConstants.URN, true, false, true),
     IDENTIFIER("identifier", "dc.identifier", "identifier", SolrConstants.PI, true, false, true);
 
-    private String internalName;
-    private String dcName;
-    private String cqlName;
-    private String solrName;
-    private boolean seachable;
-    private boolean scanable;
-    private boolean sortable;
+    private final String internalName;
+    private final String dcName;
+    private final String cqlName;
+    private final String solrName;
+    private final boolean seachable;
+    private final boolean scanable;
+    private final boolean sortable;
 
     /**
      * 
-     * @param internalName
-     * @param dcName
-     * @param cqlName
-     * @param solrName
-     * @param seachable
-     * @param scanable
-     * @param sortable
+     * @param internalName internal field name, also used as index ID in the explain response
+     * @param dcName Dublin Core name, or null if none
+     * @param cqlName CQL index name, or null if none
+     * @param solrName Solr field name, or null if none
+     * @param seachable whether the field is searchable
+     * @param scanable whether the field supports the scan operation
+     * @param sortable whether the field is sortable
      */
     SearchField(String internalName, String dcName, String cqlName, String solrName, boolean seachable, boolean scanable, boolean sortable) {
         this.internalName = internalName;

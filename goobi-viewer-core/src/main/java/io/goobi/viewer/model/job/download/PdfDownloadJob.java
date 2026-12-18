@@ -140,10 +140,7 @@ public class PdfDownloadJob extends DownloadJob {
             } else {
                 throw new PresentationException("Generated pdf file " + getTempPath() + " not found");
             }
-        } catch (IOException e) {
-            Files.deleteIfExists(getPath());
-            throw e;
-        } catch (PresentationException e) {
+        } catch (IOException | PresentationException e) {
             Files.deleteIfExists(getPath());
             throw e;
         } catch (URISyntaxException e) {

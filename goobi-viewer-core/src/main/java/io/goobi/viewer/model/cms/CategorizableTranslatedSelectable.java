@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
  * A {@link io.goobi.viewer.model.cms.TranslatedSelectable} which may also contain a list of {@link CMSCategory categories}.
  *
  * @author Florian Alpers
- * @param <T>
+ * @param <T> type of the wrapped object
  */
 public class CategorizableTranslatedSelectable<T> extends TranslatedSelectable<T> implements Serializable {
 

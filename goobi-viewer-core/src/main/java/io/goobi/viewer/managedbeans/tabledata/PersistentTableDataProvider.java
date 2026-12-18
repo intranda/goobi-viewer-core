@@ -28,7 +28,7 @@ import java.util.Optional;
 /**
  * Table data provider that persists filter and sorting state across requests for admin data tables.
  *
- * @param <T>
+ * @param <T> type of the table rows
  *
  * @author Florian Alpers
  */

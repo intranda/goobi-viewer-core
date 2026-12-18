@@ -138,8 +138,6 @@ public class CMSMediaResource {
     private static final String CSP_SANDBOX = "sandbox";
     private static final String NOSNIFF = "nosniff";
 
-    private static final String FILE_NOT_FOUND_MESSAGE = "File {} not found in file system";
-
     @Context
     protected HttpServletRequest servletRequest;
     @Context

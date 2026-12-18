@@ -379,7 +379,7 @@ public final class ALTOTools {
      * @should pass null names through unchanged
      */
     public static Map<String, AnnotationStyle> translateAnnotationTagNames(Map<String, AnnotationStyle> annotationTags, Locale locale) {
-        Map<String, AnnotationStyle> ret = new LinkedHashMap<>(annotationTags.size());
+        Map<String, AnnotationStyle> ret = LinkedHashMap.newLinkedHashMap(annotationTags.size());
         for (Map.Entry<String, AnnotationStyle> entry : annotationTags.entrySet()) {
             String name = entry.getValue().name();
             ret.put(entry.getKey(), new AnnotationStyle(entry.getValue().styleClass(),
@@ -619,7 +619,7 @@ public final class ALTOTools {
         // Normalize (remove diacritical marks)
         content = StringTools.removeDiacriticalMarks(content);
         // Clean up leading non-alphanumeric characters so that matching works
-        while (content.length() > 0 && !StringUtils.isAlphanumeric(content.substring(0, 1))) {
+        while (!content.isEmpty() && !StringUtils.isAlphanumeric(content.substring(0, 1))) {
             content = content.substring(1);
         }
         // replace content with complete content of hyphenated word if applicable

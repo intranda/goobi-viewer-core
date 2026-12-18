@@ -77,7 +77,7 @@ public class TermBrowseBean implements Serializable {
     private BreadcrumbBean breadcrumbBean;
 
     /** Hits per page in the browsing menu. */
-    private int browsingMenuHitsPerPage = DataManager.getInstance().getConfiguration().getBrowsingMenuHitsPerPage();
+    private final int browsingMenuHitsPerPage = DataManager.getInstance().getConfiguration().getBrowsingMenuHitsPerPage();
 
     /** Solr field to browse. */
     private String browsingMenuField = null;

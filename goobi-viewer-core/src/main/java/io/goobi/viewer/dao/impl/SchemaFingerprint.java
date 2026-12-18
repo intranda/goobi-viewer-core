@@ -143,19 +143,13 @@ final class SchemaFingerprint {
      * @should return null if no fingerprint is stored
      */
     static String read(EntityManagerFactory factory) {
-        EntityManager em = null;
-        try {
-            em = factory.createEntityManager();
+        try (EntityManager em = factory.createEntityManager()) {
             Object result = em.createNativeQuery("SELECT fingerprint FROM " + TABLE_NAME + " WHERE id = 1").getSingleResult();
             return result != null ? result.toString() : null;
         } catch (PersistenceException | IllegalStateException e) {
             // The table does not exist before the first successful schema extension
             logger.debug("No database schema fingerprint found: {}", e.toString());
             return null;
-        } finally {
-            if (em != null && em.isOpen()) {
-                em.close();
-            }
         }
     }
 

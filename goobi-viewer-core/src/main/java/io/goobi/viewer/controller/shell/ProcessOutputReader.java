@@ -48,9 +48,10 @@ public class ProcessOutputReader implements Runnable {
 
     private static final Logger logger = LogManager.getLogger(ProcessOutputReader.class);
 
-    private InputStream inputStream;
+    private static final Charset CHARSET = StandardCharsets.UTF_8;
+
+    private final InputStream inputStream;
     private String output = "";
-    private Charset charset = StandardCharsets.UTF_8;
     private boolean keepOutput = true;
 
     /**
@@ -65,7 +66,7 @@ public class ProcessOutputReader implements Runnable {
     public void run() {
         try {
             StringBuilder textBuilder = new StringBuilder();
-            try (Reader reader = new BufferedReader(new InputStreamReader(inputStream, charset))) {
+            try (Reader reader = new BufferedReader(new InputStreamReader(inputStream, CHARSET))) {
                 int c = 0;
                 while ((c = reader.read()) != -1) {
                     textBuilder.append((char) c);

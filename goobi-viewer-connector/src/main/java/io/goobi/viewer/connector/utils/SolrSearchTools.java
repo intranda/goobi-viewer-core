@@ -60,12 +60,12 @@ public final class SolrSearchTools {
     /**
      * build the query String depending on the variables
      * 
-     * @param from
-     * @param until
-     * @param setSpec
-     * @param metadataPrefix
-     * @param excludeAnchor
-     * @param additionalQuery
+     * @param from lower bound of the update date range (OAI-PMH from parameter); may be null
+     * @param until upper bound of the update date range (OAI-PMH until parameter); may be null
+     * @param setSpec set to restrict the results to; may be null
+     * @param metadataPrefix requested metadata format prefix
+     * @param excludeAnchor whether anchor records are excluded
+     * @param additionalQuery additional query clause appended to the base query; may be empty
      * @return Generated query
      * @should add from until to setSpec queries
      * @should match the set value literally
@@ -169,7 +169,7 @@ public final class SolrSearchTools {
 
     /**
      * 
-     * @param date
+     * @param date millisecond timestamp as string; may be null
      * @return date normalized to 13 digits
      */
     static String normalizeDate(String date) {

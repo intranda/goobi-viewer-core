@@ -74,7 +74,6 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
     @Override
     public Response toResponse(WebApplicationException eParent) {
         Response.Status status = null;
-        boolean printStackTrace = false;
         Throwable e = eParent.getCause();
         if (e == null) {
             e = eParent;
@@ -110,7 +109,7 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
         } else {
             //unknown error. Probably request error
             status = Status.BAD_REQUEST;
-            // Do NOT set printStackTrace=true: stack traces must not be sent to clients.
+            // The stack trace is only logged: it must not be sent to clients.
             logger.error(e.getMessage(), e);
         }
 

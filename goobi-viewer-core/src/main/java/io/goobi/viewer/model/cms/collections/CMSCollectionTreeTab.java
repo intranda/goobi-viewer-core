@@ -49,7 +49,7 @@ public class CMSCollectionTreeTab implements IPolyglott, Serializable {
 
     private static final Logger logger = LogManager.getLogger(CMSCollectionTreeTab.class);
 
-    private Map<Locale, TranslationStatus> translationStatusMap = new HashMap<>(getLocales().size());
+    private final Map<Locale, TranslationStatus> translationStatusMap = new HashMap<>(getLocales().size());
     private Locale selectedLocale = BeanUtils.getLocale();
 
     public CMSCollectionTreeTab(String field) {

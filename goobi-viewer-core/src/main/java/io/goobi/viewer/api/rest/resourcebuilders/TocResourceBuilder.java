@@ -47,8 +47,8 @@ public class TocResourceBuilder {
 
     private static final Logger logger = LogManager.getLogger(TocResourceBuilder.class);
 
-    private HttpServletRequest request;
-    private HttpServletResponse response;
+    private final HttpServletRequest request;
+    private final HttpServletResponse response;
 
     /**
      * 

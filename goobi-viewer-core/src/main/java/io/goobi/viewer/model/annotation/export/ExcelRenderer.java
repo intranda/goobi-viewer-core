@@ -82,6 +82,8 @@ public class ExcelRenderer {
      * @should create one sheet per map entry named after the key
      * @should write header row and one data row per annotation
      * @should apply bold font to header cells and regular font to data cells
+     * @should write empty value cell if annotation body is empty
+     * @should write raw body if body type is unknown
      */
     public XSSFWorkbook render(Map<String, List<CrowdsourcingAnnotation>> annotationMap) {
         if (annotationMap == null) {
@@ -176,11 +178,10 @@ public class ExcelRenderer {
     private List<String> getBodyValues(CrowdsourcingAnnotation anno) {
         try {
             IResource bodyResource = annotationConverter.getBodyAsResource(anno);
-            String type = "unknown";
-            if (bodyResource instanceof TypedResource typedBodyResource) {
-                type = typedBodyResource.getType();
+            if (!(bodyResource instanceof TypedResource typedBodyResource)) {
+                return Collections.singletonList(anno.getBody());
             }
-            switch (type) {
+            switch (typedBodyResource.getType()) {
                 case "TextualBody":
                     TextualResource res = (TextualResource) bodyResource;
                     return Collections.singletonList(res.getText());

@@ -25,8 +25,6 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ConcurrentModificationException;
 import java.util.Iterator;
 import java.util.Map;
@@ -46,7 +44,6 @@ import jakarta.faces.event.PhaseId;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
@@ -493,7 +490,7 @@ public class MyExceptionHandler extends ExceptionHandlerWrapper {
         if (value == null) {
             return;
         }
-        if (sb.length() > 0) {
+        if (!sb.isEmpty()) {
             sb.append(' ');
         }
         sb.append(key).append('=').append(value);

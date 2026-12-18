@@ -258,8 +258,8 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param parameter
-     * @param solr
+     * @param parameter SRU request parameter object
+     * @param solr Solr search index to query
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @return {@link Element}
      * @throws SolrServerException if the Solr server returns an error
@@ -305,9 +305,9 @@ public class SruServlet extends HttpServlet {
     /**
      * Creates wrong schema error XML and writes it into response.
      * 
-     * @param parameter
-     * @param response
-     * @param schema
+     * @param parameter SRU request parameter object
+     * @param response servlet response to write the error document to
+     * @param schema requested record schema that is not supported
      * @throws IOException if an I/O error occurs
      */
     private static void wrongSchema(SruRequestParameter parameter, HttpServletResponse response, String schema) throws IOException {
@@ -321,8 +321,8 @@ public class SruServlet extends HttpServlet {
     /**
      * Creates wrong schema error {@link Document}
      * 
-     * @param version
-     * @param schema
+     * @param version SRU protocol version
+     * @param schema requested record schema that is not supported
      * @return {@link Document}
      * @should create document correctly
      */
@@ -332,7 +332,7 @@ public class SruServlet extends HttpServlet {
 
     /**
      * @param parameter SRU request parameter object
-     * @param response
+     * @param response servlet response to write the error document to
      * @param missing Name of the missing parameter
      * @throws IOException if an I/O error occurs
      */
@@ -348,8 +348,8 @@ public class SruServlet extends HttpServlet {
      * 
      * Creates missing argument error {@link Document}
      * 
-     * @param version
-     * @param missing
+     * @param version SRU protocol version
+     * @param missing name of the missing parameter
      * @return {@link Document}
      * @should create document correctly
      */
@@ -359,9 +359,9 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param parameter
-     * @param response
-     * @param operation
+     * @param parameter SRU request parameter object
+     * @param response servlet response to write the error document to
+     * @param operation name of the unsupported operation
      * @throws IOException if an I/O error occurs
      */
     static void unsupportedOperation(SruRequestParameter parameter, HttpServletResponse response, String operation) throws IOException {
@@ -374,8 +374,8 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param version
-     * @param operation
+     * @param version SRU protocol version
+     * @param operation name of the unsupported operation
      * @return {@link Document}
      * @should create document correctly
      */
@@ -385,7 +385,7 @@ public class SruServlet extends HttpServlet {
 
     /**
      * @param parameter SRU request parameter object
-     * @param response
+     * @param response servlet response to write the error document to
      * @throws IOException if an I/O error occurs
      */
     private static void querySyntaxError(SruRequestParameter parameter, HttpServletResponse response) throws IOException {
@@ -466,7 +466,7 @@ public class SruServlet extends HttpServlet {
      * Maps the field names of the given SRU query to Solr fields. The result contains only the client's query; all restrictions are returned
      * by {@link #generateFilterQueries(Metadata, String)}.
      *
-     * @param sruQuery
+     * @param sruQuery SRU query in CQL or dc syntax
      * @return Generated query
      * @should throw {@link IllegalArgumentException} if sruQuery null
      * @should create query correctly
@@ -545,8 +545,8 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param root
-     * @param parameter
+     * @param root searchRetrieveResponse element to add the echoed request to
+     * @param parameter SRU request parameter object
      */
     static void generateEchoedSearchRetrieveRequest(Element root, SruRequestParameter parameter) {
         Element echoedSearchRetrieveRequest = new Element("echoedSearchRetrieveRequest", SRU_NAMESPACE);
@@ -579,10 +579,10 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param records
-     * @param solrDocuments
-     * @param parameter
-     * @param solr
+     * @param records records element to add the record elements to
+     * @param solrDocuments Solr documents to convert into records
+     * @param parameter SRU request parameter object
+     * @param solr Solr search index for follow-up queries
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @throws SolrServerException if the Solr server returns an error
      * @throws IOException if an I/O error occurs
@@ -640,8 +640,8 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param doc
-     * @param recordData
+     * @param doc Solr document of the record
+     * @param recordData recordData element to add the LIDO record to
      */
     private static void generateLidoRecord(SolrDocument doc, Element recordData) {
         String url = new StringBuilder(DataManager.getInstance().getConfiguration().getDocumentResolverUrl())
@@ -669,9 +669,9 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param doc
-     * @param recordData
-     * @param solr
+     * @param doc Solr document of the record
+     * @param recordData recordData element to add the Dublin Core record to
+     * @param solr Solr search index for looking up the anchor title
      * @param filterQuerySuffix Filter query suffix for the client's session
      * @throws SolrServerException if the Solr server returns an error
      * @throws IOException if an I/O error occurs
@@ -810,9 +810,9 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param doc
-     * @param solr
-     * @param filterQuerySuffix
+     * @param doc Solr document of the volume
+     * @param solr Solr search index to query
+     * @param filterQuerySuffix filter query suffix for the client's session
      * @return {@link String}
      * @throws SolrServerException if the Solr server returns an error
      * @throws IOException if an I/O error occurs
@@ -828,8 +828,8 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param document
-     * @param recordData
+     * @param document Solr document of the record
+     * @param recordData recordData element to add the MARCXML record to
      */
     private static void generateMarcxmlRecord(SolrDocument document, Element recordData) {
         String pi = (String) document.getFieldValue(SolrConstants.PI_TOPSTRUCT);
@@ -895,8 +895,8 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param doc
-     * @param recordData
+     * @param doc Solr document of the record
+     * @param recordData recordData element to add the MODS record to
      */
     private static void generateModsRecord(SolrDocument doc, Element recordData) {
         String url = new StringBuilder(DataManager.getInstance().getConfiguration().getDocumentResolverUrl())
@@ -932,8 +932,8 @@ public class SruServlet extends HttpServlet {
     }
 
     /**
-     * @param doc
-     * @param recordData
+     * @param doc Solr document of the record
+     * @param recordData recordData element to add the METS record to
      */
     private static void generateMetsRecord(SolrDocument doc, Element recordData) {
         String url = new StringBuilder(DataManager.getInstance().getConfiguration().getDocumentResolverUrl())
@@ -968,8 +968,8 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param document
-     * @param recordData
+     * @param document Solr document of the record
+     * @param recordData recordData element to add the Solr record to
      * @should add correct element types
      */
     static void generateSolrRecord(SolrDocument document, Element recordData) {
@@ -1028,8 +1028,8 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param request
-     * @param parameter
+     * @param request HTTP request used for host and port
+     * @param parameter SRU request parameter object
      * @return {@link Element}
      */
     private static Element getExplain(HttpServletRequest request, SruRequestParameter parameter) {
@@ -1174,10 +1174,10 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param displayTitle
-     * @param name
-     * @param identifier
-     * @param location
+     * @param displayTitle display title of the schema
+     * @param name short name of the schema
+     * @param identifier identifier URI of the schema
+     * @param location URL of the schema definition
      * @return {@link Element}
      * @should create element correctly
      */
@@ -1202,7 +1202,7 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param value
+     * @param value supported relation or operator
      * @return {@link Element}
      * @should create element correctly
      */
@@ -1216,7 +1216,7 @@ public class SruServlet extends HttpServlet {
 
     /**
      * 
-     * @param field
+     * @param field search field to describe
      * @return {@link Element}
      */
     private static Element createIndex(SearchField field) {

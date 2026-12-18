@@ -40,7 +40,6 @@ import io.goobi.viewer.api.rest.AbstractApiUrlManager;
 import io.goobi.viewer.api.rest.filters.FilterTools;
 import io.goobi.viewer.api.rest.filters.PdfRequestFilter;
 import io.goobi.viewer.api.rest.v1.ApiUrls;
-import io.goobi.viewer.controller.DataManager;
 import io.goobi.viewer.controller.NetTools;
 import io.goobi.viewer.controller.StringTools;
 import io.goobi.viewer.controller.mq.ViewerMessage;
@@ -86,7 +85,6 @@ public class ViewerSectionPDFResource {
     private final String divId;
 
     private final boolean usePdfSource;
-    private final String filename;
 
     private final HttpServletRequest request;
     private final HttpServletResponse response;
@@ -118,9 +116,6 @@ public class ViewerSectionPDFResource {
         this.request = request;
         this.response = response;
         this.usePdfSource = PdfRequestFilter.parseUsePdfSource(usePdfSource, ContentServerConfiguration.getInstance().getUsePdf());
-        String custom = StringTools.formatPdfDownloadFilename(
-                DataManager.getInstance().getConfiguration().getDownloadFilenamePattern(), pi, divId);
-        this.filename = custom != null ? custom : pi + "_" + divId + ".pdf";
         request.setAttribute(FilterTools.ATTRIBUTE_PI, pi);
         request.setAttribute(FilterTools.ATTRIBUTE_LOGID, divId);
     }

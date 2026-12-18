@@ -50,7 +50,7 @@ public class NERTag {
         EVENT("event"),
         MISC("miscellaneous");
 
-        private List<String> labels;
+        private final List<String> labels;
 
         Type(String... labels) {
             this.labels = Arrays.asList(labels);
@@ -77,8 +77,8 @@ public class NERTag {
     }
 
     private final String id;
-    private String value;
-    private Type type;
+    private final String value;
+    private final Type type;
     private ElementReference element;
 
     /**

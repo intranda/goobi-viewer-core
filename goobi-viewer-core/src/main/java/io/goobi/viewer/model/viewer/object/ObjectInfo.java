@@ -39,7 +39,7 @@ public class ObjectInfo {
     private List<URI> resources;
     private Point3D center = new Point3D(0, 0, 0);
     private Point3D rotation = new Point3D(0, 0, 0);
-    private Map<URI, Long> resourceSizes = new HashMap<>();
+    private final Map<URI, Long> resourceSizes = new HashMap<>();
 
     /**
      * Creates a new ObjectInfo instance.

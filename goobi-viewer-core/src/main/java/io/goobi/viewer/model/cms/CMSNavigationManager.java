@@ -49,7 +49,7 @@ public class CMSNavigationManager implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(CMSNavigationManager.class);
 
-    private AtomicInteger visibleItemIdCounter = new AtomicInteger(0);
+    private final AtomicInteger visibleItemIdCounter = new AtomicInteger(0);
 
     private final String associatedTheme;
     private List<SelectableNavigationItem> availableItems;

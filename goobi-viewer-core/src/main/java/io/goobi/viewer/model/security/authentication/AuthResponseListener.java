@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link java.util.concurrent.ConcurrentHashMap}.
  *
  * @author Florian Alpers
- * @param <T>
+ * @param <T> type of the authentication providers waiting for a response
  */
 public class AuthResponseListener<T extends IAuthenticationProvider> {
 

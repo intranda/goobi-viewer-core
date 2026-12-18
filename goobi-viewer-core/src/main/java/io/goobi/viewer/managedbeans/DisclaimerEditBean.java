@@ -22,7 +22,6 @@
 package io.goobi.viewer.managedbeans;
 
 import java.io.Serializable;
-import java.time.LocalDateTime;
 
 import jakarta.faces.view.ViewScoped;
 import jakarta.inject.Named;

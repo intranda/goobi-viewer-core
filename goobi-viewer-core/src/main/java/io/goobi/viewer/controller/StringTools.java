@@ -671,7 +671,7 @@ public final class StringTools {
         List<String> ret = new ArrayList<>(hierarchy.length);
         StringBuilder sb = new StringBuilder();
         for (String level : hierarchy) {
-            if (sb.length() > 0) {
+            if (!sb.isEmpty()) {
                 sb.append(split);
             }
             sb.append(level);
@@ -1018,9 +1018,6 @@ public final class StringTools {
         List<MatchResult> results = matcher.results().collect(Collectors.toList());
         Collections.reverse(results);
         results.forEach(result -> {
-            String s = result.group();
-            String s1 = result.group(0);
-            int groupCount = result.groupCount();
             List<String> groups = IntStream.range(0, result.groupCount() + 1).mapToObj(result::group).toList();
             String replacement = replacer.apply(groups);
             buffer.replace(result.start(), result.end(), replacement);

@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -152,6 +153,30 @@ class AnnotationIndexWriterTest {
     @Test
     void write_shouldSkipAnnotationsOfUnindexedRecord() throws Exception {
         writer.write("PPN1", List.of(annotation("u1", 1)));
+        verify(index, never()).writeDocuments(any());
+    }
+
+    /**
+     * @see AnnotationIndexWriter#write(String, Collection)
+     * @verifies load context only once per page
+     */
+    @Test
+    void write_shouldLoadContextOnlyOncePerPage() throws Exception {
+        stubRecord(recordDoc());
+        stubPage(1, pageDoc());
+        writer.write("PPN1", List.of(annotation("u1", 1), annotation("u2", 1)));
+        verify(index, times(1)).getFirstDoc(argThat(q -> q != null && q.startsWith("+PI:")), anyList());
+        verify(index, times(1)).getFirstDoc(argThat(q -> q != null && q.contains("+DOCTYPE:PAGE")), anyList());
+    }
+
+    /**
+     * @see AnnotationIndexWriter#write(String, Collection)
+     * @verifies look up unindexed record only once
+     */
+    @Test
+    void write_shouldLookUpUnindexedRecordOnlyOnce() throws Exception {
+        writer.write("PPN1", List.of(annotation("u1", 1), annotation("u2", 1)));
+        verify(index, times(1)).getFirstDoc(argThat(q -> q != null && q.startsWith("+PI:")), anyList());
         verify(index, never()).writeDocuments(any());
     }
 

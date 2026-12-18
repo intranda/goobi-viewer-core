@@ -54,8 +54,8 @@ public class EventElement implements Comparable<EventElement>, Serializable {
     private static final Logger logger = LogManager.getLogger(EventElement.class);
 
     private String type;
-    private List<String> dateStringsStart = new ArrayList<>();
-    private String dateEndString;
+    private final List<String> dateStringsStart = new ArrayList<>();
+    private final String dateEndString;
     private LocalDateTime dateStart;
     private LocalDateTime dateEnd;
     private String displayDate;

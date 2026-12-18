@@ -133,10 +133,9 @@ public class CardCatalogResource {
         ret.setMode(index.getTotalEntries() > config.getCardCatalogRegisterThreshold() ? CardCatalogInfo.MODE_LETTERS
                 : CardCatalogInfo.MODE_REGISTER);
         ret.getConfig().setZoomFactor(CardCatalogManager.normalizeZoomFactor(config.getCardCatalogZoomFactor()));
-        ret.getConfig().setListPageSize(Math.max(1, Math.min(config.getCardCatalogListPageSize(), CardCatalogManager.MAX_ENTRIES_PER_REQUEST)));
+        ret.getConfig().setListPageSize(Math.clamp(config.getCardCatalogListPageSize(), 1, CardCatalogManager.MAX_ENTRIES_PER_REQUEST));
         ret.getConfig()
-                .setFullViewThreshold(Math.max(2,
-                        Math.min(config.getCardCatalogFullViewThreshold(), CardCatalogManager.MAX_ENTRIES_PER_REQUEST)));
+                .setFullViewThreshold(Math.clamp(config.getCardCatalogFullViewThreshold(), 2, CardCatalogManager.MAX_ENTRIES_PER_REQUEST));
         ret.getConfig().setRegisterThreshold(config.getCardCatalogRegisterThreshold());
         for (CardCatalogDrawer drawer : index.getDrawers()) {
             ret.getDrawers().add(new CardCatalogInfo.Drawer(drawer.getId(), drawer.getLabel(), drawer.getEntryCount()));
@@ -206,8 +205,8 @@ public class CardCatalogResource {
         ret.setDrawerId(drawer.getId());
         ret.setEntryCount(n);
         if (n > 0) {
-            int fromPos = Math.max(1, Math.min(from != null ? from : 1, n));
-            int toPos = Math.max(fromPos, Math.min(to != null ? to : fromPos + CardCatalogManager.MAX_ENTRIES_PER_REQUEST - 1, n));
+            int fromPos = Math.clamp(from != null ? from : 1, 1, n);
+            int toPos = Math.clamp(to != null ? to : fromPos + CardCatalogManager.MAX_ENTRIES_PER_REQUEST - 1, fromPos, n);
             toPos = Math.min(toPos, fromPos + CardCatalogManager.MAX_ENTRIES_PER_REQUEST - 1);
             ret.setFrom(fromPos);
             ret.setTo(toPos);

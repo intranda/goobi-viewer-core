@@ -167,7 +167,7 @@ public class LogViewerManager {
                     flush();
                     pending.append(line);
                 } else {
-                    if (pending.length() > 0) {
+                    if (!pending.isEmpty()) {
                         pending.append("\n");
                     }
                     pending.append(line);
@@ -181,7 +181,7 @@ public class LogViewerManager {
             }
 
             private synchronized void flush() {
-                if (pending.length() == 0) {
+                if (pending.isEmpty()) {
                     return;
                 }
                 String raw = pending.toString();

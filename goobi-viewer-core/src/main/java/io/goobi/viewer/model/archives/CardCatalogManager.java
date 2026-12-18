@@ -181,14 +181,14 @@ public class CardCatalogManager {
         if (n == 0) {
             return Collections.emptyList();
         }
-        int fromPos = clamp(from != null ? from : 1, 1, n);
-        int toPos = clamp(to != null ? to : n, fromPos, n);
+        int fromPos = Math.clamp(from != null ? from : 1, 1, n);
+        int toPos = Math.clamp(to != null ? to : n, fromPos, n);
         int boundaryCount = normalizeZoomFactor(DataManager.getInstance().getConfiguration().getCardCatalogZoomFactor()) + 1;
         return computeBoundaryPositions(fromPos, toPos, boundaryCount);
     }
 
     public static int normalizeZoomFactor(int zoomFactor) {
-        return clamp(zoomFactor, 2, MAX_BOUNDARIES - 1);
+        return Math.clamp(zoomFactor, 2, MAX_BOUNDARIES - 1);
     }
 
     /**
@@ -218,7 +218,7 @@ public class CardCatalogManager {
         if (positions.isEmpty()) {
             return Collections.emptyList();
         }
-        Set<Integer> ranks = new HashSet<>(positions.size());
+        Set<Integer> ranks = HashSet.newHashSet(positions.size());
         for (int position : positions) {
             if (position < 1 || position > drawer.getEntryCount()) {
                 throw new IllegalArgumentException("Invalid card catalog boundary position: " + position);
@@ -650,9 +650,9 @@ public class CardCatalogManager {
         for (SolrDocument doc : docs) {
             String id = SolrTools.getSingleFieldStringValue(doc, SolrConstants.EAD_NODE_ID);
             String label = SolrTools.getSingleFieldStringValue(doc, SolrConstants.TITLE);
-            Entry<String, Boolean> record = id != null ? recordMap.get(id) : null;
-            ret.add(new CardCatalogEntry(id, label, record != null ? record.getKey() : null,
-                    record != null && Boolean.TRUE.equals(record.getValue())));
+            Entry<String, Boolean> recordEntry = id != null ? recordMap.get(id) : null;
+            ret.add(new CardCatalogEntry(id, label, recordEntry != null ? recordEntry.getKey() : null,
+                    recordEntry != null && Boolean.TRUE.equals(recordEntry.getValue())));
         }
         return Collections.unmodifiableList(ret);
     }
@@ -700,12 +700,12 @@ public class CardCatalogManager {
         }
         Map<String, Entry<String, Boolean>> ret = new HashMap<>();
         Set<String> duplicateIds = new HashSet<>();
-        for (SolrDocument record : records) {
-            String id = SolrTools.getSingleFieldStringValue(record, SolrConstants.EAD_NODE_ID);
-            String pi = SolrTools.getSingleFieldStringValue(record, SolrConstants.PI);
+        for (SolrDocument recordDoc : records) {
+            String id = SolrTools.getSingleFieldStringValue(recordDoc, SolrConstants.EAD_NODE_ID);
+            String pi = SolrTools.getSingleFieldStringValue(recordDoc, SolrConstants.PI);
             if (uniqueIdSet.contains(id) && pi != null) {
                 Entry<String, Boolean> previous = ret.putIfAbsent(id, new java.util.AbstractMap.SimpleImmutableEntry<>(pi,
-                        SolrTools.getAsBoolean(record.getFieldValue(SolrConstants.BOOL_IMAGEAVAILABLE))));
+                        SolrTools.getAsBoolean(recordDoc.getFieldValue(SolrConstants.BOOL_IMAGEAVAILABLE))));
                 if (previous != null) {
                     duplicateIds.add(id);
                 }
@@ -820,10 +820,6 @@ public class CardCatalogManager {
             }
         }
         return 0;
-    }
-
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 
     private Object catalogLock(String pi) {

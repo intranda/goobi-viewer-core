@@ -21,7 +21,6 @@
  */
 package io.goobi.viewer.model.statistics.usage;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,14 +28,11 @@ import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
-import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import io.goobi.viewer.controller.Configuration;
 import io.goobi.viewer.controller.DataManager;
-import io.goobi.viewer.controller.StringTools;
-import io.goobi.viewer.dao.IDAO;
 import io.goobi.viewer.exceptions.DAOException;
 
 /**

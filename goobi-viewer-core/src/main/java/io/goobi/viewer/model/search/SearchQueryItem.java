@@ -498,7 +498,7 @@ public class SearchQueryItem implements Serializable {
      * @return the upper bound value of the first query line for range searches, or null if no lines exist
      */
     public String getValue2() {
-        return !lines.isEmpty() ? lines.get(0).getValue2() : null;
+        return lines.isEmpty() ? null : lines.get(0).getValue2();
     }
 
     /**
@@ -577,7 +577,7 @@ public class SearchQueryItem implements Serializable {
                     // Via unique()
                     Map<String, String> params = Collections.singletonMap("json.facet", "{uniqueCount : \"unique(" + facetField + ")\"}");
                     List<String> vals = SearchHelper.getFacetValues(facetField + ":[* TO *]" + suffix, "json:uniqueCount", null, 1, params);
-                    int size = !vals.isEmpty() ? Integer.valueOf(vals.get(0)) : 0;
+                    int size = vals.isEmpty() ? 0 : Integer.valueOf(vals.get(0));
 
                     if (size > 0 && size < getDisplaySelectItemsThreshold()) {
                         displaySelectItems = true;

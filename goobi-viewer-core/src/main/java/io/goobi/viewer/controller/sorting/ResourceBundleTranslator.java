@@ -37,7 +37,7 @@ public class ResourceBundleTranslator<T> implements ITranslator<T> {
 
     private final List<Locale> allLocales;
     private final Locale defaultLocale;
-    private Function<T, String> stringifier;
+    private final Function<T, String> stringifier;
 
     public ResourceBundleTranslator(Function<T, String> stringifier) {
         this(ViewerResourceBundle.getAllLocales(), ViewerResourceBundle.getDefaultLocale(), stringifier);
