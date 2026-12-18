@@ -636,6 +636,7 @@ public final class SearchHelper {
      * @should keep DOCSTRCT child docs when search terms are empty
      * @should keep DOCSTRCT child docs when search terms are null
      * @should require search term match when search terms are present
+     * @should keep DOCSTRCT child doc when phrase search term contains Solr-escaped whitespace
      */
     static SolrDocumentList filterChildDocs(SolrDocumentList docs, String mainIdDoc, Map<String, Set<String>> searchTerms,
             SearchHitFactory factory) {

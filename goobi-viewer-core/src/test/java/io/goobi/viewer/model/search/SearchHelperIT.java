@@ -3193,6 +3193,30 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
     }
 
     /**
+     * @see SearchHelper#filterChildDocs(SolrDocumentList, String, java.util.Map, SearchHitFactory)
+     * @verifies keep DOCSTRCT child doc when phrase search term contains Solr-escaped whitespace
+     */
+    @Test
+    void filterChildDocs_shouldKeepDOCSTRCTChildDocWhenPhraseSearchTermContainsSolrescapedWhitespace() {
+        // Term browsing links carry the term in Solr-escaped form, e.g. MD_CREATOR_UNTOKENIZED:"Berner,\ Felix\ von"
+        SolrDocumentList docs = new SolrDocumentList();
+        SolrDocument article = new SolrDocument();
+        article.setField(SolrConstants.IDDOC, "10001");
+        article.setField(SolrConstants.DOCTYPE, "DOCSTRCT");
+        article.setField(SolrConstants.DOCSTRCT, "article");
+        article.setField("MD_CREATOR", "Berner, Felix von");
+        docs.add(article);
+
+        Map<String, Set<String>> searchTerms =
+                SearchHelper.extractSearchTermsFromQuery("MD_CREATOR_UNTOKENIZED:\"Berner,\\ Felix\\ von\"", null);
+        SearchHitFactory factory = new SearchHitFactory(searchTerms, null, null, 0, null, Locale.GERMAN);
+
+        SolrDocumentList result = SearchHelper.filterChildDocs(docs, "42", searchTerms, factory);
+        Assertions.assertEquals(1, result.size());
+        Assertions.assertEquals("10001", result.get(0).getFieldValue(SolrConstants.IDDOC));
+    }
+
+    /**
      * @see SearchHelper#hasTextSearchTerm(java.util.Map)
      * @verifies return false for null map
      */
