@@ -79,7 +79,12 @@ final class QueryForms {
 
     private static final Logger logger = LogManager.getLogger(QueryForms.class);
 
-    /** Join forms accepted at the start of a level. */
+    /**
+     * Join forms accepted at the start of a level.
+     *
+     * <p>SolrTools#cleanUpQuery keeps its own list of local parameters, which lacks the owner join of precise child hits: that join
+     * occurs only in expand.q, which is not cleaned up. Keep both lists in step when a form is added.
+     */
     private static final List<String> JOIN_PREFIXES =
             List.of(IndexAccess.AGGREGATION_QUERY_PREFIX, "{!join from=IDDOC to=IDDOC_OWNER}", "{!join from=IDDOC to=IDDOC_OWNERS}");
 
@@ -256,7 +261,7 @@ final class QueryForms {
                 }
                 outside.setLength(outside.length() - NESTED_FIELD.length());
                 int end = literalEnd(level, i + 1);
-                checkLevel(unescapeLiteral(level.substring(i + 1, end)), condition, nesting + 1);
+                checkLevel(nestedQuery(level.substring(i + 1, end)), condition, nesting + 1);
                 outside.append(' ');
                 i = end + 1;
             } else if (!inPhrase && level.startsWith(TERMS_FORM, i)) {
@@ -552,24 +557,12 @@ final class QueryForms {
     /**
      * Returns the content of a nested query literal; only backslashes and quotation marks may be escaped.
      */
-    private static String unescapeLiteral(String raw) {
-        StringBuilder sb = new StringBuilder(raw.length());
-        int i = 0;
-        while (i < raw.length()) {
-            char c = raw.charAt(i);
-            if (c == '\\') {
-                char next = i + 1 < raw.length() ? raw.charAt(i + 1) : 0;
-                if (next != '\\' && next != '"') {
-                    throw rejected();
-                }
-                sb.append(next);
-                i += 2;
-            } else {
-                sb.append(c);
-                i++;
-            }
+    private static String nestedQuery(String literal) {
+        try {
+            return IndexAccess.unescapeNestedQuery(literal);
+        } catch (IllegalArgumentException e) {
+            throw rejected();
         }
-        return sb.toString();
     }
 
     private static void requireNoForbiddenForms(CharSequence text) {

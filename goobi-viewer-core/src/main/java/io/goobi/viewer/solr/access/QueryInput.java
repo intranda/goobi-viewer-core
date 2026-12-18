@@ -257,7 +257,7 @@ public final class QueryInput {
      * @should reject null value
      */
     public static String phrase(String field, String value) {
-        return field + ":\"" + requireValue(value).replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        return field + ":\"" + IndexAccess.escapeForNestedQuery(requireValue(value)) + '"';
     }
 
     private static String requireValue(String value) {

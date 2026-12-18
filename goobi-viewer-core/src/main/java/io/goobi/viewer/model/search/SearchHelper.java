@@ -3630,10 +3630,7 @@ public final class SearchHelper {
      * @should return empty string if query null
      */
     public static String escapeForNestedQuery(String query) {
-        if (query == null) {
-            return "";
-        }
-        return query.replace("\\", "\\\\").replace("\"", "\\\"");
+        return IndexAccess.escapeForNestedQuery(query);
     }
 
     /**
@@ -3852,6 +3849,7 @@ public final class SearchHelper {
      * @should build owner join with access condition of index
      * @should keep scope suffixes inside owner join
      * @should return empty string if placeholder outside owner join
+     * @should return empty string if inner query has an unexpected escape sequence
      * @should return query unchanged if no placeholder
      */
     static String applyOwnerJoin(IndexAccess index, String expandQuery) {
@@ -3865,29 +3863,16 @@ public final class SearchHelper {
             logger.warn("Precise expand query has an unexpected form. Child hits will not be listed.");
             return "";
         }
-        String innerQuery = unescapeNestedQuery(expandQuery.substring(start + PRECISE_OWNER_JOIN_START.length(), end));
+        String innerQuery;
+        try {
+            innerQuery = IndexAccess.unescapeNestedQuery(expandQuery.substring(start + PRECISE_OWNER_JOIN_START.length(), end));
+        } catch (IllegalArgumentException e) {
+            logger.warn("Precise expand query has an unexpected form. Child hits will not be listed.");
+            return "";
+        }
         return expandQuery.substring(0, start)
                 + index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNERS, innerQuery + getScopeSuffixes(false, true, true))
                 + expandQuery.substring(end + PRECISE_OWNER_JOIN_END.length());
-    }
-
-    /**
-     * Removes the escaping of {@link #escapeForNestedQuery(String)}: a backslash followed by a backslash or a quotation mark stands for that
-     * character.
-     */
-    private static String unescapeNestedQuery(String escaped) {
-        StringBuilder sb = new StringBuilder(escaped.length());
-        int i = 0;
-        while (i < escaped.length()) {
-            char c = escaped.charAt(i);
-            if (c == '\\' && i + 1 < escaped.length() && (escaped.charAt(i + 1) == '\\' || escaped.charAt(i + 1) == '"')) {
-                c = escaped.charAt(i + 1);
-                i++;
-            }
-            sb.append(c);
-            i++;
-        }
-        return sb.toString();
     }
 
     /**
