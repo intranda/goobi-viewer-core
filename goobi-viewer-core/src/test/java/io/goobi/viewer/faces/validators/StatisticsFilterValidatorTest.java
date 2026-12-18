@@ -22,9 +22,7 @@
 package io.goobi.viewer.faces.validators;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -63,33 +61,6 @@ class StatisticsFilterValidatorTest extends AbstractTest {
     @AfterEach
     void tearDown() {
         DataManager.getInstance().injectSearchIndex(previousIndex);
-    }
-
-    /**
-     * @see StatisticsFilterValidator#validate(String)
-     * @verifies accept empty and allowlisted filters
-     */
-    @Test
-    void validate_shouldAcceptEmptyAndAllowlistedFilters() {
-        StatisticsFilterValidator validator = new StatisticsFilterValidator();
-        assertTrue(validator.validate(null));
-        assertTrue(validator.validate(""));
-        assertTrue(validator.validate("DC:zeitschriften"));
-        assertTrue(validator.validate("+DC:idxtest -DOCSTRCT:volume"));
-        assertTrue(validator.validate("+DC:a.b* +YEARPUBLISH:[1800 TO *]"));
-    }
-
-    /**
-     * @see StatisticsFilterValidator#validate(String)
-     * @verifies reject filters outside the grammar
-     */
-    @Test
-    void validate_shouldRejectFiltersOutsideTheGrammar() {
-        StatisticsFilterValidator validator = new StatisticsFilterValidator();
-        assertFalse(validator.validate("{!join from=PI_TOPSTRUCT to=PI}DOCTYPE:PAGE"));
-        assertFalse(validator.validate("UNKNOWNFIELD:x"));
-        assertFalse(validator.validate("DC:a DC:b"));
-        assertFalse(validator.validate("*:*"));
     }
 
     /**

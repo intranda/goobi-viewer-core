@@ -157,9 +157,7 @@ public class TermBrowseBean implements Serializable {
     public String searchTerms() throws PresentationException, IndexUnreachableException, RedirectException {
         synchronized (this) {
             logger.trace("searchTerms");
-            try {
-                QueryInput.requireNoLocalParams(filterQuery);
-            } catch (IllegalArgumentException e) {
+            if (!QueryInput.isAllowed(filterQuery)) {
                 throw QueryInput.rejectedQueryException();
             }
             if (breadcrumbBean != null) {

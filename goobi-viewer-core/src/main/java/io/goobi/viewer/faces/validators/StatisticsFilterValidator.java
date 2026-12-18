@@ -82,16 +82,4 @@ public class StatisticsFilterValidator implements Validator<String> {
         }
         hitCountValidator.validate(context, component, parsed);
     }
-
-    /**
-     * Checks whether the given filter is empty or in the grammar of {@link FilterInput#parse(String)}.
-     *
-     * @param value filter to check
-     * @return true if the filter is empty or accepted; false otherwise
-     * @should accept empty and allowlisted filters
-     * @should reject filters outside the grammar
-     */
-    public boolean validate(String value) {
-        return StringUtils.isEmpty(value) || FilterInput.isValid(value);
-    }
 }

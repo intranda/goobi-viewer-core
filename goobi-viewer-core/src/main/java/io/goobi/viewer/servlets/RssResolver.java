@@ -79,15 +79,11 @@ public class RssResolver extends HttpServlet {
         if (request.getParameterMap().get("q") != null) {
             String rawQ = request.getParameterMap().get("q")[0];
             if (!isPrintableAscii(rawQ)) {
-                try {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                            "Query must contain only printable ASCII characters");
-                } catch (IOException e) {
-                    logger.error(e.getMessage());
-                }
+                sendBadRequest(response, "Query must contain only printable ASCII characters");
                 return;
             }
-            if (!hasNoLocalParams(rawQ, response)) {
+            if (!QueryInput.isAllowed(rawQ)) {
+                sendBadRequest(response, QueryInput.MESSAGE);
                 return;
             }
             query = "(" + rawQ + ")";
@@ -104,11 +100,7 @@ public class RssResolver extends HttpServlet {
             try {
                 maxHits = Integer.parseInt(request.getParameterMap().get("max")[0]);
             } catch (NumberFormatException e) {
-                try {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
-                } catch (IOException e1) {
-                    logger.error(e1.getMessage());
-                }
+                sendBadRequest(response, e.getMessage());
                 return;
             }
         } else {
@@ -119,15 +111,11 @@ public class RssResolver extends HttpServlet {
         if (request.getParameterMap().get(PARAM_FILTERQUERY) != null && request.getParameterMap().get(PARAM_FILTERQUERY).length > 0) {
             filterQuery = request.getParameterMap().get(PARAM_FILTERQUERY)[0];
             if (!isPrintableAscii(filterQuery)) {
-                try {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                            "filterQuery must contain only printable ASCII characters");
-                } catch (IOException e) {
-                    logger.error(e.getMessage());
-                }
+                sendBadRequest(response, "filterQuery must contain only printable ASCII characters");
                 return;
             }
-            if (!hasNoLocalParams(filterQuery, response)) {
+            if (!QueryInput.isAllowed(filterQuery)) {
+                sendBadRequest(response, QueryInput.MESSAGE);
                 return;
             }
         }
@@ -235,23 +223,13 @@ public class RssResolver extends HttpServlet {
     }
 
     /**
-     * Checks the given client query and answers the request with 400 if it carries local parameters.
-     *
-     * @param query query sent by the client
-     * @param response response to send the error to
-     * @return true if the query may be used; false if the request has been answered with 400
+     * Answers the request with 400 and the given message.
      */
-    private static boolean hasNoLocalParams(String query, HttpServletResponse response) {
+    private static void sendBadRequest(HttpServletResponse response, String message) {
         try {
-            QueryInput.requireNoLocalParams(query);
-            return true;
-        } catch (IllegalArgumentException e) {
-            try {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, QueryInput.MESSAGE);
-            } catch (IOException e1) {
-                logger.error(e1.getMessage());
-            }
-            return false;
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, message);
+        } catch (IOException e) {
+            logger.error(e.getMessage());
         }
     }
 
