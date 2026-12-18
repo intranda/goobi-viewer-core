@@ -78,10 +78,6 @@ public class WatermarkHandler implements Serializable {
     /** Content server parameter with the footer text. */
     public static final String PARAM_WATERMARK_TEXT = "watermarkText";
 
-    /** Constant <code>REQUIRED_SOLR_FIELDS</code>. */
-    public static final String[] REQUIRED_SOLR_FIELDS = { SolrConstants.PI, SolrConstants.IDDOC, SolrConstants.LOGID,
-            SolrConstants.ISWORK, SolrConstants.ISANCHOR, SolrConstants.DOCSTRCT, SolrConstants.DATAREPOSITORY };
-
     /**
      * Caches all watermark texts for documents by document pi.
      */

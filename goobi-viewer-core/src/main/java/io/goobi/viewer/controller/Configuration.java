@@ -4479,7 +4479,7 @@ public class Configuration extends AbstractConfiguration {
                 config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@weight]", field.getWeight());
                 if (StringUtils.isNotEmpty(field.getCondition())
                         && !SearchBoostFieldConfiguration.DEFAULT_CONDITION.equals(field.getCondition())) {
-                    config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + "[@condition]", field.getCondition());
+                    config.addProperty(XML_PATH_SEARCH_BOOSTING_FIELD + XML_PATH_ATTRIBUTE_CONDITION, field.getCondition());
                 }
             }
         }
