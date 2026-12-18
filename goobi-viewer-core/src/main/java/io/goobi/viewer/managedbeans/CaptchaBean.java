@@ -53,7 +53,7 @@ public class CaptchaBean implements Serializable {
     private final Configuration config;
 
     /** Reusable Random object. */
-    private Random random = new SecureRandom();
+    private final Random random = new SecureRandom();
 
     public CaptchaBean() {
         this.config = DataManager.getInstance().getConfiguration();

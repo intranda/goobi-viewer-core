@@ -92,7 +92,6 @@ public class UserLoggedInFilter implements ContainerRequestFilter {
                             .type(MediaType.APPLICATION_JSON)
                             .entity("{\"status\":\"error\",\"message\":\"user_inactive\"}")
                             .build());
-                    return;
                 }
             }, () -> {
                 //no token

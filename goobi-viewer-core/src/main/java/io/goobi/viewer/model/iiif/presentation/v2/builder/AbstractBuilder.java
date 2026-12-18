@@ -342,12 +342,7 @@ public abstract class AbstractBuilder {
                 annos.forEach(anno -> crowdList.addResource(anno));
                 canvas.addOtherContent(crowdList);
                 if (annotationMap != null) {
-                    List<AnnotationList> crowdAnnos = annotationMap.get(AnnotationType.CROWDSOURCING);
-                    if (crowdAnnos == null) {
-                        crowdAnnos = new ArrayList<>();
-                        annotationMap.put(AnnotationType.CROWDSOURCING, crowdAnnos);
-                    }
-                    crowdAnnos.add(crowdList);
+                    annotationMap.computeIfAbsent(AnnotationType.CROWDSOURCING, k -> new ArrayList<>()).add(crowdList);
                 }
             }
         }

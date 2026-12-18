@@ -56,8 +56,8 @@ public class RisResourceBuilder {
 
     private static final Logger logger = LogManager.getLogger(RisResourceBuilder.class);
 
-    private HttpServletRequest request;
-    private HttpServletResponse response;
+    private final HttpServletRequest request;
+    private final HttpServletResponse response;
 
     /**
      * 
@@ -97,7 +97,7 @@ public class RisResourceBuilder {
             throw new ContentNotFoundException(StringConstants.EXCEPTION_RESOURCE_NOT_FOUND);
         }
 
-        java.nio.file.Path tempFile = Paths.get(DataManager.getInstance().getConfiguration().getTempFolder(), fileName);
+        Path tempFile = Paths.get(DataManager.getInstance().getConfiguration().getTempFolder(), fileName);
         try {
             Files.write(tempFile, ris.getBytes());
         } catch (IOException e) {

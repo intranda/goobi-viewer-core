@@ -95,7 +95,7 @@ public abstract class AbstractApiUrlManager {
         if (url.contains(before) && url.contains(after)) {
             int urlBeforeEnd = url.indexOf(before) + before.length();
             int urlAfterStartIfNotEmpty = after.length() > 1 ? url.indexOf(after) : url.length() - 1;
-            int urlAfterStart = after.length() > 0 ? urlAfterStartIfNotEmpty : url.length();
+            int urlAfterStart = after.isEmpty() ? url.length() : urlAfterStartIfNotEmpty;
             return url.substring(urlBeforeEnd, urlAfterStart);
         }
 
@@ -284,7 +284,7 @@ public abstract class AbstractApiUrlManager {
         }
 
         private static boolean initEncode(ApiPath path) {
-            return !(path instanceof ApiPathParams) || ((ApiPathParams) path).encode;
+            return !(path instanceof ApiPathParams apiPathParams) || apiPathParams.encode;
         }
 
         private static Object[] initParams(ApiPath path) {

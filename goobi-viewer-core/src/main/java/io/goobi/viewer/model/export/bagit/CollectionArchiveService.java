@@ -30,7 +30,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -162,7 +161,7 @@ public class CollectionArchiveService {
             for (Map.Entry<ArchiveContentType, int[]> e : counts.entrySet()) {
                 int present = e.getValue()[0];
                 int total = present + e.getValue()[1];
-                if (sb.length() > 0) {
+                if (!sb.isEmpty()) {
                     sb.append(", ");
                 }
                 sb.append(e.getKey().name().toLowerCase()).append(' ').append(present).append('/').append(total);

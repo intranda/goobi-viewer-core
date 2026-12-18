@@ -23,7 +23,6 @@ package io.goobi.viewer.model.transkribus;
 
 import java.io.IOException;
 import java.net.URLEncoder;
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 

@@ -213,9 +213,9 @@ public class EpicurFormat extends Format {
     /**
      * generates header for epicur format
      * 
-     * @param doc
-     * @param dateUpdated
-     * @param setSpecFields
+     * @param doc Solr document of the record
+     * @param dateUpdated datestamp of the record in milliseconds
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
      * @return {@link Element}
      */
     private static Element generateEpicurHeader(SolrDocument doc, long dateUpdated, List<String> setSpecFields) {
@@ -252,11 +252,11 @@ public class EpicurFormat extends Format {
 
     /**
      * 
-     * @param urn
-     * @param dateCreated
-     * @param dateUpdated
-     * @param dateDeleted
-     * @param topstruct
+     * @param urn URN of the record
+     * @param dateCreated creation timestamp of the record in milliseconds; may be null
+     * @param dateUpdated last update timestamp of the record in milliseconds
+     * @param dateDeleted deletion timestamp of the record in milliseconds; null if not deleted
+     * @param topstruct true if the record is a top-level element; adds type="frontpage" to the identifier
      * @return {@link Element}
      */
     private static Element generateEpicurElement(String urn, Long dateCreated, Long dateUpdated, Long dateDeleted, boolean topstruct) {
@@ -324,10 +324,10 @@ public class EpicurFormat extends Format {
 
     /**
      * 
-     * @param doc
-     * @param urn
-     * @param dateUpdated
-     * @param setSpecFields
+     * @param doc Solr document of the record the page belongs to
+     * @param urn URN used as OAI identifier
+     * @param dateUpdated datestamp of the record in milliseconds
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
      * @return {@link Element}
      */
     private static Element generateEpicurPageHeader(SolrDocument doc, String urn, long dateUpdated, List<String> setSpecFields) {
@@ -363,10 +363,10 @@ public class EpicurFormat extends Format {
 
     /**
      * 
-     * @param urn
-     * @param dateCreated
-     * @param dateUpdated
-     * @param dateDeleted
+     * @param urn URN of the page
+     * @param dateCreated creation timestamp of the record in milliseconds; may be null
+     * @param dateUpdated last update timestamp of the record in milliseconds
+     * @param dateDeleted deletion timestamp of the record in milliseconds; null if not deleted
      * @return {@link Element}
      */
     private static Element generateEpicurPageElement(String urn, Long dateCreated, Long dateUpdated, Long dateDeleted) {
@@ -431,8 +431,8 @@ public class EpicurFormat extends Format {
     /**
      * Generates administrative_data section in epicur.
      * 
-     * @param status
-     * @param xmlns
+     * @param status value of the update_status type attribute
+     * @param xmlns epicur namespace for the created elements
      * @return {@link Element}
      */
     private static Element generateAdministrativeData(String status, Namespace xmlns) {

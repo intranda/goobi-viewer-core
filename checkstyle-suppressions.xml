@@ -30,7 +30,7 @@
 	     throws JSONException. One broken annotation must not break the conversion (tolerant mode) or must become an IOException (strict mode). -->
 	<suppress checks="IllegalCatch"
 		  files="AnnotationConverter.java"
-		  lines="401,409"/>
+		  lines="400,408"/>
 	<suppress checks="IllegalCatch"
 		  files="SearchResultConverter.java"
 		  lines="257"/>

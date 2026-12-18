@@ -39,7 +39,7 @@ public class Description {
 
     private String image;
     private String text;
-    private List<RssMetadata> metadata = new ArrayList<>();
+    private final List<RssMetadata> metadata = new ArrayList<>();
 
     /**
      * Creates a new Description instance.

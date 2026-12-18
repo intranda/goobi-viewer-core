@@ -59,9 +59,9 @@ public class DynamicContentBuilder {
 
     private static final Logger logger = LogManager.getLogger(DynamicContentBuilder.class);
 
-    private FacesContext context = FacesContext.getCurrentInstance();
-    private Application application = context.getApplication();
-    private FaceletContext faceletContext = (FaceletContext) context.getAttributes().get(FaceletContext.FACELET_CONTEXT_KEY);
+    private final FacesContext context = FacesContext.getCurrentInstance();
+    private final Application application = context.getApplication();
+    private final FaceletContext faceletContext = (FaceletContext) context.getAttributes().get(FaceletContext.FACELET_CONTEXT_KEY);
 
     public UIComponent build(JsfComponent jsfComponent, UIComponent parent, Map<String, Object> attributes) throws PresentationException {
         try {

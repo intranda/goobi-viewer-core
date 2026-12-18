@@ -23,7 +23,6 @@ package io.goobi.viewer.model.annotation.comments;
 
 import java.io.Serializable;
 import java.net.URI;
-import java.time.LocalDateTime;
 
 import de.intranda.api.annotation.wa.Motivation;
 import de.intranda.api.annotation.wa.TextualResource;

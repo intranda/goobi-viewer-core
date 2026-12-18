@@ -26,7 +26,6 @@ import jakarta.persistence.Converter;
 
 import org.apache.commons.lang3.StringUtils;
 
-import io.goobi.viewer.model.administration.legal.ConsentScope;
 import io.goobi.viewer.model.administration.legal.DisplayScope;
 import io.goobi.viewer.model.administration.legal.DisplayScope.PageScope;
 

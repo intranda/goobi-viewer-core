@@ -129,7 +129,7 @@ public class StatisticsSummaryBuilder {
      */
     @SuppressWarnings("unchecked")
     private StatisticsSummary getStatisticsFromSolrDoc(SolrDocument doc) {
-        Long[] counts = new Long[] { 0L, 0L, 0L, 0L, 0L, 0L };
+        Long[] counts = { 0L, 0L, 0L, 0L, 0L, 0L };
         for (String fieldName : doc.getFieldNames()) {
             if (fieldName.startsWith(StatisticsLuceneFields.RECORD_STATISTICS_PREFIX)) {
                 try {

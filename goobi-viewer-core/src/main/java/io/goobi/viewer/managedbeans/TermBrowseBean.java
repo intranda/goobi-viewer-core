@@ -77,7 +77,7 @@ public class TermBrowseBean implements Serializable {
     private BreadcrumbBean breadcrumbBean;
 
     /** Hits per page in the browsing menu. */
-    private int browsingMenuHitsPerPage = DataManager.getInstance().getConfiguration().getBrowsingMenuHitsPerPage();
+    private final int browsingMenuHitsPerPage = DataManager.getInstance().getConfiguration().getBrowsingMenuHitsPerPage();
 
     /** Solr field to browse. */
     private String browsingMenuField = null;
@@ -157,9 +157,7 @@ public class TermBrowseBean implements Serializable {
     public String searchTerms() throws PresentationException, IndexUnreachableException, RedirectException {
         synchronized (this) {
             logger.trace("searchTerms");
-            try {
-                QueryInput.requireNoLocalParams(filterQuery);
-            } catch (IllegalArgumentException e) {
+            if (!QueryInput.isAllowed(filterQuery)) {
                 throw QueryInput.rejectedQueryException();
             }
             if (breadcrumbBean != null) {

@@ -357,7 +357,7 @@ public class CmsRecordNotesBean implements Serializable {
     }
 
     private static String variableName(Matcher matcher) {
-        return (matcher.group(1) != null ? matcher.group(1) : matcher.group(2)).toUpperCase();
+        return matcher.group(1) != null ? matcher.group(1).toUpperCase() : matcher.group(2).toUpperCase();
     }
 
     /**

@@ -48,7 +48,7 @@ public class CmsSliderBean implements Serializable {
     /**
      * We actually only need a filter String, but we use a complete {@link TableDataFilter} so we can utilize the dataTableColumnFilter component.
      */
-    private TableDataFilter filter = new TableDataFilter("name_description");
+    private final TableDataFilter filter = new TableDataFilter("name_description");
 
     /**
      *

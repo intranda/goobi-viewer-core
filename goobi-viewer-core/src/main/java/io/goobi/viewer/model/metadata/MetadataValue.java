@@ -76,7 +76,7 @@ public class MetadataValue implements Serializable {
     private final List<Metadata> childMetadata = new ArrayList<>();
     private final Set<String> accessConditions = new HashSet<>();
     /** Unique ID for citation item generation. */
-    private String id;
+    private final String id;
     /** IDDOC of the grouped metadata Solr doc. */
     private String iddoc;
     private String ownerIddoc;

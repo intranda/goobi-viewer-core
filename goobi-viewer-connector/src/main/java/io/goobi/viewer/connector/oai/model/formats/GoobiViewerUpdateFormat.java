@@ -157,11 +157,11 @@ public class GoobiViewerUpdateFormat extends Format {
     /**
      * Creates a list of overview page documents for the given Solr document list.
      * 
-     * @param jsonArray
-     * @param totalHits
-     * @param firstRow
-     * @param numRows
-     * @param handler
+     * @param jsonArray update entries, each with the record identifier (id) and update timestamp (du)
+     * @param totalHits total number of hits for the request
+     * @param firstRow index of the first record of the current batch
+     * @param numRows maximum number of records per batch
+     * @param handler OAI-PMH request handler
      * @param recordType "GetRecord" or "ListRecords"
      * @return {@link Element}
      * @throws IOException if an I/O error occurs

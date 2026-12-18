@@ -141,13 +141,13 @@ public class TEIFormat extends Format {
     /**
      * Creates TEI or CMDI records.
      * 
-     * @param records
-     * @param totalVirtualHits
-     * @param totalRawHits
-     * @param firstVirtualRow
-     * @param firstRawRow
-     * @param numRows
-     * @param handler
+     * @param records Solr documents of the current batch
+     * @param totalVirtualHits total number of OAI records (including additional versions) for the request
+     * @param totalRawHits total number of Solr documents for the request
+     * @param firstVirtualRow index of the first OAI record of the current batch
+     * @param firstRawRow index of the first Solr document of the current batch
+     * @param numRows maximum number of records per batch
+     * @param handler OAI-PMH request handler
      * @param recordType "GetRecord" or "ListRecords"
      * @param versionDiscriminatorField If not null, each value of this field will be created as an individual record
      * @param requestedVersion If not null, only the record with the exact value will be added
@@ -256,12 +256,12 @@ public class TEIFormat extends Format {
     /**
      * Modified header generation where identifiers also contain the language code.
      * 
-     * @param doc
-     * @param topstructDoc
-     * @param handler
-     * @param requestedVersion
-     * @param setSpecFields
-     * @param filterQuerySuffix
+     * @param doc Solr document of the record
+     * @param topstructDoc if not null, the datestamp value will be determined from this instead
+     * @param handler OAI-PMH request handler
+     * @param requestedVersion version (ISO-3 language code) appended to the OAI identifier
+     * @param setSpecFields Solr fields whose values are added as setSpec elements
+     * @param filterQuerySuffix filter query suffix for the client's session
      * @return {@link Element}
      */
     protected static Element getHeader(SolrDocument doc, SolrDocument topstructDoc, RequestHandler handler, String requestedVersion,

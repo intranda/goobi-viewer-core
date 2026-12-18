@@ -40,7 +40,7 @@ public class Citation {
 
     private static final Logger logger = LogManager.getLogger(Citation.class);
 
-    private String id;
+    private final String id;
     private final CSLType type;
     private final Map<String, List<String>> fields;
     private final CSL processor;

@@ -111,7 +111,7 @@ public class ViewAttributes {
         List<String> collections = conditionConfigNode.getList("collection").stream().map(Object::toString).toList();
         List<IntegerRange> pageRanges = conditionConfigNode.getList("pageCount").stream().map(Object::toString).map(this::parseIntRange).toList();
 
-        return (views.isEmpty() || (this.pageType != null && views.stream().anyMatch(view -> this.pageType.matches(view))))
+        return (views.isEmpty() || (this.pageType != null && views.stream().anyMatch(this.pageType::matches)))
                 && (mimeTypes.isEmpty() || (this.mimeType != null && mimeTypes.stream().anyMatch(type -> type.equals(this.mimeType.toString()))))
                 && (docTypes.isEmpty() || docTypes.contains(this.docStructType))
                 && (collections.isEmpty() || !CollectionUtils.intersection(collections, this.collections).isEmpty())

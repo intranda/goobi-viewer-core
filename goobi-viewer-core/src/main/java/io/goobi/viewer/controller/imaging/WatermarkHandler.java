@@ -78,10 +78,6 @@ public class WatermarkHandler implements Serializable {
     /** Content server parameter with the footer text. */
     public static final String PARAM_WATERMARK_TEXT = "watermarkText";
 
-    /** Constant <code>REQUIRED_SOLR_FIELDS</code>. */
-    public static final String[] REQUIRED_SOLR_FIELDS = new String[] { SolrConstants.PI, SolrConstants.IDDOC, SolrConstants.LOGID,
-            SolrConstants.ISWORK, SolrConstants.ISANCHOR, SolrConstants.DOCSTRCT, SolrConstants.DATAREPOSITORY };
-
     /**
      * Caches all watermark texts for documents by document pi.
      */
@@ -294,7 +290,7 @@ public class WatermarkHandler implements Serializable {
                     }
                 }
                 if (!documentWatermarkTextMap.containsKey(doc.getPi())) {
-                    documentWatermarkTextMap.put(doc.getPi(), urlBuilder.length() > 0 ? urlBuilder.toString() : null);
+                    documentWatermarkTextMap.put(doc.getPi(), urlBuilder.isEmpty() ? null : urlBuilder.toString());
                 }
                 if (StringUtils.isNotBlank(urlBuilder.toString())) {
                     return Optional.of(urlBuilder.toString());

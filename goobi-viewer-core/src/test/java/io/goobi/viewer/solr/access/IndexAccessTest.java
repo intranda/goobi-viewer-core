@@ -763,4 +763,43 @@ class IndexAccessTest extends AbstractTest {
         // The forms the application builds still pass
         access.searchFacetsAndStatistics(QUERY, List.of("{!cache=false}+DOCTYPE:DOCSTRCT"), List.of("DC"), 1, false);
     }
+
+    /**
+     * @see IndexAccess#escapeForNestedQuery(String)
+     * @verifies escape backslashes and quotation marks
+     */
+    @Test
+    void escapeForNestedQuery_shouldEscapeBackslashesAndQuotationMarks() {
+        assertEquals("MD_TITLE:\\\"a\\\\b\\\"", IndexAccess.escapeForNestedQuery("MD_TITLE:\"a\\b\""));
+    }
+
+    /**
+     * @see IndexAccess#escapeForNestedQuery(String)
+     * @verifies return empty string if query null
+     */
+    @Test
+    void escapeForNestedQuery_shouldReturnEmptyStringIfQueryNull() {
+        assertEquals("", IndexAccess.escapeForNestedQuery(null));
+    }
+
+    /**
+     * @see IndexAccess#unescapeNestedQuery(String)
+     * @verifies reverse escape for nested query
+     */
+    @Test
+    void unescapeNestedQuery_shouldReverseEscapeForNestedQuery() {
+        for (String query : List.of("", "MD_TITLE:\"a \\\"b\\\" c\" a\\", "+(DEFAULT:x) _query_:\"{!join from=IDDOC to=IDDOC_OWNER}y\"")) {
+            assertEquals(query, IndexAccess.unescapeNestedQuery(IndexAccess.escapeForNestedQuery(query)));
+        }
+    }
+
+    /**
+     * @see IndexAccess#unescapeNestedQuery(String)
+     * @verifies reject other escaped characters and a trailing backslash
+     */
+    @Test
+    void unescapeNestedQuery_shouldRejectOtherEscapedCharactersAndATrailingBackslash() {
+        assertThrows(IllegalArgumentException.class, () -> IndexAccess.unescapeNestedQuery("MD_TITLE:a\\:b"));
+        assertThrows(IllegalArgumentException.class, () -> IndexAccess.unescapeNestedQuery("MD_TITLE:a\\"));
+    }
 }

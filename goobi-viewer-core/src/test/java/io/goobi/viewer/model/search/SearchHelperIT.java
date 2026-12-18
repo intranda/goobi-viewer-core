@@ -1702,6 +1702,17 @@ class SearchHelperIT extends AbstractDatabaseAndSolrEnabledTest {
 
     /**
      * @see SearchHelper#applyOwnerJoin(IndexAccess,String)
+     * @verifies return empty string if inner query has an unexpected escape sequence
+     */
+    @Test
+    void applyOwnerJoin_shouldReturnEmptyStringIfInnerQueryHasAnUnexpectedEscapeSequence() {
+        String expandQuery = " +((+DOCTYPE:DOCSTRCT) (+(FULLTEXT:(foo)) +_query_:\"{!join from=IDDOC to=IDDOC_OWNERS}"
+                + "+DOCTYPE:DOCSTRCT +MD_TITLE:a\\:b " + SearchHelper.PLACEHOLDER_NESTED_FILTER_SUFFIX + "\"))";
+        Assertions.assertEquals("", SearchHelper.applyOwnerJoin(IndexAccess.anonymous(), expandQuery));
+    }
+
+    /**
+     * @see SearchHelper#applyOwnerJoin(IndexAccess,String)
      * @verifies return query unchanged if no placeholder
      */
     @Test

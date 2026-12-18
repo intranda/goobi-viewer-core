@@ -59,7 +59,7 @@ public class LeanPageLoader extends AbstractPageLoader implements Serializable {
 
     private static final String[] SELECT_ITEM_FIELDS = { SolrConstants.ORDER, SolrConstants.ORDERLABEL };
 
-    private StructElement topElement;
+    private final StructElement topElement;
     private int numPages = -1;
     private PhysicalElement currentPage;
     private int currentPageNumber = -1;

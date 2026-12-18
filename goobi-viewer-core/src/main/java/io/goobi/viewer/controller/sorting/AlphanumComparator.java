@@ -95,7 +95,7 @@ public class AlphanumComparator<T> implements Comparator<T>, Serializable {
         // If one of the strings starts with a non-alphanumerical character and the other doesn't, always sort the alphanumerical string first
         boolean string1Alphanum = true;
         boolean string2Alphanum = true;
-        if (relevantString1.length() > 0 && !Character.isDigit(relevantString1.charAt(0)) && !Character.isLetter(relevantString1.charAt(0))) {
+        if (!relevantString1.isEmpty() && !Character.isDigit(relevantString1.charAt(0)) && !Character.isLetter(relevantString1.charAt(0))) {
             string1Alphanum = false;
         }
         if (StringUtils.isNotEmpty(relevantString2) && !Character.isDigit(relevantString2.charAt(0))

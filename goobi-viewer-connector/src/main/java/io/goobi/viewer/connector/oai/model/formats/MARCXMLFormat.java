@@ -89,9 +89,9 @@ public class MARCXMLFormat extends METSFormat {
 
     /**
      * 
-     * @param mets
-     * @param identifier
-     * @param recordType
+     * @param mets OAI-PMH response element with the METS records to convert
+     * @param identifier identifier of the logical element whose MODS is converted; null for the main record
+     * @param recordType "GetRecord" or "ListRecords"
      * @return {@link Element}
      * @should generate element correctly
      */
@@ -184,8 +184,8 @@ public class MARCXMLFormat extends METSFormat {
 
     /**
      * 
-     * @param mods
-     * @param header
+     * @param mods MODS element to convert
+     * @param header OAI-PMH record header to copy into the new record
      * @return {@link Element}
      */
     static Element convertModsToMarc(Element mods, Element header) {

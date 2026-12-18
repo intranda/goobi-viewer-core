@@ -45,7 +45,7 @@ public class Channel {
     private String copyright;
     private Date pubDate;
 
-    private List<RssItem> items = new ArrayList<>();
+    private final List<RssItem> items = new ArrayList<>();
 
     /**
      * Getter for the field <code>title</code>.

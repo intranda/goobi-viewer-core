@@ -14,4 +14,5 @@ test('the checked-in npm SBOM is current', async () => {
     if (changed) {
         throw new Error(OUT_OF_DATE_MESSAGE);
     }
+    expect(changed).toBe(false);
 }, 120000);

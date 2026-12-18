@@ -35,9 +35,9 @@ public class BackupRecord implements Serializable {
     private static final long serialVersionUID = -7935008140086500081L;
 
     /** Date/time part of file name. */
-    private String name;
+    private final String name;
     /** Index in list. */
-    private int number;
+    private final int number;
 
     /**
      * 

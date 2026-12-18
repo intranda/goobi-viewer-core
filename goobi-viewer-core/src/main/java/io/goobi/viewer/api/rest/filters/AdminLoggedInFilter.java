@@ -95,7 +95,6 @@ public class AdminLoggedInFilter implements ContainerRequestFilter {
                     requestContext.abortWith(Response.status(Response.Status.UNAUTHORIZED)
                             .entity("You must be logged in as administrator to access this resource")
                             .build());
-                    return;
                 }
             }, () -> {
                 //no token

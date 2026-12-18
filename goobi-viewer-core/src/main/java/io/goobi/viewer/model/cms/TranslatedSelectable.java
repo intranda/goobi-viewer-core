@@ -27,7 +27,7 @@ import java.util.Locale;
  * A {@link io.goobi.viewer.model.cms.Selectable} which may also hold a locale to indicate the currently visible language/translation.
  *
  * @author Florian Alpers
- * @param <T>
+ * @param <T> type of the wrapped object
  */
 public class TranslatedSelectable<T> extends Selectable<T> {
 

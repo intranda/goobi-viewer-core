@@ -309,10 +309,44 @@ public final class IndexAccess {
      * Escapes backslashes and quotation marks so that the given query can be placed inside a nested query string literal.
      *
      * @param query query to escape
-     * @return escaped query
+     * @return escaped query; empty string if query is null
+     * @should escape backslashes and quotation marks
+     * @should return empty string if query null
      */
     public static String escapeForNestedQuery(String query) {
+        if (query == null) {
+            return "";
+        }
         return query.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
+     * Reverses {@link #escapeForNestedQuery(String)}: returns the content of a nested query string literal.
+     *
+     * @param escaped content of a nested query string literal, without the enclosing quotation marks
+     * @return unescaped query
+     * @throws IllegalArgumentException if a backslash is not followed by a backslash or a quotation mark
+     * @should reverse escape for nested query
+     * @should reject other escaped characters and a trailing backslash
+     */
+    public static String unescapeNestedQuery(String escaped) {
+        StringBuilder sb = new StringBuilder(escaped.length());
+        int i = 0;
+        while (i < escaped.length()) {
+            char c = escaped.charAt(i);
+            if (c == '\\') {
+                char next = i + 1 < escaped.length() ? escaped.charAt(i + 1) : 0;
+                if (next != '\\' && next != '"') {
+                    throw new IllegalArgumentException("Unexpected escape sequence in nested query");
+                }
+                sb.append(next);
+                i += 2;
+            } else {
+                sb.append(c);
+                i++;
+            }
+        }
+        return sb.toString();
     }
 
     /**

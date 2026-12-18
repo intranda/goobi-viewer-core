@@ -130,7 +130,7 @@ public class ContextListener implements ServletContextListener {
      *
      * Session cookie settings may only be modified while the context is still starting up, which is the case inside contextInitialized().
      *
-     * @param servletContext
+     * @param servletContext servlet context whose session cookie configuration is changed
      */
     private static void applySessionCookieSecureFlag(ServletContext servletContext) {
         boolean secure = DataManager.getInstance().getConfiguration().isSessionCookieSecure();

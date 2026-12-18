@@ -794,9 +794,8 @@ public class DynamicCollection implements Comparable<DynamicCollection>, BrowseE
                         .filter(t -> Strings.CS.equals(t.getLanguage(), tr.getLanguage()))
                         .findAny()
                         .orElse(null);
-                if (otr == null && StringUtils.isNotBlank(tr.getTranslationValue())) {
-                    return false;
-                } else if (otr != null && !Strings.CS.equals(otr.getTranslationValue(), tr.getTranslationValue())) {
+                if (otr == null ? StringUtils.isNotBlank(tr.getTranslationValue())
+                        : !Strings.CS.equals(otr.getTranslationValue(), tr.getTranslationValue())) {
                     return false;
                 }
             }

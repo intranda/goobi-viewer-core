@@ -58,7 +58,7 @@ public class ApplicationBean implements DataStorage, Serializable {
 
     private static final long serialVersionUID = -5127431137772735598L;
 
-    private Map<String, Pair<Object, Instant>> map = new HashMap<>();
+    private final Map<String, Pair<Object, Instant>> map = new HashMap<>();
 
     @Inject
     private transient CMSTemplateManager templateManager;
@@ -100,7 +100,7 @@ public class ApplicationBean implements DataStorage, Serializable {
      * If the given key exists and the entry is no older than the given timeToLiveMinutes, return the object stored under the key, otherwise store the
      * given object under the given key and return it.
      * 
-     * @param <T>
+     * @param <T> type of the stored object
      * @param key the identifier under which to store the object
      * @param object the object to store under the given key if the key doesn't exist yet or is older than timeToLiveMinutes
      * @param timeToLive the maximum age in the given time unit the stored object may have to be returned. If it's older, it will be replaced with the

@@ -34,7 +34,7 @@ public class SruRequestParameter {
     public static final String PARAM_VERSION = "version";
 
     // mandatory   The string: 'searchRetrieve'.
-    private SruOperation operation;
+    private final SruOperation operation;
 
     // mandatory    The version of the request, and a statement by the client that it wants the response to be less than, or preferably equal to,
     // that version. See http://www.loc.gov/standards/sru/specs/common.html#version.
@@ -189,21 +189,21 @@ public class SruRequestParameter {
 
     /**
      * 
-     * @param operation
-     * @param version
-     * @param query
-     * @param startRecord
-     * @param maximumRecords
-     * @param recordPacking
-     * @param recordSchema
-     * @param recordXPath
-     * @param resultSetTTL
-     * @param sortKeys
-     * @param stylesheet
-     * @param extraRequestData
-     * @param scanClause
-     * @param responsePosition
-     * @param maximumTerms
+     * @param operation requested SRU operation
+     * @param version SRU protocol version
+     * @param query CQL query
+     * @param startRecord position of the first record to return (1-based)
+     * @param maximumRecords maximum number of records to return
+     * @param recordPacking record packing (string or xml)
+     * @param recordSchema metadata format of the returned records
+     * @param recordXPath XPath applied to the returned records
+     * @param resultSetTTL requested lifetime of the result set
+     * @param sortKeys sort keys
+     * @param stylesheet URL of an XSL stylesheet for the response
+     * @param extraRequestData extra request data
+     * @param scanClause scan clause for the scan operation
+     * @param responsePosition position of the scan term within the returned term list
+     * @param maximumTerms maximum number of terms to return for the scan operation
      * @should set params correctly
      */
     public SruRequestParameter(SruOperation operation, String version, String query, int startRecord, int maximumRecords, String recordPacking,

@@ -58,10 +58,10 @@ public class EagerPageLoader extends AbstractPageLoader implements Serializable 
 
     private static final Logger logger = LogManager.getLogger(EagerPageLoader.class);
 
-    private String pi;
+    private final String pi;
     private Map<Integer, PhysicalElement> pages = new HashMap<>();
     /** Map that holds references to the IDDOC for every page ORDER. */
-    private Map<Integer, String> pageOwnerIddocMap = new HashMap<>();
+    private final Map<Integer, String> pageOwnerIddocMap = new HashMap<>();
     private int firstPageOrder = 1;
     private int lastPageOrder = 1;
 

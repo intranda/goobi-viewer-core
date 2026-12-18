@@ -207,7 +207,6 @@ public final class SearchHelper {
 
     private static final Random RANDOM = new SecureRandom();
 
-    /** One sort field of a sort string: optional "!" for descending, then a Solr field name. */
     /** Regex pattern for negations in brackets. */
     private static final Pattern PATTERN_NOT_BRACKETS = Pattern.compile("NOT\\([^()]*\\)");
     /** Regex pattern for negations not followed by brackets. */
@@ -998,7 +997,7 @@ public final class SearchHelper {
 
         StringBuilder sbQuery = new StringBuilder(SolrConstants.PI).append(":*");
         if (filterForWhitelist) {
-            if (sbQuery.length() > 0) {
+            if (!sbQuery.isEmpty()) {
                 sbQuery.append(SolrConstants.SOLR_QUERY_AND);
             }
             sbQuery.append('(').append(getDocstrctWhitelistFilterQuery()).append(')');
@@ -1224,7 +1223,7 @@ public final class SearchHelper {
             return;
         }
 
-        Map<String, String> collectionsByFacetQuery = new HashMap<>(parents.size());
+        Map<String, String> collectionsByFacetQuery = HashMap.newHashMap(parents.size());
         for (String parent : parents) {
             String facetQuery = "+(" + facetField + ":\"" + parent.replace("\\", "\\\\").replace("\"", "\\\"") + "\" " + facetField + ":"
                     + ClientUtils.escapeQueryChars(parent + splittingChar) + "*)";
@@ -1343,7 +1342,7 @@ public final class SearchHelper {
         String[] dcSplit = dc.split(collectionSplitRegex);
         StringBuilder sbDc = new StringBuilder();
         for (String element : dcSplit) {
-            if (sbDc.length() > 0) {
+            if (!sbDc.isEmpty()) {
                 sbDc.append(splittingChar);
             }
             sbDc.append(element);
@@ -1441,7 +1440,7 @@ public final class SearchHelper {
             sbQuery.append("+").append(SolrConstants.DEFAULT).append(':').append(ClientUtils.escapeQueryChars(suggestLower)).append('*');
             if (currentFacets != null && !currentFacets.isEmpty()) {
                 for (IFacetItem facetItem : currentFacets) {
-                    if (sbQuery.length() > 0) {
+                    if (!sbQuery.isEmpty()) {
                         sbQuery.append(SolrConstants.SOLR_QUERY_AND);
                     }
                     sbQuery.append(facetItem.getQueryEscapedLink());
@@ -2107,7 +2106,7 @@ public final class SearchHelper {
     @SuppressWarnings("unused")
     private static String getTextFragmentStatic(String fulltext, int targetFragmentLength, final String fulltextFragment, String searchTerm,
             int indexOfTerm) {
-        if (fulltextFragment.length() == 0) {
+        if (fulltextFragment.isEmpty()) {
             int start = 0;
             int end = fulltext.toLowerCase().length();
             int halfLength = targetFragmentLength / 2;
@@ -2298,7 +2297,7 @@ public final class SearchHelper {
             QueryResponse resp = index.searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
 
             if (resp == null) {
-                logger.warn("Query '{}' to SOLR returned null response");
+                logger.warn("Query '{}' to SOLR returned null response", query);
                 return Collections.emptyList();
             }
 
@@ -3233,7 +3232,7 @@ public final class SearchHelper {
             String escapedTermQuery = ClientUtils.escapeQueryChars(termQuery);
             StringBuilder sbBoostQuery = new StringBuilder();
             for (SearchBoostFieldConfiguration boostField : boostFields) {
-                if (sbBoostQuery.length() > 0) {
+                if (!sbBoostQuery.isEmpty()) {
                     sbBoostQuery.append(' ');
                 }
                 // Map a configured MD_ field to its norm-free BOOST_ twin (created via copyField); non-MD_ fields pass through unchanged.
@@ -3244,7 +3243,7 @@ public final class SearchHelper {
                         .replace("{2}", Float.toString(boostField.getWeight() * factor))
                         .replace("{0}", escapedTermQuery));
             }
-            if (sbBoostQuery.length() > 0) {
+            if (!sbBoostQuery.isEmpty()) {
                 String bq = sbBoostQuery.toString();
                 params.put("bq", bq);
                 logger.trace("bq: {}", bq);
@@ -3566,7 +3565,7 @@ public final class SearchHelper {
             if (terms == null || terms.isEmpty()) {
                 continue;
             }
-            if (sbOuter.length() == 0) {
+            if (sbOuter.isEmpty()) {
                 sbOuter.append(" +(");
             }
             if (moreThanOne) {
@@ -3575,7 +3574,7 @@ public final class SearchHelper {
             StringBuilder sbInner = new StringBuilder();
             boolean multipleTerms = false;
             for (final String t : terms) {
-                if (sbInner.length() > 0) {
+                if (!sbInner.isEmpty()) {
                     sbInner.append(SolrConstants.SOLR_QUERY_OR);
                     multipleTerms = true;
                 }
@@ -3613,7 +3612,7 @@ public final class SearchHelper {
             }
             moreThanOne = true;
         }
-        if (sbOuter.length() > 0) {
+        if (!sbOuter.isEmpty()) {
             sbOuter.append(')');
         }
 
@@ -3630,10 +3629,7 @@ public final class SearchHelper {
      * @should return empty string if query null
      */
     public static String escapeForNestedQuery(String query) {
-        if (query == null) {
-            return "";
-        }
-        return query.replace("\\", "\\\\").replace("\"", "\\\"");
+        return IndexAccess.escapeForNestedQuery(query);
     }
 
     /**
@@ -3852,6 +3848,7 @@ public final class SearchHelper {
      * @should build owner join with access condition of index
      * @should keep scope suffixes inside owner join
      * @should return empty string if placeholder outside owner join
+     * @should return empty string if inner query has an unexpected escape sequence
      * @should return query unchanged if no placeholder
      */
     static String applyOwnerJoin(IndexAccess index, String expandQuery) {
@@ -3865,29 +3862,16 @@ public final class SearchHelper {
             logger.warn("Precise expand query has an unexpected form. Child hits will not be listed.");
             return "";
         }
-        String innerQuery = unescapeNestedQuery(expandQuery.substring(start + PRECISE_OWNER_JOIN_START.length(), end));
+        String innerQuery;
+        try {
+            innerQuery = IndexAccess.unescapeNestedQuery(expandQuery.substring(start + PRECISE_OWNER_JOIN_START.length(), end));
+        } catch (IllegalArgumentException e) {
+            logger.warn("Precise expand query has an unexpected form. Child hits will not be listed.");
+            return "";
+        }
         return expandQuery.substring(0, start)
                 + index.joinQuery(SolrConstants.IDDOC, SolrConstants.IDDOC_OWNERS, innerQuery + getScopeSuffixes(false, true, true))
                 + expandQuery.substring(end + PRECISE_OWNER_JOIN_END.length());
-    }
-
-    /**
-     * Removes the escaping of {@link #escapeForNestedQuery(String)}: a backslash followed by a backslash or a quotation mark stands for that
-     * character.
-     */
-    private static String unescapeNestedQuery(String escaped) {
-        StringBuilder sb = new StringBuilder(escaped.length());
-        int i = 0;
-        while (i < escaped.length()) {
-            char c = escaped.charAt(i);
-            if (c == '\\' && i + 1 < escaped.length() && (escaped.charAt(i + 1) == '\\' || escaped.charAt(i + 1) == '"')) {
-                c = escaped.charAt(i + 1);
-                i++;
-            }
-            sb.append(c);
-            i++;
-        }
-        return sb.toString();
     }
 
     /**
@@ -5020,7 +5004,7 @@ public final class SearchHelper {
                 }
             }
         }
-        if (sb.length() > 0) {
+        if (!sb.isEmpty()) {
             sb.append(" +").append(SolrConstants.DOCTYPE).append(':').append(DocType.DOCSTRCT.name());
         }
 

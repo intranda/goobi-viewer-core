@@ -1012,6 +1012,8 @@ public final class SolrTools {
 
     private static final String PLACEHOLDER_PREFIX = " WLP";
 
+    // Counterpart of the join forms QueryForms accepts; {!join from=IDDOC to=IDDOC_OWNERS} is missing on purpose, because only expand.q
+    // carries it and expand.q is not cleaned up. Keep both lists in step when a form is added.
     private static final String[] WHITELISTED_LOCAL_PARAMS = {
             "{!join from=PI_TOPSTRUCT to=PI}",
             "{!join from=IDDOC to=IDDOC_OWNER}",

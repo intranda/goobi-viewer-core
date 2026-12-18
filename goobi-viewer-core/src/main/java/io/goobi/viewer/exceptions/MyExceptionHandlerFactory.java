@@ -29,7 +29,7 @@ import jakarta.faces.context.ExceptionHandlerFactory;
  */
 public class MyExceptionHandlerFactory extends ExceptionHandlerFactory {
 
-    private ExceptionHandlerFactory parent;
+    private final ExceptionHandlerFactory parent;
 
     /**
      * Creates a new MyExceptionHandlerFactory instance.

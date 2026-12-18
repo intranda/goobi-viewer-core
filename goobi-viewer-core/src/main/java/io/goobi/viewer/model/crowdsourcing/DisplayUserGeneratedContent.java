@@ -30,8 +30,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.json.JSONObject;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -94,7 +92,6 @@ public class DisplayUserGeneratedContent {
         }
     }
 
-    private static final Logger logger = LogManager.getLogger(DisplayUserGeneratedContent.class);
     /** Constant <code>format</code>. */
     public static final NumberFormat FORMAT = new DecimalFormat("00000000");
 

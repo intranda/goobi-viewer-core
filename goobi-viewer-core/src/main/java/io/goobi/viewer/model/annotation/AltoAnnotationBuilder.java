@@ -54,8 +54,8 @@ import io.goobi.viewer.api.rest.v1.ApiUrls;
  */
 public class AltoAnnotationBuilder {
 
-    private AbstractApiUrlManager urls;
-    private String format;
+    private final AbstractApiUrlManager urls;
+    private final String format;
 
     /**
      *

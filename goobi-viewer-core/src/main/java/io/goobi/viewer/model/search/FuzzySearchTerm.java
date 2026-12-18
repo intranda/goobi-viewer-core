@@ -113,7 +113,7 @@ public class FuzzySearchTerm {
      * @should return false for null
      */
     public static boolean isFuzzyTerm(String term) {
-        return term != null && term.matches("[*]{0,1}" + WORD_PATTERN + "[*]{0,1}~\\d");
+        return term != null && term.matches("[*]?" + WORD_PATTERN + "[*]?~\\d");
     }
 
     /**

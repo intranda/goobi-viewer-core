@@ -64,7 +64,7 @@ public class AdminClientsBean implements Serializable {
 
     private ClientApplication selectedClient = null;
 
-    private TableDataProvider<ClientApplication> configuredClientsModel;
+    private final TableDataProvider<ClientApplication> configuredClientsModel;
 
     /**
      * Creates a new AdminClientsBean instance for testing.

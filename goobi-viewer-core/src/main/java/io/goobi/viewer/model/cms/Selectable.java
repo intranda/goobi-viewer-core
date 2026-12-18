@@ -27,7 +27,7 @@ import java.io.Serializable;
  * An entity holding an object which can be selected or unselected.
  *
  * @author Florian Alpers
- * @param <T>
+ * @param <T> type of the wrapped object
  */
 public class Selectable<T> implements Comparable<Selectable<T>>, Serializable {
 

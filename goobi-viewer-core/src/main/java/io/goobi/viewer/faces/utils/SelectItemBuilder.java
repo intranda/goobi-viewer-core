@@ -52,7 +52,7 @@ public final class SelectItemBuilder {
     /**
      * Sorts the given list of items into buckets for each starting letter.
      * 
-     * @param <T>
+     * @param <T> type of the items
      * @param items List of items that should be sorted
      * @param sortValueSupplier Function mapping an item to the sting according to which it should be sorted
      * @return Map with starting letters of sort values as keys
@@ -72,7 +72,7 @@ public final class SelectItemBuilder {
     /**
      * Sorts the given list of items into buckets for each values returned by the sortValueSupplier.
      * 
-     * @param <T>
+     * @param <T> type of the items
      * @param items List of items that should be sorted
      * @param sortValueSupplier Function mapping an item to the string according to which it should be sorted
      * @param keyGenerator Function that creates labels for the return values of the sortValueSupplier. These labels are used as the actual keys of
@@ -97,7 +97,7 @@ public final class SelectItemBuilder {
     /**
      * Creates a List of {@link SelectItem selectItems} from the given map, grouped into OptGroups for each map key.
      * 
-     * @param <T>
+     * @param <T> type of the items
      * @param map Map of items to include in selectItems
      * @param valueSupplier function extracting the select value from an item
      * @param labelSupplier function extracting the display label from an item
@@ -125,7 +125,7 @@ public final class SelectItemBuilder {
 
     /**
      *
-     * @param <T>
+     * @param <T> type of the item
      * @param valueSupplier function extracting the select value from an item
      * @param labelSupplier function extracting the display label from an item
      * @param descriptionSupplier function extracting the description from an item

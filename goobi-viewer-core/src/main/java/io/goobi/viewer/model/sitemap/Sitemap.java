@@ -65,8 +65,8 @@ public class Sitemap {
     static final Namespace NS_SITEMAP = Namespace.getNamespace(null, "http://www.sitemaps.org/schemas/sitemap/0.9");
 
     private String viewerRootUrl = "http://localhost:8080/viewer";
-    private Document docIndex = new Document();
-    private List<Document> docListSitemap = new ArrayList<>();
+    private final Document docIndex = new Document();
+    private final List<Document> docListSitemap = new ArrayList<>();
 
     private int index = -1;
     private Document currentDocSitemap = null;

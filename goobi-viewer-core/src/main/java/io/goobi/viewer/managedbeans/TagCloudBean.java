@@ -52,7 +52,7 @@ public class TagCloudBean implements Serializable {
 
     private static final Logger logger = LogManager.getLogger(TagCloudBean.class);
 
-    private Map<String, List<Tag>> lists = new HashMap<>();
+    private final Map<String, List<Tag>> lists = new HashMap<>();
 
     /**
      * Empty constructor.

@@ -40,7 +40,7 @@ public class BibliothecaAuthenticationResponse {
 
     private String userid;
     private String fsk;
-    private boolean expired = false;
+    private final boolean expired = false;
 
     /**
      * Parses and evaluates the given XML response from X-Service.

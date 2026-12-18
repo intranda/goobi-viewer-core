@@ -37,7 +37,7 @@ public class MultiPageReference implements TagGroup {
 
     private final Integer firstPage;
     private final Integer lastPage;
-    private List<TagCount> tags;
+    private final List<TagCount> tags;
 
     /**
      * Creates a new MultiPageReference instance.

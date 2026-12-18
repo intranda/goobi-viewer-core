@@ -217,13 +217,12 @@ public class AnnotationConverter {
             return resource;
         }
         // Normalize the target URI to the canonical canvas/manifest URI of this viewer
-        if (resource instanceof SpecificResource specificResource) {
-            return new SpecificResource(targetURI, specificResource.getSelector());
-        } else if (resource instanceof TypedResource typedResource && !(resource instanceof TextualResource)) {
-            return new TypedResource(targetURI, typedResource.getType(), typedResource.getFormat(), typedResource.getProfile());
-        } else {
-            return new SimpleResource(targetURI);
-        }
+        return switch (resource) {
+            case SpecificResource specificResource -> new SpecificResource(targetURI, specificResource.getSelector());
+            case TypedResource typedResource when !(resource instanceof TextualResource) -> new TypedResource(targetURI, typedResource.getType(),
+                    typedResource.getFormat(), typedResource.getProfile());
+            case null, default -> new SimpleResource(targetURI);
+        };
     }
 
     private URI getTargetURI(PersistentAnnotation anno) {

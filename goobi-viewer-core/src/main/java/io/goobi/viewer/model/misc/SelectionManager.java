@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 /**
  * @author Florian Alpers
  *
- * @param <T>
+ * @param <T> type of the selectable items
  */
 public class SelectionManager<T> implements Map<T, Boolean> {
 
