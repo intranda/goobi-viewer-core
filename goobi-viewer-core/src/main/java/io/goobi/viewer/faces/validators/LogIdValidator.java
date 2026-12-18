@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public final class LogIdValidator {
 
     /** Pattern a client-supplied LOGID must match. */
-    public static final String LOGID_REGEX = "^[A-Za-z0-9_][A-Za-z0-9_.-]*$";
+    public static final String LOGID_REGEX = "^\\w[\\w.-]*$";
 
     /** Maximum accepted LOGID length. */
     static final int MAX_LENGTH = 255;

@@ -1001,7 +1001,7 @@ public class SolrSearchIndex implements java.io.Closeable {
                 throw new PresentationException("Bad query.");
             }
             logger.error("{} (this usually means Solr is returning 403); Query: {}", e.getMessage(), solrQuery.getQuery());
-            throw new PresentationException("Search index unavailable.");
+            throw new PresentationException(MSG_SEARCH_INDEX_UNAVAILABLE);
         } catch (IOException e) {
             throw new IndexUnreachableException(e.getMessage());
         }
@@ -1489,7 +1489,7 @@ public class SolrSearchIndex implements java.io.Closeable {
 
         Map<String, String> ret = new HashMap<>();
         Set<String> used = new HashSet<>();
-        String[] fields = new String[] { "MD_VALUE", labelField };
+        String[] fields = { "MD_VALUE", labelField };
         String queryRoot = new StringBuilder().append("+").append(SolrConstants.LABEL).append(":").append(field).append(" +(").toString();
         double pages = Math.ceil(values.size() / 10d);
         List<String> valuesList = new ArrayList<>(values);

@@ -1563,7 +1563,7 @@ public class Metadata implements MetadataListElement, Serializable {
                 ret = ret.substring(0, ret.length() - REACT_ICON_FILLED_SUFFIX.length());
             }
             // Hyphen before each upper case letter and each run of digits, except at the start
-            ret = ret.replaceAll("(?<=.)(?=[A-Z])|(?<=[^0-9])(?=[0-9])", "-").toLowerCase(Locale.ROOT);
+            ret = ret.replaceAll("(?<=.)(?=[A-Z])|(?<=\\D)(?=\\d)", "-").toLowerCase(Locale.ROOT);
         }
         if (!PATTERN_ICON_FILE_NAME.matcher(ret).matches()) {
             logger.warn("Invalid metadata icon name, ignoring: {}", name);

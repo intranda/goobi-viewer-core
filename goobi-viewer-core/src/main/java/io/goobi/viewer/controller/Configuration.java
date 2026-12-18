@@ -890,7 +890,7 @@ public class Configuration extends AbstractConfiguration {
         String labelField = sub.getString("[@labelField]");
         String sortField = sub.getString("[@sortField]");
         String separator = sub.getString("[@separator]");
-        String icon = sub.getString("[@icon]");
+        String icon = sub.getString(XML_PATH_ATTRIBUTE_ICON);
         boolean iconFilled = sub.getBoolean("[@iconFilled]", false);
         String filterQuery = sub.getString("filterQuery", "");
         List<HierarchicalConfiguration<ImmutableNode>> params = sub.configurationsAt("param");
@@ -4453,7 +4453,7 @@ public class Configuration extends AbstractConfiguration {
                 continue;
             }
             float weight = fieldConfig.getFloat("[@weight]", 1.0f);
-            String condition = fieldConfig.getString("[@condition]", SearchBoostFieldConfiguration.DEFAULT_CONDITION);
+            String condition = fieldConfig.getString(XML_PATH_ATTRIBUTE_CONDITION, SearchBoostFieldConfiguration.DEFAULT_CONDITION);
             ret.add(new SearchBoostFieldConfiguration(field, weight, condition));
         }
 

@@ -379,7 +379,7 @@ public final class ALTOTools {
      * @should pass null names through unchanged
      */
     public static Map<String, AnnotationStyle> translateAnnotationTagNames(Map<String, AnnotationStyle> annotationTags, Locale locale) {
-        Map<String, AnnotationStyle> ret = new LinkedHashMap<>(annotationTags.size());
+        Map<String, AnnotationStyle> ret = LinkedHashMap.newLinkedHashMap(annotationTags.size());
         for (Map.Entry<String, AnnotationStyle> entry : annotationTags.entrySet()) {
             String name = entry.getValue().name();
             ret.put(entry.getKey(), new AnnotationStyle(entry.getValue().styleClass(),

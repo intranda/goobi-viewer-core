@@ -86,7 +86,6 @@ public class ViewerSectionPDFResource {
     private final String divId;
 
     private final boolean usePdfSource;
-    private final String filename;
 
     private final HttpServletRequest request;
     private final HttpServletResponse response;
@@ -118,9 +117,6 @@ public class ViewerSectionPDFResource {
         this.request = request;
         this.response = response;
         this.usePdfSource = PdfRequestFilter.parseUsePdfSource(usePdfSource, ContentServerConfiguration.getInstance().getUsePdf());
-        String custom = StringTools.formatPdfDownloadFilename(
-                DataManager.getInstance().getConfiguration().getDownloadFilenamePattern(), pi, divId);
-        this.filename = custom != null ? custom : pi + "_" + divId + ".pdf";
         request.setAttribute(FilterTools.ATTRIBUTE_PI, pi);
         request.setAttribute(FilterTools.ATTRIBUTE_LOGID, divId);
     }

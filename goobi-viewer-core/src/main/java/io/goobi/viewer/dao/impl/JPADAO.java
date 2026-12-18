@@ -5927,7 +5927,7 @@ public class JPADAO implements IDAO {
                     sbOtherStatements.append(whereStatement);
                 }
             }
-            StringBuilder filterQuery = new StringBuilder(QUERY_ELEMENT_WHERE).append(!sbOwner.isEmpty() ? sbOwner.toString() : "");
+            StringBuilder filterQuery = new StringBuilder(QUERY_ELEMENT_WHERE).append(sbOwner.isEmpty() ? "" : sbOwner.toString());
             if (!sbOwner.isEmpty() && !sbOtherStatements.isEmpty()) {
                 filterQuery.append(QUERY_ELEMENT_AND);
             }

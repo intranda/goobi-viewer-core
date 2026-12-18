@@ -185,7 +185,7 @@ public final class SearchHelper {
     private static final Random RANDOM = new SecureRandom();
 
     /** One sort field of a sort string: optional "!" for descending, then a Solr field name. */
-    private static final Pattern PATTERN_SORT_FIELD = Pattern.compile("^!?[A-Za-z_][A-Za-z0-9_]*$");
+    private static final Pattern PATTERN_SORT_FIELD = Pattern.compile("^!?[A-Za-z_]\\w*$");
     /** Regex pattern for negations in brackets. */
     private static final Pattern PATTERN_NOT_BRACKETS = Pattern.compile("NOT\\([^()]*\\)");
     /** Regex pattern for negations not followed by brackets. */
@@ -1199,7 +1199,7 @@ public final class SearchHelper {
             return;
         }
 
-        Map<String, String> collectionsByFacetQuery = new HashMap<>(parents.size());
+        Map<String, String> collectionsByFacetQuery = HashMap.newHashMap(parents.size());
         for (String parent : parents) {
             String facetQuery = "+(" + facetField + ":\"" + parent.replace("\\", "\\\\").replace("\"", "\\\"") + "\" " + facetField + ":"
                     + ClientUtils.escapeQueryChars(parent + splittingChar) + "*)";
@@ -2273,7 +2273,7 @@ public final class SearchHelper {
             QueryResponse resp = index.searchFacetsAndStatistics(query, null, facetFieldNames, facetMinCount, facetPrefix, params, false);
 
             if (resp == null) {
-                logger.warn("Query '{}' to SOLR returned null response");
+                logger.warn("Query '{}' to SOLR returned null response", query);
                 return Collections.emptyList();
             }
 

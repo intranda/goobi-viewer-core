@@ -332,7 +332,7 @@ public class Bookmark implements Serializable {
 
         String title = "";
         if (iddoc != null) {
-            SolrDocument doc = index.getDocumentByIddoc(iddoc.toString());
+            SolrDocument doc = index.getDocumentByIddoc(iddoc);
             if (doc != null) {
                 StructElement se = new StructElement(iddoc, doc);
                 title = se.getDisplayLabel();

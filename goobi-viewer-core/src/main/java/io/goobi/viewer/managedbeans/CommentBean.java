@@ -201,10 +201,9 @@ public class CommentBean implements Serializable {
 
         User currentUser = userBean.getUser();
         User commentOwner = annotation.getCreatorIfPresent().orElse(null);
-        if (currentUser.equals(commentOwner) || isMayDeleteCommentsForRecord(annotation.getTargetPI())) {
-            if (!this.commentManager.deleteComment(annotation)) {
-                Messages.info(MSG_SAVED_INDEX_PENDING);
-            }
+        if ((currentUser.equals(commentOwner) || isMayDeleteCommentsForRecord(annotation.getTargetPI()))
+                && !this.commentManager.deleteComment(annotation)) {
+            Messages.info(MSG_SAVED_INDEX_PENDING);
         }
     }
 

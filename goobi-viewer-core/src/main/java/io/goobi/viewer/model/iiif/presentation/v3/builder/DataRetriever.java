@@ -314,8 +314,7 @@ public class DataRetriever {
      */
     public SolrDocument getSolrDocument(String pi, List<String> fieldList) throws PresentationException, IndexUnreachableException {
         String query = "PI:" + pi;
-        SolrDocument doc = IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, fieldList);
-        return doc;
+        return IndexAccess.unrestricted(UnrestrictedUse.RECORD_LOOKUP).getFirstDoc(query, fieldList);
     }
 
     /**

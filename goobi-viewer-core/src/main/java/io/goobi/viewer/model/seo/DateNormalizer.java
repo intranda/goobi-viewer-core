@@ -113,7 +113,7 @@ public class DateNormalizer {
     }
 
     private static NormalizedDate range(int start, int end) {
-        return new NormalizedDate(start, null, null, end != start ? end : null);
+        return new NormalizedDate(start, null, null, end == start ? null : end);
     }
 
     private Optional<NormalizedDate> fromCompanionFields(StructElementStub element, String field) {

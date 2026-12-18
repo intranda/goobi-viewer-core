@@ -28,7 +28,10 @@ public final class LogLineParser {
         }
 
         String[] lines = raw.split("\\r?\\n");
-        String currentLevel = null, currentTimestamp = null, currentThread = null, currentLocation = null;
+        String currentLevel = null;
+        String currentTimestamp = null;
+        String currentThread = null;
+        String currentLocation = null;
         StringBuilder currentMessage = new StringBuilder();
 
         for (String line : lines) {

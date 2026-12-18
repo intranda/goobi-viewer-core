@@ -63,7 +63,7 @@ public final class PodloveTranscriptConverter {
      * @should throw IllegalArgumentException if signature is missing
      */
     public static JSONArray convertVtt(String vtt) {
-        String content = StringUtils.defaultString(vtt).replace("﻿", "").replace("\r\n", "\n").replace('\r', '\n');
+        String content = StringUtils.defaultString(vtt).replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n');
         if (!content.startsWith("WEBVTT")) {
             throw new IllegalArgumentException("Not a WebVTT file");
         }

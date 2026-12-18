@@ -142,7 +142,7 @@ public class MonitoringResource {
         }
 
         // viewer-core version
-        Map<String, String> coreVersion = ret.getVersions().computeIfAbsent("core", k -> new HashMap<>(3));
+        Map<String, String> coreVersion = ret.getVersions().computeIfAbsent("core", k -> HashMap.newHashMap(3));
         coreVersion.put("version", Version.VERSION);
         coreVersion.put("hash", Version.BUILDVERSION);
         coreVersion.put("builddate", Version.BUILDDATE);

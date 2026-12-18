@@ -1291,7 +1291,7 @@ public class ActiveDocumentBean implements Serializable {
             }
         }
 
-        String range = page + (page2 != Integer.MAX_VALUE ? "-" + page2 : "");
+        String range = page + (page2 == Integer.MAX_VALUE ? "" : "-" + page2);
         // logger.trace("final range: {}", range); //NOSONAR Debug
         sbUrl.append(BeanUtils.getServletPathWithHostAsUrlFromJsfContext())
                 .append('/')

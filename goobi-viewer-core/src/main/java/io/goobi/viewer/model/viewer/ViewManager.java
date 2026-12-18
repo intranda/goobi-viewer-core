@@ -50,6 +50,7 @@ import java.time.DateTimeException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -284,7 +285,7 @@ public class ViewManager implements Serializable {
     private Pair<Optional<String>, Optional<String>> archiveTreeNeighbours = Pair.of(Optional.empty(), Optional.empty());
     private List<CopyrightIndicatorStatus> copyrightIndicatorStatuses = null;
     private CopyrightIndicatorLicense copyrightIndicatorLicense = null;
-    private final Map<CitationLinkLevel, CitationList> citationLinks = new HashMap<>();
+    private final Map<CitationLinkLevel, CitationList> citationLinks = new EnumMap<>(CitationLinkLevel.class);
     private ExternalResourceUrlService externalResourceUrlService = null;
     private List<PhysicalResource> downloadResources = null;
     private String meiUrl = null;

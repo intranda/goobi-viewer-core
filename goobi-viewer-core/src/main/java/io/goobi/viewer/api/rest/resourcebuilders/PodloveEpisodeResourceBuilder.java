@@ -100,8 +100,6 @@ public class PodloveEpisodeResourceBuilder {
     /** DOC STRUCT type of an audio record which represents a podcast episode and should therefore be presented by a podlove player */
     public static final String DOCSTRCT_PODCAST_EPISODE = "Podcastfolge";
 
-    /** Metadata fields whose metadata documents are listed as contributors, in the order of the contributor groups. */
-    static final List<String> CONTRIBUTOR_FIELDS = List.of("MD_AUTHOR", "MD_PUBLISHER");
     static final String FIELD_DISPLAY_FORM = "MD_DISPLAYFORM";
     /** Solr field of a page containing the file name of a WebVTT transcript. */
     static final String FIELD_FILENAME_VTT = SolrConstants.FILENAME_VTT;
@@ -117,6 +115,8 @@ public class PodloveEpisodeResourceBuilder {
     static final String FIELD_OWNER = "MD_OWNER";
     static final String FIELD_TOPIC = "MD_TOPIC";
     static final String FIELD_EXPLICIT = "MD_EXPLICIT";
+    /** Metadata fields whose metadata documents are listed as contributors, in the order of the contributor groups. */
+    static final List<String> CONTRIBUTOR_FIELDS = List.of(FIELD_AUTHOR, "MD_PUBLISHER");
 
     static final int POSTER_SIZE = 500;
     static final Pattern PATTERN_ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");

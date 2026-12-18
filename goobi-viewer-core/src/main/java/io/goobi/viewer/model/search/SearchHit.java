@@ -96,6 +96,8 @@ public class SearchHit implements Comparable<SearchHit> {
 
     private static final Logger logger = LogManager.getLogger(SearchHit.class);
 
+    private static final int PROXIMITY_SEARCH_DISTANCE = 0;
+
     private static final String SEARCH_HIT_TYPE_PREFIX = "searchHitType_";
 
     private final HitType type;
@@ -134,7 +136,6 @@ public class SearchHit implements Comparable<SearchHit> {
      */
     private int hitsPreloaded = 0;
     private SolrDocument solrDoc = null;
-    private final int proximitySearchDistance = 0;
     private final SearchHitFactory factory;
     private boolean containsSearchTerms = true;
     /** If this hit was found via an authority data identifier, use said identifier to highlight the corresponding word via the named entity tag. */
@@ -283,7 +284,7 @@ public class SearchHit implements Comparable<SearchHit> {
                         String highlightedValue = SearchHelper.applyHighlightingToPhrase(value, searchTerms.get(SolrConstants.CMS_TEXT_ALL));
                         if (!highlightedValue.equals(value)) {
                             return SearchHelper.truncateFulltext(searchTerms.get(SolrConstants.CMS_TEXT_ALL), highlightedValue,
-                                    DataManager.getInstance().getConfiguration().getFulltextFragmentLength(), false, true, proximitySearchDistance);
+                                    DataManager.getInstance().getConfiguration().getFulltextFragmentLength(), false, true, PROXIMITY_SEARCH_DISTANCE);
                         }
                         return new ArrayList<String>();
                     })
@@ -374,7 +375,7 @@ public class SearchHit implements Comparable<SearchHit> {
             }
             // logger.trace(fulltext); //NOSONAR Debug
             List<String> fulltextFragments = fulltext == null ? null : SearchHelper.truncateFulltext(searchTerms.get(SolrConstants.FULLTEXT),
-                    fulltext, DataManager.getInstance().getConfiguration().getFulltextFragmentLength(), false, false, proximitySearchDistance);
+                    fulltext, DataManager.getInstance().getConfiguration().getFulltextFragmentLength(), false, false, PROXIMITY_SEARCH_DISTANCE);
 
             int count = 0;
             if (fulltextFragments != null && !fulltextFragments.isEmpty()) {

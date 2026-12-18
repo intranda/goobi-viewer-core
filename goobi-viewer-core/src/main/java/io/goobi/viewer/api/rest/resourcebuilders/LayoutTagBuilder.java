@@ -198,21 +198,17 @@ public class LayoutTagBuilder {
         return null;
     }
 
-    private final Comparator<SolrDocument> docOrderComparator = new Comparator<SolrDocument>() {
-
-        @Override
-        public int compare(SolrDocument doc1, SolrDocument doc2) {
-            Integer order1 = getPageOrderFromSolrDoc(doc1);
-            Integer order2 = getPageOrderFromSolrDoc(doc2);
-            if (order1 != null && order2 != null) {
-                return order1.compareTo(order2);
-            } else if (order1 != null) {
-                return 1;
-            } else if (order2 != null) {
-                return -1;
-            } else {
-                return 1;
-            }
+    private final Comparator<SolrDocument> docOrderComparator = (doc1, doc2) -> {
+        Integer order1 = getPageOrderFromSolrDoc(doc1);
+        Integer order2 = getPageOrderFromSolrDoc(doc2);
+        if (order1 != null && order2 != null) {
+            return order1.compareTo(order2);
+        } else if (order1 != null) {
+            return 1;
+        } else if (order2 != null) {
+            return -1;
+        } else {
+            return 1;
         }
     };
 

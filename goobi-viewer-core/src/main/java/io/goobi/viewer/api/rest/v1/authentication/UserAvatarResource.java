@@ -106,7 +106,6 @@ public class UserAvatarResource {
 
     private final ContainerRequestContext context;
     private final ImageDeliverySupport support;
-    private final ContentServerCacheManager cacheManager;
 
     private final URI resourceURI;
 
@@ -130,7 +129,6 @@ public class UserAvatarResource {
             @Context ContentServerCacheManager cacheManager) throws ViewerConfigurationException {
         this.context = context;
         this.support = new ImageDeliverySupport(request, response, context, cacheManager);
-        this.cacheManager = cacheManager;
         AbstractApiUrlManager urls = DataManager.getInstance().getRestApiManager().getDataApiManager().orElse(null);
         if (urls == null) {
             throw new ViewerConfigurationException("Could not initioalize API manager, check configuration.");

@@ -114,8 +114,6 @@ public final class DataManager {
 
     private TimeAnalysis timing = new TimeAnalysis();
 
-    private final FileResourceManager fileResourceManager = null;
-
     private final TaskManager restApiJobManager;
 
     private ArchiveManager archiveManager = null;

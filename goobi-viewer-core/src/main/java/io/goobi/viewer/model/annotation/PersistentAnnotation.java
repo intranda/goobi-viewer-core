@@ -157,9 +157,7 @@ public abstract class PersistentAnnotation {
         }
         try {
             if (source.getGenerator() != null && source.getGenerator().getId() != null) {
-                Long questionId = Question.getQuestionId(source.getGenerator().getId());
-                Long campaignId = Question.getCampaignId(source.getGenerator().getId());
-                this.generatorId = questionId;
+                this.generatorId = Question.getQuestionId(source.getGenerator().getId());
             }
         } catch (NumberFormatException e) {
             logger.error("Error getting generator of {}", source, e);

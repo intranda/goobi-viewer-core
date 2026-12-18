@@ -1482,7 +1482,7 @@ public class SearchFacets implements Serializable {
                     .filter(GeoFacetItem.class::isInstance)
                     .map(GeoFacetItem.class::cast)
                     .findAny()
-                    .orElse(new GeoFacetItem(!geoFacetFields.isEmpty() ? geoFacetFields.get(0) : null));
+                    .orElse(new GeoFacetItem(geoFacetFields.isEmpty() ? null : geoFacetFields.get(0)));
         }
     }
 
@@ -1494,7 +1494,7 @@ public class SearchFacets implements Serializable {
     public void setGeoFacetFeature(String feature) {
         GeoFacetItem item = getGeoFacetting();
         List<String> geoFacetFields = DataManager.getInstance().getConfiguration().getGeoFacetFields();
-        item.setField(!geoFacetFields.isEmpty() ? geoFacetFields.get(0) : null);
+        item.setField(geoFacetFields.isEmpty() ? null : geoFacetFields.get(0));
         synchronized (lock) {
             if (StringUtils.isBlank(feature)) {
                 this.activeFacets.remove(item);

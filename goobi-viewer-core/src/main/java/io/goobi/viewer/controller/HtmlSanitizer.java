@@ -238,8 +238,7 @@ public final class HtmlSanitizer {
         } catch (JsonProcessingException e) {
             return json;
         }
-        if (node instanceof ObjectNode) {
-            ObjectNode body = (ObjectNode) node;
+        if (node instanceof ObjectNode body) {
             JsonNode format = body.get("format");
             JsonNode value = body.get("value");
             if (format != null && format.isTextual() && "text/html".equals(format.asText()) && value != null && value.isTextual()) {
